@@ -75,7 +75,7 @@ class Cab:
     def columns(self, y):
         w = self.edge(y)
         if self.art:
-            return (-w, -w+.032, -.582, -.476, w-.046, w)
+            return (-w, -w+.010, -.582, -.476, w-.017, w)
         return (-w, -w+.042, -.764, -.654, -.052, .052, w-.038, w)
 
     def join_rows(self, a, b, mat):
@@ -210,7 +210,9 @@ class Cab:
                         1.486 + .170*abs(x)/1.088,
                         self.waist)]
                 a, b = line(x0), line(x1)
-                self.sheet([a[0], b[0], b[1], a[1]], 'silver')
+                bend0, bend1 = [self.point(x, self.src.fold(x)) for x in (x0, x1)]
+                self.sheet([a[0], b[0], bend1, bend0], 'silver', smooth=False)
+                self.sheet([bend0, bend1, b[1], a[1]], 'silver')
                 self.sheet([a[2], b[2], b[3], a[3]], 'enamel')
                 if 0. <= x0 < .532:
                     q, r = [self.point(x, 1.486-.094*x/.532) for x in (x0, x1)]
@@ -238,8 +240,8 @@ class Cab:
         a = self.point(sign*x, y)
         if self.art:
             t = min(1., max(0., (1.656-y)/.536))
-            b = self.point(sign*(x+.067+.093*t), y, -.017*t)
-            c = self.point(sign*(x+.077+.133*t), y, -.029*t-.004)
+            b = self.point(sign*(x+.067+.123*t), y, -.019*t)
+            c = self.point(sign*(x+.077+.156*t), y, -.042*t-.004)
             d = (sign*1.354, y, c[2]-.070)
         else:
             b = self.point(sign*(x+.011), y, -.002)
@@ -357,8 +359,23 @@ class Cab:
             # facet. The right jamb has one hinge at each end.
             self.line('rubber', (-.523, 1.122), (-.523, 1.691), .012, .009, 5)
             self.line('rubber', (-.523, 1.748), (-.523, 3.114), .012, .009, 10)
-            self.line('rubber', (-1.297, 3.114), (-.523, 3.114), .010, .009, 10)
-            self.line('rubber', (-1.28, 1.125), (-.523, 1.125), .009, .006, 12)
+            def jamb(x, y):
+                # This edge of the door crosses the folds in the cheek.
+                # Interpolate on the actual triangulated return, without
+                # projecting the line out of the swept-back cheek.
+                curve = self.cheek(-1, y)
+                for q, r in zip(curve, curve[1:]):
+                    if q[0] >= x >= r[0]:
+                        return x, y, q[2]+(r[2]-q[2])*(x-q[0])/(r[0]-q[0])+.004
+                raise ValueError((x, y))
+            prev = None
+            for y in (1.121, 1.392, 1.656, 1.785, 2.021, 2.438, 2.82, 3.099, 3.114):
+                pair = [jamb(x, y) for x in (-1.322, -1.314)]
+                if prev:
+                    self.sheet([*prev, *reversed(pair)], 'rubber', smooth=False)
+                prev = pair
+            self.line('rubber', (-1.315, 3.114), (-.523, 3.114), .010, .009, 10)
+            self.line('rubber', (-1.088, 1.125), (-.523, 1.125), .009, .006, 12)
             for y in (1.282, 2.931):
                 z = self.src.front(-.533, y)
                 RN.cyl(self.mm, self.p+'frame', (-.534, y-.085, z+.011), (-.534, y+.085, z+.011), .012, seg=8)

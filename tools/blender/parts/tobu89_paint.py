@@ -98,7 +98,7 @@ def _exterior(cv, art, cab):
             edge = 8.25 - .293 * np.clip((2.15-y)/1.22, 0, 1)**3
             cv.paint(cv.cover(edge-z), WHITE, .291, .105)
         return
-    edge = 9.43 - (y-1.12)*.089
+    edge = 9.387 - (y-1.12)*.063
     cut = y - 3.065
     if cab:
         cut = np.maximum(cut, np.minimum(z-edge, y-1.12))
@@ -106,6 +106,7 @@ def _exterior(cv, art, cab):
     # Green band widens only at the accessible end.
     border = np.maximum(3.016-y, y-3.067-.166*np.clip((-z-7.964)*9, 0, 1))
     if cab:
+        border = np.maximum(border, z-edge)
         border = np.minimum(border, np.maximum.reduce((edge-.063-z, z-edge, 1.12-y, y-3.06)))
     cv.paint(cv.cover(border), LIME, .285, .066)
     if not cab:
@@ -121,7 +122,7 @@ def _exterior(cv, art, cab):
             ]:
                 part.paint(part.cover(np.hypot(u-a, v-b)-r), c, .302, .11)
             for i, c in enumerate((BLUE, (1., .77, .20), (.02, .77, .45), LIME)):
-                u0 = 8.16 + (i % 2)*.219
+                u0 = 8.212 + (i % 2)*.219
                 v0 = 2.69 - (i // 2)*.185
                 part.paint(part.cover(np.hypot(u-u0, v-v0)-.087), c, .272, .036)
                 mark = np.minimum(np.hypot(u-u0, v-v0-.038)-.014,
@@ -131,9 +132,9 @@ def _exterior(cv, art, cab):
 
 
 def _pattern(art, cab):
-    cv = T30.Canvas(SIDE_UV, 4096, 544, metal=.685 if art else .614)
+    cv = T30.Canvas(SIDE_UV, 4096, 544, metal=.685 if art else .48)
     cv.U, cv.V = cv.U.astype(np.float32), cv.V.astype(np.float32)
-    cv.fill((.697, .718, .743) if art else (.796, .81, .827), .338)
+    cv.fill((.697, .718, .743) if art else (.829, .837, .848), .338)
     cv.rough += .012*np.sin(cv.V*229)*np.sin(cv.V*58+.7)
     _exterior(cv, art, cab)
     for a, b, lo, hi, kind in openings(cab):
@@ -163,6 +164,57 @@ def _pattern(art, cab):
                 part.paint(part.cover(np.maximum(abs(y-2.873)-.009, edge+.025)), (.263, .281, .3), .34, .51)
         _put(cv, part, span)
     return cv
+
+
+def service_plates(face, boxes, art):
+    """Small passenger-service plates at the free space. Draw in the
+    same atlas, in reading order independently of the car orientation.
+    The car numbers are positions on the full train, not the short set.
+    """
+    y, x = (np.mgrid[:80, :80].astype(np.float32)-39.5)/64
+
+    def draw(index, name, paths, bg):
+        d = np.full_like(x, 2.)
+        for width, path in paths:
+            for a, b in zip(path, path[1:]):
+                dx, dy = b[0]-a[0], b[1]-a[1]
+                u, v = x-a[0], y-a[1]
+                t = np.clip((u*dx + v*dy)/max(1e-8, dx*dx+dy*dy), 0., 1.)
+                d = np.minimum(d, np.hypot(u-t*dx, v-t*dy)-width)
+        ink = np.clip(.5-d*64, 0., 1.)
+        pad = 24+index*96
+        area = np.s_[432:512, pad:pad+80]
+        face.rgb[area] = np.array(bg) + (np.array(WHITE)-bg)*ink[..., None]
+        face.metal[area] = .11
+        face.rough[area] = .32
+        boxes[name] = ((pad+8)/1024, 440/512, (pad+72)/1024, 504/512)
+
+    def arc(a, b, r, start=0., end=360., ry=None):
+        return [(a+r*np.cos(t), b+(ry or r)*np.sin(t)) for t in np.deg2rad(np.linspace(start, end, 24))]
+
+    draw(0, 'wheelchair', [
+        (.066, [(0., .322), (0., .325)]), (.028, [(.009, .19), (.056, -.094), (-.169, -.094), (-.29, -.284), (-.36, -.252)]),
+        (.023, [(.025, .044), (-.141, .044)]), (.028, arc(.111, -.132, .23, 102, 412)),
+    ], (.023, .32, .693))
+    draw(1, 'stroller', [
+        (.063, [(-.167, .303), (-.167, .304)]),
+        (.035, [(-.141, .176), (-.201, -.069), (-.266, -.333)]),
+        (.035, [(-.208, -.058), (-.124, -.129), (-.035, -.329)]),
+        (.026, [(-.179, .135), (-.083, .041), (.004, .073)]),
+        (.027, [(-.027, .079), (.071, -.161), (.268, -.161), (.33, .013), (.129, -.062), (.035, -.072)]),
+        (.04, arc(.076, -.267, .033)), (.04, arc(.273, -.267, .033)),
+    ], (.023, .32, .693))
+    numbers = {
+        '1': [[(-.125, .199), (.016, .30), (.016, -.30)]],
+        '4': [[(.107, -.302), (.107, .30), (-.218, -.094), (.197, -.094)]],
+        '5': [[(.167, .294), (-.141, .294), (-.16, .022), (-.034, .082), (.085, .062),
+               (.171, -.019), (.16, -.195), (.067, -.29), (-.078, -.302), (-.174, -.22)]],
+        '9': [arc(0., .115, .164, ry=.18), [(.163, .133), (.154, -.098), (.079, -.255),
+                                            (-.018, -.307), (-.153, -.265)]],
+        '10': [[(-.35, .199), (-.228, .30), (-.228, -.30)], arc(.164, 0., .167, ry=.309)],
+    }
+    for i, (number, paths) in enumerate(numbers.items()):
+        draw(2+i, number, [(.043, path) for path in paths], (.024, .292, .652) if art else (.20, .221, .236))
 
 
 def paint(m, src, directory):
@@ -198,6 +250,7 @@ def paint(m, src, directory):
         bg = face.rgb[320:416, 32:992]
         bg[:] = bg*(1-rgb[:, :, 3:]) + rgb[:, :, :3]*rgb[:, :, 3:]
         boxes['brand'] = (.03125, .625, .96875, .8125)
+    service_plates(face, boxes, art)
     img, mr = face.image(prefix+'face', os.path.join(directory, 'face.png'))
     m.mats[prefix+'face'] = BD.textured_material(prefix+'face', img, mr)
     pieces = [(k, bpy.data.images.load(os.path.join(src.SIGNS, k+'.png'))) for k in ('led_front', 'led_side')]

@@ -32,13 +32,18 @@ def roof_half():
     return [(x, height(x, y, 0.)) for x, y, nx, ny in half_profile()]
 
 
+def fold(x):
+    # b04: diagonal in the light silver sheet, below the painted chevron.
+    return 1.12+.272*max(0., (abs(x)-.65)/.438)
+
+
 def front(x, y):
     # Long central flat, canted lamp boxes and return across the cheeks.
     y0 = max(0., y-1.43)
     centre = 10.155 - .046*y0 - .009*y0*y0
     u = abs(x)
     shoulder = (u-.535+math.hypot(u-.535, .047))*.5
-    return centre - .021*x*x - .325*shoulder
+    return centre - .021*x*x - .325*shoulder - .102*max(0., fold(x)-y)
 
 
 def edge(y):

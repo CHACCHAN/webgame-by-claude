@@ -262,6 +262,40 @@ class Side:
             prev = b
         self.rect(prev, z1, LOWER[-1][1], EAVE)
 
+    def notice(self, boxes, key, z, y, width):
+        # The text and pictograms read normally on either side. Do not
+        # bake them into the mirrored UVs of the coloured aluminium.
+        w = width/2
+        x = self.s*(HW+.0027)
+        u0, v0, u1, v1 = boxes[key]
+        pts = [(x, y+dy, z-self.s*dz) for dz, dy in ((-w, -w), (w, -w), (w, w), (-w, w))]
+        self.part.face_uv(pts, self.p+'face', [(u0, v0), (u1, v0), (u1, v1), (u0, v1)], out=(self.s, 0, 0))
+
+    def operator(self):
+        # Thin blue TOBU lettering beside the door, r007, 81501a.
+        # Keep the strokes on the metal, without a separate decal.
+        def stroke(path, w=.009):
+            pts = [(-6.17-self.s*(x+.25*y), 2.79+y) for x, y in path]
+            for a, b in zip(pts, pts[1:]):
+                length = math.dist(a, b)
+                dz, dy = (b[1]-a[1])*w/(2*length), (a[0]-b[0])*w/(2*length)
+                self.panel([(z+s*dz, y+s*dy, .0027) for (z, y), s in
+                            ((a, 1.), (b, 1.), (b, -1.), (a, -1.))], 'badge')
+
+        def arc(x, y, r, h, a, b):
+            return [(x+r*math.cos(t), y+h*math.sin(t))
+                    for t in [math.radians(a+(b-a)*i/10) for i in range(11)]]
+        stroke([(-.253, .008), (-.078, .008)], .006)
+        stroke([(-.054, .008), (.248, .008)], .005)
+        stroke([(-.066, -.109), (-.066, .092)], .006)
+        stroke([(-.099, .035), (-.015, .035)])
+        stroke(arc(.022, -.005, .031, .041, 0, 360), .013)
+        stroke([(.083, -.046), (.083, .036)], .013)
+        for h in (.016, -.024):
+            stroke(arc(.083, h, .049, .020, -90, 90))
+        stroke([(.162, .036), (.162, -.018), *arc(.192, -.022, .03, .025, 180, 360),
+                (.222, .036)], .012)
+
     def fittings(self, boxes, number):
         src, sign = self.src, self.s
         art = src.ART
@@ -296,9 +330,23 @@ class Side:
             for tri in tris:
                 self.panel([(centre - sign*(u*width/size[0]-width*.5), 2.737+v*.835, .0027) for u, v in tri],
                            'badge' if art else 'orange')
-        z = -8.31
-        self.rect(z-.079, z+.079, 2.66, 2.82, .003, 'badge')
-        self.rect(z-.053, z+.053, 2.735, 2.755, .006, 'white')
+        self.operator()
+        position = {'81501':'5', '82501':'4', '85501':'1',
+                    '91003':'10', '92003':'9', '90003':'1'}[number]
+        if art:
+            self.notice(boxes, position, -8.23 if self.cab else -8.028, 2.755, .148)
+            for z, key in ((-8.224, 'wheelchair'), (-8.431, 'stroller')):
+                self.notice(boxes, key, z, 3.139, .128)
+        else:
+            for z, key in ((-8.069, position), (-8.266, 'wheelchair'), (-8.463, 'stroller')):
+                self.notice(boxes, key, z, 2.779, .145)
+            if self.cab:
+                # Recessed square hatch and indicator just ahead of the
+                # crew door. The hinges and handle are on the door itself.
+                self.rect(9.247, 9.381, 1.263, 1.459, .002, 'silver')
+                self.rect(9.251, 9.377, 1.267, 1.455, .003, 'white')
+                self.panel([(9.288, 1.418, .005), (9.344, 1.418, .005), (9.316, 1.369, .005)], 'orange')
+                self.box('frame', .001, .008, 1.315, 1.35, 9.339, 9.36)
 
 
 def build(part, src, kind):

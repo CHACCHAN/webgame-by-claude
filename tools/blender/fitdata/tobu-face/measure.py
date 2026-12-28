@@ -52,12 +52,12 @@ class Mesh:
     def place(self):
         if self.series == 8:
             self.at('top', 'face', 0., 3.545)
-            self.at('hatch', 'face', -1.297, 3.114)
+            self.at('hatch', 'face', -1.318, 3.114)
             self.at('side', 'face', -.523, 3.114)
             self.at('hinge', 'face', -.523, 1.122)
-            self.at('baseDoor', 'face', -1.28, 1.125)
-            self.pane('pane', -1.198857, -.582, -1.068771, -.582, 3.099, 1.785)
-            self.pane('glass', -.476, 1.184857, -.476, 1.078135, 3.099, 2.021)
+            self.at('baseDoor', 'face', -1.318, 1.121)
+            self.pane('pane', -1.220857, -.582, -1.090771, -.582, 3.099, 1.785)
+            self.pane('glass', -.476, 1.213857, -.476, 1.107135, 3.099, 2.021)
             self.at('crank', 'frame', .511, 1.832, box=.024)
             self.at('blade', 'frame', 1.048, 2.392, box=.017)
             self.at('crossing', 'face', 0., 1.486)
