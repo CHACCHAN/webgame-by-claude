@@ -71,7 +71,7 @@ docker compose ps -a
 - **いま／次の一手**: 4枠並列。親astra/keikyu-face 1106c37d。左右の車号・車椅子表示838cfa90、20写真の手元比較ツールを用意。次はCPUゲートで再変換・配信検査、待ち時間にfitdata/keikyu/measure.pyとreviewに写真上の残差を重ねる。Blender43×前後、46試験・実機は未実施。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙の外側は通過標識灯。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
-- **Astra・JR顔** 15:08 UTC astra/jr-face 77b76d95 WIP。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。武蔵野・房総の灯具確認、東西失敗の引数修正、排障器6仕様・電連を作成。次は東西・房総・近郊のBlender再試写、検査作成続行。Opus採用時は209のピッチ4.94・前照灯x.67y1.45、近郊先頭6.08。
+- **Astra・JR顔** 15:13 UTC astra/jr-face 77b76d95｜tools/blender/{e231,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot},fitdata/jr-face}・7GLB・シート・進捗。東西/房総/近郊試写7点成功(ピーク1.96GB)、次は未使用実写との照合と配信GLB測定の準備、試写の目視補正。
 - **Astra・東武旧型顔** 15:12 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。0f3b77ca。30000の再試写完、50090無装飾含む9地点の測点を追加。次はfit・30000の2段電連と尾灯の目視・50000正面の製作。
 - **Astra・昆虫** 15:08 UTC astra/roach 0655efb2。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。実機RX5700XTで旧新各5視点×両方式20枚を確認。旧版から前脚と前胸が重なる瞬間あり。次は193位相の干渉検査、カメラ補間を固定して再比較。実写は枝の.devcontainer/data/review/roach-reference.jpg。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
