@@ -3,7 +3,10 @@
 // carriageways split 3 / 4 / 3, but the strips between them are asphalt.
 // Measurements and the view from each end are in docs/SHINJUKU.md.
 import type { BridgeOut } from './bridges';
+import type { Storey } from './floors';
+import type { Walls } from './houses';
 import { FLOOR, TILE, type Tile } from './format';
+import { omePlates } from './omePlates';
 import { omeGirders } from './omeSteel';
 import { paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
 
@@ -56,7 +59,7 @@ function striped(out: Solids, a: Point, b: Point, s: number, length: number) {
 const at = (a: Point, y: number): V3 => [a[0], y, a[1]];
 
 const HOOD = paint('#444b49', STUFF.metal), GLASS = paint('#f5f4e6', STUFF.tube);
-type GuardOut = BridgeOut & { glows: number[] };
+type GuardOut = BridgeOut & { glows: number[]; walls: Walls };
 
 // A row in the shade of the coping. These shine onto the carriageway
 // even in daylight. The same rectangles go to the worker's street glow
@@ -129,9 +132,12 @@ function wall(o: GuardOut, west: End, east: End, far: boolean) {
 }
 
 /** Same order as the other bridge parts, also for the seed of each lamp. */
-export function addOmeGuard(o: GuardOut, x0: number, z0: number, tile: Tile, far = false) {
+export function addOmeGuard(o: GuardOut, x0: number, z0: number, tile: Tile, floors: readonly Storey[], far = false) {
   const main = x0 === X;
-  if (z0 !== Z || (!main && x0 !== X + TILE) || !tile.floors.some((f) => f.t === FLOOR.rail && f.id === 149)) return tile.parts;
+  if (z0 !== Z || (!main && x0 !== X + TILE)) return tile.parts;
+  const deck = floors.find(({ floor: f }) => f.t === FLOOR.rail && f.id === 149);
+  if (!deck) return tile.parts;
+  omePlates(o, deck, z0, far);
   if (main) for (const [west, east] of WALLS) wall(o, west, east, far);
   return far ? tile.parts : omeGirders(o.low, tile.parts, main);
 }

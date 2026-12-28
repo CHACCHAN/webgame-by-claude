@@ -154,6 +154,13 @@ keeps the same flange depth (0.8 m). `cityOmeGuard.test.ts` checks the joint, th
 vertical clearance on the lane paths and the swept outline of a bus. For a new survey check the [views from
 the two ends and below](realism/views/ome-guard.json) with `tools/city-look.cjs`.
 
+Each incoming lane has a blue direction plate (`omePlates.ts`). The [eastern fork](https://awazo.com/ja/article/crosswalk_on_the_other_side_of.html)
+and the [west approach](https://townphoto.net/tokyo/shinjuku3.html) give the layouts. The western right turns are
+labelled 新宿駅 東口 in the game after their destination. The small lettering on those two plates is uncertain.
+The drawing uses two adjacent cells per design, 193–202 in the bottom row of `boards`, followed by the existing
+subway plate at 203. Keep these cells free when updating the crossings. The arrow and name of each plate are
+checked from the road against both tiles' meshes. One bracket is longer to clear the broad foot of a catenary mast.
+
 **Draw calls**: about five a tile, 35–40 near tiles, 30 sheets: ~200. A part that would add one per tile has to be worth
 it; one that would add one per object is out. **Triangles**: 1.0–1.9 M at ultra now.
 

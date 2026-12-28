@@ -6,9 +6,11 @@ import { addParts } from '../city/bridges';
 import { buildNear, latticeAt } from '../city/build';
 import { geometryOf } from '../city/CityStream';
 import { decodeRoads, decodeSheet, PART, PER, SHEET, TILE, type Part } from '../city/format';
-import { floorAt } from '../city/floors';
+import { floorAt, storeys } from '../city/floors';
+import { Walls } from '../city/houses';
 import { Solids, STUFF } from '../city/mesh';
 import { addOmeGuard } from '../city/omeGuard';
+import { omePlateUv, type OmePlate } from '../city/signs';
 import type { StreetOut } from '../city/street';
 import { TOWN } from '../city/traffic/fleet';
 import { weave } from '../city/traffic/paths';
@@ -17,11 +19,27 @@ import { Marks, Tracks } from '../city/traffic/tracks';
 const PACK = 'public/city/shinjuku', x0 = -8 * TILE, z0 = 5 * TILE;
 const bytes = (name: string) => gunzipSync(readFileSync(`${PACK}/${name}.bin`));
 const packed = () => decodeSheet(bytes('-2_1'));
-const build = (far = false, tile = packed().tiles[PER]!) => {
-  const out = { solids: new Solids(), low: new Solids(), stops: [] as number[], glows: [] as number[] };
-  const parts = addOmeGuard(out, x0, z0, tile, far);
+const build = (far = false, tile = packed().tiles[PER]!, x = x0) => {
+  const out = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [] as number[], glows: [] as number[] };
+  const parts = addOmeGuard(out, x, z0, tile, storeys(tile, [x, z0], 0), far);
   return { ...out, parts };
 };
+
+function approaches() {
+  const roads = decodeRoads(bytes('roads')), web = weave(roads), marks = new Marks();
+  const sheet = packed();
+  marks.add('-2_1', sheet);
+  marks.add('-3_1', decodeSheet(bytes('-3_1')));
+  const tracks = new Tracks(web, roads, marks);
+  const streets = new Set([13256, 13250, 13272, 13268]), paths = new Set<number>();
+  for (const r of web.runs) if (r.pieces.some((p) => streets.has(p.street)))
+    for (let i = 0; i < r.lanes; i++) paths.add(r.first + i);
+  expect(paths.size).toBe(10);
+  for (let n = web.lanes; n < web.length.length; n++) {
+    if (paths.has(web.from[n]) || paths.has(web.to[n])) paths.add(n);
+  }
+  return { web, tracks, paths, sheet };
+}
 
 describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街道ガード', () => {
   it('has a jacket at the collision face of each pier, extending from inside the asphalt into the deck', () => {
@@ -63,7 +81,7 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     const sheet = packed(), here = sheet.tiles[PER]!, east = sheet.tiles[PER + 1]!;
     const before = structuredClone(here.parts);
     const out = build(false, here), { glows, low } = out;
-    const next = addOmeGuard(out, x0 + TILE, z0, east);
+    const next = build(false, east, x0 + TILE).parts;
     const beams = (parts: readonly Part[]) => parts.filter((q) => q.t === PART.girder && q.p[0] === 1);
     expect(here.parts).toEqual(before);
     expect(beams(out.parts).length).toBe(18);
@@ -95,19 +113,79 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     mesh.material.dispose();
   });
 
-  it('clears the body of a city bus on all ten lanes and their connecting turns', () => {
-    const roads = decodeRoads(bytes('roads')), web = weave(roads), marks = new Marks();
-    const sheet = packed();
-    marks.add('-2_1', sheet);
-    marks.add('-3_1', decodeSheet(bytes('-3_1')));
-    const tracks = new Tracks(web, roads, marks), bus = TOWN.find(({ id }) => id === 'bus')!;
-    const streets = new Set([13256, 13250, 13272, 13268]), paths = new Set<number>();
-    for (const r of web.runs) if (r.pieces.some((p) => streets.has(p.street)))
-      for (let i = 0; i < r.lanes; i++) paths.add(r.first + i);
-    expect(paths.size).toBe(10);
-    for (let n = web.lanes; n < web.length.length; n++) {
-      if (paths.has(web.from[n]) || paths.has(web.to[n])) paths.add(n);
+  it('centres each arrow above an incoming lane and shows both halves to the driver', () => {
+    const { web, tracks, paths, sheet } = approaches();
+    const material = new THREE.MeshBasicMaterial();
+    const plates = [], city = [];
+    for (const k of [PER, PER + 1]) {
+      const x = x0 + TILE * (k - PER);
+      const t = buildNear(sheet, k, () => 0.3)!;
+      for (const b of [t.walls, t.solids, t.tall, t.little]) {
+        const mesh = new THREE.Mesh(geometryOf(b, new THREE.Vector3()), material);
+        mesh.position.setX(x);
+        mesh.updateMatrixWorld();
+        city.push(mesh);
+      }
+      const { walls } = build(false, sheet.tiles[k]!, x), p = walls.pos.out;
+      for (let i = 0; i < walls.count; i += 8) {
+        const a = new THREE.Vector3().fromArray(p, i * 3);
+        const b = new THREE.Vector3().fromArray(p, i * 3 + 3);
+        const at = a.clone().lerp(b, 0.5);
+        at.x += x;
+        const right = b.sub(a).normalize(), normal = new THREE.Vector3(-right.z, 0, right.x);
+        plates.push({ at, normal, uv: walls.wall.out, i });
+      }
     }
+    expect(plates.length).toBe(10);
+    const seen = new Set<number>();
+    for (const side of [-1, 1]) {
+      const signs = plates.filter(({ normal }) => normal.x * side > 0.95).sort((a, b) => side * (b.at.z - a.at.z));
+      const names: OmePlate[] = side < 0 ? ['ichigaya', 'ichigaya', 'ichigaya', 'east', 'east'] : ['west', 'fork', 'ome', 'ome', 'ome'];
+      expect(signs.length).toBe(names.length);
+      for (const [j, { at, normal, uv, i }] of signs.entries()) {
+        for (const lower of [false, true]) {
+          const n = i + (lower ? 4 : 0), [u, v] = omePlateUv(names[j], lower);
+          expect([uv[n * 4], uv[n * 4 + 1]]).toEqual([u, v]);
+          const eye = at.clone().addScaledVector(normal, 12);
+          eye.y -= 4.6;
+          const right = new THREE.Vector3(normal.z, 0, -normal.x);
+          for (const u of [-0.59, 0, 0.59]) {
+            const target = at.clone().addScaledVector(right, u);
+            target.y += lower ? -0.23 : 0.23;
+            const dir = target.clone().sub(eye);
+            const d = dir.length();
+            const hit = new THREE.Raycaster(eye, dir.normalize()).intersectObjects(city)[0];
+            expect(Math.abs((hit?.distance ?? Infinity) - d)).toBeLessThan(0.001);
+          }
+        }
+
+        // The three southern lanes begin under the eastern lip.
+        // Follow their incoming connections until the lane takes over.
+        let error = Infinity, lane = -1;
+        for (const id of paths) {
+          const length = web.length[id], steps = Math.max(1, Math.ceil(length / 0.1));
+          for (let k = 0; k <= steps; k++) {
+            const [x, z, dx, dz] = tracks.pose(id, length * k / steps, 0, [0, 0, 0, 1]);
+            if (normal.x * dx + normal.z * dz > -0.9) continue;
+            const r = Math.hypot(at.x - x, at.z + z0 - z);
+            if (r < error) {
+              error = r;
+              lane = id < web.lanes ? id : web.to[id];
+            }
+          }
+        }
+        expect(error).toBeLessThan(0.10);
+        seen.add(lane);
+      }
+    }
+    expect(seen.size).toBe(10);
+    for (const m of city) m.geometry.dispose();
+    material.dispose();
+  }, 30000);
+
+  it('clears the body of a city bus on all ten lanes and their connecting turns', () => {
+    const { web, tracks, paths, sheet } = approaches();
+    const bus = TOWN.find(({ id }) => id === 'bus')!;
     const out = build(false, sheet.tiles[PER]!), { stops, parts } = out, l = bus.length / 2, w = bus.width / 2;
     addParts(out, {} as StreetOut, parts.filter((q) => q.t === PART.girder), () => 0, 0, () => {});
     const meshes = [out.solids, out.low].map((s) =>
