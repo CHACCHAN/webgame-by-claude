@@ -102,7 +102,7 @@ HEAD = dict(vertex=(0.0, 5.2, -2.6), axis=(0.0, -1.0, 0.62), length=4.9,
             front=[(0.0, 0.5), (0.15, 0.9), (0.35, 1.45), (0.55, 1.45), (0.75, 1.15), (0.9, 0.75), (1.0, 0.4)],
             back=[(0.0, 1.3), (0.15, 1.6), (0.35, 1.55), (0.55, 1.2), (0.75, 0.8), (0.9, 0.5), (1.0, 0.3)])
 # compound eyes (kidney shaped) on the head's upper sides: t range along the head axis, lateral position
-EYE = dict(t0=0.08, t1=0.56, depth=0.301)
+EYE = dict(t0=0.08, t1=0.56, depth=0.357)
 # Angular limits on the capsule from vertex to lower lobe, estimated from the USGS frontal view.
 EYE_ANGLES = [(0, 109, 118), (.08, 93, 149), (.20, 81, 161), (.36, 78, 163),
               (.43, 76, 159), (.48, 75, 149), (.53, 75, 134), (.62, 76, 121),

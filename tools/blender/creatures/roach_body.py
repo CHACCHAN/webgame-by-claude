@@ -507,8 +507,11 @@ def build_eye(side):
         rise = depth * curve * end_profile(u, .17, .18)
         return HF.surface(t, az, rise - .036)
 
+    # Concentrate the subdivisions on the visible cornea. Three chords close
+    # the underside, which lies within the opaque head capsule.
+    angles = [math.pi * (1 + j / 3) for j in range(3)] + [math.pi * j / 17 for j in range(17)]
     for u in ts:
-        rows.append(np.array([eye_point(u, math.pi * (1 + j / 10)) for j in range(20)]))
+        rows.append(np.array([eye_point(u, angle) for angle in angles]))
     part.loft(rows, LAYOUT['eye'], {'head': 1.0}, pole0=eye_point(0, math.pi / 2),
               pole1=eye_point(1, math.pi / 2), v_of=ts)
     return part
@@ -606,33 +609,42 @@ def build_antenna(side):
     pts += np.outer(1 - smoothstep(0, 3.0, s), origin - .13 * normal - pts[0])
     pts += np.outer(np.sin(np.clip(s / 1.28, 0, 1) * math.pi) ** 2, bend)
     tans = np.gradient(pts, axis=0)
-    # Three sections per flagellomere, including a waist at its proximal joint.
-    ss = [(v, 1.0) for v in (0, .14, .28, .52, .76, .97, 1.16, 1.22, 1.25, 1.31, 1.46, 1.65, 1.72)]
+    # Separate the stout scape and pedicel from the flagellum at the flexible joint.
+    # Far out on the taper, two rings show each joint without a third at subpixel scale.
+    stalk = [(v, 1.0) for v in (0, .14, .28, .52, .76, .97, 1.16, 1.22, 1.25, 1.31, 1.46, 1.65, 1.72)]
+    flag = []
     for i in range(A.ANTENNA['annuli']):
-        for f, r in ((0, .90), (.22, 1.0), (.77, 1.025)):
-            ss.append((A.flag_distance(i + f), r))
-    n = 7
-    rows, vv, ws = [], [], []
-    # parallel-transported frame
-    ref = np.array((0.0, 1.0, 0.0))
-    prevN = None
-    for sv, width in ss:
-        c = np.array([np.interp(sv, s, pts[:, k]) for k in range(3)])
-        t = unit([np.interp(sv, s, tans[:, k]) for k in range(3)])
-        if prevN is None:
-            N = unit(ref - np.dot(ref, t) * t)
-        else:
-            N = unit(prevN - np.dot(prevN, t) * t)
-        prevN = N
-        Bn = np.cross(t, N)
-        r = antenna_radius(sv) * width
+        profile = ((0, .90), (.22, 1), (.77, 1.025)) if i < 96 else ((0, .90), (.53, 1.025))
+        flag.extend((A.flag_distance(i + f), r) for f, r in profile)
+
+    def at(array, length):
+        return np.array([np.interp(length, s, array[:, k]) for k in range(3)])
+
+    u0, v0, u1, v1 = LAYOUT['antenna']
+    # Parallel transport keeps both the shaft and the narrow painted rims from twisting.
+    normal = np.array((0.0, 1.0, 0.0))
+    joint = A.FLAG_START
+    for sections, n, start, stop in ((stalk, 12, 0, joint), (flag, 8, joint, s[-1])):
+        rows, vv, ws = [], [], []
         th = np.arange(n) / n * 2 * math.pi
-        rows.append(c + np.outer(r * np.cos(th), N) + np.outer(r * np.sin(th), Bn))
-        vv.append(sv / s[-1])
-        ws.append(chain_weight(sv, ANT_BONES, names))
-    tip = pts[-1]
-    base = pts[0] - tans[0] * 0.25
-    part.loft(rows, LAYOUT['antenna'], lambda i, j: ws[i], pole0=base, pole1=tip, v_of=vv)
+        for j, (sv, width) in enumerate(sections):
+            c, t = at(pts, sv), unit(at(tans, sv))
+            normal = unit(normal - np.dot(normal, t) * t)
+            across = np.cross(t, normal)
+            r = antenna_radius(sv) * width
+            rows.append(c + np.outer(r * np.cos(th), normal) + np.outer(r * np.sin(th), across))
+            vv.append((sv - start) / (stop - start))
+            ws.append(chain_weight(sv, ANT_BONES, names))
+            if start == joint and j % 3 == 2 and j < 24:
+                # A few short sensilla along the basal flagellomeres as in the USGS frontal view.
+                out = normal * math.cos(j * 1.71) + across * math.sin(j * 1.71)
+                bristle(part, c + .84 * r * out, out + .68 * t, .117, .013,
+                        LAYOUT['seta'], ws[-1], side=t)
+        # Conceal the split between the two meshes under the pedicel.
+        foot = at(pts, start) - unit(at(tans, start)) * .086
+        tip = at(pts, stop) + unit(at(tans, stop)) * (.072 if stop == joint else 0)
+        rect = (u0, v0 + (v1 - v0) * start / s[-1], u1, v0 + (v1 - v0) * stop / s[-1])
+        part.loft(rows, rect, lambda i, j: ws[i], pole0=foot, pole1=tip, v_of=vv)
     return part
 
 

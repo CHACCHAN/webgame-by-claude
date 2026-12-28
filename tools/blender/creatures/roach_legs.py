@@ -165,7 +165,11 @@ def build_leg(k, fr):
         th = 2 * math.pi * (i + 0.3) / n_crown
         radial = X * math.cos(th) + Z * math.sin(th)
         base = o + Y * (0.97 * Lt) + radial * (r1 * 0.75)
-        spine(part, base, unit(radial * 0.67 + Y * 0.74), s1 * (0.63 + 0.34 * (i % 2)), 0.068, Y, sp_region,
+        # The ventral spur on the middle leg clears the ground as the ankle bends.
+        ln = s1 * (.63 + .34 * (i % 2))
+        if k == 2:
+            ln *= 1 - .078 * max(0, math.sin(th)) ** 2
+        spine(part, base, unit(radial * 0.67 + Y * 0.74), ln, 0.068, Y, sp_region,
               {bn('tibia'): 1.0})
     parts.append(part)
 
