@@ -67,7 +67,7 @@ def photo(key, path, samples, width):
     x, y, w, h = clicks.frame(key)
     key = key.lstrip('s')
     a, b, z, yaw, pitch, roll, f, (W, H) = solved[key]
-    rear = key in ('a08',)
+    rear = key in ('b21', 'a08', 'e52', 'e42', 't25', 't33')
     if rear:
         a, z, yaw = -a, -40 - z, yaw + math.pi
     d = Vector((math.sin(yaw) * math.cos(pitch), math.sin(pitch), math.cos(yaw) * math.cos(pitch)))

@@ -1,0 +1,357 @@
+// Run from frontend with node ../tools/blender/fitdata/tobu-early-face/check.cjs before-dir after-dir stock-dir [measurements-dir] [filename].
+// Exercise packed, meshopt-decoded triangles. All measurements are in the
+// local frame of the car, including the backward-facing cab.
+const path = require('node:path');
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+const lib = require('node:module').createRequire(path.resolve(__dirname, '../../../../frontend/package.json'));
+const { NodeIO } = lib('@gltf-transform/core');
+const { ALL_EXTENSIONS } = lib('@gltf-transform/extensions');
+const { MeshoptDecoder } = lib('meshoptimizer');
+const { dequantize } = lib('@gltf-transform/functions');
+const { pathToFileURL } = require('node:url');
+let Vector3, Matrix4, Triangle, Ray;
+
+
+async function read(io, file) {
+  const doc = await io.read(file);
+  await doc.transform(dequantize());
+  const root = doc.getRoot(), layout = {}, shapes = new Set(), cars = [];
+  const sizes = {}, uv = {};
+  for (const t of root.listTextures()) sizes[t.getName()] = t.getSize();
+  for (const parent of root.listNodes().filter(n => /^car[012]$/.test(n.getName()))) {
+    const tag = parent.getName(), mats = new Set(), faces = [];
+    layout[tag] = parent.getWorldMatrix();
+    let width = 0, height = 0, tip = 0;
+    for (const node of parent.listChildren()) {
+      const name = node.getName(), mesh = node.getMesh();
+      assert(name.startsWith(tag + '_') && mesh && !shapes.has(mesh), 'unique car mesh ' + name);
+      shapes.add(mesh);
+      const matrix = new Matrix4().fromArray(node.getMatrix());
+      const names = [];
+      for (const prim of mesh.listPrimitives()) {
+        const mat = prim.getMaterial().getName(), pos = prim.getAttribute('POSITION');
+        const ix = prim.getIndices(), points = [];
+        if (mat.endsWith('_cab_glass')) {
+          assert.equal(prim.getMaterial().getAlphaMode(), 'BLEND');
+          assert.equal(prim.getMaterial().getDoubleSided(), false);
+          assert(Math.abs(prim.getMaterial().getBaseColorFactor()[3]-(mat.startsWith('tb_') ? .385 : .59)) < .001);
+        }
+        const tex=prim.getAttribute('TEXCOORD_0');
+        if (tex) {
+          const range=uv[mat]??=[Infinity,-Infinity];
+          for (let j=0; j<tex.getCount();++j) {
+            const [u,v]=tex.getElement(j,[]);
+            range[0]=Math.min(range[0],u,v);
+            range[1]=Math.max(range[1],u,v);
+          }
+        }
+        names.push(mat);
+        mats.add(mat);
+        assert.equal(prim.getMode(), 4);
+        for (let j = 0; j < pos.getCount(); ++j) {
+          const p = new Vector3().fromArray(pos.getElement(j, [])).applyMatrix4(matrix);
+          assert(Number.isFinite(p.x + p.y + p.z));
+          width = Math.max(width, Math.abs(p.x));
+          height = Math.max(height, p.y);
+          tip = Math.max(tip, p.z);
+          points.push(p);
+        }
+        for (let i = 0; i < ix.getCount(); i += 3) {
+          const [p, q, r] = [0, 1, 2].map(k => points[ix.getScalar(i+k)]);
+          faces.push({ p, q, r, mat });
+        }
+      }
+      layout[name] = { parent: tag, materials: names.sort() };
+    }
+    cars[Number(tag[3])] = { faces, slots: mats.size, width, height, tip };
+  }
+  assert.equal(cars.length, 3);
+  assert.equal(root.listNodes().length, Object.keys(layout).length);
+  return { layout, cars, sizes, uv, tris: cars.reduce((n, c) => n + c.faces.length, 0), bytes: fs.statSync(file).size };
+}
+
+// Index just the region being probed in the plane perpendicular to the
+// ray. Cast along both sides. The optional predicate excludes a layer.
+function probe(faces, axis, sign, u0, u1, v0, v1) {
+  const dim = axis === 'z' ? 'x' : 'z';
+  const bins = new Map(), index = x => Math.floor(x/.04), key = (i, j) => i*4096+j;
+  for (const f of faces) {
+    const { p, q, r } = f;
+    if (Math.max(sign*p[axis], sign*q[axis], sign*r[axis]) < 0) continue;
+    const a = Math.max(u0, Math.min(p[dim], q[dim], r[dim])), b = Math.min(u1, Math.max(p[dim], q[dim], r[dim]));
+    const c = Math.max(v0, Math.min(p.y, q.y, r.y)), d = Math.min(v1, Math.max(p.y, q.y, r.y));
+    if (a > b || c > d) continue;
+    for (let i = index(a); i <= index(b); ++i) for (let j = index(c); j <= index(d); ++j) {
+      const k = key(i, j);
+      if (!bins.has(k)) bins.set(k, []);
+      bins.get(k).push(f);
+    }
+  }
+  const ray = new Ray(), hit = new Vector3();
+  ray.direction.set(0, 0, 0)[axis] = -sign;
+  ray.origin[axis] = 30*sign;
+  return (u, v, skip) => {
+    assert(u >= u0 && u <= u1 && v >= v0 && v <= v1);
+    ray.origin[dim] = u;
+    ray.origin.y = v;
+    let dist = Infinity, best;
+    for (const f of bins.get(key(index(u), index(v))) ?? []) {
+      if (skip && skip(f)) continue;
+      if (!ray.intersectTriangle(f.p, f.q, f.r, false, hit)) continue;
+      const t = 30 - sign*hit[axis];
+      if (t < dist) {
+        best = f;
+        dist = t;
+      }
+    }
+    return { face: best, depth: 30-dist };
+  };
+}
+
+const normal = f => Triangle.getNormal(f.p, f.q, f.r, new Vector3());
+// Local to each cab. The saved side positions are queried directly even
+// on car2, which is turned around by the root node.
+function model(file) {
+  const old = file.startsWith('tobu3'), tj = file.includes('-tj');
+  return {
+    old, extension: tj ? .13 : 0, hw: old || file.includes('isesaki') ? 1.385 : 1.4,
+    initial: old ? [[.825,1.435,.196,.116], [1.065,1.435,.2,.14]]
+      : [[.80,1.335,.14,.11,true], [1.02,1.335,.16,.11]],
+    proposed: old ? [[.824,1.455,.12,.095,true],[1.055,1.455,.13,.087]]
+      : [[.834,1.342,.105,.083,true], [1.07,1.342,.128,.083]],
+  };
+}
+
+function lamps(front, config, revised) {
+  // Same 15 mm lift and local basis as TrainModel.measureLenses.
+  const pairs = revised ? config.proposed : config.initial;
+  let rays=0, clearance=Infinity, clipped=0;
+  const target=[];
+  for (const s of [-1,1]) for (const [lamp,[x,y,w,h,round]] of pairs.entries()) {
+    const u = s*x;
+    const { face, depth } = front(u,y);
+    assert(depth > 9.45);
+    const exposed = face.mat.endsWith('_cab_glass');
+    const behind = front(u,y,f=>f.mat.endsWith('_cab_glass'));
+    target.push([u,y,face.mat,behind.face?.mat,+(1000*(depth-behind.depth)).toFixed(1)]);
+    if (revised) {
+      assert(exposed,'lamp cover '+[u,y,face.mat]);
+      assert(behind.face.mat.endsWith(lamp ? '_tail' : '_head'), 'lamp target '+target.at(-1));
+      assert(depth-behind.depth>.009 && depth-behind.depth<.079,'lamp well depth');
+    }
+    const n = normal(face);
+    if (n.z < 0) n.negate();
+    const c = new Vector3(u,y,depth).addScaledVector(n,.015);
+    const a = new Vector3(n.z,0,-n.x).normalize();
+    const b = new Vector3().crossVectors(n,a);
+    for (let j=-24; j<=24; ++j) for (let k=-24; k<=24; ++k) {
+      if (round && j*j+k*k>24*24) continue;
+      const p = c.clone().addScaledVector(a,j*w/48).addScaledVector(b,k*h/48);
+      const d = p.z-front(p.x,p.y).depth;
+      if (d<=0) clipped++;
+      clearance = Math.min(clearance,d);
+      rays++;
+    }
+  }
+  const report = {rays,clipped,mm:+(clearance*1000).toFixed(3), target};
+  if (revised && clearance <= 0) process.exitCode=1;
+  return report;
+}
+
+// Rectangles lying wholly inside the physical panes, including the
+// through-door window. Oblique rays also run beyond the rubber below.
+function windows(old) {
+  return old ? [
+    [-1.218,-.546,2.077,3.245],[-.166,.166,2.078,2.862],[.546,1.218,2.077,3.245],
+  ] : [
+    [-1.174,-.706,2.144,3.246],[-.487,1.158,2.144,3.246],
+  ];
+}
+
+function glazings(car, config) {
+  const glass = car.faces.filter(f => f.mat.endsWith('_cab_glass'));
+  const depth = probe(glass,'z',1,-1.3,1.3,1.7,3.55);
+  const exterior = f=>normal(f).z>0;
+  let samples=0, nearest=Infinity, farthest=0;
+  for (const [left,right,lo,hi] of windows(config.old)) {
+    for (let j=0; j<149; ++j) {
+      const y=lo+(hi-lo)*(j+.55)/149;
+      for (let i=0; i<193; ++i) {
+        const x=left+(right-left)*(i+.37)/193;
+        const a=depth(x,y), b=depth(x,y,exterior), thickness=a.depth-b.depth;
+        assert(a.face && exterior(a.face) && b.face && !exterior(b.face), 'glass winding '+[x,y]);
+        assert(thickness>0,'inside-out pane at '+[x,y]);
+        samples++;
+        nearest=Math.min(nearest,thickness);
+        farthest=Math.max(farthest,thickness);
+      }
+    }
+  }
+  console.log('front glazing',{samples,nearest,farthest});
+  if (nearest<.011 || farthest>.0175) process.exitCode=1;
+}
+
+function oblique(car, config) {
+  let rays=0, holes=0;
+  // Probe the edge of every window, the full frame, the reveal and
+  // painted body. Exclude the interior and fittings behind the glass.
+  const {old,extension}=config;
+  const skin=car.faces.filter(f =>
+    /_(cab_glass|face|sill|jamb|black|chrome|frame|rubber|roof)$/.test(f.mat) &&
+    Math.min(f.p.z,f.q.z,f.r.z)>9.335+extension && Math.max(f.p.y,f.q.y,f.r.y)>1.65);
+  for (const [sx,sy] of [[0,0],[.8,0],[-.8,0],[0,.54],[0,-.54]]) {
+    const shift=v=>new Vector3(v.x-sx*(v.z-10),v.y-sy*(v.z-10),v.z);
+    const test=probe(skin.map(f=>({p:shift(f.p),q:shift(f.q),r:shift(f.r),mat:f.mat})),
+      'z',1,-2.,2.,1.50,3.95);
+    function across(x,y,dx,dy) {
+      const z=old ? 9.789-.029*x*x : 9.742-.029*x*x-.016*(y-2)+extension;
+      const p=shift({x,y,z});
+      for (let j=-62;j<=62;++j) {
+        const w=j*.00083+.000037;
+        const r=test(p.x+w*dx,p.y+w*dy);
+        if (r.depth<z-.091) {
+          if (holes<4) console.log('seal gap',{sx,sy,x,y,w,hit:r.face?.mat,depth:r.depth,z});
+          holes++;
+        }
+        rays++;
+      }
+    }
+    for (const [left,right,lo,hi] of windows(old)) {
+      for (let i=0;i<283;++i) {
+        const t=(i+.17)/283, y=lo+(hi-lo)*t, x=left+(right-left)*t;
+        across(left-.032,y,1,0);
+        across(right+.032,y,1,0);
+        across(x,lo-.037,0,1);
+        across(x,hi+.061,0,1);
+      }
+    }
+  }
+  console.log('seals',{rays,holes});
+  if (holes) process.exitCode=1;
+}
+
+function sideCheck(car, driving, config) {
+  let total=0, holes=0;
+  const {hw, extension, old}=config;
+  for (const s of [-1,1]) {
+    const side=probe(car.faces,'x',s,-9.7,9.7,.99,3.38);
+    const limit=driving?9.355+extension:9.683;
+    for (let z=-9.68117;z<limit;z+=.00483) for (let y=1.01523;y<3.335;y+=.00617) {
+      const h=side(z,y);
+      if (h.depth<hw-.049) {
+        if (holes<3) console.log('side gap',[s,z,y,h.depth,h.face?.mat]);
+        holes++;
+      }
+      total++;
+    }
+    const pitch=old?4.82:4.835;
+    for (const z of [-1.5,-.5,.5,1.5].map(i=>i*pitch)) for (const k of [-1,1]) {
+      assert(Math.abs(side(z+k*.335,2.633).depth-hw+.042)<.002);
+      assert(Math.abs(side(z+k*.708,2.58).depth-hw)<.003);
+    }
+    if (driving) {
+      const crew=side(8.903+extension,2.419);
+      assert(crew.face.mat.endsWith('_cab_glass') && Math.abs(crew.depth-hw+.033)<.002);
+    }
+  }
+  console.log('sides',{total,holes});
+  if (holes) process.exitCode=1;
+  return total;
+}
+
+function frontEnd(car, config) {
+  const test=probe(car.faces,'z',1,-1.44,1.44,.16,3.644);
+  console.log('current lenses',lamps(test,config,false),'aligned lenses',lamps(test,config,true));
+  glazings(car,config);
+  let rays=0, holes=0, hits=0;
+  for (let x=-1.30847;x<1.308;x+=.0021) for (let y=1.12349;y<3.327;y+=.00183) {
+    const h=test(x,y);
+    if (h.depth < 9.49+config.extension) {
+      if (holes<4) console.log('front gap',{x,y,depth:h.depth,material:h.face?.mat});
+      holes++;
+    }
+    if (h.face?.mat.endsWith('_under')) hits++;
+    rays++;
+  }
+  console.log('front',{rays,holes,hits});
+  if (holes || hits) process.exitCode=1;
+  oblique(car,config);
+}
+
+function positions(car) {
+  const result={};
+  for (const f of car.faces) for (const v of [f.p,f.q,f.r]) {
+    if (v.z<9.31 || v.y<.1 || v.y>3.8) continue;
+    const bucket=result[f.mat]??=new Set();
+    bucket.add(JSON.stringify(v.toArray()));
+  }
+  return Object.fromEntries(Object.entries(result).map(([m,pts])=>[m,[...pts].map(p=>JSON.parse(p))]));
+}
+
+async function compare(a,b,stock,out,filter) {
+  const three=path.join(path.dirname(lib.resolve('three')),'three.module.js');
+  ({ Vector3,Matrix4,Triangle,Ray }=await import(pathToFileURL(three).href));
+  await MeshoptDecoder.ready;
+  const io=new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
+  let bytesSum=0,trisSum=0,sides=0;
+  const files=['tobu30000.glb','tobu30000-isesaki.glb','tobu50000.glb','tobu50000-isesaki.glb','tobu50000-tj.glb'];
+  if (filter) assert(files.includes(filter));
+  if (out) fs.mkdirSync(out,{recursive:true});
+  for (const file of files) {
+    if (filter && file!==filter) continue;
+    const config=model(file);
+    const before=await read(io,path.join(a,file)),after=await read(io,path.join(b,file));
+    const { bytes,tris,cars,sizes }=after;
+    const first=await read(io,path.join(stock,file));
+    console.log(file, 'bytes',bytes,'ratios',bytes/before.bytes,bytes/first.bytes,
+      'triangles',tris,'ratios',tris/before.tris,tris/first.tris);
+    console.log('textures',sizes);
+    const repeat=d=>Object.keys(d.uv).filter(k=>d.uv[k][0]<-.00001 || d.uv[k][1]>1.00001);
+    console.log('tiled before',repeat(before),'after',repeat(after));
+    if (out) fs.writeFileSync(path.join(out,file+'.json'),
+      JSON.stringify([0,2].map(i=>({before:positions(before.cars[i]),after:positions(cars[i])}))));
+    for (const [k,v] of Object.entries(after.uv)) {
+      if (/_(side|face|led|decal)$/.test(k)) assert(v[0]>=-.0001 && v[1]<=1.0001, 'atlas wrap '+k+' '+v);
+    }
+    bytesSum+=bytes;
+    trisSum+=tris;
+    const all=d=>new Set(Object.values(d.layout).flatMap(x=>x.materials??[]));
+    const mats=all(after);
+    for (const m of all(before)) if (!mats.has(m)) {
+      console.error(file+' lost '+m);
+      process.exitCode=1;
+    }
+    for (const [name,previous] of Object.entries(before.layout)) {
+      const actual=after.layout[name];
+      if (Array.isArray(previous)) assert.deepEqual(actual,previous);
+      else assert.equal(actual.parent,previous.parent);
+    }
+    assert.deepEqual(Object.keys(before.layout).sort(),Object.keys(after.layout).sort());
+    for (const [id,[w,h]] of Object.entries(sizes)) {
+      if (id.includes('side')) assert(w<=4096 && h<=1100);
+      else if (id==='led') {
+        assert.deepEqual([w,h],before.sizes[id]); // pre-existing long route display
+        assert(w<=4096 && w*h<=2048**2);
+      } else assert(w<=2048 && h<=2048);
+    }
+    assert(bytes<=first.bytes*1.5 && tris<=first.tris*1.5);
+    assert(bytes<=before.bytes*1.5 && tris<=before.tris*1.5);
+    for (const [i,car] of cars.entries()) {
+      const {slots,width,height,tip}=car;
+      console.log(i,slots,'materials',car.faces.length,'triangles',{width,height,tip});
+      const widest=car.faces.find(f=>[f.p,f.q,f.r].some(v=>Math.abs(v.x)===width));
+      console.log('outermost',widest.mat,widest.p.toArray(),'before',before.cars[i].width);
+      assert(slots<=30 && width<config.hw+.06);
+      assert(Math.abs(height-before.cars[i].height)<.002);
+      if (i!==1) {
+        assert(Math.abs(tip-10.10-config.extension)<.002);
+        frontEnd(car,config);
+      }
+      sides+=sideCheck(car,i!==1,config);
+    }
+  }
+  console.log('total',{bytesSum,trisSum,sides});
+}
+
+compare(...process.argv.slice(2)).catch(e=>{ console.error(e); process.exitCode=1; });
