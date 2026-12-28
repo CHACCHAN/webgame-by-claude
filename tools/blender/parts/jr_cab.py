@@ -631,7 +631,7 @@ class Cab:
         for i, a in enumerate(seq(-hw, hw, count*2)):
             depth = .0183 if i % 2 else .0168
             row = [self.point(x+a, y+b, depth-.0014*(b/hh)**2)
-                   for b in (-hh, -.55*hh, 0., .55*hh, hh)]
+                   for b in (-hh, 0., hh)]
             if previous:
                 joint(self.part, previous, row, self.p+material, smooth=False, closed=False)
             previous = row
@@ -640,8 +640,9 @@ class Cab:
             for i in range(5):
                 a = x+(i-2)*.017
                 b = y+edge*(h/2-.010)
-                self.part.beam(self.p+'sill', self.point(a-.004, b, .012),
-                               self.point(a+.004, b, .012), .002, .002)
+                # The stamped 8 x 2 mm ticks need only their outer face.
+                sheet(self.part, [self.point(a+u,b+v,.013) for u,v in
+                      ((-.004,-.001), (.004,-.001), (.004,.001), (-.004,.001))], self.p+'sill')
 
     def lamps(self):
         """Twin rectangular lights at waist level, except for the

@@ -39,6 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
 import train_kit as K
+import jr_budget  # noqa: E402
 import jr_pilot
 import jr_cab_side  # noqa: E402
 
@@ -195,9 +196,9 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     n = tris(gear)
     if UF is not None:
         if cab:
-            UF.underfloor_tc(gear, car='E230' if flip else 'E231')
+            UF.underfloor_tc(gear, car='E230' if flip else 'E231', flat_shutters=True)
         else:
-            UF.underfloor_m(gear)
+            UF.underfloor_m(gear, flat_shutters=True)
     else:
         gear.box('ph_grey', -1.2, 1.2, 0.45, 0.98, -4.6, 4.6)
     count['underfloor'] = tris(gear) - n
@@ -205,9 +206,9 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
         if BG is not None:
             if cab:
-                BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing)
+                BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing, compact=True)
             else:
-                BG.bogie(gear, zc, 'DT61G', facing=facing)
+                BG.bogie(gear, zc, 'DT61G', facing=facing, compact=True)
         else:
             _ph_bogie(gear, zc)
     count['bogies'] = tris(gear) - n
@@ -230,6 +231,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     mats = _mats_view(m.mats)
     body.build(root, mats)
     gear.build(root, mats)
+    count.update(jr_budget.slim(root))
     print(f'TRIS {name}: {sum(count.values())} ' + ' '.join(f'{k} {v}' for k, v in count.items()))
     return root
 

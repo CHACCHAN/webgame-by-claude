@@ -451,9 +451,7 @@ def paint_side(kind, variant='boso', w=4096, h=512):
             sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.84, 0.065)
             cv.paint(cv.cover(sd), RUBBER, 0.48, 0.0)
             T30._window_glass(cv, sd + 0.015, U, V, SIDE_GLASS)
-        inside = np.maximum(np.maximum(z0 - U, U - z1), np.maximum(SILL - V, V - DOOR_TOP))
-        for zl, wl in ((zd, 0.014), (z0 + 0.006, 0.010), (z1 - 0.006, 0.010)):
-            cv.paint(cv.cover(np.maximum(np.abs(U - zl) - wl / 2, inside)), RUBBER, 0.55, 0.0)
+        # Opaque door stops and seals are part of the model.
     wins = [(zb - BAY_W / 2, zb + BAY_W / 2, 2) for zb in BAYS] + [(-END_WIN[1], -END_WIN[0], 1)]
     if not cab:
         wins.append((END_WIN[0], END_WIN[1], 1))
@@ -573,26 +571,16 @@ def add_materials(m, tex_dir, variant='boso'):
     m.mats['kb_frame'] = m.add('j9_frame', '#3a3a3c', metallic=0.3, roughness=0.5)
     m.mats['kb_bellows'] = m.mats['j9_bellows']
 
-    # Build side atlas: [cab (512), middle (512), decal strip (128)] so side JR decals read left-to-right on BOTH sides!
+    # Retain the atlas dimensions, including the 96 pixel gutter at the
+    # top. The saloon shader treats any dark motif on this material as
+    # a window. The solid JR emblem is therefore on the face atlas.
     sides = {k: paint_side(k, variant) for k in ('cab', 'middle')}
     W, hs = sides['cab'].w, sides['cab'].h
-    blocks = {
-        'cab': _jr_decal_block(sides['cab'], 6.36, 2.38, .30),
-    }
-    sh = max(96, max(b[0].shape[0] for b in blocks.values()) + 8)
-    H = 2 * hs + sh
+    sh = 96
+    H = 2*hs + sh
     strip_rgb = np.zeros((sh, W, 3), np.float32)
-    strip_rough = np.full((sh, W), 0.34, np.float32)
-    strip_metal = np.full((sh, W), 0.90, np.float32)
-    JR_DECAL.clear()
-    c0 = 16
-    for kind, (rgb, rough, metal, ext) in blocks.items():
-        rh, rw = rgb.shape[:2]
-        strip_rgb[:rh, c0:c0 + rw] = rgb
-        strip_rough[:rh, c0:c0 + rw] = rough
-        strip_metal[:rh, c0:c0 + rw] = metal
-        JR_DECAL[kind] = ((c0 / W, (c0 + rw) / W, 2 * hs / H, (2 * hs + rh) / H), ext)
-        c0 += rw + 32
+    strip_rough = np.full((sh, W), .34, np.float32)
+    strip_metal = np.full((sh, W), .90, np.float32)
     SIDE_ATLAS['cab'] = (0.0, hs / H)
     SIDE_ATLAS['middle'] = (hs / H, hs / H)
 
@@ -603,7 +591,24 @@ def add_materials(m, tex_dir, variant='boso'):
     img, mr = cv.image('j9_side', os.path.join(tex_dir, 'side.png'))
     m.mats['j9_side'] = BD.textured_material('j9_side', img, mr)
 
-    cv = paint_face(Body('cab'), variant)
+    cab = Body('cab')
+    cv = paint_face(cab, variant)
+    # Spare area inside the physical windscreen cutout, well clear of
+    # the set number and the sun visors. Preserve the original paint,
+    # grain, fitted location and orientation on each side of each cab.
+    rgb, rough, metal, extent = _jr_decal_block(sides['cab'], 6.36, 2.38, .30)
+    rh, rw = rgb.shape[:2]
+    u, v = cab.face_uv(-.795, 2.506)
+    a, b = round(u*cv.w), round(v*cv.h)
+    # Continue the surrounding stainless colour into the unused texels,
+    # so a minified or filtered decal cannot acquire a black edge.
+    guard = 14
+    pad = [(guard, guard)]*2
+    dest = np.s_[b-guard:b+rh+guard, a-guard:a+rw+guard]
+    cv.rgb[dest] = np.pad(rgb, pad+[(0,0)], mode='edge')
+    cv.rough[dest] = np.pad(rough, pad, mode='edge')
+    cv.metal[dest] = np.pad(metal, pad, mode='edge')
+    JR_DECAL['cab'] = ((a/cv.w, (a+rw)/cv.w, b/cv.h, (b+rh)/cv.h), extent)
     img, mr = cv.image('j9_face', os.path.join(tex_dir, 'face.png'))
     m.mats['j9_face'] = BD.textured_material('j9_face', img, mr)
 
@@ -639,7 +644,7 @@ def side_fittings(part, boxes, kind):
             pts = [(x, y0, z0), (x, y0, z1), (x, y1, z1), (x, y1, z0)]
             ua, ub = (u0, u1) if side < 0 else (u1, u0)
             uvs = [(ua, v0), (ub, v0), (ub, v1), (ua, v1)]
-            part.face_uv(pts, 'j9_side', uvs, smooth=False, out=(side, 0, 0))
+            part.face_uv(pts, 'j9_face', uvs, smooth=False, out=(side, 0, 0))
     for side in (-1, 1):
         x = side * HW
         zc, yc, w, h = SIDE_SIGN

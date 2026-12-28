@@ -41,7 +41,7 @@ async function main() {
         img.src = url;
         return img.decode();
       })), links);
-      await page.screenshot({ path:path.join(dir, 'review-'+width+'.png'), fullPage:true });
+      await page.screenshot({ path:path.join(dir, 'review-'+width+'.png'), fullPage:true, timeout:120000 });
       let count = 0;
       for (const [name, n] of [['実機',224], ['実車',photos], ['造形',photos+51], ['画質',224], ['描画方式',224], ['照明案',38], ['後退',6]]) {
         await button(name).click();

@@ -78,7 +78,16 @@ def recess(part, body, prefix, edge, side, a, b, win, depth):
 def stile(part, mat, side, edge, a, b, y0, y1, inner, outer):
     """Extrude a stile around the lower bend of the wide sides."""
     prev = None
-    for y in [y0] + [h for h in (1.25, 1.42, 1.54, 1.68, 1.80) if y0 < h < y1] + [y1]:
+    # Straight 209 sides and the inclined 800 series walls need no
+    # intermediate vertices above the lower roll. Preserve each break in
+    # the six-centimetre roll of the wide cars.
+    steps = [y0] + [h for h in (1.12, 1.25, 1.42, 1.54, 1.68, 1.80) if y0 < h < y1] + [y1]
+    for i in reversed(range(1, len(steps)-1)):
+        lo, y, hi = steps[i-1:i+2]
+        linear = edge(lo)+(edge(hi)-edge(lo))*(y-lo)/(hi-lo)
+        if abs(edge(y)-linear)<.0001:
+            del steps[i]
+    for y in steps:
         x = side*(edge(y)+outer)
         back = side*(edge(y)+inner)
         row = [(back, y, a), (x, y, a), (x, y, b), (back, y, b)]

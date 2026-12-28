@@ -655,9 +655,7 @@ def paint_side(kind, w=4096, h=512):
             cv.paint(cv.cover(sd) * inside, GASKET, 0.45, 0.0)
             cv.paint(cv.cover(sd + 0.020) * inside, SIDE_GLASS, 0.05, 0.0)
             _line(cv, U, V, z=zd + s * (DOOR_W / 2 - 0.05), w=0.004, lo=SILL + 0.06, hi=DOOR_TOP - 0.06, colour=(0.85, 0.85, 0.85), alpha=0.5, rough=0.25)
-        for zl, wl in ((zd, 0.012), (zd - DOOR_W / 2 + 0.008, 0.016), (zd + DOOR_W / 2 - 0.008, 0.016)):
-            sd = np.maximum(np.abs(U - zl) - wl / 2, np.maximum(SILL - V, V - DOOR_TOP))
-            cv.paint(cv.cover(sd), GASKET, 0.6, 0.0)
+        # The door stops and seals are separate, opaque fittings.
         for zz in (zd - DOOR_W / 2 - 0.10, zd + DOOR_W / 2 + 0.10):
             _vdots(cv, U, V, zz, 1.95, 2.95)
         # the door button for the half-automatic doors (寒冷地仕様): a small plate beside the opening

@@ -13,6 +13,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
 import train_kit as K  # noqa: E402
+import jr_budget  # noqa: E402
 import jr_pilot  # noqa: E402
 import jr_cab_side  # noqa: E402
 import jr209_body as BD  # noqa: E402
@@ -103,16 +104,16 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     count['roof'] = tris(gear) - n
     n = tris(gear)
     if cab:
-        UF.underfloor_tc(gear, car='E230' if flip else 'E231')
+        UF.underfloor_tc(gear, car='E230' if flip else 'E231', flat_shutters=True)
     else:
-        UF.underfloor_m(gear)
+        UF.underfloor_m(gear, flat_shutters=True)
     count['underfloor'] = tris(gear) - n
     n = tris(gear)
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
         if cab:
-            BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing)
+            BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing, compact=True)
         else:
-            BG.bogie(gear, zc, 'DT61G', facing=facing)
+            BG.bogie(gear, zc, 'DT61G', facing=facing, compact=True)
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if cab:
@@ -130,6 +131,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     merge_slots(gear, GEAR_MERGE)
     body.build(root, m.mats)
     gear.build(root, m.mats)
+    count.update(jr_budget.slim(root))
     mats = {s.material.name for o in root.children for s in o.material_slots if s.material}
     print(f'TRIS {name}: {sum(count.values())} ' + ' '.join(f'{k} {v}' for k, v in count.items()) + f' (materials {len(mats)})')
     return root

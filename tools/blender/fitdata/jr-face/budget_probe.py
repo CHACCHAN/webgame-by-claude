@@ -17,7 +17,10 @@ elif variant in ('boso','nambu'):
 else:
     import e231
 
-import jr_budget
-
-for c in range(3):
-    jr_budget.report(bpy.data.objects['car'+str(c)])
+total = 0
+for i in range(3):
+    car = bpy.data.objects['car'+str(i)]
+    tris = sum(len(obj.data.loop_triangles) for obj in car.children)
+    total += tris
+    print("JR-FACE", variant, i, tris, flush=True)
+print('JR-FACE', variant, 'total', total, flush=True)

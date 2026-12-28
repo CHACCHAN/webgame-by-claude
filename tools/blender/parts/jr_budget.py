@@ -1,5 +1,5 @@
 """Visibility and triangle accounting for E231 / 209 only."""
-import collections
+import bmesh
 import math
 
 from mathutils import Vector
@@ -30,7 +30,48 @@ def _exposed(p, bvh, directions):
     return False
 
 
-def report(root):
+def _return(f):
+    """Return on the edge of a hole in the arch. A thin punched sheet
+    without the 6 mm returns leaves the outline and liner at full resolution.
+    Keep the holes in the vertical walls at their original depth.
+    """
+    if len(f.verts) != 4:
+        return False
+    n = 0
+    for e in f.edges:
+        d = e.verts[1].co - e.verts[0].co
+        if abs(d.x)<1e-6 and abs(d.y)<1e-6 and abs(abs(d.z)-.006)<1e-6:
+            n += 1
+    return n == 2
+
+
+def _candidates(obj, bm):
+    body = obj.name.endswith('_body')
+    for face in bm.faces:
+        p = face.calc_center_median()
+        mat = obj.data.materials[face.material_index].name
+        if body:
+            # Avoid nose, skirts, light slots, roof and passenger
+            # windows. Only small solid fittings buried in the side skin.
+            if abs(p.y)<9.58 and abs(p.x)>1.27 and 1.02<p.z<3.10 and mat.endswith(
+                    ('_sill', '_chrome', '_steel', '_jamb', '_black', '_frame', '_end')):
+                yield face, p, False
+        elif p.z<1.04:
+            # Keep the inter-car cable runs complete. The coupler is
+            # allowed to lose its buried faces, but not the jumper rings.
+            # The wheel treads, web and flanges are part of the low
+            # silhouette even where the side frame hides them.
+            wheel = .49 < abs(p.x) < .625 and 5.3 < abs(p.y) < 8.55
+            if not wheel and not (abs(p.y)>9.49 and abs(p.x)>.60):
+                yield face, p, False
+        elif mat in ('er_ac','er_light') and abs(p.y)<3 and p.z>3.77 and _return(face):
+            yield face, p, True
+
+
+def slim(root):
+    """Both trucks are rigid children of the car. Use each car's local
+    space, independent of its neighbours and position on the track.
+    """
     vertices, faces = [], []
     for obj in root.children:
         me = obj.data
@@ -43,25 +84,20 @@ def report(root):
             faces.append(tuple(i+base for i in f.vertices))
     bvh = BVHTree.FromPolygons(vertices, faces)
     dirs = tuple(_axes())
+    savings = dict(thin=0, covered=0)
     for obj in root.children:
-        count = collections.defaultdict(lambda: [0, 0, 0, 0])
-        me = obj.data
-        for f in me.polygons:
-            mat = me.materials[f.material_index].name
-            p = f.center
-            label = 'roof' if p.z > 3.6 else 'gear' if p.z < 1.05 else 'shell'
-            tally = count[label+' '+mat]
-            size = len(f.vertices)-2
-            tally[0] += size
-            if label == 'shell' and (abs(p.y) > 9.3 or abs(p.x)<1.27):
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        remove = []
+        for f, p, thin in _candidates(obj, bm):
+            if not thin and (_exposed(p, bvh, dirs)
+                             or any(_exposed(v.co.lerp(p,.12), bvh, dirs) for v in f.verts)):
                 continue
-            if not _exposed(p, bvh, dirs):
-                tally[1] += size
-                if all(not _exposed(me.vertices[i].co.lerp(p, .09), bvh, dirs) for i in f.vertices):
-                    tally[2] += size
-            if label == 'roof' and len(f.vertices) == 4:
-                a, b, c, d = (me.vertices[i].co for i in f.vertices)
-                if any(abs((u-v).length-.006) < 1e-6 for u,v in ((a,b), (b,c), (c,d), (d,a))):
-                    tally[3] += size
-        for key in sorted(count):
-            print('JR-FACE', obj.name, key, *count[key], flush=True)
+            remove.append(f)
+            savings['thin' if thin else 'covered'] -= len(f.verts)-2
+        bmesh.ops.delete(bm, geom=remove, context='FACES')
+        bm.normal_update()
+        bm.to_mesh(obj.data)
+        bm.free()
+        obj.data.update()
+    return savings

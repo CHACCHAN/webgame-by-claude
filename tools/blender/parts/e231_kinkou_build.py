@@ -31,6 +31,7 @@ for _p in (os.path.dirname(_here), _here):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 import train_kit as K
+import jr_budget  # noqa: E402
 import jr_pilot
 import jr_cab_side  # noqa: E402
 import e231_kinkou_body as KB  # noqa: E402
@@ -146,16 +147,16 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     count['roof'] = _tris(gear) - n
     n = _tris(gear)
     if cab:
-        UF.underfloor_tc(gear, car='E230' if flip else 'E231')
+        UF.underfloor_tc(gear, car='E230' if flip else 'E231', flat_shutters=True)
     else:
-        UF.underfloor_m(gear)
+        UF.underfloor_m(gear, flat_shutters=True)
     count['underfloor'] = _tris(gear) - n
     n = _tris(gear)
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
         if cab:
-            BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing)
+            BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing, compact=True)
         else:
-            BG.bogie(gear, zc, 'DT61G', facing=facing)
+            BG.bogie(gear, zc, 'DT61G', facing=facing, compact=True)
     count['bogies'] = _tris(gear) - n
     n = _tris(gear)
     if cab:
@@ -170,6 +171,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     mats = _mats_view(m.mats)
     body.build(root, mats)
     gear.build(root, mats)
+    count.update(jr_budget.slim(root))
     print(f'TRIS {name}: {sum(count.values())} ' + ' '.join(f'{k} {v}' for k, v in count.items()))
     return root
 

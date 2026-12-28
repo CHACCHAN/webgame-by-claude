@@ -76,6 +76,37 @@ def lit_area(im):
     return sum(band.histogram()[90:]) / (band.width * band.height)
 
 
+def door_light(im, frame, route, former=False):
+    """Bright pixels on the opaque door seals and beside the first door.
+    Reproject each box around the actual fitted geometry of that version.
+    """
+    import numpy as np
+    camera = np.asarray(frame['camera']).reshape(4, 4).T
+    car = np.asarray(frame['cars'][0]).reshape(4, 4).T
+    view = np.linalg.solve(camera, car)
+    focal = im.height / (2*np.tan(np.radians(frame['fov']/2)))
+
+    def count(x, a, b, low, high):
+        corners = np.array([[-x,y,z,1.] for y in (low, high) for z in (a,b)])
+        points = (view @ corners.T).T
+        assert np.all(points[:,2] < 0)
+        pixels = points[:,:2]*[-focal,focal]/points[:,2:3] + [im.width/2,im.height/2]
+        lo, top = np.floor(pixels.min(axis=0)).astype(int)
+        hi, bottom = np.ceil(pixels.max(axis=0)).astype(int)
+        assert 0 <= lo < hi <= im.width and 0 <= top < bottom <= im.height
+        return sum(im.crop((lo,top,hi,bottom)).convert('L').histogram()[90:])
+
+    narrow = route in ('boso','nambu')
+    x = 1.40 if narrow else 1.387 if route=='tozai' else 1.475
+    z = (7.20 if former else 7.41) if narrow else (6.00 if former else 6.08) if route=='kinkou' else 6.96
+    mask = [count(x-.025, c-.054, c+.054, 2.077, 2.754) for c in (z-.65,z,z+.65)]
+    if narrow:
+        centre, base, size = (6.18, 2.20, .28) if former else (6.36, 2.38, .30)
+        extent = .81*size + .005
+        mask.append(count(1.403, centre-extent, centre+extent, base-.01, base+size+.01))
+    return mask
+
+
 def lamp_error(im, frame, end, side):
     """Compare the image with the centre of the revised 209 lamp.
     The cover is near z=9.818 and the game places the light 15 mm
@@ -143,6 +174,11 @@ def verify(root):
                         share = lit_area(im)
                         assert share > .015, (file, 'unlit windows', share)
                         bright.append(share)
+                        if name == 'night-door.jpg':
+                            leaks = door_light(im, p, route, folder == 'game-before')
+                            print(folder, route, 'seal and emblem leaks', leaks)
+                            if folder != 'game-before':
+                                assert not any(leaks), (file, leaks)
                 if name != 'garage.jpg':
                     expected = [1,1.5,1.5,1.5] if name.startswith('night-') else [.6,0,0,0]
                     assert p.get('lamps') == expected, (file, p.get('lamps'))
@@ -204,8 +240,10 @@ def game_sheet(root):
             ('tozai', '地下鉄東西線直通　非常扉、ワイパーと灯具', 'dawn-head'),
             ('kinkou', '上野東京ライン　上部の丸形灯具', 'dawn-upper'),
             ('boso', '房総色　磨いた窓枠と乗務員扉の奥行き', 'dawn-crew'),
+            ('boso', '房総色　夜間の客扉の合わせ目と社章', 'night-door'),
             ('nambu', '南武線　車間のほろとホース', 'dawn-gap')]:
-        rows.append((title, [(root/d/name/(stem+'.jpg'), None) for d in ('game-before', 'game-after')]))
+        crop = (788, 164, 1684, 668) if stem=='night-door' else None
+        rows.append((title, [(root/d/name/(stem+'.jpg'), crop) for d in ('game-before', 'game-after')]))
     sheet(root/'game.jpg', '先頭部と車間　／　ゲーム内比較', ['変更前　屋根改修済み', '改修案'], rows, 896, 504,
           'WebGPU　中画質　／　1920 × 1080　／　エドワーズ　　各組は同じカメラ、時刻、車両位置で撮影。')
 

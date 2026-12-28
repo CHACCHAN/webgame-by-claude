@@ -390,6 +390,20 @@ function sides(car, type, driving) {
       tests++;
     }
     trimDepth(side,type,doors,driving,trim);
+    if (type==='209' && driving) {
+      // Dark motifs on j9_side at window height are treated as saloon
+      // glass. The dark side emblem must remain on a different material.
+      for (const z of [6.145,6.36,6.57]) for (const y of [2.385,2.53,2.675]) {
+        const logo = side(z,y);
+        assert.equal(logo.face.mat, 'j9_face');
+        assert(Math.abs(logo.depth-1.403)<.0015);
+      }
+    }
+    for (const z of doors) {
+      for (const y of [2.085,2.25,2.715]) {
+        assert(side(z,y).face.mat.endsWith('_black'),'rubber seal '+[sign,y,z]);
+      }
+    }
     for (const z of doors) for (const step of [-1,1]) {
       const door = side(z+step*.312,2.50).depth;
       const post = side(z+step*.721,2.50).depth;
@@ -609,9 +623,26 @@ async function compare(stock,a,b,out,filter) {
     for (const [i,car] of cars.entries()) {
       const key = 'car'+i, prev = before.cars[i];
       assert.deepEqual(before.layout[key],after.layout[key]);
-      // The other rooftop, bogie and underfloor parts retain their own vertices.
+      // A thinner sheet around a punched opening loses the vertices
+      // beneath the skin. The compressor can also weld surviving points.
+      // Check both directions on untouched equipment and the complete
+      // wheel profile, and the one retained set on punched sheets.
       coverage(prev,car);
-      const delta = Math.max(match(prev.equipment,car.equipment), match(car.equipment,prev.equipment));
+      const stable = (source, all) => {
+        const out = new Map();
+        for (const [key,vs] of source) {
+          if (/\/er_(ac|light)$/.test(key) && !all) continue;
+          if (/\/er_/.test(key)) out.set(key,vs);
+          if (key.endsWith('/eb_wheel')) {
+            const wheels = vs.filter(([x])=>.49<Math.abs(x) && Math.abs(x)<.625);
+            assert(wheels.length >= 768,key+' wheel vertices');
+            out.set(key,wheels);
+          }
+        }
+        return out;
+      };
+      const delta = Math.max(match(stable(prev.equipment,false),car.equipment),
+        match(stable(car.equipment,true),prev.equipment));
       console.log('equipment mm',round(delta*1000));
       // Check through the old cab joint. The 209 joint now extends a further 130 mm.
       const joint = i===1 ? Infinity : type==='209' ? 9.34 : 9.30;

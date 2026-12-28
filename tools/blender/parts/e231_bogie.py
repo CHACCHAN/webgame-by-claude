@@ -95,7 +95,7 @@ SEGS_WHEEL = 24
 
 
 # ---------------------------------------------------------------- frame
-def _side_frame(acc):
+def _side_frame(acc, compact=False):
     """the +x side beam with its spring heads (both ends), the cross-beam bosses and the centre bracket"""
     x0, x1 = JX - FW / 2, JX + FW / 2
     h0, h1 = HEAD
@@ -128,29 +128,29 @@ def _side_frame(acc):
         prof = [(x1 - 0.005, 0.088), (x1 + 0.024, 0.086), (x1 + 0.024, 0.066), (x1 + 0.014, 0.0)]
         acc.put(_revolve(prof, (0, 0.62, zb), 'x', segs=14), 'frame', sharp=40, copies='both')
     # centre bracket plate with two slotted pads, its top block under the air spring
-    acc.put(_box(x1 - 0.005, x1 + 0.025, 0.53, 0.785, -0.115, 0.115, bevel=0.006), 'frame', sharp=40, copies='both')
+    acc.put(_box(x1 - 0.005, x1 + 0.025, 0.53, 0.785, -0.115, 0.115, bevel=0 if compact else 0.006), 'frame', sharp=40, copies='both')
     for dz in (-0.062, 0.062):
-        acc.put(_box(x1 + 0.025, x1 + 0.037, 0.565, 0.695, dz - 0.024, dz + 0.024, bevel=0.003), 'frame', sharp=40,
+        acc.put(_box(x1 + 0.025, x1 + 0.037, 0.565, 0.695, dz - 0.024, dz + 0.024, bevel=0 if compact else 0.003), 'frame', sharp=40,
                 copies='both')
         acc.put(_box(x1 + 0.036, x1 + 0.039, 0.59, 0.67, dz - 0.007, dz + 0.007), 'dark', sharp=40, copies='both')
-    acc.put(_box(JX - 0.15, JX + 0.15, 0.785, 0.80, -0.16, 0.16, bevel=0.004), 'frame', sharp=40, copies='both')
+    acc.put(_box(JX - 0.15, JX + 0.15, 0.785, 0.80, -0.16, 0.16, bevel=0 if compact else 0.004), 'frame', sharp=40, copies='both')
     # nameplate on the slope (one per side)
     acc.put(_box(x1, x1 + 0.006, 0.705, 0.765, 0.44, 0.58), 'rust', sharp=40, copies='both')
 
 
-def _cross_beams(acc):
+def _cross_beams(acc, compact=False):
     """the two transverse pipes, the bracket for the traction link and the lateral damper's seat"""
     for zb in (-0.245, 0.245):
         acc.put(_tube((-JX, 0.62, zb), (JX, 0.62, zb), 0.085, segs=12, caps=False), 'frame', sharp=50)
     # a box between the pipes on the centre line carries the lateral stops; link bracket on the −z pipe
     for s in (-1, 1):
-        acc.put(_box(s * 0.20 - 0.03, s * 0.20 + 0.03, 0.55, 0.69, -0.17, 0.17, bevel=0.006), 'frame', sharp=40)
-    acc.put(_box(0.10, 0.30, 0.50, 0.58, -0.30, -0.16, bevel=0.006), 'frame', sharp=40)
+        acc.put(_box(s * 0.20 - 0.03, s * 0.20 + 0.03, 0.55, 0.69, -0.17, 0.17, bevel=0 if compact else 0.006), 'frame', sharp=40)
+    acc.put(_box(0.10, 0.30, 0.50, 0.58, -0.30, -0.16, bevel=0 if compact else 0.006), 'frame', sharp=40)
 
 
-def _centre_pin(acc):
+def _centre_pin(acc, compact=False):
     """the body's centre pin (bolsterless), the traction link and the lateral damper"""
-    acc.put(_box(-0.14, 0.14, 0.50, 0.99, -0.10, 0.10, bevel=0.01), 'dark', sharp=40)
+    acc.put(_box(-0.14, 0.14, 0.50, 0.99, -0.10, 0.10, bevel=0 if compact else 0.01), 'dark', sharp=40)
     acc.put(_box(-0.22, 0.22, 0.95, 0.99, -0.16, 0.16), 'dark', sharp=40)
     # traction link with rubber-bushed eyes: from the pin's bottom to the bracket on the −z cross beam
     acc.put(_tube((0.20, 0.54, -0.05), (0.20, 0.54, -0.24), 0.026, segs=8), 'dark', sharp=50)
@@ -163,11 +163,15 @@ def _centre_pin(acc):
     acc.put(_box(0.80, JX - FW / 2, 0.50, 0.62, 0.00, 0.10), 'frame', sharp=40)
 
 
-def _air_spring(acc):
+def _air_spring(acc, compact=False):
     stack = [(0.792, 0.165), (0.806, 0.152), (0.818, 0.16), (0.832, 0.144), (0.846, 0.15), (0.856, 0.20)]
     bell = [(0.856, 0.20), (0.875, 0.29), (0.905, 0.330), (0.935, 0.322), (0.965, 0.29), (0.965, 0.30), (0.99, 0.30),
             (0.99, 0.0)]
-    acc.put(_revolve(stack + bell[1:], (JX, 0, 0), 'y', segs=16), 'rubber', sharp=60, copies='both')
+    if compact:
+        # The low plies lie behind the top of the side frame. Keep the
+        # bulge, seating circles and cap at their original heights.
+        stack = [stack[i] for i in (0, 3, 4, 5)]
+    acc.put(_revolve(stack + bell[1:], (JX, 0, 0), 'y', segs=12 if compact else 16), 'rubber', sharp=60, copies='both')
 
 
 def _body_brackets(acc):
@@ -295,11 +299,11 @@ def _wheelset(acc, za):
     acc.put(_tube((-(JX - 0.10), AXLE_Y, za), (JX - 0.10, AXLE_Y, za), 0.085, segs=12, caps=False), 'wheel', sharp=50)
 
 
-def _brake_unit(acc, za):
+def _brake_unit(acc, za, compact=False):
     """tread brake unit on the inner side of the +x wheel at axle za, hung from the side beam"""
     s = -1 if za > 0 else 1        # towards the bogie centre
     z_in, z_out = za + s * 0.66, za + s * 0.475
-    acc.put(_box(0.53, 0.86, 0.43, 0.57, min(z_in, z_out), max(z_in, z_out), bevel=0.012), 'dark', sharp=40,
+    acc.put(_box(0.53, 0.86, 0.43, 0.57, min(z_in, z_out), max(z_in, z_out), bevel=0 if compact else 0.012), 'dark', sharp=40,
             copies='both')
     acc.put(_tube((0.50, 0.50, za + s * 0.57), (0.53, 0.50, za + s * 0.57), 0.065, segs=10), 'dark', sharp=50,
             copies='both')
@@ -426,22 +430,22 @@ def _rod_frame(acc):
 
 
 # ---------------------------------------------------------------- the bogie
-def bogie(part, zc, kind, facing=1):
+def bogie(part, zc, kind, facing=1, *, compact=False):
     """one DT61G / TR246 / TR246M bogie centred at z = zc; returns the triangles added"""
     kind = kind.upper()
     assert kind in ('DT61G', 'TR246', 'TR246M'), kind
     motor = kind == 'DT61G'
     cab = kind == 'TR246M'
     acc = _Acc()
-    _side_frame(acc)
-    _cross_beams(acc)
+    _side_frame(acc, compact)
+    _cross_beams(acc, compact)
     _centre_pin(acc)
-    _air_spring(acc)
+    _air_spring(acc, compact)
     _body_brackets(acc)
     for za in (AXLE_Z, -AXLE_Z):
         _axle_box(acc, za, sensor=False)
         _wheelset(acc, za)
-        _brake_unit(acc, za)
+        _brake_unit(acc, za, compact)
         if motor:
             _drive(acc, za)
         else:
