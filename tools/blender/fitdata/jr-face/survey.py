@@ -4,6 +4,7 @@ in equivalent face-plane centimetres. See README.md for limitations.
 """
 import json
 import math
+import runpy
 import sys
 
 import numpy as np
@@ -90,4 +91,7 @@ if __name__ == '__main__':
         for key, frame in result.items():
             on_plane(key, frame)
     if '--keep' in sys.argv:
+        cad = runpy.run_path(str(HERE.parents[1]/'parts/jr_cab.py'))
+        sections = {key.lower(): cad[key] for key in ('LIGHTS', 'MASK', 'WIPERS')}
+        (HERE / 'sections.json').write_text(json.dumps(sections, indent=2)+'\n')
         (HERE / 'cameras.json').write_text(json.dumps(result, indent=2)+'\n')

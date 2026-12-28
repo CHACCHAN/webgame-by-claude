@@ -105,6 +105,21 @@
     "use": "東西線 K4 非常扉、ワイパー・下回りの照合"
   },
   {
+    "file": "j11.jpg",
+    "title": "File:JREast-E231-800-K6-20220712-112101.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:JREast-E231-800-K6-20220712-112101.jpg",
+    "author": "LERK",
+    "licence": "CC BY-SA 4.0",
+    "size": [
+      4032,
+      2268
+    ],
+    "date": "2022-07-12",
+    "focal_mm": null,
+    "equivalent_mm": null,
+    "use": "東西線 K6 別角度の前面・排障器照合"
+  },
+  {
     "file": "j16.jpg",
     "title": "File:JRE Series-E231-1000 S-13.jpg",
     "url": "https://commons.wikimedia.org/wiki/File:JRE_Series-E231-1000_S-13.jpg",
@@ -135,6 +150,21 @@
     "use": "近郊 K04 排障器・頭灯・電連を照合"
   },
   {
+    "file": "j18.jpg",
+    "title": "File:E231-1000 Series Kuha E231-8016 of JR East.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:E231-1000_Series_Kuha_E231-8016_of_JR_East.jpg",
+    "author": "Hyper Maniac Man",
+    "licence": "CC BY-SA 4.0",
+    "size": [
+      3648,
+      2736
+    ],
+    "date": "2017-11-13",
+    "focal_mm": 7.9,
+    "equivalent_mm": 44,
+    "use": "近郊クハE231-8016 左側面の戸口と小窓の独立照合（正面は見えない）"
+  },
+  {
     "file": "j24.jpg",
     "title": "File:209-2200 Naha52 inShitte20100920.jpg",
     "url": "https://commons.wikimedia.org/wiki/File:209-2200_Naha52_inShitte20100920.jpg",
@@ -150,6 +180,21 @@
     "use": "209系2200番台 南武線ナハ52 前面・乗務員ドア・帯"
   },
   {
+    "file": "j25.jpg",
+    "title": "File:209-2200 Naha54 inMinamiTama20100220.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:209-2200_Naha54_inMinamiTama20100220.jpg",
+    "author": "Rsa",
+    "licence": "CC BY-SA 3.0",
+    "size": [
+      2520,
+      2036
+    ],
+    "date": "2010-02-20",
+    "focal_mm": 21.3,
+    "equivalent_mm": 103,
+    "use": "南武線 ナハ54の再投影用"
+  },
+  {
     "file": "j28.jpg",
     "title": "File:Series209-2100.jpg",
     "url": "https://commons.wikimedia.org/wiki/File:Series209-2100.jpg",
@@ -163,5 +208,20 @@
     "focal_mm": 165,
     "equivalent_mm": 247,
     "use": "209系2100番台 房総マリC619 正面の帯、排障器、電連、灯具、桟"
+  },
+  {
+    "file": "j30.jpg",
+    "title": "File:209 KashimaLine KashimaJingu 20120923.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:209_KashimaLine_KashimaJingu_20120923.jpg",
+    "author": "Olegushka",
+    "licence": "CC BY-SA 4.0",
+    "size": [
+      4928,
+      3264
+    ],
+    "date": "2012-09-23",
+    "focal_mm": 22,
+    "equivalent_mm": 33,
+    "use": "房総C406 電連切欠き、尾灯と幕の独立照合"
   }
 ]

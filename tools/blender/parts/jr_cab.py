@@ -505,16 +505,16 @@ class Cab:
         x0, x1 = -1.288, -.549
         for x in (x0, x1):
             for dx, depth, width, mat in ((0., .006, .016, 'black'), (-.009, .007, .004, 'sill')):
-                self.panel(mat, (x+dx-width/2, x+dx+width/2, 1.153, 1.810), depth, nx=1, ny=8)
+                self.panel(mat, (x+dx-width/2, x+dx+width/2, 1.177, 1.810), depth, nx=1, ny=8)
         for a, b, d, mat in ((-.573, -.485, .009, 'black'), (-.564, -.555, .016, 'frame'),
                               (-.493, -.475, .013, 'under')):
             self.panel(mat, (a, b, 1.768, 3.529), d, nx=2, ny=13)
-        self.panel('black', (x0, x1, 1.143, 1.157), .008, nx=12)
-        self.panel('frame', (x0, x1, 1.155, 1.161), .011, nx=12)
+        self.panel('black', (x0, x1, 1.167, 1.181), .008, nx=12)
+        self.panel('frame', (x0, x1, 1.179, 1.185), .011, nx=12)
         self.panel('black', (x0+.014, x1, 3.038, 3.110), .012, nx=12)
         self.panel('frame', (x0+.014, x1, 3.089, 3.103), .018, nx=12)
         self.panel('frame', (-1.236, -.602, 2.180, 2.194), .017, nx=12)
-        for x in (-1.22, -.597, -.446, 1.203):
+        for x in (-1.22, -.597, -.446, .932):
             self.part.cylinder(self.p+'sill', self.point(x, 1.874, .006), .006, .010, axis='z', segments=8)
 
     def rim(self, cx, cy, width, height, radius, profile, *, circle=False, steps=4, cap=None):
@@ -552,6 +552,15 @@ class Cab:
             a, previous, last = b, inset, lift
         if cap:
             mat, lift = cap
+            # Ease the lens towards its optical centre. A triangle fan
+            # all the way out to the flange gives a spurious X reflection.
+            if mat in ('head', 'lamp', 'tail', 'cover'):
+                outer = a
+                for scale in (.90, .72, .49, .26):
+                    d = lift + (last-lift)*scale**3
+                    row = [self.point(cx+(x-cx)*scale, cy+(y-cy)*scale, d) for x, y, _ in outer]
+                    joint(self.part, a, row, self.p+mat)
+                    a = row
             c = self.point(cx, cy, lift)
             for i in range(len(a)):
                 sheet(self.part, [a[i-1], a[i], c], self.p+mat)
@@ -580,7 +589,19 @@ class Cab:
             a, b = x+sign*(w/2+.007), y-h/2
             self.part.beam(self.p+'sill', self.point(a, b+.019, .018),
                            self.point(a, b+h-.019, .018), .0025, .0035)
-        # Axial flutes catch light along one edge of the lens.
+        # Pressed ribs on the outer face of the reflector break up its
+        # daylight reflection. Leave a clear border inside the bezel.
+        hw, hh = w/2-.024, h/2-.024
+        count = 12 if head else 16
+        previous = None
+        for i, a in enumerate(seq(-hw, hw, count*2)):
+            depth = .0183 if i % 2 else .0168
+            row = [self.point(x+a, y+b, depth-.0014*(b/hh)**2)
+                   for b in (-hh, -.55*hh, 0., .55*hh, hh)]
+            if previous:
+                joint(self.part, previous, row, self.p+material, smooth=False, closed=False)
+            previous = row
+        # End marks above and below the fluted part.
         for edge in (-1, 1):
             for i in range(5):
                 a = x+(i-2)*.017
