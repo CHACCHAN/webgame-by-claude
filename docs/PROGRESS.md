@@ -5183,3 +5183,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - `frontend/tools/city-look.cjs` の `fov` 指定時は速度に依存する追走の画角を止め、視線が指定点に向くことを実測。画像のSHA-256とカメラ行列、縦画角、時計を記録する。入口と東口の `docs/realism/views/entrances.json` に16視点。
 - `frontend/tools/city/entrance-review.cjs` が新旧の位置・行列・時刻・画質と撮影記録を照合し、同名htmlから私用の比較ページを作る。実写をゲームや一覧には入れない。
 - node --checkで2スクリプト、ページ内JSの構文、16名重複なしを確認。新しい構図の新旧撮影、スマホ幅とPC幅での操作、一覧作成はこれから。
+
+## 2026-12-28　Astra　門と駅前を含めて街の重さを比較する準備
+
+- `frontend/tools/city/weigh.ts` は `--street` でランドマーク・標識・駅前・公園の経路を含めるようにした。これまでは門も案内板も省いた状態で集計していた。従来の集計方法も引数なしで残した。
+- `--audit` で同じタイルにある静的メッシュの三角形とバイト数、通行区分、高さ、壁、柱の足元と柱高を別々に記録。比較ページとともに `docs/SHINJUKU.md` に手順を追加した。構文と git diff --check 合格。型と実データ比較は未実行。

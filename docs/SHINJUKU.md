@@ -441,6 +441,28 @@ in `frontend`. This checks static tile meshes only. For the pictures use
 `SWIFTSHADER=1` selects bundled Chromium on WebGL 2 for a visual check. Use real
 hardware for timing.
 
+With both game builds, use the same new copy of the tools, same views and same
+clock. Run the previews one at a time. Point `URL` at the appropriate one and
+set `D` to a local directory outside Git. Keep screenshots in `$D/before/`
+and `$D/after/`, stdout in `$D/before1.log`, `$D/after1.log`, etc. Use
+`ONLY=ichiban,sakura` or `TOD=night` to split the capture. Then run the
+following from `frontend/` in the modelling container.
+
+```sh
+node tools/city/entrance-review.cjs "$D" --check
+node tools/city/entrance-review.cjs "$D" --sheets
+bun tools/city/weigh.ts -813,680 -694,715 -811,908 -811,886 -978,715 --street --audit
+```
+
+The first command matches the JPEGs to the logs, checks for identical projection,
+camera, time and detail, and tests `$D/review.html` at two widths. Open the file
+locally to compare the images. The second also writes two game-only sheets
+under `docs/visuals/city/`. The last reports static mesh size and collision
+data per changed tile, with an unchanged tile to the west as a control. Use the
+same script on both source trees, with and without `--ultra`. Post height can
+change while the footprint stays fixed. Geometry counts exclude instances and
+the separate screen batch. They do not measure frame time.
+
 ## 4. Rules for anything added
 
 1. **As it is there.** Sizes, places and colours as in Tokyo; signs and markings by 道路標識令; no real brand, shop or
