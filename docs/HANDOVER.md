@@ -67,10 +67,11 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 18:05 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。京急4401157d（配信9a20fe7f）gpu-errors WebGPU3回・GL2計4回0件、走行画面の目視へ。E235 59a63083 のPS33Hが69姿勢5037組接触0・腕間最小10.095mm。次は床下・台車ebcheck（旧583件中228交差）とd476ba19との差で容量を確認、実写と同じカメラで比較後に圧縮と夜の再撮影。E233 256ab428、東武新型3f5f5a55、L0 e784052b は前の夜を参考にしない。
+### Astra の欄（12-28 18:11 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。京急be4130b0まで、配信9a20fe7f。E235 1d6690f3 でPS33Hの69姿勢5037組交差0、床下台車は228件→4件。次は先頭車の桁を排障器の手前で止め、軸箱脇金具と輪縁を実写に合わせてebcheck2、GLB圧縮前後で実測値と照合。夜の再撮影はJR後にE233 256ab428、次いで東武新型3f5f5a55、L0 e784052b。旧夜は参考にしない。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/keikyu-face の tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}・配信GLB。e235-face の tools/blender/{e235.py,parts/e235_{body,side,roof,panto,bogie,underfloor}.py,fitdata/e235/}・e235*.glb。{keikyu-face,e235-face,e233-face,tobu-face,l0-nose}の各fitdata・進捗と確認シート。mainは引継書だけ、未統合・未公開。
+- **押さえているもの** : .claude/worktrees/e235-face の tools/blender/{e235.py,parts/e235_{body,side,roof,panto,bogie,underfloor}.py,fitdata/e235/}・e235*.glb。{e235-face,e233-face,tobu-face,l0-nose}の各fitdata・進捗と確認シート。mainは引継書だけ、未統合・未公開。
+- **京急** astra/keikyu-face be4130b0、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html 262組。
 - **Astra・JR顔** 18:11 UTC astra/jr-face 31f77588｜tools/blender/{e231*,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot,jr_budget},textures/e231/*/set_plate,fitdata/{jr-face,jr-roofs/check.cjs}}・7GLB・16-jr-face.jpg・進捗。小札と丸角を直した7編成を再圧縮、最大177,785三角形・3,500,440 B。復号21両・実写測点照合ck15/m4、続けて電車46件、ビルド→実機WebGPU再撮影と漏光計測。
 - **Astra・東武旧型顔** 18:09 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。cd1b3ba3（配信 b4ac4c95）。1920原寸で30000の乗務員室帯先端に斜めの点を発見。tobu35_cab.py・tobu30000_cab.py で重ね塗りを面分割に替え、配信GLBと実機を再確認。
 - **Astra・戦闘機** 18:08 UTC astra/f15-cockpit 2995143e。tools/blender/jets/{f15*.py,fitdata/f15-cockpit}、frontend/public/models/jets/f15*.glb、docs/visuals/edwards/{30-cockpit,31-skin-gear}.jpgと枝の進捗。前席4機を配信、縮退0。計器位置RMS3.73〜5.41mm（板幅640mm仮定）、26/26可視、輪郭誤差最大0.772px、照準0/660。次はCyclesで旧新10枚と実写比較、外装5画角の寸法検査・ビルド。Opusへ採用時parked.glb要焼き直し。昆虫astra/roach 349203f9、147件・両方式4色と飛翔・GPU3+1通過、歩行交差115/193→0、飛翔時に後翅の接触が残る。実写は同枝.devcontainer/data/review/roach-reference.jpg。
