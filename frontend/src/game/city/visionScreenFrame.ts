@@ -117,12 +117,12 @@ export function screenFrame(tall: Solids, s: Screen, x0: number, z0: number, win
     const [l, r] = extent(s), left = mount.slot === 0, right = mount.slot === 2;
     const a = l - (left ? 0.64 : 0), b = r + (right ? 0.64 : 0);
     // The top and bottom turn without a break. Black porcelain above the
-    // three screens, a deep silver drum with three joints, then a dark cap.
+    // three screens, a deep silver drum, then a dark cap. Let the existing
+    // panel finish resolve the joints even when narrower than a pixel.
     strip(a, b, -17.05, 25.14, -1.28, -0.38, GAP, SKIN | REAR);
     strip(a, b, -5.83, 7.13, -0.43, -0.094, CLOTH, SKIN);
     strip(a, b, 7.27, 19.17, -0.44, -0.16, SILVER, BASE | TOP);
     panel(l, r, 7.27, 19.17, -0.16, 9);
-    for (const h of [10.27, 13.27, 16.27]) strip(a, b, h, h + 0.035, 0, -0.12, GREY, FACE);
     // Two short names on the silver apron, readable from either approach.
     if (left || right) {
       const x = left ? l + 0.96 : r - 10.22;

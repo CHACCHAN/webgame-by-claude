@@ -2,10 +2,10 @@ import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, clamp, float, floor, fract, min, mix, mod, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { FACADE } from './facade';
-import { FILMS, FILM_CELL, SIGN_CELL, type Landmarks } from './landmarks';
+import { FILMS, FILM_CELL, FILM_PHASE, SIGN_CELL, type Landmarks } from './landmarks';
 import { lettering, panelsOf, type Lettering } from './entranceSigns';
 import { linear } from './mesh';
-import { RIBBON, extent, sections, type Screen } from './visionScreens';
+import { RIBBON, extent, sections, type Edge, type Screen } from './visionScreens';
 import { COURSES, DISPLAY } from './cinema';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -29,12 +29,15 @@ export class Visions {
     if (!marks.screens.length && !marks.gates.length && !marks.cinema) return;
     const pos: number[] = [], nor: number[] = [], at: number[] = [], cell: number[] = [], paper: number[] = [], ink: number[] = [], index: number[] = [];
     /** a picture w × h round (x, y, z), looking along n; `c`: 0 a film / 1 a sign, which one, its width, its height */
-    const face = (x: number, y: number, z: number, nx: number, nz: number, w: number, h: number, c: [number, number, number, number], cut?: Lettering, left = 0, right = 1) => {
+    const face = (x: number, y: number, z: number, nx: number, nz: number, w: number, h: number, c: [number, number, number, number], cut?: Lettering, left = 0, right = 1, ends?: [Edge, Edge]) => {
       const o = pos.length / 3, rx = nz, rz = -nx;
       const [base, type, low, high] = cut?.paper ?? ['#000000', '#000000', 0, 1];
       const ground = linear(base), dye = linear(type);
       for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
-        pos.push(x + rx * w * (u - 0.5), y + h * (v - 0.5), z + rz * w * (u - 0.5)), nor.push(nx, 0, nz), cell.push(...c);
+        pos.push(x + rx * w * (u - 0.5), y + h * (v - 0.5), z + rz * w * (u - 0.5));
+        const edge = ends?.[u];
+        nor.push(edge?.nx ?? nx, 0, edge?.nz ?? nz);
+        cell.push(...c);
         paper.push(...ground, low), ink.push(...dye, 1 / (high - low));
         const along = u ? right : left;
         if (cut) {
@@ -51,13 +54,15 @@ export class Visions {
     };
     // Draw each arc as upright chords. The UVs follow the full width of
     // a film, so neither the image nor the wipe starts again at a seam.
+    // Interpolate the normals on the curve. A single normal per chord
+    // split the sun's reflection into stripes across the lettering.
     const span = (s: Screen, start: number, end: number, left: number, right: number, width: number, cut?: Lettering) => {
       const part = (u: number) => left + (right - left) * (u - start) / (end - start);
       const y = s.y + (cut?.v ?? 0), h = cut?.height ?? s.h;
       sections(s, start, end, (a, b, u, v) => {
         const x = b.x - a.x, z = b.z - a.z, w = Math.hypot(x, z);
         face((a.x + b.x) / 2, y, (a.z + b.z) / 2, -z / w, x / w, w, h,
-          [cut ? 1 : 0, cut?.cell ?? s.film, width, h], cut, part(u), part(v));
+          [cut ? 1 : 0, cut?.cell ?? s.film, width, h], cut, part(u), part(v), [a, b]);
       });
     };
     for (const s of marks.screens) {
@@ -140,7 +145,7 @@ export class Visions {
     geometry.setIndex(index);
 
     const c: N = attribute('cell', 'vec4'), q: N = uv(), sign: N = step(0.5, c.x), id: N = floor(c.y.add(0.5)).toVar();
-    const turn: N = this.clock.div(EACH).add(sign.oneMinus().mul(id.mul(0.31))).toVar(), k: N = floor(turn).add(id), f: N = fract(turn).toVar();
+    const turn: N = this.clock.div(EACH).add(sign.oneMinus().mul(id.mul(FILM_PHASE))).toVar(), k: N = floor(turn).add(id), f: N = fract(turn).toVar();
     // (a film keeps its shape: what of it does not fit the screen is cut off on both sides)
     const fit = (cw: number, ch: number): N => {
       const own = (cw * 2048) / (ch * 1024), shape: N = c.z.div(c.w).div(own);

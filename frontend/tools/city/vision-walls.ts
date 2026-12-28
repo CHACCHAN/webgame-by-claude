@@ -20,6 +20,31 @@ for (const [x, z, r] of circles) {
   }
 }
 
+// Least squares in metres: centre the distances and their derivatives
+// before solving for the two components of the centre. The mean radius
+// is already the optimum at each step. Start near the centre of the lot.
+function surveyRadius(points: number[][]) {
+  let cx = -838, cz = 745;
+  const distances = () => points.map(([x, z]) => Math.hypot(cx - x, cz - z));
+  const mean = (a: number[]) => a.reduce((s, x) => s + x, 0) / a.length;
+  for (let step = 0; step < 6; step++) {
+    const d = distances(), r = mean(d);
+    const a = points.map(([x], i) => (cx - x) / d[i]), mx = mean(a);
+    const b = points.map(([, z], i) => (cz - z) / d[i]), mz = mean(b);
+    let xx = 0, xz = 0, zz = 0, ax = 0, az = 0;
+    for (const [i, hit] of d.entries()) {
+      const x = a[i] - mx, z = b[i] - mz;
+      xx += x * x; xz += x * z; zz += z * z;
+      ax += x * (r - hit); az += z * (r - hit);
+    }
+    const det = xx * zz - xz * xz;
+    cx += (ax * zz - az * xz) / det;
+    cz += (az * xx - ax * xz) / det;
+  }
+  const d = distances(), r = mean(d);
+  return [cx, cz, r, Math.max(...d.map(t => Math.abs(t - r)))];
+}
+
 const num = (v: number) => +v.toFixed(3);
 for (const key of sheets) {
   const sheet = decodeSheet(gunzipSync(readFileSync(dir + '/' + key + '.bin')));
@@ -41,6 +66,13 @@ for (const key of sheets) {
       });
       if (!walls.some(w => w.near)) continue;
       console.log(key + '/' + k + '/' + id, 'base/top/floors', b.base / 10, (b.base + b.height) / 10, b.storeys, 'roof', [...new Set(b.roofs.flatMap(p => p.y.map(y => (b.base + y) / 10)))]);
+      if (key === '-2_1' && k === 5 && id === 1) {
+        const arc = Array.from({ length: 16 }, (_, i) => {
+          const a = (i + 3) * 2;
+          return [x0 + b.ring[a] / 100, z0 + b.ring[a + 1] / 100];
+        });
+        console.log('  circular fit x z radius peak', ...surveyRadius(arc).map(num));
+      }
       console.log('  # startX Z endX Z width normalX Z street gap setback ground2m');
       for (const w of walls) console.log(w.near ? '*' : ' ', w.line);
     }

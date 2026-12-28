@@ -77,14 +77,16 @@
       "night-eastplaza",
       "dawn-eastfront",
       "night-cornerfit",
-      "dawn-bend"
+      "dawn-rooftop",
+      "night-squarefit"
     ],
     "avenue-screens": [
       "dawn-avenuefit",
       "night-turn",
       "night-band",
       "dawn-oume",
-      "night-seibuturn"
+      "night-seibuturn",
+      "dawn-guard"
     ]
   }
 }

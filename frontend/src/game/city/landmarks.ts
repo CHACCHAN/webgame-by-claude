@@ -46,6 +46,8 @@ export const landmarksOf = (base: string): Landmarks => (/\/shinjuku\/?$/.test(b
 
 /** the picture (2048 × 1024 px): 3 × 2 films of 682 × 384, under them 3 × 2 signs of 682 × 128 */
 export const FILMS = 6;
+/** Phase difference between successive programmes, in fractions of a slot. */
+export const FILM_PHASE = 0.31;
 export const FILM_CELL = { w: 682 / 2048, h: 384 / 1024 }, SIGN_CELL = { w: 682 / 2048, h: 128 / 1024, top: 768 / 1024 };
 /** the mean light of the films (linear), for what falls on the street */
 const MEAN = [0.24, 0.16, 0.12];
@@ -77,8 +79,8 @@ export function addLandmarks(out: StreetOut, glows: number[], marks: Landmarks, 
       for (const h of [0.5, 1]) box(0, 1, 1.04, y0 - rim - 0.05 + h - 0.03, y0 - rim - 0.05 + h, s.w + 0.5, STEEL);
       for (let k = 0, n = Math.ceil(s.w / 1.8); k <= n; k++) box((k / n - 0.5) * (s.w + 0.4), 1, 1.04, y0 - rim - 0.05, y0 - rim + 0.95, 0.04, STEEL);
     }
-    const edge = skin(s, s.w / 2), lit = s.w * s.h * 1.6;
-    const [gx, gz] = isBent(s) ? [edge.x - x0, edge.z - z0] : at(0, SCREEN_OUT);
+    const edge = isBent(s) ? skin(s, s.w / 2) : null, lit = s.w * s.h * 1.6;
+    const [gx, gz] = edge ? [edge.x - x0, edge.z - z0] : at(0, SCREEN_OUT);
     glows.push(gx, gz, s.nx, s.nz, s.w / 2, Math.max(4, s.y - over(x + s.nx * 6, z + s.nz * 6)), MEAN[0] * lit, MEAN[1] * lit, MEAN[2] * lit, s.y, s.h / 2, MEAN[0] * 2.4, MEAN[1] * 2.4, MEAN[2] * 2.4, 1);
   }
   for (const g of marks.gates) if (here(g)) entrance(g, out, glows, x0, z0, over);

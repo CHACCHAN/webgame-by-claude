@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { Visions } from '../city/Visions';
 import { geometryOf } from '../city/CityStream';
-import { FILMS, landmarksOf } from '../city/landmarks';
+import { FILMS, FILM_PHASE, landmarksOf } from '../city/landmarks';
 import { Solids } from '../city/mesh';
 import { Walls } from '../city/houses';
 import { FRONT } from '../city/fronts';
@@ -41,7 +41,7 @@ describe('the station screens and their cabinets', () => {
     let overlaps = 0;
     for (let i = 0; i < FILMS * 1000; i++) {
       const visible = avenue.flatMap(({ film }) => {
-        const t = i * 0.001 + film * 0.31, k = Math.floor(t) + film;
+        const t = i * 0.001 + film * FILM_PHASE, k = Math.floor(t) + film;
         return t % 1 > 0.9 ? [k % FILMS, (k + 1) % FILMS] : [k % FILMS];
       });
       if (new Set(visible).size !== visible.length) overlaps++;
@@ -58,8 +58,10 @@ describe('the station screens and their cabinets', () => {
       let width = 0, band = 0, end = 0;
       for (let i = 0; i < position.count; i += 4) {
         const a = vertex(i), b = vertex(i + 1), c = vertex(i + 2), d = vertex(i + 3);
-        const n = new THREE.Vector3().fromBufferAttribute(normal, i);
+        const edge = (k: number) => new THREE.Vector3().fromBufferAttribute(normal, k);
+        const n = edge(i).add(edge(i + 1)).normalize();
         expect(b.clone().sub(a).cross(d.clone().sub(a)).normalize().dot(n), s.name).toBeGreaterThan(0.999);
+        expect(edge(i).dot(edge(i + 1)), s.name).toBeGreaterThan(0.99);
         if (cell.getX(i) === 1) {
           band += a.distanceTo(b);
           for (let j = i; j < i + 4; j++) {
@@ -79,6 +81,8 @@ describe('the station screens and their cabinets', () => {
         if (i && cell.getX(i) === cell.getX(i - 4)) {
           expect(vertex(i - 3).distanceTo(a)).toBeLessThan(0.0001);
           expect(vertex(i - 2).distanceTo(d)).toBeLessThan(0.0001);
+          expect(edge(i - 3).distanceTo(edge(i))).toBeLessThan(1e-6);
+          expect(edge(i - 2).distanceTo(edge(i + 3))).toBeLessThan(1e-6);
         }
       }
       expect(end).toBe(1);
