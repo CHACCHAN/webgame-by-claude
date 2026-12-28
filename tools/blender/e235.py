@@ -149,14 +149,15 @@ def build_car(m, boxes, name, kind, z_offset, flip):
         RF.pantograph(gear, *PANTOGRAPH)
     count['roof'] = tris(gear) - n
     n = tris(gear)
+    rapid = EB.VARIANT == 'sobu'
     if cab:
-        UF.underfloor_cab(gear)
+        UF.underfloor_cab(gear, trailing=name == 'car2', rapid=rapid)
     else:
-        UF.underfloor_motor(gear)
+        UF.underfloor_motor(gear, rapid=rapid)
     count['underfloor'] = tris(gear) - n
     n = tris(gear)
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
-        BG.bogie(gear, zc, motor=not cab, facing=facing, parking=cab and zc > 0)
+        BG.bogie(gear, zc, motor=not cab, facing=facing, parking=cab and zc > 0, rapid=rapid)
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if cab:

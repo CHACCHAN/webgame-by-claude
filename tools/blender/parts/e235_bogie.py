@@ -1,18 +1,19 @@
 """
-JR East E235 series 0: the bolsterless bogies DT80 (motor, モハ) and TR264 / TR264B (trailer, the クハ cab cars). A part
+JR East E235 series 0 and 1000: the bolsterless bogies DT80 (motor, モハ) and TR264 / TR264B (trailer, the クハ cab cars). A part
 module for the Blender model (train_kit.Part, the game's car frame, material prefix `eb_`).
 
   add_materials(m)
-  bogie(part, zc, motor, facing=1, parking=False) -> triangles added
+  bogie(part, zc, motor, facing=1, parking=False, rapid=False) -> triangles added
 
 One bogie centred at z = zc, rails at y = 0, gauge 1,067 mm. `motor` adds the traction motors and gear units (DT80);
 otherwise the axles carry brake discs (TR264). `facing` = −1 turns the bogie front to back. `parking` adds the
-parking-brake cylinders of the TR264 under the cab (the front bogie of a cab car).
+parking brake under the cab. The 1000 series (rapid) has yaw dampers on both sides and TR273 / TR273A trailer bogies.
 
 Mesh helpers (`_Acc`, `_slab`, `_revolve`, `_helix`, `_box`, `_tube`, `_hull`) are the Keikyu bogie module's
 (bogie_th2100), imported.
 
 Figures and where they come from
+- fitdata/e235/gear, running.py: g00, g01, g02 and both sides of the F-01 cars. Estimate widths and concealed parts.
 - ja.wikipedia JR東日本E235系電車 (read 2026-11-03): bolsterless bogies with axle-beam (軸はり式) axle-box
   suspension, DT80 (motor) / TR264, TR264A, TR264B (trailer); anisotropic air springs; motor bogies: tread unit
   brakes; trailer bogies: tread unit brakes and axle-mounted disc brakes; the front bogie of a cab car (TR264) has a
@@ -123,14 +124,69 @@ def _cross_beams(acc):
     acc.put(_box(0.12, 0.20, 0.53, 0.58, -0.20, 0.20), 'dark', sharp=40)
 
 
-def _axle_box(acc, za):
+def _coil(za):
+    """Just the exposed windings between the axle box and spring housing.
+
+    Reserve a short bearing arc at both ends, with a constant active
+    pitch. Clamping a tall helix to this 44 mm slot crashed its turns.
+    """
+    import bmesh
+    bm = bmesh.new()
+    wire = .0086
+    rows = []
+    for i in range(17):
+        az = 2*math.pi*(1.25*i/16-.125)
+        y = .556+wire+(.044-2*wire)*min(1.,max(0.,(i-2)/12))
+        ring = []
+        for j in range(6):
+            phase = math.pi*(.5+j/3)
+            radius = .085+wire*math.cos(phase)
+            ring.append(bm.verts.new(B(JX+radius*math.cos(az), y+wire*math.sin(phase), za+radius*math.sin(az))))
+        if rows:
+            prev = rows[-1]
+            for j in range(6):
+                bm.faces.new([prev[j-1],prev[j],ring[j],ring[j-1]])
+        rows.append(ring)
+    bm.faces.new(rows[0])
+    bm.faces.new(rows[-1])
+    BG._orient_closed(bm)
+    return bm
+
+
+def _journal(acc, za, xc):
+    """Recessed dust seal, dished cover and three-lug keeper (g00).
+
+    Bolt centres at about 4 cm from the axle. The two caps are installed
+    at slightly different angles in the side view.
+    """
+    profile = [(xc,.121),(xc+.014,.121),(xc+.018,.108),(xc+.014,.102),
+               (xc+.014,.092),(xc+.027,.090),(xc+.038,.073),(xc+.038,.0)]
+    acc.put(_revolve(profile, (0,AXLE_Y,za), 'x', segs=16, mats=[0,0,1,1,0,0,0]),
+            ['frame','rubber'], sharp=38, copies='both')
+    shape = []
+    for j in range(3):
+        a = math.radians((49 if za<0 else 32)+120*j)
+        for d in (-.29,.29):
+            shape.append((za+.054*math.cos(a+d),AXLE_Y+.054*math.sin(a+d)))
+        v = AXLE_Y+.038*math.sin(a)
+        u = za+.038*math.cos(a)
+        acc.put(_tube((xc+.046,v,u),(xc+.060,v,u),.011,segs=6,caps=False),
+                'frame', sharp=35, copies='both')
+        acc.put(_revolve([(xc+.060,.011),(xc+.060,0)],(0,v,u),'x',segs=6),
+                'dark', sharp=35, copies='both')
+    acc.put(_slab(shape,xc+.036,xc+.047),'frame',sharp=36,copies='both')
+    acc.put(_revolve([(xc+.046,.022),(xc+.050,.022),(xc+.050,.017),(xc+.049,0)],
+                     (0,AXLE_Y,za),'x',segs=9,mats=[0,0,1]), ['frame','dark'], sharp=40,copies='both')
+
+
+def _axle_box(acc, za, pickup=False):
     """axle box with the axle beam reaching inwards to its pivot, the spring on top; +x side"""
     s = -1 if za > 0 else 1                 # towards the bogie centre
     x0, x1 = JX - 0.10, JX + 0.10
     # box body: a short cylinder along x round the bearing, flats above for the spring seat
-    acc.put(_revolve([(x0, 0.0), (x0, 0.135), (x1, 0.135), (x1, 0.0)], (0, AXLE_Y, za), 'x', segs=16), 'frame',
+    acc.put(_revolve([(x0, 0.0), (x0, 0.126), (x1, 0.126), (x1, 0.0)], (0, AXLE_Y, za), 'x', segs=16), 'frame',
             sharp=40, copies='both')
-    acc.put(_box(x0, x1, AXLE_Y + 0.06, 0.565, za - 0.12, za + 0.12, bevel=0.015), 'frame', sharp=40, copies='both')
+    acc.put(_box(x0, x1, AXLE_Y + 0.06, 0.556, za - 0.12, za + 0.12, bevel=0.015), 'frame', sharp=40, copies='both')
     # axle beam: from the box towards the centre, slightly rising, to the pivot eye (z = s·0.56 from the centre)
     zp = math.copysign(0.56, za)
     beam = [(za, AXLE_Y + 0.07), (za + s * 0.10, AXLE_Y + 0.085), (zp - s * 0.0, 0.53), (zp + s * 0.06, 0.52),
@@ -142,18 +198,11 @@ def _axle_box(acc, za):
     acc.put(_revolve([(JX - 0.10, 0.0), (JX - 0.10, 0.055), (JX + 0.10, 0.055), (JX + 0.10, 0.0)], (0, 0.48, zp), 'x',
                      segs=12), 'frame', sharp=40, copies='both')
     acc.put(_box(JX - 0.09, JX + 0.09, 0.48, 0.60, zp - 0.05, zp + 0.05), 'frame', sharp=40, copies='both')
-    # cap: flange and a domed cover with three arms
-    xc = x1
-    acc.put(_revolve([(xc, 0.125), (xc + 0.02, 0.125), (xc + 0.02, 0.105), (xc + 0.04, 0.10), (xc + 0.05, 0.075),
-                      (xc + 0.055, 0.0)], (0, AXLE_Y, za), 'x', segs=18), 'frame', sharp=40, copies='both')
-    for k in range(3):
-        a = math.radians(90 + 120 * k)
-        p0 = (za + 0.03 * math.cos(a), AXLE_Y + 0.03 * math.sin(a))
-        p1 = (za + 0.09 * math.cos(a), AXLE_Y + 0.09 * math.sin(a))
-        acc.put(_box(xc + 0.04, xc + 0.066, min(p0[1], p1[1]) - 0.012, max(p0[1], p1[1]) + 0.012,
-                     min(p0[0], p1[0]) - 0.012, max(p0[0], p1[0]) + 0.012), 'frame', sharp=40, copies='both')
-    # axle spring: the lowest turns between the box top and the spring cap
-    acc.put(_helix(JX, za, 0.555, 0.62, 0.085, 0.017, 2.2, per_turn=10, sides=4), 'frame', sharp=95, copies='both')
+    if pickup:
+        _speed_pickup(acc)
+    else:
+        _journal(acc, za, x1)
+    acc.put(_coil(za), 'frame', sharp=80, copies='both')
 
 
 def _wheelset(acc, za, motor):
@@ -175,18 +224,78 @@ def _wheelset(acc, za, motor):
 
 
 def _brake_unit(acc, za):
-    """tread brake unit inside the +x wheel, towards the bogie centre"""
+    """Tread brake. Stay outside both the motor's fan case and the
+    wheel flange. The curved shoe backs up against the push rod."""
     s = -1 if za > 0 else 1
-    acc.put(_box(0.47, 0.68, 0.36, 0.55, min(za + s * 0.66, za + s * 0.49), max(za + s * 0.66, za + s * 0.49),
-                 bevel=0.01), 'dark', sharp=40, copies='both')
-    acc.put(_tube((0.40, 0.47, za + s * 0.58), (0.47, 0.47, za + s * 0.58), 0.065, segs=10), 'dark', sharp=50,
-            copies='both')
-    shoe = [(za + s * 0.436 * math.cos(math.radians(a)), AXLE_Y + 0.436 * math.sin(math.radians(a))) for a in (-16, -8, 0, 8, 16)]
-    back = [(za + s * 0.47 * math.cos(math.radians(a)), AXLE_Y + 0.47 * math.sin(math.radians(a))) for a in (16, 0, -16)]
-    poly = shoe + back
-    if s > 0:
-        poly.reverse()
-    acc.put(_slab(poly, 0.51, 0.62), 'dark', sharp=40, copies='both')
+    def span(a,b):
+        return sorted((za+s*a,za+s*b))
+    acc.put(_box(.505, .694, .378, .538, *span(.505,.669), bevel=.013),
+            'dark', sharp=40, copies='both')
+    acc.put(_tube((.687,.465,za+s*.586),(.805,.465,za+s*.586),.061,segs=10),
+            'dark',sharp=50,copies='both')
+    acc.put(_box(.565,.600,.408,.466,*span(.461,.515)), 'frame',sharp=40,copies='both')
+    acc.put(_box(.783,.873,.450,.614,*span(.565,.645)), 'dark',sharp=40,copies='both')
+    shoe = [(za+s*r*math.cos(math.radians(a)),AXLE_Y+r*math.sin(math.radians(a)))
+            for r,angles in ((.438,(-16,-8,0,8,16)),(.474,(16,0,-16))) for a in angles]
+    acc.put(_slab(shoe,.552,.618), 'dark', sharp=40, copies='both')
+
+
+def _parking(acc):
+    # Auxiliary cylinder on the cab-end brake of the TR264 / TR273.
+    acc.put(_tube((.738,.647,.739),(.738,.647,.505),.064,segs=10),
+            'dark',sharp=50,copies='mirror')
+    acc.put(_box(.705,.771,.468,.639,.492,.535),'frame',sharp=40,copies='mirror')
+
+
+def _speed_pickup(acc):
+    """Cap and loop on the cab bogie. The visible cable crosses the
+    link in projection but passes outside it, with the sheath folded
+    back under the termination at the lower edge of the cap."""
+    acc.put(_revolve([(1.03,.121),(1.059,.120),(1.076,.101),(1.076,0)],
+                     (0,AXLE_Y,AXLE_Z),'x',segs=14), 'frame',sharp=38,copies='both')
+    edge = [(.998,.547),(1.142,.546),(1.226,.341),(1.212,.309),
+            (1.137,.282),(1.059,.293),(1.019,.334)]
+    acc.put(_slab(edge,1.072,1.098,chamfer=.006),'frame',sharp=40,copies='both')
+    for z,y in ((1.054,.524),(1.126,.517),(1.095,.371),(1.123,.319),(1.192,.340)):
+        acc.put(_tube((1.097,y,z),(1.114,y,z),.013,segs=6),'dark',sharp=38,copies='both')
+    acc.put(_tube((1.132,.495,1.144),(1.132,.401,1.180),.030,segs=7),'dark',sharp=40,copies='both')
+    acc.put(_box(1.092,1.137,.422,.483,1.107,1.175),'frame',sharp=40,copies='both')
+    loop = [(1.132,.409,1.18),(1.133,.353,1.208),(1.142,.271,1.264),
+            (1.153,.231,1.326),(1.161,.219,1.392),(1.160,.235,1.462),
+            (1.155,.293,1.508),(1.138,.418,1.523),(1.087,.736,1.490),(.981,.993,1.452)]
+    for a,b in zip(loop,loop[1:]):
+        acc.put(_tube(a,b,.013,segs=6,caps=False),'rubber',sharp=65,copies='both')
+
+
+def _yaw(acc):
+    """Longitudinal damper fitted on both flanks of the 1000 series.
+    Shaft dimensions from g01. Unlike the height valve and end rods,
+    the car-body hangers are reflected in x, not rotated halfway round.
+    The plates are stationary in the game, like the truck itself.
+    """
+    out,centre = 1.180,.445
+    def add(mesh, mat='frame', sharp=45):
+        acc.put(mesh,mat,sharp=sharp,copies='mirror')
+    # The triangular bracket descends from the inward side of the bogie.
+    poly = [(-.856,.985),(-.572,.985),(-.670,.490),(-.745,.490)]
+    add(_slab(poly,1.137,1.22,chamfer=.005))
+    add(_box(1.124,1.234,.409,.526,-.750,-.661))
+    add(_box(1.124,1.239,.945,.985,-.86,-.566),'dark')
+    # Load transfer via a cranked arm off the centre plate of the frame.
+    bracket = [(-.126,.593),(.057,.593),(.145,.491),(.146,.427),
+               (.080,.427),(.064,.485),(.011,.531),(-.126,.531)]
+    add(_slab(bracket,1.138,1.222,chamfer=.006))
+    add(_tube((1.042,.562,.015),(1.232,.562,.015),.047,segs=10))
+    for u in (-.706,.110):
+        add(_tube((1.109,centre,u),(1.253,centre,u),.029,segs=9),'dark')
+        add(_tube((1.250,centre,u),(1.267,centre,u),.020,segs=6))
+        add(_box(1.148,1.212,.423,.467,u-.057,u+.057),'frame')
+    # The two diameters and short exposed piston end are distinct even in a side view.
+    profile = [(-.664,.018),(-.622,.018),(-.622,.046),(-.603,.046),
+               (-.603,.0425),(-.309,.0425),(-.309,.052),(-.294,.052),
+               (-.294,.050),(.049,.050),(.059,.044),(.059,.021),(.093,.021)]
+    add(_revolve(profile,(out,centre,0),'z',segs=10,
+                 mats=[1,2,2,2,0,1,1,1,0,0,0,2]),['frame','plate','dark'],45)
 
 
 def _drive(acc, za):
@@ -231,7 +340,7 @@ def _end_links(acc):
 def _air_spring(acc):
     prof = [(0.72, 0.18), (0.79, 0.18), (0.79, 0.26), (0.81, 0.31), (0.86, 0.35), (0.91, 0.33), (0.93, 0.30),
             (0.93, 0.36), (0.97, 0.36), (0.97, 0.0)]
-    acc.put(_revolve(prof, (JX, 0, 0), 'y', segs=24, mats=[0, 1, 1, 1, 1, 1, 0, 0, 0]), ['frame', 'rubber'], sharp=60,
+    acc.put(_revolve(prof, (JX, 0, 0), 'y', segs=20, mats=[0, 1, 1, 1, 1, 1, 0, 0, 0]), ['frame', 'rubber'], sharp=60,
             copies='both')
 
 
@@ -244,7 +353,7 @@ def _levelling(acc):
     acc.put(_slab(plate, xo - 0.03, xo - 0.012, chamfer=0.004), 'frame', sharp=40, copies='both')
 
 
-def bogie(part, zc, motor, facing=1, parking=False):
+def bogie(part, zc, motor, facing=1, parking=False, rapid=False):
     """one DT80 (motor) / TR264 (trailer) bogie centred at z = zc; returns the triangles added"""
     acc = _Acc()
     _side_frame(acc)
@@ -252,7 +361,7 @@ def bogie(part, zc, motor, facing=1, parking=False):
     _air_spring(acc)
     _levelling(acc)
     for za in (AXLE_Z, -AXLE_Z):
-        _axle_box(acc, za)
+        _axle_box(acc, za, pickup=parking and za>0)
         _wheelset(acc, za, motor)
         _brake_unit(acc, za)
         if motor:
@@ -272,8 +381,9 @@ def bogie(part, zc, motor, facing=1, parking=False):
         nf.material_index = f.material_index
         nf.smooth = f.smooth
     if parking:
-        for s in (-1, 1):
-            acc.put(_tube((s * 0.62, 0.62, 0.75), (s * 0.62, 0.62, 0.55), 0.07, segs=10), 'dark', sharp=50)
+        _parking(acc)
+    if rapid:
+        _yaw(acc)
     m = Matrix.Translation(B(0, 0, zc))
     flip = facing < 0
     if flip:
