@@ -5852,3 +5852,8 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 
 - `final7-mid.state`。WebGL 2・SwiftShader、1920×1080、中画質、夜明けのエドワーズ、4形式で4視点ずつ。実際の三角形数と表示画像で配信GLBと照合し、撮影16枚と新旧16組のカメラ行列差0を確認。追走4枚で通風部と30000の縦筋、91003の取付板を目視。
 - 同時1件、上限3000 MiB、4コア、ジョブのswapなし。1063秒、ピーク2465 MiB、空き最小2609 MiB、OOM増分0。中画質の別仕様3、最高画質と走行が未確認。
+
+## 2026-12-28　Astra　新旧7編成の中画質照合を更新
+
+- 0c15d913、`final7-colours.state` で伊勢崎線2編成とTJを再確認。845秒ピーク2177 MiB、空き最小2571 MiB、OOM増分0。新旧の28組56枚で行列差0、画面寸法・各車の三角形数と表示用の画像もGLBと照合。
+- `final7-set.state` で `game-comparison.jpg` と `seams.png` などを更新し、追走と斜め上、50050型の妻寄りのカバーを目視。継ぎ目の暗点1・0・0・0列。横35 mmの変化を再測定し、fitdata/tobu/README.mdの表を更新。90000の細い桟にはまだ点滅のおそれ。最高画質・連続走行は未確認。
