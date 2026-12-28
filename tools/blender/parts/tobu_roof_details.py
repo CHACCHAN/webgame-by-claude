@@ -414,9 +414,10 @@ def _punched_cover(mm, ac, metal, y, xs, z, radius, style):
             xx = [side*x for x in subspan(xs if style == '30000' else [], a, b)]
             # The 83505 plate is seen at a grazing angle. A vertical
             # 4 mm cut darkens individual pixels along the long edge.
-            # Estimate a shallow bevel. Keep the outline at the surface
-            # and close both short ends against the same lower corners.
-            lower = [xx[0]+side*.0013, xx[-1]-side*.0013] if style == '80000' else xx
+            # Allow the punch to open out on the underside. Both the
+            # 1.3 mm flare and the thickness are estimates. Keep the
+            # outline at the surface and close the ends on the same ring.
+            lower = [xx[0]-side*.0013, xx[-1]+side*.0013] if style == '80000' else xx
             cross = bands[0][0]
             ribbon(mm, ac, y, xx, z-cross, z+cross, 0)
             for end in (-1, 1):

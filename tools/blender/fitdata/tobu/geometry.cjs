@@ -132,6 +132,7 @@ function punchedFinish(xyz, faces, colour, fans) {
   const rgba = [];
   for (const z of fans) {
     let webs = 0, plate = 0, missing = 0, bleed = 0, ends = 0, sides = 0, nearPlate = 0;
+    const cuts = new Map();
     for (let i = 0; i < faces.length; i += 3) {
       const k = 3*faces[i];
       if (Math.abs(xyz[k]) > .40 || Math.abs(xyz[k+2]-z) > .50) continue;
@@ -148,24 +149,27 @@ function punchedFinish(xyz, faces, colour, fans) {
         // has two long sides and two short ends in the sheet finish.
         if (Math.abs(Math.min(...relief)+.004)<.002 && Math.abs(Math.max(...relief))<.002) {
           if (width < .003 && length > .04) {
-            // The 1.3 mm inset at the back of the slot can take one
-            // or two positions after quantisation. It must be inward.
+            // The opening widens on the back by one or two quantisation steps.
             const top = Math.abs(xx[relief.indexOf(Math.max(...relief))]);
             const lower = Math.abs(xx[relief.indexOf(Math.min(...relief))]);
             const pitch = .3845/23;
             const centre = .009 + (Math.floor((top-.009)/pitch)+.5)*pitch;
-            assert(width > .001 && Math.abs(lower-centre) < Math.abs(top-centre),
-              '80000 bevel '+[z, top, lower]);
+            assert(width > .001 && Math.abs(lower-centre) > Math.abs(top-centre),
+              '80000 flare '+[z, top, lower]);
+            const end = Math.sign(xyz[k+2]-z), side = Math.sign(xx[0]);
+            const key = [side,end,start < .1 ? 'inner' : 'outer'].join();
+            if (!cuts.has(key)) cuts.set(key, new Set());
+            cuts.get(key).add(lower);
             sides++;
           }
           if (length < .001) {
             // Each short end is now a trapezoid. One triangle spans
-            // the top opening, the other the narrower lower opening.
+            // the top opening, the other the wider lower opening.
             const top = xx.filter((_,j) => relief[j] > -.002);
             const bottom = xx.filter((_,j) => relief[j] <= -.002);
             assert(top.length === 1 || top.length === 2, '80000 tip depth '+relief);
             const [a,b] = top.length === 2 ? top : bottom;
-            const expected = top.length === 2 ? .01172 : .00912;
+            const expected = top.length === 2 ? .01172 : .01432;
             assert(Math.abs(Math.abs(a-b)-expected)<.0014, '80000 tip '+[z,a,b,expected]);
             if (top.length === 2) nearPlate++;
             ends++;
@@ -190,6 +194,17 @@ function punchedFinish(xyz, faces, colour, fans) {
     assert.equal(plate, 816, 'guard plate triangles');
     assert.equal(ends, 156*4, 'punched slot ends');
     assert.equal(nearPlate, 156*2, 'punched slot ends at top');
+    assert.equal(cuts.size, 8, 'all bands on the underside');
+    for (const [band, edges] of cuts) {
+      const row = Array.from(edges).sort((a,b) => a-b);
+      assert.equal(row.length, band.endsWith('inner') ? 46 : 32, '80000 slot sides '+band);
+      for (let j = 2; j < row.length; j += 2) {
+        // Consecutive openings leave a 2.4 mm web. Keep at least
+        // one position between their lower corners after export.
+        const width = row[j]-row[j-1];
+        assert(width > .001 && width < .004, '80000 lower web '+[band, j, width]);
+      }
+    }
     assert.equal(sides, 156*4, 'punched slot sides');
     assert.equal(missing, 0, 'unshaded strip');
     assert.equal(bleed, 0, 'strip finish on solid plate');
