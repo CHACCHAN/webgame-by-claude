@@ -6,6 +6,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const { trainLights } = require('../train-lights.cjs');
 const root = path.resolve(__dirname, '../../../../frontend');
 const { chromium, executablePath } = require(path.join(root, 'tools/browser.cjs'));
 const { restoreTrainGlb } = require(path.join(root, 'build/train-files.ts'));
@@ -55,7 +56,13 @@ function aim({ eye, at, focal, tod, steps, speed, end }) {
   g.spy = null;
   g.camera.up.set(0, 1, 0);
   g.chase.mode = 'chase';
-  if (g.timeOfDay !== tod) g.applyTimeOfDay(tod);
+  if (g.timeOfDay !== tod) {
+    g.applyTimeOfDay(tod);
+    // Follow Game.setTime in the drive callbacks. This includes dawn
+    // again for the moving series immediately after the night close-ups.
+    sim.gripScale = g.roadGrip;
+    visual.setHeadlights(g.env.preset.lampsOn > .5 ? 1 : .6);
+  }
   if (speed !== undefined) {
     sim.resetOnTrack(2640, 0, speed/3.6);
     g.accumulator = 0;
@@ -163,6 +170,7 @@ async function shoot() {
       async function shot(label, state) {
         const file = label+'.jpg';
         await frame(page);
+        state.lights = await trainLights(page, label);
         const data = await page.screenshot({ path:path.join(out, file), type:'jpeg', quality:97 });
         console.log(label, state?.s?.toFixed(3) ?? 'garage', state?.speed?.toFixed(2) ?? '');
         photos.push({ file, sha256:hash(data), ...state });
