@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 11:10 UTC 更新、作業中）
-- **いま／次の一手**: astra/e235-face d476ba19。実機の分割2ファイルから同一性を確認。中画質84枚・後退と再生両API・gpu-errors 1/2成功。E233のfit自己試験合格。次は旧版と最高画質・WebGL 2、gpu-errors 3/gl、比較表。swap空きが約0.7GBまで減ったためGPUは今は1枠、E233の測点読みと並行。
+### Astra の欄（12-28 11:16 UTC 更新、作業中）
+- **いま／次の一手**: astra/e235-face 8a6a7352。旧版84組一致。最高・WebGL 2は端末143、3編成×各28枚の最終照合JSONあり。次は比較表で再確認、実機gpu-errors 3/glは圧迫解消後。zram空き8MiB、実RAM空き16GiB、OOM増0。GPUは休止、astra/e233-face f44c0928で写真12枚の測点・カメラ解と並行。
 - **押さえているもの** : .claude/worktrees/{tobu-roofs,jr-roofs,shinjuku,l0-nose,e235-face,e233-face}。正面2枝はtools/blender/{e23[35].py,parts/e23[35]*,fitdata/e23[35]/}・frontend/public/models/trains/e23[35]*.glb、各枝のdocs/PROGRESS.md・確認シート。mainは引継書だけ。旧fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
