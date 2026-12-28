@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 18:46 UTC 更新、作業中）
-- **いま／次の一手**: E235 a98458e0のgear-view1でg00の台車上に空隙を発見。空気ばね上面970・心棒980・高さ調整棒980・ダンパ台985 mmに対し車体底1020。座と取付金具を足して干渉を再検査、再圧縮・再撮影。その間E233 07513246の乗務員扉・側窓を実ガラス化、客扉は別材で継ぐ。PS33Dを6面＋接写で復元中。次はDT71A/TR255・床下。東武3cbc3c21・L0 9af16255の旧車庫と消灯した夜は参考にしない。
+### Astra の欄（12-28 18:51 UTC 更新、作業中）
+- **いま／次の一手**: E235 e0cc94e0の台車は締結部80か所で床に2 mm入り干渉0/690、次のBlender枠で3編成再圧縮と検査後に比較を再撮影。E233 19d0c55f 客扉の実体ゴム、乗務員横窓9 mmガラス、PS33Dの側面1枚ずつ除外でRMS3.10 cm。次は折り畳み3.945 mも含めて連結位置を校正、台車は同一のjr_axle.pyを使う。東武3cbc3c21・L0 9af16255の旧車庫と消灯した夜は参考にしない。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/{e235-face,e233-face}の tools/blender/{e23[35].py,parts/e23[35]_{body,side,roof,panto,bogie,underfloor}.py,parts/jr_axle.py,fitdata/e23[35]/}・e23[35]*.glb。e231_roof.pyのroof_setはJRと共有済。{tobu-face,l0-nose}の各fitdata・進捗と確認シート。mainは引継書だけ、未統合・未公開。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
