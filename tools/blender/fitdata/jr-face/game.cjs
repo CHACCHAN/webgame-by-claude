@@ -69,7 +69,13 @@ function aim({ eye, at, focal, tod, steps, speed, end }) {
   g.spy = null;
   g.camera.up.set(0, 1, 0);
   g.chase.mode = 'chase';
-  if (g.timeOfDay !== tod) g.applyTimeOfDay(tod);
+  if (g.timeOfDay !== tod) {
+    // Game.applyTimeOfDay changes the environment. Also follow Game.setTime
+    // and createRacer to switch the model's running lights and saloon.
+    g.applyTimeOfDay(tod);
+    sim.gripScale = g.roadGrip;
+    visual.setHeadlights(g.env.preset.lampsOn > .5 ? 1 : .6);
+  }
   if (speed !== undefined) {
     sim.resetOnTrack(2640, 0, speed/3.6);
     g.accumulator = 0;
@@ -96,7 +102,17 @@ function aim({ eye, at, focal, tod, steps, speed, end }) {
   }
   g.camera.updateMatrixWorld();
   const { width, height } = g.renderer.domElement;
+  const cabins = train.cars.map(c => {
+    const glow = new Set();
+    c.traverse(o => {
+      const w = o.userData.trainWindows;
+      if (w) glow.add(w.train.glow);
+    });
+    if (glow.size !== 1) throw Error('missing or inconsistent saloon lighting');
+    return [...glow][0];
+  });
   return { phase:g.phase, tod:g.timeOfDay, s:car.proj.s, speed:sim.speed*3.6, fov:g.camera.fov,
+    lamps:[visual.lightLevel, ...cabins],
     camera:g.camera.matrixWorld.toArray(), cars:train.cars.map(c=>c.matrixWorld.toArray()), width, height };
 }
 
@@ -282,6 +298,7 @@ async function shoot() {
         const state = await page.evaluate(aim, options);
         assert.equal(state.phase, 'racing');
         assert.equal(state.tod, options.tod);
+        assert.deepEqual(state.lamps, options.tod==='night' ? [1,1.5,1.5,1.5] : [.6,0,0,0]);
         assert.deepEqual([state.width, state.height], [1920,1080]);
         await shot(label, state);
         return state;

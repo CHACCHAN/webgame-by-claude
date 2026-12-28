@@ -70,7 +70,55 @@ def rgb(path):
         return im.convert('RGB')
 
 
+def lit_area(im):
+    """Fraction of bright pixels at car-window height in side-on night views."""
+    band = im.crop((0, 120, im.width, 600)).convert('L')
+    return sum(band.histogram()[90:]) / (band.width * band.height)
+
+
+def lamp_error(im, frame, end, side):
+    """Compare the image with the centre of the revised 209 lamp.
+    The cover is near z=9.818 and the game places the light 15 mm
+    further out. Measure the core in a 52 cm box, not the halo.
+    """
+    import numpy as np
+    camera = np.asarray(frame['camera']).reshape(4, 4).T
+    car = np.asarray(frame['cars'][0 if end == 1 else 2]).reshape(4, 4).T
+    target = [side * (.670 if end == 1 else .910), 1.450, end * 9.833, 1.]
+    point = np.linalg.solve(camera, car @ target)
+    assert point[2] < 0
+    scale = -im.height / (2 * point[2] * np.tan(np.radians(frame['fov']/2)))
+    x = im.width/2 + point[0] * scale
+    y = im.height/2 - point[1] * scale
+    left, top, right, bottom = (round(v + d * scale) for v, d in
+                                ((x, -.26), (y, -.26), (x, .26), (y, .26)))
+    red = np.asarray(im.crop((left, top, right, bottom)).getchannel('R'))
+    iy, ix = np.nonzero(red >= .96 * red.max())
+    assert red.max() >= 175 and len(ix) > 30
+    dx = (ix.mean() + left + .5 - x) / scale
+    dy = (iy.mean() + top + .5 - y) / scale
+    return (dx*dx + dy*dy)**.5 * 100
+
+
+def inspect_signals(root):
+    for proposal, (_, normal) in PLANS.items():
+        for line in ('boso', 'nambu'):
+            for tag, end in (('head', 1), ('tail', -1)):
+                name = f'night-{tag}.jpg'
+                errors = []
+                for capture in (normal, proposal):
+                    path = root / capture / line
+                    frames = json.loads((path/'shots.json').read_text())['photos']
+                    frame = next(f for f in frames if f['file'] == name)
+                    image = rgb(path/name)
+                    errors.append([lamp_error(image, frame, end, side) for side in (-1, 1)])
+                print(proposal, line, tag, 'old and proposed offsets (cm)',
+                      [[round(e, 2) for e in pair] for pair in errors])
+                assert max(errors[1]) < min(errors[0])
+
+
 def verify(root):
+    bright = []
     for route, (_, asset) in LINES.items():
         gold = None
         captures = [('game-before', 'webgpu', 'medium'), ('game-after', 'webgpu', 'medium'),
@@ -91,6 +139,13 @@ def verify(root):
                 assert digest(file) == p['sha256'], file
                 with Image.open(file) as im:
                     assert im.size == (1920, 1080), file
+                    if name in ('night-gap.jpg', 'night-door.jpg'):
+                        share = lit_area(im)
+                        assert share > .015, (file, 'unlit windows', share)
+                        bright.append(share)
+                if name != 'garage.jpg':
+                    expected = [1,1.5,1.5,1.5] if name.startswith('night-') else [.6,0,0,0]
+                    assert p.get('lamps') == expected, (file, p.get('lamps'))
                 assert len(p['camera']) == 16 and len(p['cars']) == 3
                 assert all(len(m) == 16 for m in p['cars'])
                 # Stationary or moving, each pair must use the same world-space camera.
@@ -98,6 +153,7 @@ def verify(root):
                 for key in ('phase', 'tod', 's', 'speed', 'fov', 'cars'):
                     assert p.get(key) == gold[name].get(key), (file, key)
             print(folder, route, shots['tris'], len(frames), 'hashes and positions matched')
+    print('side lighting:', len(bright), f'{min(bright):.2%} to {max(bright):.2%} bright')
 
 
 @lru_cache(None)
@@ -253,5 +309,6 @@ if __name__ == '__main__':
     real = references(work)
     if '--photos' not in sys.argv:
         verify(work)
+        inspect_signals(work)
         game_sheet(work)
         pages(work, real)
