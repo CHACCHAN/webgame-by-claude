@@ -38,6 +38,8 @@ class Mesh:
         else:
             assert dist.min() < .019, (name, mat, np.round(dist.min(), 4), p[dist.argmin()])
             q = p[dist.argmin()]
+            if mat == 'cab_glass':
+                q = p[np.argmin(dist - .002*p[:, 2])]
         self.pts[name] = q
 
     def pane(self, name, a, b, c, d, top, bottom):
@@ -51,7 +53,7 @@ class Mesh:
 
     def place(self):
         if self.series == 8:
-            self.at('top', 'face', 0., 3.545)
+            self.at('top', 'cab_glass', 0., 3.545)
             self.at('hatch', 'face', -1.318, 3.114)
             self.at('side', 'face', -.523, 3.114)
             self.at('hinge', 'face', -.523, 1.122)
@@ -62,8 +64,8 @@ class Mesh:
             self.at('blade', 'frame', 1.048, 2.392, box=.017)
             self.at('crossing', 'face', 0., 1.486)
             for s, k in [(-1, 'R'), (1, 'L')]:
-                self.at('peak'+k, 'face', s*1.117, 3.474)
-                self.at('brow'+k, 'face', s*1.258, 3.37)
+                self.at('peak'+k, 'cab_glass', s*1.117, 3.474)
+                self.at('brow'+k, 'cab_glass', s*1.258, 3.37)
                 self.at('tail'+k, 'tail', s*.83, 3.321, box=.099)
                 self.at('sign'+k, 'frame', s*.646, 3.164)
                 self.at('colour'+k, 'face', s*.532, 1.392)
@@ -74,7 +76,7 @@ class Mesh:
                                       ('keel',.94,.202,10.049), ('split',.646,.195,10.158)]:
                     self.at(name+k, 'skirt', s*x, y, z)
         else:
-            self.at('top', 'face', 0., 3.515)
+            self.at('top', 'cab_glass', 0., 3.515)
             self.at('hatch', 'face', -.728, 3.472)
             self.at('edge', 'face', 0., 3.472)
             self.at('lintel', 'jamb', -.711, 3.071)
@@ -90,7 +92,7 @@ class Mesh:
             for i, x in enumerate((-1.101,-.767,.072,.688,1.015,1.257)):
                 self.at('grip'+str(i+1), 'face', x, 1.886, box=.011)
             for s, k in [(-1, 'R'), (1, 'L')]:
-                self.at('peak'+k, 'face', s*1.199, 3.442)
+                self.at('peak'+k, 'cab_glass', s*1.199, 3.442)
                 self.at('tail'+k, 'tail', s*.936, 3.353, box=.11)
                 self.at('amber'+k, 'face', s*.4795, 3.353, box=(.158, .020))
                 self.at('recess'+k, 'skirt_bar', s*.82, 1.081)

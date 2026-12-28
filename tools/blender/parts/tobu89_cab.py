@@ -15,6 +15,7 @@ import tobu89_side as side
 FWD = (0., 0., 1.)
 UP = (0., 1., 0.)
 DOWN = (0., -1., 0.)
+LAMP_BACK = -.032
 
 
 def between(a, b, t):
@@ -78,16 +79,16 @@ class Cab:
             return (-w, -w+.010, -.582, -.476, w-.017, w)
         return (-w, -w+.042, -.764, -.654, -.052, .052, w-.038, w)
 
-    def join_rows(self, a, b, mat):
+    def join_rows(self, a, b, mat, out=FWD):
         # Triangle zipper between two increasing sequences. Even where
         # their splits differ, every edge has a twin (also after packing).
         i = j = 0
         while i+1 < len(a) or j+1 < len(b):
             if j+1 == len(b) or i+1 < len(a) and a[i+1][0] < b[j+1][0]:
-                self.sheet([a[i], a[i+1], b[j]], mat)
+                self.sheet([a[i], a[i+1], b[j]], mat, out)
                 i += 1
             else:
-                self.sheet([a[i], b[j], b[j+1]], mat)
+                self.sheet([a[i], b[j], b[j+1]], mat, out)
                 j += 1
 
     def grid(self):
@@ -253,6 +254,35 @@ class Cab:
         f = (sign*outer, y, min(e[2]-.012, side.JOIN+.056))
         return [a, b, c, d, e, f, q]
 
+    def jamb(self, pts, mat, smooth):
+        # Cut the access door out of the folded cheek. A strip placed
+        # above this surface disappeared at the twisted corner in b04.
+        def split(poly, axis, cut):
+            lower, upper = [], []
+            for i, a in enumerate(poly):
+                b = poly[i-1]
+                if (a[axis]-cut)*(b[axis]-cut) < 0:
+                    p = between(b, a, (cut-b[axis])/(a[axis]-b[axis]))
+                    lower.append(p)
+                    upper.append(p)
+                if a[axis] <= cut:
+                    lower.append(a)
+                if a[axis] >= cut:
+                    upper.append(a)
+            return lower, upper
+
+        out = (-.82, 0., 1.)
+        for face in (pts[:3], [pts[2], pts[3], pts[0]]):
+            if min(p[0] for p in face) >= -1.314 or max(p[0] for p in face) <= -1.322:
+                self.sheet(face, mat, out, smooth)
+                continue
+            before, right = split(face, 0, -1.314)
+            left, centre = split(before, 0, -1.322)
+            seam, rest = split(centre, 1, 3.117)
+            for piece in (left, right, rest):
+                self.sheet(piece, mat, out, smooth)
+            self.sheet(seam, 'rubber', out, False)
+
     def fairing(self, ys):
         outline = []
         for sign in (-1, 1):
@@ -263,7 +293,11 @@ class Cab:
                         mat = ('white' if ys[j] >= self.waist else 'silver') if k < 2 else 'blue'
                     else:
                         mat = 'white'
-                    self.sheet([a[k], a[k+1], b[k+1], b[k]], mat, (sign*.82, .06, 1.), not self.art or k != 1)
+                    field = [a[k], a[k+1], b[k+1], b[k]]
+                    if self.art and sign < 0 and ys[j] < 3.117 and k < 4:
+                        self.jamb(field, mat, k != 1)
+                    else:
+                        self.sheet(field, mat, (sign*.82, .06, 1.), not self.art or k != 1)
 
             edge = rows[-1]
             # The roof path and the upper arc share one column at the
@@ -285,7 +319,7 @@ class Cab:
                     self.sheet([prev[k], row[k], row[k+1], prev[k+1]], mat, (sign*.53, 1., .70))
                 prev = row
             outline.extend(leading if sign < 0 else leading[-2::-1])
-        self.join_rows(self.brow_row, outline, 'enamel')
+        self.shield(outline)
 
     def shoulder(self, index, n, s, end):
         # At the first section the white strip lies on the side.
@@ -359,21 +393,6 @@ class Cab:
             # facet. The right jamb has one hinge at each end.
             self.line('rubber', (-.523, 1.122), (-.523, 1.691), .012, .009, 5)
             self.line('rubber', (-.523, 1.748), (-.523, 3.114), .012, .009, 10)
-            def jamb(x, y):
-                # This edge of the door crosses the folds in the cheek.
-                # Interpolate on the actual triangulated return, without
-                # projecting the line out of the swept-back cheek.
-                curve = self.cheek(-1, y)
-                for q, r in zip(curve, curve[1:]):
-                    if q[0] >= x >= r[0]:
-                        return x, y, q[2]+(r[2]-q[2])*(x-q[0])/(r[0]-q[0])+.004
-                raise ValueError((x, y))
-            prev = None
-            for y in (1.121, 1.392, 1.656, 1.785, 2.021, 2.438, 2.82, 3.099, 3.114):
-                pair = [jamb(x, y) for x in (-1.322, -1.314)]
-                if prev:
-                    self.sheet([*prev, *reversed(pair)], 'rubber', smooth=False)
-                prev = pair
             self.line('rubber', (-1.315, 3.114), (-.523, 3.114), .010, .009, 10)
             self.line('rubber', (-1.088, 1.125), (-.523, 1.125), .009, .006, 12)
             for y in (1.282, 2.931):
@@ -400,49 +419,46 @@ class Cab:
         last = None
         for scale, depth, surface in ((1.20, .004, ''), (1.06, .019, 'frame'),
                                       (.84, .021, 'chrome'), (.78, .015, 'black')):
-            row = [self.point(x+u*scale, y+v*scale, depth) for u, v in outline]
+            row = [self.point(x+u*scale, y+v*scale, LAMP_BACK+depth) for u, v in outline]
             if last:
                 self.strip(last, row, 'frame' if not self.art and surface == 'chrome' else surface, smooth=False)
             last = row
         self.sheet(last[:-1], mat, smooth=False)
 
-    def shield(self, sign, a, b, lo, hi):
-        # One smoke-tinted cover per light cluster. Behind it the cups
-        # have separate rims, but the glass sets the normal for the
-        # emissive lenses the game places over them. No flat backing
-        # across the optical axis of a lamp.
-        xs = across(sign*a, sign*b, 14)
-        for dz, out in ((.031, FWD), (.025, (0, 0, -1))):
-            self.strip([self.point(x, lo, dz) for x in xs], [self.point(x, hi, dz) for x in xs],
-                       'cab_glass', out)
-        for y, out in ((lo, DOWN), (hi, UP)):
-            self.strip([self.point(x, y, -.002) for x in xs], [self.point(x, y, .031) for x in xs],
-                       'black', out, False)
-        for x, out in ((xs[0], (-sign, 0., 0.)), (xs[-1], (sign, 0., 0.))):
-            self.sheet([self.point(x, y, d) for y, d in
-                       ((lo, -.002), (lo, .031), (hi, .031), (hi, -.002))], 'black', out, False)
+    def shield(self, outline):
+        # The brow is one continuous sheet above the lights. Both
+        # surfaces follow the roof opening exactly. The visible cups and
+        # bezels behind it must never set the normals for the game lights.
+        def move(row, d):
+            return [(x, y, z+d) for x, y, z in row]
+        back = (0., 0., -1.)
+        for d, mat, out in ((0., 'cab_glass', FWD), (-.006, 'cab_glass', back),
+                            (LAMP_BACK, 'enamel', FWD)):
+            self.join_rows(move(self.brow_row, d), move(outline, d), mat, out)
+        for row, out in ((outline, DOWN), (self.brow_row, UP),
+                         ([self.brow_row[0], outline[0]], (1., 0., 0.)),
+                         ([self.brow_row[-1], outline[-1]], (-1., 0., 0.))):
+            self.strip(row, move(row, -.006), 'cab_glass', out, False)
+            self.strip(move(row, -.006), move(row, LAMP_BACK), 'black', out, False)
 
     def lamps(self, boxes):
         if self.art:
             for sign in (-1, 1):
-                self.shield(sign, .655, 1.169, 3.174, 3.408)
                 self.optic(sign*1.035, 3.321, .054, .062, 'head', 20)
                 x = sign*.83
-                self.panel(x-.094, x+.094, 3.273, 3.365, 'black', .006, n=3)
+                self.panel(x-.094, x+.094, 3.273, 3.365, 'black', LAMP_BACK+.006, n=3)
                 for i in range(7):
                     for j in range(3):
                         u = x+(i-3)*.024
                         y = 3.321+(j-1)*.023
-                        self.panel(u-.008, u+.008, y-.008, y+.008, 'tail', .011, n=1)
-            self.wrap((-.573, .573, 3.205, 3.425), 'led', boxes['led_front'], .010, 14)
+                        self.panel(u-.008, u+.008, y-.008, y+.008, 'tail', LAMP_BACK+.011, n=1)
+            self.wrap((-.573, .573, 3.205, 3.425), 'led', boxes['led_front'], LAMP_BACK+.014, 14)
         else:
             for sign in (-1, 1):
-                self.shield(sign, .057, .678, 3.294, 3.411)
-                self.shield(sign, .777, 1.085, 3.294, 3.411)
                 for first, count, step, r in ((.122, 10, .055, .024), (.852, 4, .056, .024)):
                     mid = sign*(first+.5*(count-1)*step)
                     a, b = mid-count*.5*step-.008, mid+count*.5*step+.008
-                    self.panel(a, b, 3.309, 3.397, 'black', .005, n=count)
+                    self.panel(a, b, 3.309, 3.397, 'black', LAMP_BACK+.005, n=count)
                     for i in range(count):
                         mat = ('head' if i < 4 else 'screen') if first < .5 else 'tail'
                         self.optic(sign*(first+i*step), 3.353, r, r, mat, 12)
