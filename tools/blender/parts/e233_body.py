@@ -14,7 +14,6 @@ import bpy
 import numpy as np
 from mathutils import Vector
 
-import train_kit as K
 import body_n1000 as BD
 import tobu30000_body as T30
 import e235_body as E235
@@ -23,7 +22,6 @@ import e233_side as SD
 UVPart = BD.UVPart
 Canvas = T30.Canvas
 _rr = T30._rr
-_rr_outline = T30._rr_outline
 
 HW = 1.475              # 2,950 mm wide-body JR East E233 stainless commuter car
 BOTTOM = 0.99
@@ -50,11 +48,8 @@ WAIST_BAND = (1.42, 1.80)
 GUTTER = 0.012
 END = 9.75
 END_R = 0.05
-FACE_Z = 9.88
 CAB_JOIN = 9.30
 RIB_END = 9.24  # retain the previous roof sheet and equipment stations
-CAB_BULGE = 0.055
-R_SIDE, R_TOP = 0.16, 0.26
 CREW_DOOR = (7.79, 8.42, 1.11, 2.977)
 CAB_SIDE_WIN = (8.56, 9.275, 2.40, 2.973)
 SIDE_SIGN = (0.0, 3.14, 0.76, 0.15)
@@ -65,7 +60,7 @@ STEEL = (0.72, 0.735, 0.745)
 DOOR_STEEL = (0.79, 0.80, 0.81)
 WHITE_FRP = (0.91, 0.92, 0.925)
 BUMPER_SILVER = (0.76, 0.78, 0.80)
-ROOF_BROW = (0.045, 0.048, 0.055)       # E233 iconic glossy dark charcoal-black curved roof brow!
+ROOF_BROW = (0.045, 0.048, 0.055)
 BLACK = (0.024, 0.026, 0.032)
 SIDE_GLASS = (0.078, 0.094, 0.104)
 RUBBER = (0.038, 0.040, 0.044)
@@ -160,67 +155,6 @@ def roof_half():
     return [(x, y) for x, y, _nx, _ny in half_profile(1.0)]
 
 
-def face_z(x, y):
-    """Photo-matched E233 sleek curved aerodynamic front nose (e233_0/1000/5000/7000 + e233_side/02.jpg):
-    gentle backward rake on windscreen + subtle metallic bumper lip projection at y=1.35 + rounded roof brow."""
-    nx = abs(x) / HW
-    bulge = 0.085 * (nx ** 1.9)
-    rake = 0.14 * max(0.0, y - 1.50) / 2.15
-    bumper_tuck = 0.05 * max(0.0, (1.36 - y) / 0.37)
-    return FACE_Z - bulge - rake - bumper_tuck
-
-
-def corner_radius(y):
-    return R_SIDE + (R_TOP - R_SIDE) * K.smoothstep(3.05, 3.50, y)
-
-
-class Nose:
-    def __init__(self, steps=8, across=32):
-        self.ring = ring(0.0)
-        n = len(self.ring)
-        self.half = (n + 1) // 2
-        self.steps = steps
-        self.cols = []
-        for x, y, nx, ny in self.ring:
-            r = corner_radius(y)
-            col = []
-            for k in range(steps + 1):
-                phi = (math.pi / 2) * k / steps
-                d = r * (1 - math.cos(phi))
-                px, py = x - nx * d, y - ny * d
-                col.append((px, py, face_z(px, py) - r * (1 - math.sin(phi))))
-            self.cols.append(col)
-        self.rows = []
-        for i in range(self.half):
-            a, b = self.cols[i][-1], self.cols[n - 1 - i][-1]
-            if abs(a[0] - b[0]) < 1e-6:
-                self.rows.append([a])
-                continue
-            row = []
-            for k in range(across + 1):
-                t = k / across
-                x = a[0] + (b[0] - a[0]) * t
-                y = a[1] + (b[1] - a[1]) * t
-                row.append((x, y, face_z(x, y)))
-            self.rows.append(row)
-
-    def full_row(self, i):
-        n = len(self.ring)
-        xr, yr, _, _ = self.ring[i]
-        xl, yl, _, _ = self.ring[n - 1 - i]
-        right = [(xr, yr, CAB_JOIN)] + list(self.cols[i])
-        left = list(reversed(self.cols[n - 1 - i])) + [(xl, yl, CAB_JOIN)]
-        mid = self.rows[i][1:-1] if len(self.rows[i]) > 1 else []
-        return right + mid + left
-
-    @staticmethod
-    def row_u(pts):
-        p = np.array(pts)
-        seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
-        s = np.concatenate([[0.0], np.cumsum(seg)])
-        return s - np.interp(0.0, p[:, 0], s)
-
-
 def _out(p, cz):
     return Vector(p) - Vector((0.0, 2.0, max(-9.0, min(9.0, cz))))
 
@@ -236,14 +170,13 @@ def windows(cab):
 
 class Body:
     SIDE_UV = (-9.90, 9.90, 0.95, 3.35)
-    FACE_UV = (-2.35, 2.35, 0.95, 3.72)
+    FACE_UV = (-1.75, 1.75, .89, 3.70)
 
     def __init__(self, kind):
         self.kind = kind
         self.cab = kind == 'cab'
         self.n = len(ring(1.0))
         self.half = (self.n + 1) // 2
-        self.nose = Nose() if self.cab else None
         self.side_mat = 'e3_side'
         self.doors = DOORS_CAB if self.cab else DOORS_MID
 
@@ -260,10 +193,6 @@ class Body:
         u0, u1, v0, v1 = self.SIDE_UV
         off, sc = SIDE_ATLAS[self.kind]
         return ((z - u0) / (u1 - u0), off + sc * (y - v0) / (v1 - v0))
-
-    def face_uv(self, u, y):
-        u0, u1, v0, v1 = self.FACE_UV
-        return ((u - u0) / (u1 - u0), (y - v0) / (v1 - v0))
 
     @staticmethod
     def zone(x, y):
@@ -319,9 +248,7 @@ class Body:
         part.face_uv([(-xb, BOTTOM, zs[0]), (xb, BOTTOM, zs[0]), (xb, BOTTOM, zs[-1]), (-xb, BOTTOM, zs[-1])],
                      'e3_under', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         self.gangway_end(part, -END, -1)
-        if self.cab:
-            self.cab_end(part)
-        else:
+        if not self.cab:
             self.gangway_end(part, END, 1)
         for z0, z1, y0, y1, depth, kind in self.openings():
             for s in (1, -1):
@@ -358,56 +285,6 @@ class Body:
             part.face_uv([b0[k], b1[k], b1[k + 1], b0[k + 1]], 'e3_under', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         BD.bellows(part, z_end, sign, half_gap=.25, w=1.10, y0=1.15, y1=3.02, folds=5)
         SD.end_fittings(part, z_end, sign)
-
-    def cab_end(self, part):
-        nose = self.nose
-        n = self.n
-        rg = nose.ring
-        k1 = nose.steps + 2
-        u_col, u_row = [None] * n, [None] * self.half
-        for i in range(self.half):
-            pts = nose.full_row(i)
-            u = nose.row_u(pts)
-            u_col[i] = list(u[:k1])
-            if i != n - 1 - i:
-                u_col[n - 1 - i] = list(reversed(u[len(u) - k1:]))
-            u_row[i] = ([u[k1 - 1]] + list(u[k1:len(u) - k1]) + [u[len(u) - k1]]) if len(nose.rows[i]) > 1 else [0.0]
-
-        def wall(i):
-            x, y, _, _ = rg[i]
-            return [(x, y, CAB_JOIN)] + list(nose.cols[i])
-
-        out_c = Vector((0.0, 2.0, FACE_Z - 2.0))
-        for i in range(n - 1):
-            ca, cb = wall(i), wall(i + 1)
-            for k in range(len(ca) - 1):
-                pts = [ca[k], cb[k], cb[k + 1], ca[k + 1]]
-                cy = sum(p[1] for p in pts) / 4
-                c = Vector([sum(p[j] for p in pts) / 4 for j in range(3)])
-                if k == 0 and cy > EAVE + 0.14:
-                    part.face_uv(pts, 'e3_roof', [(0, 0)] * 4, out=c - out_c)
-                    continue
-                uvs = [(u_col[i][k], pts[0][1]), (u_col[i + 1][k], pts[1][1]), (u_col[i + 1][k + 1], pts[2][1]), (u_col[i][k + 1], pts[3][1])]
-                part.face_uv(pts, 'e3_face', [self.face_uv(u, v) for u, v in uvs], out=c - out_c)
-        for i in range(self.half - 1):
-            ra, rb = nose.rows[i], nose.rows[i + 1]
-            ua, ub = u_row[i], u_row[i + 1]
-            for k in range(len(ra) - 1):
-                if len(rb) > 1:
-                    pts = [ra[k], ra[k + 1], rb[k + 1], rb[k]]
-                    uvs = [(ua[k], ra[k][1]), (ua[k + 1], ra[k + 1][1]), (ub[k + 1], rb[k + 1][1]), (ub[k], rb[k][1])]
-                else:
-                    pts = [ra[k], ra[k + 1], rb[0]]
-                    uvs = [(ua[k], ra[k][1]), (ua[k + 1], ra[k + 1][1]), (0.0, rb[0][1])]
-                part.face_uv(pts, 'e3_face', [self.face_uv(u, v) for u, v in uvs], out=(0, 0.25, 1))
-        bottom = nose.full_row(0)
-        c = (0.0, BOTTOM, CAB_JOIN)
-        prev = bottom[0]
-        for p in bottom[1:]:
-            q = (p[0], BOTTOM, p[2])
-            if (Vector(q) - Vector(prev)).length > 1e-7:
-                part.face_uv([c, prev, q], 'e3_under', [(0, 0)] * 3, smooth=False, out=(0, -1, 0))
-            prev = q
 
     def opening(self, part, z0, z1, y0, y1, depth, kind, side):
         sweep = [y for x, y, _, _ in ring(1.0)[self.half - 1:] if abs(x - side_x(y)) < 0.01 and y0 - 1e-6 <= y <= y1 + 1e-6]
@@ -508,104 +385,33 @@ def _jr_decal_block(cv, zc):
     return sub.rgb, sub.rough, sub.metal, extent
 
 
-def paint_face(body, variant='chuo', w=2048, h=1440):
-    """Photo-matched E233 cab face (e233_0/01.jpg, e233_1000/01.jpg, e233_5000/01.jpg, e233_7000/01.jpg):
-    - Pure white FRP vertical outer side pillars tapering inward toward bottom
-    - Glossy dark charcoal-black curved roof brow (y > 3.24)
-    - V-tapered glossy black panoramic windscreen + top high-mounted lamp visor + blue sun visor
-    - Glossy black lower windscreen strip with seamless 'EAST JAPAN RAILWAY COMPANY' + official white JR emblem
-    - Variant-accurate lower front colour band (white center + orange cheeks on Chuo 0番台; solid line colour on 1000/5000/7000)
-    - Satin metallic silver lower bumper across y = 0.99..1.40."""
+def paint_face(variant='chuo', w=2048, h=1440):
+    """Projection on the shaped metal and the FRP, below the actual glass.
+    The window, wiper drives and lamp assemblies have their own geometry.
+    """
+    from e233_cab import span
     liv = LIVERIES[variant]
-    nose = body.nose
-    cv = Canvas(Body.FACE_UV, w, h, metal=0.12)
-    U, V = cv.U, cv.V
-    rows_y, rows_u, rows_x, rows_z = [], [], [], []
-    for i in range(body.half):
-        if len(nose.rows[i]) < 2:
-            continue
-        pts = nose.full_row(i)
-        rows_y.append(nose.rows[i][0][1])
-        rows_u.append(nose.row_u(pts))
-        rows_x.append(np.array([p[0] for p in pts]))
-        rows_z.append(np.array([p[2] for p in pts]))
-    rows_y = np.array(rows_y)
-    X, Z = np.zeros_like(U), np.zeros_like(U)
-    for j in range(h):
-        y = V[j, 0]
-        i = int(np.clip(np.searchsorted(rows_y, y) - 1, 0, len(rows_y) - 2))
-        t = float(np.clip((y - rows_y[i]) / max(rows_y[i + 1] - rows_y[i], 1e-6), 0, 1))
-        X[j] = np.interp(U[j], rows_u[i], rows_x[i]) * (1 - t) + np.interp(U[j], rows_u[i + 1], rows_x[i + 1]) * t
-        Z[j] = np.interp(U[j], rows_u[i], rows_z[i]) * (1 - t) + np.interp(U[j], rows_u[i + 1], rows_z[i + 1]) * t
-    dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
-    aa = np.maximum(cv.px * dxdu, 1e-4)
-
-    # 1. Pure white FRP outer cab pillars & side cheeks
-    cv.fill(WHITE_FRP, 0.22)
-    # Brushed stainless cab side behind white FRP cowl (z < 9.38)
-    on_side = np.abs(X) > HW - 0.04
-    cv.paint(((Z < 9.36) & on_side).astype(np.float32), STEEL, 0.30, 0.88)
-
-    # 2. Satin metallic silver lower bumper band (y = 0.99..1.40, wrapping smoothly around lower corners!)
-    cv.paint(cv.cover(V - 1.40, aa), BUMPER_SILVER, 0.26, 0.62)
-    # Horizontal bumper step shadow groove at y = 1.24
-    cv.paint(cv.cover(np.maximum(np.abs(V - 1.24) - 0.008, np.abs(X) - 1.36), aa), (0.34, 0.36, 0.38), 0.45, 0.3)
-    # Dark central coupler recess notch at bottom of bumper
-    cv.paint(cv.cover(np.maximum(np.abs(X) - 0.38, V - 1.12), aa), (0.04, 0.045, 0.052), 0.70, 0.1)
-
-    # 3. E233 V-tapered inner face width: wider at top (1.24 at y=3.30), tapering cleanly to 1.12 at y=1.40!
-    w_in = 1.12 + 0.12 * np.clip((V - 1.40) / 1.90, 0.0, 1.0)
-    front_only = 9.48 - Z
-
-    # 4. Glossy dark charcoal-black curved roof brow across top above y = 3.38 (iconic E233 top cap!)
-    sd_brow = np.maximum(np.abs(X) - 1.26, 3.34 - V)
-    cv.paint(cv.cover(sd_brow, aa), ROOF_BROW, 0.16, 0.12)
-
-    # 5. Lower front colour band (y = 1.40..1.80):
-    #   - On Chuo 0番台: WHITE across center (|x| <= w_in), ORANGE-VERMILION on outer cheeks (|x| > w_in)!!
-    #   - On Keihin 1000 / Keiyo 5000 / Saikyo 7000: SOLID LINE COLOUR across center (|x| <= w_in), WHITE cheeks!
-    sd_band_y = np.maximum(1.40 - V, V - 1.80)
-    # Outer cheeks (only where cheek colour != white, e.g. Chuo orange wrapping around the front cheek corners!)
-    if liv['front_cheeks'] != WHITE_FRP:
-        sd_cheeks = np.maximum(sd_band_y, w_in - np.abs(X))
-        cv.paint(cv.cover(sd_cheeks, aa), liv['front_cheeks'], 0.24, 0.04)
-    # Inner center band (|x| <= w_in)
-    sd_center_band = np.maximum(np.maximum(sd_band_y, np.abs(X) - w_in), front_only)
-    cv.paint(cv.cover(sd_center_band, aa), liv['front_center'], 0.24, 0.04)
-
-    # 6. Glossy BLACK upper front mask (y = 1.80..3.46, tapering with w_in!)
-    sd_mask = np.maximum(np.maximum(np.abs(X) - w_in, 1.80 - V), V - 3.46)
-    cv.paint(cv.cover(sd_mask, aa), BLACK, 0.08, 0.05)
-
-    # Panoramic tinted windscreen (y = 2.04..3.14)
-    w_win = w_in - 0.07
-    sd_win = np.maximum(np.maximum(np.abs(X) - w_win, 2.04 - V), V - 3.14)
-    a_win = cv.cover(sd_win, aa)
-    cv.paint(a_win, (0, 0, 0), 0.03, 0.0)
-    cv.rgb = cv.rgb + T30._cab_interior(V) * a_win[..., None]
-
-    # Blue-tinted sun-visor strip across upper right/center of windscreen (super iconic on E233-0/1000!)
-    visor = np.maximum(np.maximum(2.86 - V, V - 3.06), np.maximum(-0.46 - X, X - 1.08))
-    cv.paint(cv.cover(visor, aa) * 0.45, (0.12, 0.34, 0.72), 0.06, 0.0)
-
-    # High-mounted lamp pocket bezels flanking top centered LED (y = 3.24..3.40)
-    for s in (-1, 1):
-        lx0, lx1 = sorted((s * 0.64, s * 1.06))
-        sd_lp = _rr(X, V, lx0, lx1, 3.24, 3.40, 0.024)
-        cv.paint(cv.cover(sd_lp, aa), (0.04, 0.045, 0.055), 0.20, 0.25)
-        cv.paint(cv.cover(np.abs(sd_lp) - 0.005, aa), (0.30, 0.32, 0.36), 0.28, 0.55)
-
-    # Official white JR mark on right side of black lower strip (y = 1.83..1.96, x = +0.86..+1.09)
-    _paint_jr_mark(cv, X, V, 0.86, 1.835, 0.125, (0.95, 0.96, 0.97), aa)
-
-    # Seamlessly composite crisp 'EAST JAPAN RAILWAY COMPANY' beside the JR mark on the black strip!
+    cv = Canvas(Body.FACE_UV, w, h, metal=.12)
+    X, V, aa = cv.U, cv.V, cv.px
+    cv.fill(WHITE_FRP, .22)
+    cv.paint(cv.cover(V-1.42, aa), BUMPER_SILVER, .26, .55)
+    edge = np.abs(X) - span(1.42) - (span(2.42)-span(1.42))*np.maximum(0., V-1.42)
+    band = np.maximum(1.42-V, V-1.80)
+    cv.paint(cv.cover(np.maximum(band, -edge), aa), liv['front_cheeks'], .24, .04)
+    cv.paint(cv.cover(np.maximum(band, edge), aa), liv['front_center'], .24, .04)
+    cv.paint(cv.cover(np.maximum(edge, 1.80-V), aa), BLACK, .086, .05)
+    cv.paint(cv.cover(np.maximum(edge, 3.52-V), aa), ROOF_BROW, .16, .12)
+    # Centre of the top sun strip sampled by the internal visor.
+    cv.paint(cv.cover(np.maximum(np.abs(X)-.45, np.abs(V-3.09)-.13), aa),
+             (.070, .156, .293), .36, .0)
+    _paint_jr_mark(cv, X, V, .935, 1.835, .107, (.95, .96, .97), aa)
     cp = os.path.join(SIGNS, 'front_company.png')
     if os.path.exists(cp):
         cim = bpy.data.images.load(cp)
         cw, ch = cim.size[0], cim.size[1]
         arr = np.array(cim.pixels[:], dtype=np.float32).reshape(ch, cw, 4)
         bpy.data.images.remove(cim)
-        bx0, bx1, by0, by1 = 0.08, 0.82, 1.835, 1.905
+        bx0, bx1, by0, by1 = .133, .899, 1.834, 1.899
         m_in = (X >= bx0) & (X <= bx1) & (V >= by0) & (V <= by1)
         if np.any(m_in):
             ix = np.clip(((X[m_in] - bx0) / (bx1 - bx0) * (cw - 1)).astype(np.int32), 0, cw - 1)
@@ -615,8 +421,6 @@ def paint_face(body, variant='chuo', w=2048, h=1440):
             cv.rgb[m_in] = cv.rgb[m_in] * (1.0 - al) + rgba[:, :3] * al
             cv.rough[m_in] = cv.rough[m_in] * (1.0 - al[:, 0]) + 0.22 * al[:, 0]
 
-    # Subtle crisp silver-grey lower horizontal trim seam between black strip and colour band (y = 1.80)
-    cv.paint(cv.cover(np.maximum(np.abs(V - 1.802) - 0.004, np.abs(X) - w_in), aa), (0.35, 0.37, 0.40), 0.35, 0.4)
     return cv
 
 
@@ -676,7 +480,7 @@ def add_materials(m, tex_dir, variant='chuo'):
     img, mr = cv.image('e3_side', os.path.join(tex_dir, 'side.png'))
     m.mats['e3_side'] = BD.textured_material('e3_side', img, mr)
 
-    cv = paint_face(Body('cab'), variant)
+    cv = paint_face(variant)
     img, mr = cv.image('e3_face', os.path.join(tex_dir, 'face.png'))
     m.mats['e3_face'] = BD.textured_material('e3_face', img, mr)
 
@@ -692,90 +496,6 @@ def add_materials(m, tex_dir, variant='chuo'):
 
 def build(part, kind):
     Body(kind).build(part)
-
-
-def _on_face(x, y, lift):
-    return (x, y, face_z(x, y) + lift)
-
-
-def _quad_on_face(part, mat, x0, x1, y0, y1, uv, lift, nx=4, ny=2):
-    u0, v0, u1, v1 = uv
-    for j in range(ny):
-        for i in range(nx):
-            xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
-            ya, yb = y0 + (y1 - y0) * j / ny, y0 + (y1 - y0) * (j + 1) / ny
-            pts = [_on_face(xa, ya, lift), _on_face(xb, ya, lift), _on_face(xb, yb, lift), _on_face(xa, yb, lift)]
-            uvs = [(u0 + (u1 - u0) * (p[0] - x0) / (x1 - x0), v0 + (v1 - v0) * (p[1] - y0) / (y1 - y0)) for p in pts]
-            part.face_uv(pts, mat, uvs, out=(0, 0.2, 1))
-
-
-def _fan_on_face(part, mat, outline, lift):
-    cx = sum(p[0] for p in outline) / len(outline)
-    cy = sum(p[1] for p in outline) / len(outline)
-    c = _on_face(cx, cy, lift)
-    n = len(outline)
-    for k in range(n):
-        a, b = outline[k], outline[(k + 1) % n]
-        part.face_uv([c, _on_face(*a, lift), _on_face(*b, lift)], mat, [(0, 0)] * 3, smooth=False, out=(0, 0.1, 1))
-
-
-def cab_fittings(part, boxes, variant='chuo'):
-    # Centered top full-colour destination LED ('快速 中央線' / '各駅停車 京浜東北線' / etc.)
-    if 'led_front' in boxes:
-        _quad_on_face(part, 'e3_led', -0.58, 0.58, 3.21, 3.40, boxes['led_front'], 0.006)
-    # Lower-left inside-glass run-number LED ('822T' / '600B' / '1135Y' / '1645K', matching E233 photos!)
-    if 'led_run' in boxes:
-        _quad_on_face(part, 'e3_led', -1.04, -0.68, 2.12, 2.26, boxes['led_run'], 0.005)
-    # HIGH-MOUNTED HID/LED headlamps (outer ±0.86..1.02) & red LED taillamps (inner ±0.67..0.82) — ZERO lower lamps!
-    for s in (-1, 1):
-        hx0, hx1 = sorted((s * 0.86, s * 1.02))
-        tx0, tx1 = sorted((s * 0.67, s * 0.82))
-        _fan_on_face(part, 'e3_head', _rr_outline(hx0, hx1, 3.27, 3.37, 0.025), 0.012)
-        _fan_on_face(part, 'e3_tail', _rr_outline(tx0, tx1, 3.27, 3.37, 0.018), 0.012)
-    # Twin parallel wipers resting at bottom of windscreen (matching all 4 E233 photos!)
-    for px, tx in ((0.16, -0.56), (0.86, 0.12)):
-        py, ty = 2.02, 2.20
-        z0 = face_z(px, py)
-        part.cylinder('e3_black', (px, py, z0 + 0.016), 0.018, 0.032, axis='z', segments=10)
-        part.beam('e3_black', (px, py, z0 + 0.032), (tx, ty, face_z(tx, ty) + 0.028), 0.013, 0.012)
-
-    # ICONIC E233 WHITE-BLACK-WHITE SCULPTED STRENGTHENED V-SKIRT (e233_0/1000/5000/7000 photos!):
-    # Left & right bright silver-white trapezoidal cheek plates (|x|=0.56..1.38) flanking a dark-charcoal center cross-bar!
-    xs = [-1.38, -1.16, -0.86, -0.56, 0.0, 0.56, 0.86, 1.16, 1.38]
-
-    def z_sk(x):
-        ax = abs(x)
-        if ax <= 1.16:
-            return 9.80 - 0.10 * (ax / 1.16)
-        return 9.70 - 0.28 * ((ax - 1.16) / 0.22)
-
-    def y_top(x):
-        ax = abs(x)
-        if ax <= 0.56:
-            return 0.36
-        if ax <= 0.86:
-            return 0.36 + 0.32 * (ax - 0.56) / 0.30
-        return 0.68
-
-    def y_bot(x):
-        ax = abs(x)
-        if ax <= 0.96:
-            return 0.19
-        return 0.19 + 0.12 * (ax - 0.96) / 0.42
-
-    thick = 0.024
-    for xa, xb in zip(xs[:-1], xs[1:]):
-        xm = 0.5 * (xa + xb)
-        mat = 'e3_skirt_dark' if abs(xm) < 0.56 else 'e3_skirt_white'
-        za, zb = z_sk(xa), z_sk(xb)
-        ta, tb = y_top(xa), y_top(xb)
-        ba, bb = y_bot(xa), y_bot(xb)
-        part.face_uv([(xa, ba, za), (xb, bb, zb), (xb, tb, zb), (xa, ta, za)], mat, [(0, 0)] * 4, smooth=False, out=(0, 0, 1))
-        part.face_uv([(xb, bb, zb - thick), (xa, ba, za - thick), (xa, ta, za - thick), (xb, tb, zb - thick)], mat, [(0, 0)] * 4, smooth=False, out=(0, 0, -1))
-        part.face_uv([(xa, ta, za), (xb, tb, zb), (xb, tb, zb - thick), (xa, ta, za - thick)], mat, [(0, 0)] * 4, smooth=False, out=(0, 1, 0))
-        part.face_uv([(xb, bb, zb), (xa, ba, za), (xa, ba, za - thick), (xb, bb, zb - thick)], mat, [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
-    for s in (-1, 1):
-        part.box('e3_skirt_white', *sorted((s * 1.35, s * 1.39)), 0.31, 0.68, 9.18, z_sk(1.38))
 
 
 def side_fittings(part, boxes, kind):

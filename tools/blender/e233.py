@@ -14,6 +14,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
 import train_kit as K  # noqa: E402
 import e233_body as BD  # noqa: E402
+import e233_cab as CB  # noqa: E402
 import e233_side as SD  # noqa: E402
 import e231_bogie as BG  # noqa: E402
 import e231_coupler as CP  # noqa: E402
@@ -51,6 +52,7 @@ CARS = (
 def materials(tex_dir):
     m = K.Materials()
     boxes = BD.add_materials(m, tex_dir, VARIANT)
+    CB.materials(m)
     for mod in (RF, UF, BG, CP):
         mod.add_materials(m)
     return m, boxes
@@ -90,7 +92,8 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     BD.build(body, kind)
     RF.form_roof(body)
     if cab:
-        BD.cab_fittings(body, boxes, VARIANT)
+        CB.outer(body, BD, VARIANT)
+        CB.fittings(body, boxes, VARIANT, BD.LIVERIES[VARIANT]['setcard'])
     BD.side_fittings(body, boxes, kind)
     count['body'] = tris(body)
 
