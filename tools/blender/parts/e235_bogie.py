@@ -73,7 +73,7 @@ AXLE_Y = 0.43        # wheel radius 0.43
 JX = 0.93            # axle box / side beam centre line
 FW = 0.17            # side beam width
 END = 1.26           # frame end
-SEGS_WHEEL = 28
+SEGS_WHEEL = 40
 
 
 def _side_frame(acc):
@@ -98,7 +98,8 @@ def _side_frame(acc):
     # centre block: the cross-beam ends standing out of the beam, with two round bosses and the plate between
     acc.put(_box(x1 - 0.01, x1 + 0.035, 0.425, 0.70, -0.37, 0.37, bevel=0.02, seg=2), 'frame', sharp=40, copies='both')
     for zb in (-0.255, 0.255):
-        prof = [(x1 + 0.035, 0.112), (x1 + 0.062, 0.108), (x1 + 0.07, 0.09), (x1 + 0.072, 0.0)]
+        prof = [(x1+.034,.112), (x1+.062,.108), (x1+.070,.092),
+                (x1+.070,.084), (x1+.065,.080), (x1+.065,0.)]
         acc.put(_revolve(prof, (0, 0.565, zb), 'x', segs=16), 'frame', sharp=40, copies='both')
     plate = [(-0.11, 0.48), (0.11, 0.48), (0.11, 0.63), (0.04, 0.63), (0.04, 0.665), (-0.04, 0.665), (-0.04, 0.63),
              (-0.11, 0.63)]
@@ -208,8 +209,8 @@ def _axle_box(acc, za, pickup=False):
 
 def _wheelset(acc, za, motor):
     """two wheels and the axle at z = za (1,067 mm gauge)"""
-    prof = [(0.495, 0.088), (0.507, 0.447), (0.521, 0.459), (0.549, 0.431), (0.627, 0.424), (0.627, 0.372),
-            (0.595, 0.20), (0.622, 0.088)]
+    prof = [(0.495, 0.079), (0.507, 0.447), (0.521, 0.459), (0.549, 0.431), (0.627, 0.424), (0.627, 0.372),
+            (0.595, 0.20), (0.622, 0.079)]
     mats = [0, 1, 1, 1, 0, 0, 0]
     acc.put(_revolve(prof, (0, AXLE_Y, za), 'x', segs=SEGS_WHEEL, mats=mats), ['wheel', 'tread'], sharp=28,
             copies='both')
@@ -219,9 +220,22 @@ def _wheelset(acc, za, motor):
         for xd in (-0.24, 0.24):
             acc.put(_revolve([(xd - 0.035, 0.0), (xd - 0.035, 0.30), (xd + 0.035, 0.30), (xd + 0.035, 0.0)],
                              (0, AXLE_Y, za), 'x', segs=20), 'disc', sharp=40)
-            s = -1 if za > 0 else 1
-            acc.put(_box(xd - 0.07, xd + 0.07, AXLE_Y + 0.05, AXLE_Y + 0.25, za + s * 0.22, za + s * 0.36),
-                    'dark', sharp=40)
+
+
+def _caliper(acc, za):
+    """Plug-in axle-disc brake on the trailer. Separate the fixed pads
+    from the rotating disc. Connect them outside its 300 mm radius."""
+    sign = -1 if za > 0 else 1
+    for xd in (-.24,.24):
+        lo,hi = sorted((za+sign*.309,za+sign*.36))
+        acc.put(_box(xd-.071,xd+.071,.472,.641,lo,hi),'dark',sharp=40)
+        for face in (-1,1):
+            xa,xb = sorted((xd+face*.040,xd+face*.072))
+            z0,z1 = sorted((za+sign*.205,za+sign*.340))
+            acc.put(_box(xa,xb,.49,.646,z0,z1),'dark',sharp=40)
+        # The rigid yoke hangs from the frame cross tube over the pad.
+        z0,z1 = sorted((za+sign*.332,sign*-.255))
+        acc.put(_box(xd-.037,xd+.037,.545,.597,z0,z1),'frame',sharp=40)
 
 
 def _brake_unit(acc, za):
@@ -327,23 +341,22 @@ def _end_links(acc):
     for s in (-1, 1):
         z = s * 1.32
         bar = [(z - 0.04, 0.83), (z + 0.04, 0.83), (z + 0.04, 0.36), (z + 0.02, 0.33), (z - 0.02, 0.33), (z - 0.04, 0.36)]
-        acc.put(_slab(bar, x0, x0 + 0.03, chamfer=0.006), 'frame', sharp=40)
+        acc.put(_slab(bar, x0, x0 + 0.03, chamfer=0.006), 'frame', sharp=40, copies='both')
         acc.put(_box(JX - 0.05, x0, 0.66, 0.84, min(z, s * END), max(z, s * END) + (0.04 if s > 0 else 0)),
-                'frame', sharp=40)
+                'frame', sharp=40, copies='both')
         for yb in (0.74, 0.80):
             acc.put(_revolve([(x0 + 0.03, 0.018), (x0 + 0.045, 0.018), (x0 + 0.045, 0.0)], (0, yb, z), 'x', segs=6),
-                    'frame', sharp=40)
+                    'frame', sharp=40, copies='both')
         acc.put(_revolve([(x0 - 0.03, 0.024), (x0 + 0.06, 0.024), (x0 + 0.06, 0.0)], (0, 0.37, z), 'x', segs=8),
-                'frame', sharp=40)
-    # mirrored to the other side as well
-    return
+                'frame', sharp=40, copies='both')
 
 
 def _air_spring(acc):
-    prof = [(0.72, 0.18), (0.79, 0.18), (0.79, 0.26), (0.81, 0.31), (0.86, 0.35), (0.91, 0.33), (0.93, 0.30),
-            (0.93, 0.36), (0.97, 0.36), (0.97, 0.0)]
-    acc.put(_revolve(prof, (JX, 0, 0), 'y', segs=20, mats=[0, 1, 1, 1, 1, 1, 0, 0, 0]), ['frame', 'rubber'], sharp=60,
-            copies='both')
+    prof = [(.72,0.),(.72,.18),(.79,.18),(.79,.26),(.802,.30),(.825,.336),(.854,.35),
+            (.887,.345),(.91,.33),(.93,.30),(.93,.36),(.97,.36),(.97,0.)]
+    bands = [0,1,0,1,1,1,1,1,1,0,0,0]
+    acc.put(_revolve(prof, (JX,0,0), 'y', segs=20, mats=bands),
+            ['frame','rubber'], sharp=48, copies='both')
 
 
 def _levelling(acc):
@@ -358,6 +371,9 @@ def _levelling(acc):
              (-.590,.32),(-.485,.40)]
     acc.put(_slab(plate,x-.058,x-.032,chamfer=.004),'frame',sharp=40,copies='both')
     acc.put(_box(x-.05,x-.012,.32,.35,-.616,-.55),'frame',sharp=40,copies='both')
+    for h in (.577,.636):
+        acc.put(_tube((x-.039,h,-.519),(x-.024,h,-.519),.013,segs=6),
+                'plate',sharp=36,copies='both')
 
 
 def bogie(part, zc, motor, facing=1, parking=False, rapid=False):
@@ -373,20 +389,9 @@ def bogie(part, zc, motor, facing=1, parking=False, rapid=False):
         _brake_unit(acc, za)
         if motor:
             _drive(acc, za)
-    n0 = len(acc.bm.faces)
+        else:
+            _caliper(acc, za)
     _end_links(acc)
-    # the end links on the far side too (point symmetric)
-    links = [f for f in list(acc.bm.faces)[n0:]]
-    vm = {}
-    for f in links:
-        vs = []
-        for v in f.verts:
-            if v not in vm:
-                vm[v] = acc.bm.verts.new(Matrix.Rotation(math.pi, 4, 'Z') @ v.co)
-            vs.append(vm[v])
-        nf = acc.bm.faces.new(vs)
-        nf.material_index = f.material_index
-        nf.smooth = f.smooth
     if parking:
         _parking(acc)
     if rapid:

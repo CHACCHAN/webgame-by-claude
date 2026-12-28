@@ -153,6 +153,28 @@ def rotate():
         p.bm.free()
 
 
+def disc():
+    # In the previous builder the caliper block was part of the rotating
+    # wheel set. Isolate the two boxes per axle by material ('dark').
+    wheels, pads = BG._Acc(), BG._Acc()
+    for z in (-BG.AXLE_Z,BG.AXLE_Z):
+        BG._wheelset(wheels,z,False)
+        if not OLD:
+            BG._caliper(pads,z)
+    def dark(f):
+        return wheels.names[f.material_index] == 'dark'
+    fixed = tree(wheels.bm,dark) if OLD else tree(pads.bm)
+    for i in range(32):
+        r = Matrix.Rotation(radians(360*i/(20*32)),3,'X')
+        def spin(p):
+            c = K.B(0,BG.AXLE_Y,BG.AXLE_Z if p.y < 0 else -BG.AXLE_Z)
+            return c+r@(p-c)
+        band = tree(wheels.bm,lambda f: not dark(f),spin)
+        test('disc/caliper',band,fixed,i)
+    for p in (wheels,pads):
+        p.bm.free()
+
+
 def coil():
     mesh = BG._helix(BG.JX, BG.AXLE_Z, .555,.620,.085,.017, 2.2, per_turn=10,
                      sides=4) if OLD else BG._coil(BG.AXLE_Z)
@@ -171,6 +193,7 @@ parts()
 floor(False)
 floor(True)
 rotate()
+disc()
 coil()
 print('tests',dict(pairs),'checked',sum(pairs.values()),'failed',sum(errors.values()))
 print('contacts',dict(errors))

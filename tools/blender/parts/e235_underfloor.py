@@ -81,13 +81,13 @@ def _tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
-def _frame(mm):
+def _frame(mm, cab):
     # Clear both pivot pins, the air bellows and the suspended valve
     # brackets. Full-depth rails stop short of the wheelsets. The only
     # continuous members above the trucks are flush with the floor.
     for side in (-1, 1):
         x = 1.145*side
-        R.box(mm,'uf_steel',x-.062,x+.062,1.002,1.024,-9.36,9.36,skip=('+y',))
+        R.box(mm,'uf_steel',x-.062,x+.062,1.002,1.024,-9.36,8.887 if cab else 9.36,skip=('+y',))
         R.box(mm,'uf_steel',x-.042,x+.042,.912,1.005,-5.23,5.23,skip=('+y',))
         # Cable conduits on cleats along the inboard face.
         for u,r in ((.435,.024),(.505,.016)):
@@ -219,7 +219,7 @@ def _items(mm, side, items):
 def _build(part,key):
     mm = R._Mesh(part)
     count = _tris(part)
-    _frame(mm)
+    _frame(mm, key.startswith('t'))
     for side,items in CARS[key].items():
         _items(mm,side,items)
     if key[0]=='t':
