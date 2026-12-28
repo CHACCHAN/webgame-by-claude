@@ -101,6 +101,45 @@ function probe(faces, axis, sign, u0, u1, v0, v1) {
   };
 }
 
+// Test the delivered strips. At night a dark line on e_bay is a window.
+// The first visible face across all 72 seals must be non-emissive and
+// outward facing. The middle of each pane must remain on e_bay.
+function doors(car, motor) {
+  let n = 0, lights = 0, skin = 0, rise = Infinity;
+  const positions = motor ? [-7.395, -2.465, 2.465, 7.395] : [-7.39, -2.46, 2.47, 6.08];
+  for (const side of [-1,1]) {
+    const ray = probe(car.faces,'x',side,-8.1,8.1,1.205,2.844);
+    for (const z of positions) {
+      for (let j = 0; j <= 163; ++j) {
+        const y = 1.20913+.01*j;
+        for (const [mid,width] of [[-.644,.004],[0,.006],[.644,.004]]) {
+          for (const d of [-width,.00017,width]) {
+            const {face,depth} = ray(z+mid+d,y);
+            assert(face?.mat === 'e_bellows' && side*normal(face).x > .62,
+                   'lit seam '+[side,z,y,mid,d,face?.mat]);
+            if (y>1.8 && mid===0) rise = Math.min(rise,depth-1.44);
+            ++n;
+          }
+        }
+        if (y>1.98 && y<2.80) for (const d of [-.325,.325]) {
+          assert.equal(ray(z+d,y).face?.mat,'e_bay');
+          ++lights;
+        }
+      }
+      // Sweep both sides of the joints between the strips, leaf and jamb.
+      for (const pos of [-.65,-.638,-.011,.011,.638,.65]) {
+        for (let j=0; j<80; ++j) for (let i=-15; i<=15; ++i) {
+          const {face,depth} = ray(z+pos+i*.00021+.0000061, 1.2193+j*.0203);
+          assert(face && depth>1.38, 'door opening '+[side,z,pos,i,j,depth]);
+          ++skin;
+        }
+      }
+    }
+  }
+  console.log('door seals, panes, joins',n,lights,skin,'minimum stile projection mm',rise*1000);
+  assert(rise>.0045 && rise<.009);
+}
+
 const GLASS = 'e_cab_glass';
 const normal = f => Triangle.getNormal(f.p, f.q, f.r, new Vector3());
 const min = a => a.reduce((x, y) => Math.min(x,y), Infinity);
@@ -232,6 +271,7 @@ async function compare(a, b, out, contours) {
       assert(slots <= 30 && width <= before.cars[i].width+.002);
       assert(Math.abs(height-before.cars[i].height) < .002);
       assert(Math.abs(tip-before.cars[i].tip) < .002);
+      doors(car, i === 1);
       if (i === 1) continue;
       const electric = file === 'e235-sobu.glb' && i === 2;
       points[file+'/'+i] = cab(car, electric);

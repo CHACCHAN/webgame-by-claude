@@ -516,26 +516,33 @@ class Body:
         """a door opening on side +1 (left) or −1: jambs into the side, the leaves set back (they follow the tuck)"""
         za, zb = zd - DOOR_W / 2, zd + DOOR_W / 2
         prof = [(x, y) for x, y, nx, ny in self.ring[self.half - 1:] if nx > 0.5 and SILL - 1e-6 <= y <= DOOR_TOP + 1e-6]
+        # The jambs and leaves are straight above the tuck. Retain every
+        # curved row, but only the two ends of that long, vertical span.
+        prof = [(x, y) for x, y in prof if y <= TUCK_Y+1e-6 or y >= DOOR_TOP-1e-6]
         prof.sort(key=lambda p: p[1])
         sx = side
 
         def P(x, y, z, inset=0.0):
             return (sx * (x - inset), y, z)
 
+        seal = DOOR_DEPTH - .006
         for zj, facing in ((za, 1), (zb, -1)):
             for (xa, ya), (xb, yb) in zip(prof[:-1], prof[1:]):
-                part.face_uv([P(xa, ya, zj), P(xb, yb, zj), P(xb, yb, zj, DOOR_DEPTH), P(xa, ya, zj, DOOR_DEPTH)], 'e_stain',
+                part.face_uv([P(xa, ya, zj), P(xb, yb, zj), P(xb, yb, zj, seal), P(xa, ya, zj, seal)], 'e_stain',
                              [(0, 0)] * 4, smooth=False, out=(0, 0, facing))
         xt, xs = prof[-1][0], prof[0][0]
         part.face_uv([P(xt, DOOR_TOP, za), P(xt, DOOR_TOP, zb), P(xt, DOOR_TOP, zb, DOOR_DEPTH), P(xt, DOOR_TOP, za, DOOR_DEPTH)],
                      'e_stain', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         part.face_uv([P(xs, SILL, za), P(xs, SILL, zb), P(xs, SILL, zb, DOOR_DEPTH), P(xs, SILL, za, DOOR_DEPTH)],
                      'e_sill', [(0, 0)] * 4, smooth=False, out=(0, 1, 0))
-        # the leaves, split at the centre seam
+        # Both pocket rubbers and the meeting stile are actual metal-free
+        # strips, continuous with the doors. A dark line painted on e_bay
+        # is interpreted as luminous saloon glass by the game.
         for (xa, ya), (xb, yb) in zip(prof[:-1], prof[1:]):
-            for z0, z1 in ((za, zd), (zd, zb)):
-                pts = [P(xa, ya, z0, DOOR_DEPTH), P(xb, yb, z0, DOOR_DEPTH), P(xb, yb, z1, DOOR_DEPTH), P(xa, ya, z1, DOOR_DEPTH)]
-                part.face_uv(pts, 'e_bay', [self.bay_uv(p[2] - zd, p[1]) for p in pts], smooth=True, out=(sx, 0, 0))
+            for z0, d0, z1, d1, mat in trim.leaves(zd, DOOR_W/2, DOOR_DEPTH):
+                pts = [P(xa, ya, z0, d0), P(xb, yb, z0, d0), P(xb, yb, z1, d1), P(xa, ya, z1, d1)]
+                uv = [self.bay_uv(p[2]-zd, p[1]) for p in pts] if mat == 'e_bay' else [(0,0)]*4
+                part.face_uv(pts, mat, uv, smooth=mat == 'e_bay', out=(sx,0,0))
 
 
 def build(part, kind, name=None):
@@ -836,19 +843,15 @@ def paint_bay(w=1024, h=1440):
     # the opening's rounded top corners (the trim shows there)
     sd = _sd_rr(U, V, 0.0, (SILL + DOOR_TOP) / 2 - 0.05, DOOR_W, DOOR_TOP - SILL + 0.1, 0.075)
     cv.paint(cv.cover(-sd) * (V > DOOR_TOP - 0.1) * (V < DOOR_TOP + 0.002), (0.80, 0.81, 0.82), 0.18, 1.0)
-    # door windows, gaskets, the centre seam and the edge rubbers
+    # Door windows only. The gaskets and seals are on separate solids.
     for s in (-1, 1):
         zc = s * DOOR_W / 4
         sd = _sd_rr(U, V, zc, (1.94 + 2.85) / 2, 0.39, 2.85 - 1.94, 0.04)
-        cv.paint(cv.cover(sd - 0.012), GASKET, 0.5, 0.0)
         g = np.array(SIDE_GLASS, np.float32)[None, None, :] * (1.0 - 0.3 * np.clip((V - 1.94) / 0.91, 0, 1))[..., None]
         a = cv.cover(sd)[..., None]
         cv.rgb = cv.rgb * (1 - a) + g * a
         cv.rough = cv.rough * (1 - a[..., 0]) + 0.05 * a[..., 0]
         cv.metal = cv.metal * (1 - a[..., 0])
-    for zl, wl in ((0.0, 0.022), (-hw + 0.006, 0.012), (hw - 0.006, 0.012)):
-        sd = np.maximum(np.abs(U - zl) - wl / 2, np.maximum(SILL - V, V - DOOR_TOP))
-        cv.paint(cv.cover(sd), (0.05, 0.05, 0.055), 0.6, 0.0)
     # the leaves' foot: a darker kick strip
     sd = np.maximum(np.abs(U) - hw, np.abs(V - (SILL + 0.012)) - 0.012)
     cv.paint(cv.cover(sd), (0.30, 0.31, 0.32), 0.5, 1.0)

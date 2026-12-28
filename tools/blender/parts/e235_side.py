@@ -41,12 +41,18 @@ def threshold(part, side, sx, z, half, y, crew=False):
     CP._emit(part, plate)
 
 
+def leaves(z, hw, inset):
+    # Dark 12 mm seals at the jambs, raised 22 mm meeting stile.
+    # Join them edge to edge so there is no emissive underlay even
+    # at oblique angles. Keep the texture UV domain on each leaf.
+    points = [(-hw, .006), (-hw+.012, 0), (-.011, 0), (-.008, .007),
+              (.008, .007), (.011, 0), (hw-.012, 0), (hw, .006)]
+    for i, ((u,a),(v,b)) in enumerate(zip(points,points[1:])):
+        yield z+u, inset-a, z+v, inset-b, 'e_bay' if i in (1,5) else 'e_bellows'
+
+
 def doorway(part, side, sx, z, hw, y0, y1, inset):
     threshold(part, side, sx, z, hw+.043, y0)
-    # Centre meeting stile follows the inward curve at the foot of the leaves.
-    for low, high in zip((y0+.020, 1.32, 1.525, 1.75), (1.32, 1.525, 1.75, y1)):
-        part.beam('e_bellows', (side*(sx(low)-inset+.002), low, z),
-                  (side*(sx(high)-inset+.002), high, z), .021, .012)
     for end in (-1, 1):
         moulding(part, side, sx(2.)-inset, z+end*hw/2, .39, 1.94, 2.85, .04, True, steps=2)
         # Curved return between the jamb and lintel, extending into the original rectangular recess.
