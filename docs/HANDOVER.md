@@ -67,7 +67,7 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 01:23 UTC 更新）
+### Astra の欄（12-28 01:25 UTC 更新）
 - **担当**: Astra、main v3.9.0（3efc3496）。Opus欄は統合前。既存devcontainer.json差分を保持。枝はastra/tobu-roofs（起点fcba702b）・astra/jr-roofs（428e5313）、各.claude/worktrees/の同名末尾。モデルは絵の承認待ち、mainには入れない。
 - **両枝**: tools/blender/{parts/roof_sheet.py,fitdata/roofs/}と各枝のdocs/PROGRESS.md。写真とログはmainの.devcontainer/data/review/{tobu,jr-roofs}/（Git外）。
 - **東武**: tools/blender/{train_kit.py,tobu*.py,parts/tobu*roof*.py,parts/roof_n1000.py,parts/tobu{50000,80000,90000}_body.py,fitdata/tobu/}・frontend/public/models/trains/tobu*.glb・docs/visuals/trains/09-tobu-roofs.jpg。
@@ -84,9 +84,9 @@ docker compose ps -a
 - **共通**: 東武ed1b40c8・JR7241ea15の12ファイル一致。game.cjsが画質・投影・読込GLBを記録、--chase-light追加（復元11件模擬確認）。比較ページの同時拡大は幅1366・390で合格。全画像確定後review-final.sh（東武240・JR226通り）。
 - **新宿**: オーナー12-28追加、v3.9.0（9da1f9f1）からastra/shinjuku、.claude/worktrees/shinjuku。frontend/tools/city-look.cjs、docs/realism/views/・docs/PROGRESS.md、検証は.devcontainer/data/review/shinjuku/。
 - **新宿の検査**: f8529c76でclock固定とSwiftShaderを試作。entrances.jsonに東口広場と歌舞伎町の13視点。資料はreview/shinjuku/{ichi,sakura,central,higashi,azn}.jpg（画素は使用しない）。
-- **新宿の造形**: frontend/src/game/{city/{landmarks.ts,Visions.ts,entrances.ts,entranceSigns.ts},__tests__/cityLandmarks.test.ts}・docs/SHINJUKU.md・docs/visuals/city/。一番街・さくら通り・セントラルロード・東通りの4箇所。柱間と衝突を保ち現行atlasから文字を取る。
+- **新宿の造形**: frontend/src/game/{city/{landmarks.ts,Visions.ts,entrances.ts,entranceSigns.ts},__tests__/cityLandmarks.test.ts}・frontend/tools/city/{drive,view-rays}.ts・docs/SHINJUKU.md・docs/visuals/city/。一番街・さくら通り・セントラルロード・東通りの4箇所。柱間と衝突を保ち現行atlasから文字を取る。
 - **新宿初稿**: 53e8b550。stock-pilot中WebGL 2で夜の一番街は正面に映る。東口(-809,881)は遮蔽、構造物・車両を判別して移動。
-- **次の一手**: 新宿の左右の文字・向き・通過高のテストと現行版の撮影位置を調整。試写後は新宿のテストと東武tobu-high。
+- **次の一手**: cityLandmarks.testで鋼材と文字を光線で検査。drive.tsは現行でmarksなし、手配置の柱も走行対象に加える。view-rays.tsで東口の遮蔽を確認。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
