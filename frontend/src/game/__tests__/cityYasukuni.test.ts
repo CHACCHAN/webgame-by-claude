@@ -70,7 +70,9 @@ describe.skipIf(!existsSync(pack))('靖国通り north of the station screens', 
         const pos = stream.buffers().attributes.position.array;
         for (let i = 1; i < pos.length; i += 3) y.push(pos[i]);
       }
-      expect(Math.min(...y), lot.front).toBeGreaterThan(36);
+      // The smaller fascia over the street-level coffee shop must
+      // remain visible from the first lantern gate.
+      expect(Math.min(...y), lot.front).toBeGreaterThan(lot.front === 'club' ? 37.3 : 37);
       expect(Math.max(...y), lot.front).toBeCloseTo(tops[lot.front], 2);
       expect(glows.length % GLOW).toBe(0);
       for (let i = 0; i < glows.length; i += GLOW) {

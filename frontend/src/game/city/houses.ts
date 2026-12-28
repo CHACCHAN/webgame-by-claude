@@ -23,7 +23,7 @@ import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
 import { addHut, hutOf } from './huts';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
-import { Plane, frontSigns, hasFront, streetFront } from './shops';
+import { Plane, frontSigns, hasFront, streetFront, type FrontOut } from './shops';
 import type { Spots } from './things/spots';
 
 export class Walls {
@@ -343,6 +343,10 @@ export interface HouseOut {
   /** the light its shops and signs throw on the street (`shops.ts`, GLOW numbers each) */
   glows: number[];
   names: Map<string, number[]>;
+  /** The tile's original shop-name slots still count when bespoke
+   * cladding replaces a whole wall of posters. Reuse the small set of
+   * temporary streams on these two tiles only. */
+  replaced?: FrontOut;
   corner?: readonly [number, number];
   /** how high the houses round it stand (m over the sea; 0: open) */
   roof?: (x: number, z: number) => number;
@@ -416,7 +420,18 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     shops[i] = true;
     streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
     const o = out.walls.count;
-    if (!signed && !lot?.faces.includes(i) && b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
+    if (!signed && b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) {
+      if (lot?.faces.includes(i)) {
+        // Preserve exactly the draws and reservations from shopNames.
+        // Dropping these calls renamed even the shops around the corner.
+        const main: FrontOut = out;
+        const reserved: FrontOut = out.replaced ??= { walls: new Walls(), solids: new Solids(true), low: new Solids(true),
+          glows: [], names: out.names, corner: out.corner };
+        reserved.fronts = main.fronts;
+        frontSigns(reserved, f, l, b.walls[i], tops[i] - zero, A);
+        main.fronts = reserved.fronts;
+      } else frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
+    }
     if (out.relief) (masts[i] = standsOut(out.walls, o, f)), (signs[i] = hangs(out.walls, o, f));
     // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
     // (its part inside the house ends before the flanks: it lay in their plane, a black bar seventy centimetres long on every side wall)
