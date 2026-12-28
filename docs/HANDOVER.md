@@ -67,11 +67,11 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 15:14 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。親astra/keikyu-face c388d46f。車号・車椅子表示込み202,024三角形・3,282,276 B、抜け0/13,955,790。14点景の画面測定（照合7枚371点1.58 cm）出力済。次はCPU枠でBlender旧側面6枚＋新43枚、最終46試験とビルド。実機・比較画面未確認。
+### Astra の欄（12-28 15:18 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。親astra/keikyu-face 61fedce3（配信c388d46f）46試験・ビルド・試写11枚済。側面写真c1017a・c1018aで冷房長とアンテナ、床下箱に大差。次は指示§2-5を京急から開始。車軸基準で台車・屋根機器・床下・集電装置を測り直す。旧側面6枚をCPUで描画。改修後も同カメラで再検査・実機予定。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙の外側は通過標識灯。
-- **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
-- **Astra・JR顔** 15:13 UTC astra/jr-face 77b76d95｜tools/blender/{e231,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot},fitdata/jr-face}・7GLB・シート・進捗。東西/房総/近郊試写7点成功(ピーク1.96GB)、次は未使用実写との照合と配信GLB測定の準備、試写の目視補正。
+- **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/{*n1000*,bogie_th2100.py},fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
+- **Astra・JR顔** 15:18 UTC astra/jr-face 1ec58601｜tools/blender/{e231,jr209,parts/{e231*,jr209_body,jr_cab*,jr_pilot},fitdata/jr-face}・7GLB・16-jr-face.jpg・進捗。14実写182基準点RMS1.77～6.02cm相当、4断面試作。次は7編成配信（pack1.log）、GLB実測。Opusへ 209 灯中心変更予定。
 - **Astra・東武旧型顔** 15:16 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。62f23aa0。写真計15視点、別測点の三角測量RMS 30000＝2.32cm・50000＝1.61cm、別視点1.41cm・2.49cm。次は50000正面とスカートを作りつつ旧版試写、雑誌用17-tobu-early-face.jpg予約。
 - **Astra・昆虫** 15:16 UTC astra/roach 0655efb2。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。193位相で前脚同士の折り畳み向きを調整。中脚と後脚も交差するため接地点を保って膝方向で解く。次は配信GLBの四肢検証。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
