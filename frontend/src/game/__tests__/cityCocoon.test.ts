@@ -86,7 +86,8 @@ describe.skipIf(!existsSync(dir + '/index.json'))('west exit tower and the lower
       expect([p[a + 3], p[a + 5], p[a], p[a + 2]]).toEqual(
         [P[i], P[i + 1], P[(i + 2) % P.length], P[(i + 3) % P.length]].map(Math.fround));
     }
-    let skirt = 0;
+    const foot = new Set<string>();
+    const key = (x: number, z: number) => Math.round(x * 1000) + ',' + Math.round(z * 1000);
     for (const m of [out.solids, out.walls]) {
       const pos = m.attributes.position.array, normal = m.attributes.normal.array;
       expect(pos.every(Number.isFinite)).toBe(true);
@@ -96,10 +97,18 @@ describe.skipIf(!existsSync(dir + '/index.json'))('west exit tower and the lower
         if (y < 3.85) throw Error('a detail protrudes at street level');
         if (y < deck - 0.001 || y > deck + 0.001 || normal[4 * i + 1] === 127) continue;
         if (!inside(pos[i * 3], pos[i * 3 + 2], P)) throw Error('the skirt misses the base');
-        skirt++;
+        foot.add(key(pos[3 * i], pos[3 * i + 2]));
       }
     }
-    expect(skirt).toBeGreaterThan(250);
+    // The western and eastern buildings must both touch the deck. The
+    // hall rests on the four corners of a box under the overhang.
+    for (let i = 0; i < 3; i++) for (const side of [-half, half]) {
+      const [x, , z] = frame(i, deck, side);
+      expect(foot.has(key(x, z))).toBe(true);
+    }
+    for (const x of [-12.6, 12.6]) for (const z of [-14.9, 14.9]) {
+      expect(foot.has(key(HALL.x + x, HALL.z + z))).toBe(true);
+    }
   });
 
   it('retains the eastern strip in both streamed meshes and fills separate heights on the light map', () => {

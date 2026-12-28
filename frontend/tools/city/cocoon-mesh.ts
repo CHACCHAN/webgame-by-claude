@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { buildNear, buildFar } from '../../src/game/city/build';
-import { COCOON, depth, hallPoint, isCocoon } from '../../src/game/city/cocoonShape';
+import { COCOON, HALL, depth, hallPoint, isCocoon } from '../../src/game/city/cocoonShape';
 import { addCocoon } from '../../src/game/city/cocoon';
 import { decodeSheet, PER, TILE } from '../../src/game/city/format';
 import { Walls, pack565 } from '../../src/game/city/houses';
@@ -67,8 +67,8 @@ function geometry(near: boolean) {
   // The last assembly starts with a triangle on the eastern meridian.
   // A rectangular selection would include the tower, whose folded wings
   // overlap the hall in plan near the link between the two buildings.
-  const [east, , mid] = hallPoint(COCOON.deck, 0);
-  const start = q.findIndex(([u, h, w]) => Math.hypot(u + x - east, h - COCOON.deck, w + z - mid) < 0.001) - 1;
+  const [east, , mid] = hallPoint(HALL.sill, 0);
+  const start = q.findIndex(([u, h, w]) => Math.hypot(u + x - east, h - HALL.sill, w + z - mid) < 0.001) - 1;
   assert.ok(start > 0 && start < q.length - 2000);
   const hall = q.slice(start);
   const triangles = (walls.index.length + solids.index.length) / 3;

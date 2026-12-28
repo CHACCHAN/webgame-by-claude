@@ -1,46 +1,58 @@
-// node tools/city/west-review.cjs <private directory> [--views] [--webgl] [--sheets]
+// node tools/city/west-review.cjs <private directory> [--cocoon] [--views] [--webgl] [--sheets]
 // Logs live beside review/{before,after,gl2,ref}. Only the game goes on the sheets.
 const fs = require('node:fs');
 const path = require('node:path');
 const { createHash } = require('node:crypto');
 const assert = require('node:assert/strict');
-const views = require('../../../docs/realism/views/west.json');
-const names = {
-  aerial: ['地上と地下の広場', 'w01'], rim: ['防護柵と仮桁', 'w42'], forecourt: ['西口から中央通りへ', 'w01'],
-  islands: ['バス乗り場', 'w01'], lookdown: ['仮囲い越し', 'w42'], balcony: ['工区と地下の接続', 'w21'],
-  open: ['天開口', 'w00'], photo: ['駅側から見上げる開口', 'w21'], bays: ['地下の乗り場', 'sw30-13'],
-  eye: ['タクシー広場から西へ', 'w21', 'w22'], night: ['開口と高層街', 'w26', 'w00'],
-  arrive: ['北坑口から広場へ', 'w21'], north: ['北坑口', 'w21'], loop: ['地下広場を南へ', 'w21'],
-  south: ['南坑口', 'w21'], leave: ['南坑口から坑内へ', 'w21'], between: ['仮設の横桁', 'w21'],
-  concourse: ['駅側の照明と養生', 'w43', 'w44'],
+const west = {
+  views: require('../../../docs/realism/views/west.json'),
+  base: '491a1d0e', title: '新宿駅西口　地上と地下の広場', stem: 'west', folder: '',
+  names: {
+    aerial: ['地上と地下の広場', 'w01'], rim: ['防護柵と仮桁', 'w42'], forecourt: ['西口から中央通りへ', 'w01'],
+    islands: ['バス乗り場', 'w01'], lookdown: ['仮囲い越し', 'w42'], balcony: ['工区と地下の接続', 'w21'],
+    open: ['天開口', 'w00'], photo: ['駅側から見上げる開口', 'w21'], bays: ['地下の乗り場', 'sw30-13'],
+    eye: ['タクシー広場から西へ', 'w21', 'w22'], night: ['開口と高層街', 'w26', 'w00'],
+    arrive: ['北坑口から広場へ', 'w21'], north: ['北坑口', 'w21'], loop: ['地下広場を南へ', 'w21'],
+    south: ['南坑口', 'w21'], leave: ['南坑口から坑内へ', 'w21'], between: ['仮設の横桁', 'w21'],
+    concourse: ['駅側の照明と養生', 'w43', 'w44'],
+  },
+  sheets: [
+    ['west-rotary', '西口広場　吹き抜けと仮設桁', ['dawn-west-photo', 'night-west-night', 'dawn-west-balcony', 'dawn-west-rim']],
+    ['west-b1', '西口地下　中央通りと車寄せ', ['night-west-north', 'dawn-west-south', 'dawn-west-concourse', 'rain-west-loop']],
+  ],
 };
+const { views, base, title: heading, stem, folder, names, sheets: plates } =
+  process.argv.includes('--cocoon') ? require('./cocoon-review.cjs') : west;
+const short = label => label.slice(stem.length + 1);
 const rain = new Set(['rim', 'photo', 'north', 'arrive', 'loop', 'south', 'concourse', 'bays', 'night']);
 const hours = { night: '夜', dawn: '夜明け', rain: '雨' };
 if (!process.argv[2]) throw Error('Pass the private directory');
 const root = path.resolve(process.argv[2]), output = path.join(root, 'review');
-const times = (label) => rain.has(label.slice(5)) ? ['night', 'dawn', 'rain'] : ['night', 'dawn'];
-assert.deepEqual(views.map(([label]) => label.slice(5)).sort(), Object.keys(names).sort());
+const times = (label) => stem === 'cocoon'
+  ? views.find(([id]) => id === label)[3].tod ?? ['night', 'dawn', 'rain']
+  : rain.has(short(label)) ? ['night', 'dawn', 'rain'] : ['night', 'dawn'];
+assert.deepEqual(views.map(([label]) => short(label)).sort(), Object.keys(names).sort());
 if (process.argv.includes('--views')) {
   for (const view of views) view[3].tod = times(view[0]);
-  fs.writeFileSync(path.join(root, 'west.json'), JSON.stringify(views));
+  fs.writeFileSync(path.join(root, stem + '.json'), JSON.stringify(views));
   process.exit(0);
 }
 function index(side) {
   const found = new Map();
   for (const log of fs.readdirSync(root)) {
-    if (!log.startsWith(side) || !log.endsWith('.log')) continue;
+    if (!log.startsWith(folder + side) || !log.endsWith('.log')) continue;
     let backend;
     for (const line of fs.readFileSync(path.join(root, log), 'utf8').split('\n')) {
       const start = /^the town stands after .* s (webgpu|webgl2)$/.exec(line);
       if (start) backend = start[1];
-      const match = /^(night|dawn|rain) (west-[a-z]+) (\{.*\})$/.exec(line);
+      const match = /^(night|dawn|rain) ((?:west|cocoon)-[a-z0-9]+) (\{.*\})$/.exec(line);
       if (!match) continue;
       const m = JSON.parse(match[3]);
       found.set(match[1] + '-' + match[2] + '-' + m.sha256, { ...m, backend });
     }
   }
   return (key) => {
-    const file = path.join(output, side, key + '.jpg');
+    const file = path.join(output, folder + side, key + '.jpg');
     const digest = createHash('sha256').update(fs.readFileSync(file)).digest('hex');
     const m = found.get(key + '-' + digest);
     assert.ok(m && !m.errors && !m.streetErrors.length && m.near > 0 && m.far > 0, file);
@@ -53,7 +65,7 @@ function index(side) {
 const before = index('before'), after = index('after'), gl2 = process.argv.includes('--webgl') && index('gl2');
 const rows = [], cameras = {};
 for (const [label, from, at, opt] of views) {
-  const [title, ...refs] = names[label.slice(5)];
+  const [title, ...refs] = names[short(label)];
   for (const time of times(label)) {
     const key = time + '-' + label;
     const a = before(key), b = after(key);
@@ -72,12 +84,13 @@ for (const [label, from, at, opt] of views) {
   }
 }
 const html = fs.readFileSync(path.join(__dirname, 'entrance-review.html'), 'utf8')
-  .replaceAll('v3.9.0', '491a1d0e').replaceAll('新宿　駅から歌舞伎町へ', '新宿駅西口　地上と地下の広場');
+  .replaceAll('v3.9.0', base).replaceAll('新宿　駅から歌舞伎町へ', heading)
+  .replace("side + '/' + row.key", JSON.stringify(folder) + " + side + '/' + row.key");
 for (const rainy of [false, true]) {
   const list = rows.filter(({ time }) => (time === 'rain') === rainy);
-  fs.writeFileSync(path.join(output, rainy ? 'west-rain.html' : 'west.html'), html.replace('<!--manifest-->', JSON.stringify(list)));
+  fs.writeFileSync(path.join(output, stem + (rainy ? '-rain.html' : '.html')), html.replace('<!--manifest-->', JSON.stringify(list)));
 }
-fs.writeFileSync(path.join(output, 'cameras.json'), JSON.stringify(cameras));
+fs.writeFileSync(path.join(output, folder + 'cameras.json'), JSON.stringify(cameras));
 console.log(rows.length, 'paired viewpoints on WebGPU', gl2 ? 'also checked against WebGL 2' : '');
 
 // Draw side-by-side sheets from game frames only. Open the two private
@@ -91,7 +104,7 @@ async function sheets() {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('requestfailed', r => errors.push(r.url()));
-    for (const [name, width] of [['west', 1366], ['west-rain', 390]]) {
+    for (const [name, width] of [[stem, 1366], [stem + '-rain', 390]]) {
       await page.setViewportSize({ width, height: 884 });
       await page.goto(pathToFileURL(path.join(output, name + '.html')).href);
       const count = await page.evaluate(async () => {
@@ -122,18 +135,15 @@ async function sheets() {
       console.log(name, count, 'checked at', width);
     }
     const out = path.resolve(__dirname, '../../../docs/visuals/city');
-    for (const [name, title, keys] of [
-      ['west-rotary', '西口広場　吹き抜けと仮設桁', ['dawn-west-photo', 'night-west-night', 'dawn-west-balcony', 'dawn-west-rim']],
-      ['west-b1', '西口地下　中央通りと車寄せ', ['night-west-north', 'dawn-west-south', 'dawn-west-concourse', 'rain-west-loop']],
-    ]) {
+    for (const [name, title, keys] of plates) {
       // The slider opens ordinary local image links. The canvas gets only
       // the selected game frames as bytes, since local files have opaque origins.
       const list = keys.map(key => {
-        const frame = side => 'data:image/jpeg;base64,' + fs.readFileSync(path.join(output, side, key + '.jpg')).toString('base64');
+        const frame = side => 'data:image/jpeg;base64,' + fs.readFileSync(path.join(output, folder + side, key + '.jpg')).toString('base64');
         const { title, hour, fov } = rows.find(row => row.key === key);
         return { title, hour, fov, before: frame('before'), after: frame('after') };
       });
-      const data = await page.evaluate(async ({ title, list }) => {
+      const data = await page.evaluate(async ({ title, list, base }) => {
         const c = document.createElement('canvas'), g = c.getContext('2d');
         const w = 816, h = 459, margin = 24, gap = 16, head = 98, step = h + 55;
         c.width = w * 2 + margin * 2 + gap;
@@ -163,12 +173,12 @@ async function sheets() {
             label('0' + (n + 1) + '　' + row.title, x, top + 34);
             type(17);
             label(row.hour + '　｜　' + row.fov + '°', x + 411, top + 34, faint);
-            label(i ? '変更後' : '491a1d0e', x + w - 100, top + 34, i ? newInk : faint);
+            label(i ? '変更後' : base, x + w - 100, top + 34, i ? newInk : faint);
             g.drawImage(image, x, top + 55, w, h);
           }
         }
         return c.toDataURL('image/jpeg', 0.94).split(',')[1];
-      }, { title, list });
+      }, { title, list, base });
       fs.writeFileSync(path.join(out, name + '.jpg'), Buffer.from(data, 'base64'));
     }
     assert.deepEqual(errors, []);

@@ -8,7 +8,7 @@ export const COCOON = {
   x: 96.7, z: 36, base: 38.6, top: 203.65, deck: 4.5, half: 13.2034,
   eye: 175.308, rx: 7.067, ry: 15.354,
 } as const;
-export const HALL = { x: 133.25, z: 32.98, rx: 16.79, rz: 23.41, waist: 16.24, top: 29.526 } as const;
+export const HALL = { x: 133.25, z: 32.98, rx: 16.79, rz: 23.41, sill: 6.25, waist: 16.24, top: 29.526 } as const;
 
 /** The pack joins the school and the low hall into one 38-sided footprint.
  * Fail closed to the ordinary building when either outline is resurveyed. */
