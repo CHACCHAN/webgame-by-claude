@@ -481,7 +481,9 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   for (const { f, face } of sides) if (face.front === FRONT.gallery && face.has & HAS.home) for (let k = 0; k < face.bays; k++) out.spots?.keep(f, (k * f.L) / face.bays + GALLERY.door - 0.55, (k * f.L) / face.bays + GALLERY.door + 0.55, 1.2);
   // Do not pass generic balconies, signs or air-conditioning pipes
   // through the added glass and advertising panels.
-  if (lot && !plan) for (let i = sides.length - 1; i >= 0; i--) {
+  // At the chamfered exchange the same side list also reserves the
+  // paving by a service door. Leave it and mount the glass farther out.
+  if (lot && lot.front !== 'exchange' && !plan) for (let i = sides.length - 1; i >= 0; i--) {
     if (lot.faces.some((j) => sides[i].w === b.walls[j])) sides.splice(i, 1);
   }
   if (!over && relief) {

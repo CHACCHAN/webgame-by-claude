@@ -97,24 +97,24 @@ function exchange(o: HouseOut, planes: Plane[]) {
   for (const p of [west, east]) poster(o, p, 'O', 1, .08, p.L - .08, 67.39, 78.86, .32, .95, true);
   poster(o, back, 'L', 1, .32, back.L - .32, 68.87, 77.38, .34, .68);
   for (const p of [side, f]) {
-    glazing(o, p, .12, p.L - .12, 36.34, 65.86, .23, p === f ? 7 : 8, 8, '#63767e');
+    glazing(o, p, .12, p.L - .12, 36.34, 65.86, .59, p === f ? 7 : 8, 8, '#63767e');
     // A band of silver below each window wraps around the chamfer.
     for (let i = 0; i <= 8; i++) {
       const y = 36.49 + 3.651 * i;
-      p.box(o.solids, 0, p.L, y - .17, y + .21, .05, .47, BRIGHT);
+      p.box(o.solids, 0, p.L, y - .17, y + .21, .05, .82, BRIGHT);
     }
   }
   for (const p of [planes[8], planes[0], planes[1]]) {
-    p.box(o.solids, -.13, p.L + .13, 36.16, 65.97, -.26, .36, SHADE);
+    p.box(o.solids, -.13, p.L + .13, 36.16, 65.97, -.26, .62, SHADE);
     for (let i = 0; i <= 8; i++) {
       const y = 36.49 + 3.651 * i;
-      p.box(o.solids, -.18, p.L + .18, y - .17, y + .21, .31, .46, BRIGHT);
+      p.box(o.solids, -.18, p.L + .18, y - .17, y + .21, .31, .81, BRIGHT);
     }
   }
-  for (const u of [1.14, f.L - 1.14]) f.box(o.solids, u, u + .35, 36.27, 65.93, .33, .62, BRIGHT);
-  poster(o, f, 'L', 1, 1.76, f.L - 1.29, 49.08, 52.45, .68, .86);
-  poster(o, side, 'G', 3, side.L - 4.76, side.L - .12, 42.66, 53.94, .75, 1.02);
-  poster(o, side, 'L', 7, 1.28, 10.81, 52.81, 56.08, .75, .83);
+  for (const u of [1.14, f.L - 1.14]) f.box(o.solids, u, u + .35, 36.27, 65.93, .33, .91, BRIGHT);
+  poster(o, f, 'L', 1, 1.76, f.L - 1.29, 49.08, 52.45, 1.02, .86);
+  poster(o, side, 'G', 3, side.L - 4.76, side.L - .12, 42.66, 53.94, 1.06, 1.02);
+  poster(o, side, 'L', 7, 1.28, 10.81, 52.81, 56.08, 1.06, .83);
 }
 
 export function addYasukuni(o: HouseOut, front: Front, planes: Plane[]) {
