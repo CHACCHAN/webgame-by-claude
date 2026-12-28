@@ -449,7 +449,9 @@ def paint_side(kind, variant='boso', w=4096, h=512):
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
             sd = _rr(U, V, zc - 0.19, zc + 0.19, 1.98, 2.84, 0.065)
-            cv.paint(cv.cover(sd), RUBBER, 0.48, 0.0)
+            # Keep the dark underlay beneath the rolled trim. The
+            # arc of the painted corner would show outside its chords.
+            cv.paint(cv.cover(sd + 0.013), RUBBER, 0.48, 0.0)
             T30._window_glass(cv, sd + 0.015, U, V, SIDE_GLASS)
         # Opaque door stops and seals are part of the model.
     wins = [(zb - BAY_W / 2, zb + BAY_W / 2, 2) for zb in BAYS] + [(-END_WIN[1], -END_WIN[0], 1)]

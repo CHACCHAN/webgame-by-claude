@@ -77,7 +77,7 @@ def lit_area(im):
     return sum(band.histogram()[90:]) / (band.width * band.height)
 
 
-def door_light(im, frame, route, former=False):
+def door_light(im, frame, route, former=False, corners=False):
     """Bright pixels on the opaque door seals and beside the first door.
     Reproject each box around the actual fitted geometry of that version.
     """
@@ -87,7 +87,7 @@ def door_light(im, frame, route, former=False):
     view = np.linalg.solve(camera, car)
     focal = im.height / (2*np.tan(np.radians(frame['fov']/2)))
 
-    def count(x, a, b, low, high):
+    def crop(x, a, b, low, high):
         corners = np.array([[-x,y,z,1.] for y in (low, high) for z in (a,b)])
         points = (view @ corners.T).T
         assert np.all(points[:,2] < 0)
@@ -95,11 +95,29 @@ def door_light(im, frame, route, former=False):
         lo, top = np.floor(pixels.min(axis=0)).astype(int)
         hi, bottom = np.ceil(pixels.max(axis=0)).astype(int)
         assert 0 <= lo < hi <= im.width and 0 <= top < bottom <= im.height
-        return sum(im.crop((lo,top,hi,bottom)).convert('L').histogram()[90:])
+        return im.crop((lo,top,hi,bottom)).convert('L')
+
+    def count(*args):
+        return sum(crop(*args).histogram()[90:])
 
     narrow = route in ('boso','nambu')
     x = 1.40 if narrow else 1.387 if route=='tozai' else 1.475
     z = (7.20 if former else 7.41) if narrow else (6.00 if former else 6.08) if route=='kinkou' else 6.96
+    if corners:
+        # A dark painted gasket extending past the faceted rolled steel
+        # can light up in short arcs just outside the window. Detect the
+        # main connected pane and count isolated lit pixels around it.
+        import cv2
+        cv2.setNumThreads(1)
+        specks = []
+        for c in (z-.325,z+.325):
+            pane = crop(x-.025, c-.24, c+.24, 1.912, 2.958)
+            bits = (np.array(pane) >= 90).astype(np.uint8)
+            _, _, regions, _ = cv2.connectedComponentsWithStats(bits, connectivity=8)
+            areas = sorted(regions[1:,cv2.CC_STAT_AREA])
+            assert areas and areas[-1] > 10000
+            specks.append(int(sum(areas[:-1])))
+        return specks
     mask = [count(x-.025, c-.054, c+.054, 2.077, 2.754) for c in (z-.65,z,z+.65)]
     if narrow:
         centre, base, size = (6.18, 2.20, .28) if former else (6.36, 2.38, .30)
@@ -221,7 +239,9 @@ def sheet(path, title, columns, rows, width, height, footer):
     for i, (note, views) in enumerate(rows, 1):
         assert len(views) == len(columns)
         label(canvas, (margin, y), f'{i:02}', 24, '#78d6ff')
-        label(canvas, (margin+53, y), note, 23)
+        width_left = full - 2*margin - 53
+        size = next(k for k in range(23, 14, -1) if font(k).getlength(note) <= width_left)
+        label(canvas, (margin+53, y), note, size)
         for j, (im, box) in enumerate(views):
             # Every column uses the identical box in camera coordinates.
             image = rgb(im)
@@ -291,7 +311,11 @@ def references(root):
         credit = meta['author']+'　'+meta['licence']
         if key in survey:
             n, rms, _ = survey[key]['checks']
-            text += f'　改修案 {n} 点　写真上のずれ RMS {rms:.1f} cm 相当'
+            pair = survey[key]['paired']
+            m, previous, _ = pair['before']
+            _, now, _ = pair['after']
+            text += (f'　共通 {m} 点 RMS {previous:.1f} → {now:.1f} cm 相当'
+                     f'　改修案全 {n} 点 {rms:.1f} cm')
         target_rows = sides if key in CROPS else rows
         target_rows.append((f'{text}　　　撮影　{credit}', [(f, None) for f in [*files, photo]]))
         per_route[line(key)].append(target_rows[-1])

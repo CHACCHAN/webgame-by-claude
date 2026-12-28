@@ -401,7 +401,18 @@ function sides(car, type, driving) {
     }
     for (const z of doors) {
       for (const y of [2.085,2.25,2.715]) {
-        assert(side(z,y).face.mat.endsWith('_black'),'rubber seal '+[sign,y,z]);
+        // The vertical bands on the door texture would be read as
+        // windows at night. Check the actual fittings and the metal
+        // panel beside the seal, allowing 2 mm for quantization.
+        for (const dz of [-.007,0,.007])
+          assert(side(z+dz,y).face.mat.endsWith('_black'),'rubber seal '+[sign,y,z,dz]);
+        for (const edge of [-1,1]) {
+          assert(side(z+.011*edge,y).face.mat.endsWith('_side'),'door leaf '+[sign,y,z,edge]);
+          for (const dz of [-.004,0,.004]) {
+            const name = side(z+.65*edge+dz,y).face.mat;
+            assert(name.endsWith('_chrome'),'polished door edge '+[sign,y,z,edge,dz,name]);
+          }
+        }
       }
     }
     for (const z of doors) for (const step of [-1,1]) {

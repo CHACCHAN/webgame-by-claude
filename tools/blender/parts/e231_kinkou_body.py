@@ -652,7 +652,9 @@ def paint_side(kind, w=4096, h=512):
             sd = SRR(U, V, zc, sum(DWIN) / 2, 0.38, DWIN[1] - DWIN[0], 0.065)
             inside = (np.abs(U - zd) < DOOR_W / 2) & (V > SILL) & (V < DOOR_TOP)
             cv.paint(cv.cover(sd + 0.004) * inside, (0.86, 0.86, 0.86), 0.22, 1.0)
-            cv.paint(cv.cover(sd) * inside, GASKET, 0.45, 0.0)
+            # Keep the dark underlay beneath the rolled trim. The
+            # arc of the painted corner would show outside its chords.
+            cv.paint(cv.cover(sd + 0.013) * inside, GASKET, 0.45, 0.0)
             cv.paint(cv.cover(sd + 0.020) * inside, SIDE_GLASS, 0.05, 0.0)
             _line(cv, U, V, z=zd + s * (DOOR_W / 2 - 0.05), w=0.004, lo=SILL + 0.06, hi=DOOR_TOP - 0.06, colour=(0.85, 0.85, 0.85), alpha=0.5, rough=0.25)
         # The door stops and seals are separate, opaque fittings.

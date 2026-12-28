@@ -120,6 +120,21 @@ def evaluate(folder, name):
             subset = {n:e for n,e in errors.items() if n.split('/')[1].startswith(prefixes)}
             if subset:
                 summary(build+' '+label, subset)
+    # A route with many observations must not conceal a worse result
+    # on one of the less represented variants. Keep the two columns
+    # paired, drawing from exactly the same clicks in each photograph.
+    def paired(group):
+        a, b = common['before'], common['after']
+        assert a.keys() == b.keys()
+        names = [n for n in a if n.split('/')[0] in group]
+        return {'before':stats([a[k] for k in names]), 'after':stats([b[k] for k in names]),
+                'closer':sum(int(b[k] < a[k]) for k in names)}
+
+    for key, record in observations_by_photo.items():
+        record['paired'] = paired({key})
+    for variant in by_variant:
+        group = {k for k in observations_by_photo if VIEWS[k]['variant'] == variant}
+        print('route', variant, json.dumps(paired(group)))
     for label, samples in contours.items():
         summary(label, samples)
     if '--report' in sys.argv:
