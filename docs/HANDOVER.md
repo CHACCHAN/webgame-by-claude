@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 18:11 UTC 更新、作業中）
-- **いま／次の一手**: 4枠並列。京急be4130b0まで、配信9a20fe7f。E235 1d6690f3 でPS33Hの69姿勢5037組交差0、床下台車は228件→4件。次は先頭車の桁を排障器の手前で止め、軸箱脇金具と輪縁を実写に合わせてebcheck2、GLB圧縮前後で実測値と照合。夜の再撮影はJR後にE233 256ab428、次いで東武新型3f5f5a55、L0 e784052b。旧夜は参考にしない。
+### Astra の欄（12-28 18:16 UTC 更新、作業中）
+- **いま／次の一手**: 4枠並列。E235 be89904b 先頭車桁・ブレーキを修正。ebcheck2 旧615件中260交差→新690件で0。PS33H 5037組接触0。次はJR実機後にE233 256ab428 の正しい点灯で夜を実機再撮影、続いてE235を圧縮して全3編成の配信形状・上限・扉・77機器を再測定し、17方向の実写と照合。東武新型3f5f5a55とL0 e784052bも旧夜は参考にしない。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/e235-face の tools/blender/{e235.py,parts/e235_{body,side,roof,panto,bogie,underfloor}.py,fitdata/e235/}・e235*.glb。{e235-face,e233-face,tobu-face,l0-nose}の各fitdata・進捗と確認シート。mainは引継書だけ、未統合・未公開。
 - **京急** astra/keikyu-face be4130b0、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html 262組。
