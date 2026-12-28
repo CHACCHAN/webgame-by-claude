@@ -43,6 +43,18 @@ LAYOUT = {
     'claw': (0.9, 0.5, 1.0, 0.7),
     'pad': (0.9, 0.7, 1.0, 0.9),
 }
+# The skin is seen from the race camera as well as in close-up. Leave a gutter between islands
+# so filtering across a seam cannot put the next leg's colour on the edge of a spine or a claw.
+# Keep the eye island exactly in place: RoachModel identifies it by the UV centroid.
+def inset(rect, d=9/2048):
+    a, b, c, e = rect
+    return (a + d, b + d, c - d, e - d)
+
+
+for key in ('spine', 'claw', 'pad', 'antenna', 'palp', 'lpalp', 'mouth', 'tegmen_L', 'tegmen_R'):
+    LAYOUT[key] = inset(LAYOUT[key])
+
+
 LEG_V = {'coxa': (0.0, 0.15), 'femur': (0.15, 0.42), 'tibia': (0.42, 0.74), 'tarsus1': (0.74, 0.85),
          'tarsus2': (0.85, 1.0)}
 ATLAS_OF = {'roach_shell': ('tegmen_L', 'tegmen_R', 'pronotum', 'head'),
@@ -54,6 +66,7 @@ ATLAS_OF = {'roach_shell': ('tegmen_L', 'tegmen_R', 'pronotum', 'head'),
 def leg_rect(k, seg, sub=(0.0, 1.0)):
     u0, u1 = (k - 1) * 0.3, k * 0.3
     v0, v1 = LEG_V[seg]
+    u0, v0, u1, v1 = inset((u0, v0, u1, v1))
     a, b = sub
     return (u0, v0 + (v1 - v0) * a, u1, v0 + (v1 - v0) * b)
 
@@ -636,60 +649,87 @@ def paint_mouth(U, V):
 
 # ---------------------------------------------------------------- legs
 
-LEG_COL = {
-    'coxa': ((0.82, 0.64, 0.42), (0.6, 0.36, 0.17)),
-    'femur': ((0.78, 0.5, 0.24), (0.5, 0.22, 0.09)),
-    'tibia': ((0.58, 0.24, 0.1), (0.4, 0.15, 0.06)),
-    'tarsus1': ((0.62, 0.3, 0.12), (0.38, 0.16, 0.07)),
-    'tarsus2': ((0.6, 0.29, 0.12), (0.36, 0.15, 0.07)),
-}
-
-
 LEG_PHYS = {}
 
 
 def paint_leg(U, V, k, seg):
-    base, end = LEG_COL[seg]
-    seed = 200 + 10 * k + list(LEG_COL).index(seg)
-    n1 = fbm(U * 8, V * 30, seed)
+    seed = 200 + 10 * k + list(LEG_V).index(seg)
     circ, length = LEG_PHYS[k][seg]
+    n1 = fbm(U * circ * 1.7, V * length * 1.3, seed)
     n2 = fbm(U * circ * 9, V * length * 9, seed + 3)
-    col = mix(base, end, ss(0.8, 1.0, V) if seg in ('femur', 'coxa') else ss(0.0, 1.0, V) * 0.5)
-    if seg == 'femur':
-        # a darker stripe along the dorsal edge (−Z side: θ = 3π/2)
-        th = (U * 2 * math.pi + math.pi / 12) % (2 * math.pi)
-        col = mix(col, (0.62, 0.32, 0.13), np.exp(-((th - 1.5 * math.pi) / 0.5) ** 2) * 0.5)
+    # Tarsomeres use individual islands along V, each one narrowed above its flexible joint.
+    s = V
     if seg == 'tarsus2':
         lens = A.LEGS[k]['tarsi'][1:]
         c = np.concatenate([[0.0], np.cumsum(lens)]) / sum(lens)
         kk = np.clip(np.searchsorted(c, V) - 1, 0, len(c) - 2)
         s = (V - c[kk]) / (c[kk + 1] - c[kk])
-        col = mix(col, end, ss(0.75, 1.0, s) * 0.6)
-    col = col * (0.9 + 0.18 * n1)[..., None]
-    # setal sockets: small dark pits
-    pits = ss(0.68, 0.78, n2)
-    col = col * (1 - 0.25 * pits)[..., None]
-    carina = np.abs(np.sin(U * 2 * math.pi * 4))
-    # fine setae lying along the segment (short pale streaks, raised), thickest on the tibia and the tarsus
-    hair = ss(0.6, 0.75, fbm(U * circ * 16, V * length * 2.6, seed + 5)) * ss(0.35, 0.6, fbm(U * circ * 5, V * length * 5, seed + 7))
-    hair = hair * {'coxa': 0.5, 'femur': 0.6}.get(seg, 1.0)
-    col = mix(col, (0.86, 0.66, 0.4), hair * 0.3)
-    h = (0.009 * carina ** 4 - 0.012 * pits + 0.0045 * (n1 - 0.5) + 0.0025 * (n2 - 0.5)
-         - 0.024 * (ss(0.04, 0.0, V) + ss(0.96, 1.0, V)) + 0.009 * hair)
-    rough = 0.26 + 0.055 * (n1 - 0.5) + 0.065 * pits + 0.06 * hair
+    tube = seg.startswith('tarsus')
+    th = U * 2 * math.pi + math.pi / (8 if tube else 12)
+    flexor = np.sin(th)
+    flank = np.cos(th)
+    # A narrow tendon line within the amber femur, seen through either of its flattened faces.
+    # The broader coxa is cloudy along its pale, thin margins. No transparent material on the skin.
+    if seg in ('coxa', 'femur'):
+        coxa = seg == 'coxa'
+        cross = flank if coxa else flexor
+        vein = np.exp(-((cross - .07 * np.sin(4 * s) + .085 * (n1 - .5)) / .12) ** 2)
+        channel = np.exp(-((cross - .17) / .14) ** 2)
+        side = ss(.54, .98, np.abs(cross))
+        core = (.78, .48, .24) if coxa else (.91, .54, .19)
+        rim = (.99, .84, .56) if coxa else (.51, .21, .062)
+        col = mix(core, rim, side)
+        col = mix(col, (.64, .28, .07), vein * (.25 if coxa else .68))
+        col = mix(col, (1, .78, .48), channel * .55)
+        depth = .013 * (channel - vein) + .013 * side
+        end = ss(.81 + .05 * flexor, .965, s)
+        col = mix(col, (.40, .13, .047), end * (.50 if coxa else .90))
+    elif seg == 'tibia':
+        # Four narrow dark ridges along the combs, softer and brighter between them.
+        angles = (25, 155, 215, 325) if A.LEGS[k]['tibia_rows'] == 4 else (35, 145, 270)
+        ridge_dist = np.minimum.reduce([1 - np.cos(th - np.radians(a)) for a in angles])
+        comb = np.exp(-ridge_dist / .026)
+        edge = ss(.8, .98, np.abs(flank))
+        col = mix((.71, .29, .091), (.47, .145, .064), ss(.35, .94, s))
+        col = mix(col, (.30, .077, .028), .70 * comb)
+        col = mix(col, (.88, .46, .16), .35 * edge)
+        col = mix(col, (.26, .069, .032), .68 * (ss(.18, .03, s) + ss(.85, .96, s)))
+        depth = .008 * comb - .005 * edge
+    else:
+        col = mix((.63, .27, .095), (.41, .115, .042), ss(.15, .94, s))
+        if seg == 'tarsus2':
+            col = mix(col, (.85, .46, .17), .8 * (kk == 3) * ss(.1, .76, s))
+        col = mix(col, (.88, .50, .26), ss(.25, 1, flexor) * .58)
+        depth = .004 * np.sin(math.pi * s)
+
+    # Pale receptive membrane and a ring of dark cuticle on both sides of each hinge.
+    width = (.13 if tube else .073) * (1 + .27 * flexor + .19 * (n2 - .5))
+    d = np.minimum(s, 1 - s) / width
+    joint = ss(1.05, .45, d)
+    lip = np.exp(-((d - 1.23) / .32) ** 2)
+    col = mix(col, (.23, .062, .024), lip * .75)
+    col = mix(col, (.98, .77, .49), joint * (.76 + .17 * flexor))
+    # Low pores and fine lengthwise streaks. Keep highlights from washing out the segment colours.
+    pits = ss(.68, .8, n2)
+    hair = ss(.62, .79, fbm(U * circ * 15, V * length * 3.3, seed + 5))
+    col *= (0.91 + 0.16 * n1 + 0.05 * hair - 0.20 * pits)[..., None]
+    h = depth + .003 * (n1 - .5) - .004 * pits + .004 * hair - .011 * joint + .008 * lip
+    rough = .32 + .095 * (n1 - .5) + .06 * pits + .1 * joint - .04 * lip
     return col, h, rough
 
 
 def paint_spine(U, V):
     n1 = fbm(U * 6, V * 20, 301)
-    col = mix((0.30, 0.125, 0.055), (0.065, 0.032, 0.022), ss(0.0, 0.55, V)) * (0.9 + 0.2 * n1)[..., None]
-    h = 0.003 * (n1 - 0.5)
-    return col, h, np.full(U.shape, 0.20, np.float32)
+    rim = np.exp(-((V - .092) / .032) ** 2)
+    col = mix((.15, .045, .021), (.061, .033, .025), ss(.1, .47, V))
+    col = mix(col, (.42, .139, .045), .72 * rim) * (.91 + .16 * n1)[..., None]
+    h = .002 * (n1 - .5) + .007 * rim
+    return col, h, .31 + .08 * rim - .05 * V
 
 
 def paint_claw(U, V):
-    col = mix((0.30, 0.125, 0.055), (0.065, 0.032, 0.022), ss(0.0, 0.8, V))
-    return col, np.zeros(U.shape, np.float32), np.full(U.shape, 0.18, np.float32)
+    col = mix((.61, .23, .066), (.10, .041, .025), ss(.06, .64, V))
+    return col, np.zeros(U.shape, np.float32), np.full(U.shape, .26, np.float32)
 
 
 def paint_pad(U, V):
@@ -763,7 +803,7 @@ class Atlas:
 # Waxy epicuticular chitin clearcoat presets (glTF KHR_materials_clearcoat)
 CHITIN_COAT = {
     'roach_shell': (0.95, 0.05, 1.56, 0.62),  # pronotum & tegmina wings: oily glassy-wax carapace
-    'roach_legs':  (0.85, 0.07, 1.54, 0.58),  # glossy sclerotised femur, tibia, spines & claws
+    'roach_legs':  (0.29, 0.20, 1.49, 0.41),  # glossy sclerotised femur, tibia, spines & claws
     'roach_body':  (0.55, 0.08, 1.52, 0.55),  # sternites, tergites, hindwings & appendages
 }
 

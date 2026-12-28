@@ -14,23 +14,43 @@ from roach_geom import Part, bristle, cap_ts, end_profile, frame, unit
 from roach_tex import LAYOUT, leg_rect
 
 
-def spine(part, base, d, length, r0, side_dir, region, weight, n=4, curve=0.12):
-    """a tapered, slightly curved spine from `base` (just inside the surface) along d"""
-    d = unit(d)
+def spine(part, base, d, length, radius, side_dir, region, weight):
+    """A socket flares out of the cuticle under a narrow swept thorn. Keep normals smooth round its shaft."""
     X, Y, Z = frame(d, side_dir)
-    rows, vv = [], []
-    for i, u in enumerate((0.0, 0.4, 0.78)):
-        r = r0 * (1 - u) ** 0.9 + 0.012
-        c = base + d * (length * u) + Z * (curve * length * u * u)
-        th = np.arange(n) / n * 2 * math.pi
-        rows.append(c + np.outer(r * np.cos(th), X) + np.outer(r * np.sin(th), Z))
-        vv.append(u)
-    tip = base + d * length + Z * (curve * length)
-    part.loft(rows, region, weight, pole0=base - d * 0.05, pole1=tip, v_of=vv)
+    th = np.arange(7) * (2 * math.pi / 7)
+    radial = np.outer(np.cos(th), X) + np.outer(np.sin(th), Z)
+    # The first ring is buried. The next gives a small shoulder round the shaft at its emergence.
+    profile = [(0, 1.36), (0.09, 1.58), (0.145, 0.90), (0.55, 0.47)]
+    curve = 0.16
+    axis = lambda u: base + length * (Y * u + Z * (curve * u * u))
+    rows = [axis(u) + radial * (radius * r) for u, r in profile]
+    part.loft(rows, region, weight, pole0=axis(-0.04), pole1=axis(1), v_of=[u for u, _ in profile])
+
+
+def claws(part, tip, X, Y, Z, radius, weight):
+    """Two opposed hooks curve down past a central adhesive pad. Z points towards the ground."""
+    th = np.arange(7) * (2 * math.pi / 7)
+    for sign in (-1, 1):
+        # out, ahead, down, radius (mm, down as fraction of the planted ankle height)
+        arc = np.array([(0.06, -0.10, 0.00, .075), (0.14, .05, .04, .078),
+                        (0.23, .18, .20, .061), (0.29, .26, .51, .046),
+                        (0.30, .27, .77, .029), (0.27, .21, 1, 0)])
+        centres = tip + arc[:, :3] @ np.array([X * sign, Y, Z * (radius + 0.26)])
+        rows = []
+        for c, tangent, r in zip(centres[:-1], np.gradient(centres, axis=0), arc[:-1, 3]):
+            u = unit(np.cross(tangent, X))
+            v = unit(np.cross(tangent, u))
+            rows.append(c + np.outer(r * np.cos(th), u) + np.outer(r * np.sin(th), v))
+        part.loft(rows, LAYOUT['claw'], weight, pole0=centres[0] - .05 * Y, pole1=centres[-1],
+                  v_of=[0.0, .21, .42, .64, .82])
+    f = (tip - Y * .16 + Z * .17, X, Y, Z)
+    seg_tube(part, f, .57, lambda s: .13 + .09 * s, lambda s: .15 + .025 * s,
+             LAYOUT['pad'], weight, n=8, n_mid=2, n_cap=1, cap0=.32, cap1=.36,
+             offset=lambda s: (0, s * (radius * .78)))
 
 
 def seg_tube(part, fr, length, hx, hz, region, weight, t0=0.0, t1=1.0, cap0=0.12, cap1=0.1, n=12, n_mid=10,
-             offset=None, bend=None, n_cap=3):
+             offset=None, n_cap=3):
     """a leg segment: elliptic sections (half widths hx(t), hz(t) along X / Z) from t0·length to t1·length"""
     o, X, Y, Z = fr
     ts = cap_ts(n_mid, cap0, cap1, n_cap=n_cap)
@@ -92,21 +112,21 @@ def build_leg(k, fr):
     # spines on the two ventral margins (+Z side), the front femur with a full comb
     n_a, n_p = p['femur_spines']
     s0, s1 = p['spine_len']
-    for row, count, ang in ((0, n_a, math.radians(55)), (1, n_p, math.radians(-55))):
+    for count, ang in ((n_a, math.radians(55)), (n_p, math.radians(-55))):
         for i in range(count):
-            s = 0.42 + 0.48 * (i + 0.5) / count if count > 1 else 0.85
+            s = 0.31 + 0.61 * (i + (0.55 if ang > 0 else 0.27)) / count
             th = math.pi / 2 + ang                   # around from +X towards +Z (ventral)
             radial = X * math.cos(th) + Z * math.sin(th)
             base = o + Y * (s * Lf) + X * (fx(s) * math.cos(th) * 0.85) + Z * (fz(s) * math.sin(th) * 0.85)
-            ln = s0 * (0.45 + 0.4 * s) * (1.0 if k == 1 else 0.7)
-            d = unit(radial * 0.62 + Y * 0.78)
-            spine(part, base, d, ln, 0.1, Y, sp_region, {bn('femur'): 1.0})
+            ln = s0 * (0.43 + 0.35 * s) * (1.0 if k == 1 else 0.77)
+            d = unit(radial * 0.85 + Y * (0.18 + 0.31 * s))
+            spine(part, base, d, ln, 0.047, Y, sp_region, {bn('femur'): 1.0})
     # the apical (genicular) spines either side of the knee
     for sgn in (1, -1):
         th = math.pi / 2 + sgn * math.radians(75)
         radial = X * math.cos(th) + Z * math.sin(th)
         base = o + Y * (0.95 * Lf) + radial * (rx * 0.6)
-        spine(part, base, unit(radial * 0.4 + Y * 0.9), s0 * 0.7, 0.08, Y, sp_region, {bn('femur'): 1.0})
+        spine(part, base, unit(radial * 0.62 + Y * 0.79), s0 * 0.85, 0.046, Y, sp_region, {bn('femur'): 1.0})
     parts.append(part)
 
     # ---- tibia: rounded, thickening towards the foot, rows of strong spines
@@ -114,30 +134,37 @@ def build_leg(k, fr):
     o, X, Y, Z = fr['tibia']
     Lt = p['tibia']
     r0, r1 = p['tibia_r']
-    tx = lambda s: (r0 + (r1 - r0) * s) * 0.92
-    tz = lambda s: (r0 + (r1 - r0) * s) * 1.06
-    seg_tube(part, (o - Y * 0.3, X, Y, Z), Lt + 0.4, lambda s: tx(min(1, s)), lambda s: tz(min(1, s)),
-             leg_rect(k, 'tibia'), {bn('tibia'): 1.0}, cap0=0.05, cap1=0.04, n=10, n_mid=10)
+    def thickness(s):
+        # The broadened knee, a pinched shaft and a cuff over the ankle articulation.
+        knee = 0.24 * math.exp(-((s - .046) / .039) ** 2)
+        cuff = 0.14 * math.exp(-((s - .95) / .044) ** 2)
+        return (r0 + (r1 - r0) * s) * (0.87 + knee + cuff)
+
+    tx = lambda s: thickness(s) * 0.94
+    tz = lambda s: thickness(s) * 1.06
+    seg_tube(part, (o - Y * 0.3, X, Y, Z), Lt + 0.4, tx, tz,
+             leg_rect(k, 'tibia'), {bn('tibia'): 1.0}, cap0=0.05, cap1=0.04, n=12, n_mid=13)
     rows = p['tibia_rows']
     per = p['tibia_spines']
     # rows round the tibia (θ from +X towards +Z), staggered; spines lean towards the foot
     row_angles = [math.radians(a) for a in ((25, 155, 215, 325) if rows == 4 else (35, 145, 270))]
     for ri, th in enumerate(row_angles):
         for i in range(per):
-            s = 0.2 + 0.68 * (i + 0.5 * (ri % 2) + 0.25) / per
-            radial = X * math.cos(th) + Z * math.sin(th)
-            r = math.hypot(tx(s) * math.cos(th), tz(s) * math.sin(th))
-            base = o + Y * (s * Lt) + radial * (r * 0.8)
-            ln = (s0 + (s1 - s0) * s) * (0.85 + 0.15 * math.sin(7.3 * i + ri))
-            d = unit(radial * 0.7 + Y * 0.71)
-            spine(part, base, d, ln, 0.115, Y, sp_region, {bn('tibia'): 1.0})
+            s = 0.13 + 0.78 * (i + 0.37 * (ri % 2) + 0.25 + .08 * math.cos(i * 5.1 + ri)) / per
+            angle = th + .083 * math.sin(2.4 * i + ri)
+            radial = X * math.cos(angle) + Z * math.sin(angle)
+            r = math.hypot(tx(s) * math.cos(angle), tz(s) * math.sin(angle))
+            base = o + Y * (s * Lt) + radial * (r * 0.80)
+            ln = (s0 + (s1 - s0) * s) * (0.84 + 0.14 * math.sin(7.3 * i + ri))
+            d = unit(radial + Y * (0.25 + 0.19 * math.sin(2.9 * i + ri)))
+            spine(part, base, d, ln, 0.059, Y, sp_region, {bn('tibia'): 1.0})
     # the apical crown: a ring of long spurs at the end
     n_crown = 6 if k > 1 else 5
     for i in range(n_crown):
         th = 2 * math.pi * (i + 0.3) / n_crown
         radial = X * math.cos(th) + Z * math.sin(th)
         base = o + Y * (0.97 * Lt) + radial * (r1 * 0.75)
-        spine(part, base, unit(radial * 0.5 + Y * 0.87), s1 * (0.75 + 0.25 * (i % 2)), 0.115, Y, sp_region,
+        spine(part, base, unit(radial * 0.67 + Y * 0.74), s1 * (0.63 + 0.34 * (i % 2)), 0.068, Y, sp_region,
               {bn('tibia'): 1.0})
     parts.append(part)
 
@@ -152,7 +179,7 @@ def build_leg(k, fr):
         for j, L in enumerate(seglens):
             last = seg == 'tarsus2' and j == len(seglens) - 1
             r_a = rt * (1 - 0.12 * (acc / total if total else 0)) * (0.9 if seg == 'tarsus2' else 1.0)
-            rr = (lambda s, r_a=r_a, last=last: r_a * ((0.62 + 0.38 * s) if not last else (0.75 + 0.1 * math.sin(math.pi * s))))
+            rr = lambda s: r_a * ((0.56 + 0.38 * s) if not last else (0.56 + 0.35 * s))
             t_a, t_b = acc / total, (acc + L) / total
             reg = leg_rect(k, region, (t_a, t_b))
             seg_tube(part, (o + Y * (acc - 0.05), X, Y, Z), L + 0.12, rr, rr, reg, {bn(seg): 1.0},
@@ -162,23 +189,17 @@ def build_leg(k, fr):
                 for s_at in ((0.22, 0.48, 0.72) if seg == 'tarsus1' else (0.5,)):
                     for sgn in (1, -1):
                         base = o + Y * (acc + L * s_at) + Z * (rr(s_at) * 0.55) + X * (sgn * rr(s_at) * 0.5)
-                        bristle(part, base, Z * 0.72 + X * (sgn * 0.45) + Y * 0.55, 0.36 + 0.5 * rt, 0.05,
+                        bristle(part, base, Z * 0.72 + X * (sgn * 0.45) + Y * 0.55, 0.35 + 0.5 * rt, 0.027,
                                 LAYOUT['spine'], {bn(seg): 1.0}, side=Y)
             # pulvillus: a pale pad under the end of tarsomeres 1–4
             if not last:
-                pc = o + Y * (acc + L * 0.78) + Z * (rr(0.8) * 0.72)
-                spine(part, pc - Y * L * 0.2, Y, L * 0.32, rr(0.8) * 0.5, Z, LAYOUT['pad'], {bn(seg): 1.0}, n=5,
-                      curve=0.0)
+                pc = o + Y * (acc + L * .50) + Z * (rr(.8) * .90)
+                seg_tube(part, (pc, X, Y, Z), L * .42, lambda s: rt * (.47 + .35 * s),
+                         lambda s: rt * .48, LAYOUT['pad'], {bn(seg): 1.0},
+                         n=7, n_mid=1, n_cap=1, cap0=.37, cap1=.40)
             acc += L
         if seg == 'tarsus2':
-            # two claws curving down from the tip and the arolium between them
-            tipc = o + Y * total
-            for sgn in (1, -1):
-                base = tipc - Y * 0.12 + X * (sgn * rt * 0.35)
-                d = unit(Y * 0.85 + X * (sgn * 0.42) + Z * 0.35)
-                spine(part, base, d, 0.62, 0.075, Z, LAYOUT['claw'], {bn(seg): 1.0}, n=5, curve=0.45)
-            spine(part, tipc - Y * 0.1 + Z * 0.05, unit(Y + Z * 0.6), 0.38, 0.12, Z, LAYOUT['pad'],
-                  {bn(seg): 1.0}, n=6, curve=0.0)
+            claws(part, o + Y * total, X, Y, Z, rt, {bn(seg): 1.0})
         parts.append(part)
     return parts
 
