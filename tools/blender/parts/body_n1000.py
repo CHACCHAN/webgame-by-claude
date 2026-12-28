@@ -538,6 +538,8 @@ def paint_side(kind, path, w=4096, h=552):
         for zl, wl in ((zd, 0.010), (zd - DOOR_W / 2 + 0.006, 0.012), (zd + DOOR_W / 2 - 0.006, 0.012)):
             sd = np.maximum(np.abs(U - zl) - wl / 2, np.maximum(SILL - V, V - DOOR_TOP))
             cv.paint(cv.cover(sd), GASKET, 0.6)
+    if cab:
+        SD.badge_pixels(cv)
     return cv
 
 

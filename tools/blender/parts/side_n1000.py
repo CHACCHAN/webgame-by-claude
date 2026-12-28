@@ -17,6 +17,38 @@ DOOR_WIN = (.35, .905)
 SIDE_NUMBER = 2.70
 
 
+# The cab's side texture ends at z=7.998, leaving a clean margin.
+# Put the access sign in that margin for both flanks. A single stamp
+# on the body itself would mirror the figure on one side of the train.
+BADGE = (8.406, 2.632, .52)
+BADGE_POS = (4.55, 2.804, .157, .174)
+
+
+def badge_pixels(canvas):
+    """Draw the small blue and white wheelchair plaque with strokes.
+    The two small photos of the original show only one, at this height.
+    No newer second sticker below it.
+    """
+    import numpy as np
+    cx, cy, size = BADGE
+    pad = size*.64
+    use = (abs(canvas.U-cx) < pad) & (abs(canvas.V-cy) < pad)
+    x = .5+(canvas.U[use]-cx)/size
+    y = .5-(canvas.V[use]-cy)/size
+    dot = np.hypot(x-.391, y-.186) - .089
+    ring = abs(np.hypot(x-.386, y-.641)-.238)-.042
+    # Leave the rim open behind the seated figure.
+    sd = np.minimum(dot, np.where((x>.346) & (y<.634), 1., ring))
+    for x0, y0, x1, y1 in ((.39,.31,.435,.567), (.42,.41,.593,.41),
+                           (.435,.567,.665,.567), (.665,.567,.786,.788), (.786,.788,.869,.749)):
+        dx, dy = x1-x0, y1-y0
+        t = np.clip(((x-x0)*dx+(y-y0)*dy)/(dx*dx+dy*dy), 0., 1.)
+        sd = np.minimum(sd, np.hypot(x-x0-dx*t, y-y0-dy*t)-.041)
+    white = canvas.cover(sd, canvas.px/size)[:, None]
+    canvas.rgb[use] = (.045, .388, .676)*(1-white)+(.97, .97, .965)*white
+    canvas.rough[use] = .37
+
+
 def fixed_windows(cab):
     for u in (-MID, MID):
         yield u-WIDE[1]+MID, u+WIDE[1]-MID
@@ -80,6 +112,7 @@ class Side:
             self.part.cylinder('kb_sill', (x-self.s*.049, y, z), .016, .009, 'x', 8)
 
     def crew(self, body):
+        self.badge(body)
         b = self.b
         za, zb = START, b.CAB_JOIN
         ys = sorted(y for x, y, *_ in body.ring if abs(x-b.HW) < .00001 and b.SILL <= y <= b.DOOR_TOP)
@@ -148,6 +181,13 @@ class Side:
             self.part.cylinder('kb_frame', (self.s*(b.HW+.006), 3.113, z), .031, .014, 'x', 10)
             self.part.cylinder('kb_chrome', (self.s*(b.HW+.017), 3.113, z), .021, .011, 'x', 10)
 
+    def badge(self, body):
+        z, y, w, h = BADGE_POS
+        a, b, size = BADGE
+        corners = [(-.5,-.5), (.5,-.5), (.5,.5), (-.5,.5)]
+        self.face(self.row([(z-self.s*w*u, y+h*v) for u,v in corners], .0015),
+                  'side_cab', uv=[body.side_uv(a+size*u, b+size*v) for u,v in corners])
+
     def serial(self, number):
         """Bare-metal car number below the large pair of windows (c1017a).
         Four simple plate shapes including the trailer's 2, upright on
@@ -159,7 +199,7 @@ class Side:
             self.trim(self.row(oval(a, b), .0022), self.row(oval(a-.014, b-.014), .0022), 'sill')
 
         for i, n in enumerate(number):
-            z, y = SIDE_NUMBER-self.s*(i-1.5)*.119, 1.275
+            z, y = self.s*(SIDE_NUMBER-(i-1.5)*.119), 1.275
             if n == '0':
                 ring(z, y, .049, .064)
             elif n == '8':

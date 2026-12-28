@@ -14,6 +14,7 @@ sys.dont_write_bytecode = True
 here = Path(__file__).resolve().parent
 sys.path.insert(0, str(here))
 import clicks
+import sides
 
 args = sys.argv[sys.argv.index('--') + 1:]
 
@@ -56,6 +57,36 @@ def lights(active):
         p = tail.node_tree.nodes.get('Principled BSDF')
         p.inputs['Emission Color'].default_value = (1, .01, .006, 1)
         p.inputs['Emission Strength'].default_value = 12 if active == 'tail' else 0
+
+
+def profile(key, path, samples):
+    """Approximate the side scans by orthographic elevation. Reproduce
+    axle pitch and step height separately. 'a' is the same side of the
+    consist for the two motors and the trailer. Car 2 faces backwards.
+    """
+    side, axes, _, (top, step), *_ = sides.CARS[key]
+    W, H = clicks.SIZE[key]
+    sx = (sum(axes[2:])-sum(axes[:2]))/24
+    sy = (step-top)/1.85
+    cx = sum(axes)/4
+    car = 2 if key.startswith('c1404') else 1 if key.startswith('c1018') else 0
+    sign = -1 if key.endswith('a') else 1
+    if car != 1:
+        assert side == (-sign if car == 2 else sign)
+    z = -18*car + sign*(W/2-cx)/sx
+    y = 1.14+(step-H/2)/sy
+    eye, centre = (-sign*21., y, z), (0., y, z)
+    lights('')
+    cam = sc.camera.data
+    cam.type, cam.sensor_fit = 'ORTHO', 'HORIZONTAL'
+    cam.ortho_scale = W/sx
+    sc.render.pixel_aspect_y = max(1., sx/sy)
+    sc.render.pixel_aspect_x = max(1., sy/sx)
+    try:
+        S.render((eye, centre, 55), path, size=(W, H), samples=samples)
+    finally:
+        cam.type = 'PERSP'
+        sc.render.pixel_aspect_x = sc.render.pixel_aspect_y = 1.
 
 
 def photo(key, path, samples, width):
@@ -102,7 +133,10 @@ out = Path(arg('--dir'))
 out.mkdir(parents=True, exist_ok=True)
 for name in arg('--shots', 'head').split(','):
     path = str(out / (name + '.png'))
-    if name.startswith('s') and name[1:] in solved:
+    sc.camera.data.shift_x = sc.camera.data.shift_y = 0
+    if name in sides.CARS:
+        profile(name, path, E.SAMPLES)
+    elif name.startswith('s') and name[1:] in solved:
         # A narrow side crop can exceed 3,000 px in height. Keep the
         # same angular framing and cap the working set for both versions.
         _, _, w, h = clicks.frame(name)
@@ -111,6 +145,5 @@ for name in arg('--shots', 'head').split(','):
         photo(name, path, E.SAMPLES, E.SIZE[1])
     else:
         sc.camera.data.sensor_fit = 'AUTO'
-        sc.camera.data.shift_x = sc.camera.data.shift_y = 0
         lights('head' if name in ('head', 'front34') else 'tail' if name == 'tail' else '')
         S.render(VIEWS[name], path, size=E.SIZE, samples=E.SAMPLES)

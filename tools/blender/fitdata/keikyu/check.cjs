@@ -13,7 +13,7 @@ const { pathToFileURL } = require('node:url');
 let Vector3, Matrix4, Triangle, Ray;
 
 
-async function read(io, file) {
+async function read(io, file, revised=false) {
   const doc = await io.read(file);
   await doc.transform(dequantize());
   const root = doc.getRoot(), layout = {}, shapes = new Set(), cars = [];
@@ -46,6 +46,22 @@ async function read(io, file) {
             range[0]=Math.min(range[0],u,v);
             range[1]=Math.max(range[1],u,v);
           }
+        }
+        if (revised && mat==='kb_side_cab') {
+          // The plaque has its own upright UVs. Its U coordinate must
+          // increase to the right when either side is seen from outside.
+          let badges=0;
+          for (let i=0;i<ix.getCount();++i) {
+            const j=ix.getScalar(i);
+            const v=new Vector3().fromArray(pos.getElement(j,[])).applyMatrix4(matrix);
+            if (Math.abs(v.z-4.55)>.081 || Math.abs(v.y-2.804)>.090) continue;
+            const [u,t]=tex.getElement(j,[]);
+            const r=v.z-4.55;
+            assert((u-17.256/17.70)*Math.sign(v.x)*r<0,'mirrored access sign');
+            assert((t-(1-(2.632-.95)/2.43))*(v.y-2.804)<0,'inverted access sign');
+            badges++;
+          }
+          assert.equal(badges,12,'both access signs');
         }
         names.push(mat);
         mats.add(mat);
@@ -238,6 +254,10 @@ function edgeCheck(car) {
 function sideCheck(car, driving) {
   let total=0, holes=0;
   for (const s of [-1,1]) {
+    const serial=car.faces.filter(f=>f.mat==='kb_sill').flatMap(f=>[f.p,f.q,f.r])
+      .filter(v=>v.x*s>1.414 && v.y>1.20 && v.y<1.35 && Math.abs(Math.abs(v.z)-2.70)<.37);
+    assert(serial.length>40,'missing car number');
+    assert(serial.every(v=>v.z*s>0),'number below the wrong bay');
     const side=probe(car.faces,'x',s,-8.7,8.7,.99,3.38);
     const limit=driving?8.118:8.672;
     for (let z=-8.672117;z<limit;z+=.00483) for (let y=1.01523;y<3.335;y+=.00617) {
@@ -384,7 +404,7 @@ async function compare(a,b,stock,out) {
   if (out) fs.mkdirSync(out,{ recursive:true });
   const file='keikyu1000.glb';
   {
-    const before=await read(io,path.join(a,file)),after=await read(io,path.join(b,file));
+    const before=await read(io,path.join(a,file)),after=await read(io,path.join(b,file),true);
     const { bytes,tris,cars,sizes }=after;
     const first=await read(io,path.join(stock,file));
     console.log(file, 'bytes',bytes,'ratios',bytes/before.bytes,bytes/first.bytes,
