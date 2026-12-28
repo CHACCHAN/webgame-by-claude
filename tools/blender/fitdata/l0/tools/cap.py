@@ -55,7 +55,7 @@ def radial(xyz, marks, camera):
 
 
 def prow():
-    ds = np.r_[0., np.geomspace(0.003, 2.4, 48), 2.49, 2.58, 2.67, 2.76, 2.85]
+    ds = np.r_[0., S.cap_stations(), 2.49, 2.58, 2.67, 2.76, 2.85]
     out = []
     for d in ds:
         half = S.section(d)

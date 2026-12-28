@@ -93,7 +93,9 @@ def nose_steps():
     while d > 2.4:
         ds.append(d)
         d -= 0.14 if d > 6.0 else 0.09
-    ds += list(np.geomspace(2.4, 0.003, 48))
+    # Sample near the tip almost uniformly in radius. A geometric
+    # progression left a broad flat fan in between the cameras.
+    ds += S.cap_stations()
     return ds
 
 

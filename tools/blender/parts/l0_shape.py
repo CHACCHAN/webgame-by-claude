@@ -41,9 +41,9 @@ BODY = dict(top=ROOF, yw=1.80, hw=HW, bot=0.42, nt=3.6, nb=3.4, lean=0.035, tuck
 _KEYS = ('top', 'yw', 'hw', 'bot', 'nt', 'nb', 'lean', 'tuck')
 
 NOSE_LEN = 16.0
-# the snout's face: a blunt cap. Sections nearer the tip than df are the section at df shrunk towards the face's centre
-# (x 0, y yc) by s = (1 − (1 − d/df)^m)^(1/m): a superellipse in profile and plan (m 2 round, higher flatter).
-CAP = dict(df=0.40, yc=0.405, m=2.684)        # fit
+# Close the face towards (0, yc) smoothly on both axes. The taper tends to 1
+# without the old join at df. Keep df for the older fit tools and their files.
+CAP = dict(df=0.40, yc=0.6126, m=2.5168, fall=0.1903)
 # d, then the section's parameters (see half_section): the nose's top line, widest line and its half width, keel,
 # the upper and lower superellipses' exponents, the upper side's lean in and the lower side's tuck.
 # fit: top, yw, hw (and bot, nt, nb for d <= 1.8), the face's cap and the tip's z from the silhouettes of photos c04,
@@ -51,15 +51,18 @@ CAP = dict(df=0.40, yc=0.405, m=2.684)        # fit
 # round gC: IoU 0.951 / 0.963 / 0.939); the other exponents, lean and tuck are estimates and the keel further back is
 # hidden by the guideway walls on every photo. The photos put the face 0.17 m behind the published length (the fixed
 # tip gave c07 twice the residual): the model keeps the photos' tip (NOSE_TIP), the livery keeps REF_TIP's frame.
+# From 0 to 3.2 m, fit_cap.py refines the earlier solution against the exposed
+# lip and shoulder on c07/c12/c09. These are full sections before tapering.
+# The hidden underside remains an estimate.
 _NOSE = [
-    # d      top    yw     hw     bot    nt   nb    lean   tuck   (the rows nearer than CAP['df'] are not used)
-    (0.00, 1.478, 0.718, 1.223, 0.625, 2.680, 2.186, 0.020, 0.020),
-    (0.40, 1.478, 0.718, 1.223, 0.625, 2.680, 2.186, 0.020, 0.020),
-    (0.60, 1.474, 0.767, 1.261, 0.613, 2.357, 2.397, 0.030, 0.030),
-    (0.90, 1.471, 0.845, 1.290, 0.587, 2.726, 2.500, 0.040, 0.040),
-    (1.80, 1.462, 1.028, 1.288, 0.479, 2.284, 2.702, 0.060, 0.060),
-    (3.20, 1.545, 1.264, 1.291, 0.360, 2.500, 2.900, 0.070, 0.080),
-    (5.20, 1.657, 1.401, 1.450, 0.380, 2.600, 3.100, 0.080, 0.090),
+    # d    top     yw      hw      bot     nt      nb      lean    tuck
+    (0.00, 1.4592, 0.8993, 1.3000, 0.3472, 1.6658, 1.9800, 0.0120, 0.0100),
+    (0.40, 1.4592, 0.8993, 1.3210, 0.3032, 1.6658, 3.1794, 0.0120, 0.0100),
+    (0.60, 1.4596, 0.8994, 1.3370, 0.2860, 1.7342, 3.8996, 0.0150, 0.0120),
+    (0.90, 1.4602, 0.9036, 1.3497, 0.2973, 1.8108, 4.8623, 0.0200, 0.0170),
+    (1.80, 1.4782, 1.0028, 1.3567, 0.3411, 2.0568, 4.9916, 0.0400, 0.0410),
+    (3.20, 1.5443, 1.2255, 1.3574, 0.3640, 2.4780, 3.3581, 0.0700, 0.0800),
+    (5.20, 1.6570, 1.4010, 1.4500, 0.3800, 2.6000, 3.1000, 0.0800, 0.0900),
     (7.60, 1.807, 1.516, 1.450, 0.400, 2.800, 3.200, 0.070, 0.100),
     (10.00, 2.233, 1.626, 1.450, 0.410, 3.000, 3.300, 0.060, 0.100),
     (12.40, 2.580, 1.762, 1.450, 0.420, 3.300, 3.400, 0.045, 0.100),
@@ -131,6 +134,16 @@ class Nose:
         if d >= NOSE_LEN:
             return dict(self.body)
         d = max(d, 0.0)
+        if CAP.get('fall'):
+            # A single continuous taper lets the shoulder keep growing
+            # through the old cap joint instead of levelling out twice.
+            p = {k: float(np.interp(d, self.grid, v)) for k, v in self.g.items()}
+            sc = (-math.expm1(-d / CAP['fall'])) ** (1.0 / CAP['m'])
+            yc = CAP['yc']
+            for k in ('top', 'yw', 'bot'):
+                p[k] = yc + sc * (p[k] - yc)
+            p['hw'] *= sc
+            return p
         df = CAP['df']
         if d < df:
             # the snout's blunt face: the section at df shrunk towards the face's centre
@@ -163,6 +176,8 @@ def set_nose(table=None, body=None, cap=None, tip=None):
 
 def load_shape(sh):
     """a fit's shape file (dict): nose table, body, cap, tip"""
+    if 'df' in sh.get('cap', {}) and 'fall' not in sh['cap']:
+        CAP.pop('fall', None)  # reproduce a saved fit with the finite cap
     set_nose(sh.get('nose'), sh.get('body'), sh.get('cap'), sh.get('tip'))
 
 
@@ -270,6 +285,11 @@ def stations(kind, step=0.5, nose_steps=None):
         if s[0] - out[-1][0] > 1e-4:
             out.append(s)
     return out
+
+
+def cap_stations():
+    """Production nose grid, dense in radius near the cameras, then in z."""
+    return [0.46 * (i / 21) ** 2.42 for i in range(1, 21)] + list(np.linspace(0.46, 2.4, 29))
 
 
 def nose_ds():

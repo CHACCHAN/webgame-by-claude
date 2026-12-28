@@ -96,3 +96,24 @@ c12 の下の暗い角は境界が特に曖昧。c09 の左側は壁で隠れる
 両コマンドとも別断面 `--shape ファイル名` に対応。比較時は同じマスクを固定する。
 c07 では肩の後ろの白い壁が車体に入り、c12 では手前の軌道壁と床下が紛れる。
 従来のマスクを採点のために直さず、上の手読みと両方を出す。
+
+### 先端3.2 m を解き直す手順
+
+先の一点に向けて水平・鉛直とも同じ倍率で縮める。縮める前の断面と中心高さ、縮める割合を同時に解く。
+旧式の有限長の閉じ方は、縮み切る所でいったん平らになってから幅が増え、斜め後ろから反射縞がくびれて見えた。
+新しい倍率は `(1 − exp(−d / fall))^(1/m)`。頂点付近の断面を半径方向にほぼ等間隔に刻む。
+灯具・カメラの深さと裾・幅の滑らかさは推定による制約。c12 の暗い角は弱く重み付けする。
+
+```sh
+export OPENBLAS_NUM_THREADS=1
+python3 -B "$Q/tools/fit_cap.py" "$D/taper.json"
+python3 -B "$Q/tools/cap.py" --shape "$D/taper.json"
+python3 -B "$Q/tools/profile.py" "$D" --full --shape "$D/taper.json"
+blender -t 4 -b --factory-startup --python-exit-code 1 -P "$Q/tools/zebra.py" -- \
+  ../tools/blender "$D/taper-lines" "$D/taper.json"
+```
+
+採用値は `parts/l0_shape.py` の `CAP` と `_NOSE` の先頭6行。
+灯具・カメラの真下の面までの距離は、表示用の格子を使う `fit_cap.py` と
+輪郭の採点用に間引いた格子を使う `profile.py` では僅かに異なる。
+いずれも画像上の誤差であり、実寸の精度を保証するものではない。
