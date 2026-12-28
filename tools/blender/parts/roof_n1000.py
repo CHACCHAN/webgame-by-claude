@@ -636,6 +636,43 @@ def _saddle(mm, x, y, z):
         mm.face([a[i-1], b[i-1], b[i], a[i]], METAL, ref=ref)
 
 
+def _junction(mm, point, x, y, u, xe, ye):
+    """Tobu cable entry and folded lid. Path and fittings are estimated.
+    Preserve the original top, footprint and terminal height. Both open
+    ends of the lead must finish inside solids, including at the first
+    bend on the 30000. See fitdata/tobu/supports.cjs.
+    """
+    ref = point(x, y+.055, u)
+    previous = None
+    for h, lip in [(_bed(x, .17, y-.01, True), 0), (y+.105, 0), (y+.109, -.004),
+                   (y+.114, -.004), (y+.114, .005), (y+.125, .005), (y+.130, 0)]:
+        rim = [mm.v(point(x+i*(.17+lip), h, u+j*(.30+lip)))
+               for i, j in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+        if previous:
+            # The fourth ring is a downward-facing return under the lid.
+            inside = point(x, h+.005, u) if h == y+.114 and lip > 0 else ref
+            for i in range(4):
+                mm.face([previous[i-1], previous[i], rim[i], rim[i-1]], AC, ref=inside)
+        previous = rim
+    mm.face(rim, AC, ref=ref)
+    side = 1 if x > 0 else -1
+    face = x + side*.17
+    port = y+.07
+    cyl(mm, METAL, point(face, port, u), point(face+side*.024, port, u),
+        .019, seg=6, caps=(False, True), smooth=False)
+    # Stay on the straight section of the conduit, clear of its first clamp.
+    t = min(u-.25, -1.67)
+    a = Vector(point(face+side*.025, port, u))
+    b = Vector(point((face+xe)*.5, port, u))
+    c = Vector(point(xe, ye+.140, t))
+    d = Vector(point(xe, ye, t))
+    line = [point(face-side*.014, port, u)]
+    for i in range(9):
+        f = i/8
+        line.append(a*(1-f)**3 + b*(3*f*(1-f)**2) + c*(3*f*f*(1-f)) + d*f**3)
+    tube(mm, DARK, line, .011, seg=6, caps=(False, False))
+
+
 def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0, *,
                     junction=(-2.30, 0.62), seated=False, conduit_x=1.07, turn_down=False):
     """
@@ -709,9 +746,13 @@ def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0, *,
     ub, offset = junction
     xj = sd * offset
     yj = roof_profile_y(offset)
-    box(mm, AC, xj - .17, xj + .17, _bed(xj, .17, yj-.01, seated), yj + 0.13,
-        *sorted((zc + kz * (ub - 0.30), zc + kz * (ub + 0.30))), skip=('-y',))
-    tube(mm, DARK, [P(xj + sd * 0.17, yj + 0.07, ub), P(sd * 0.95, yj + 0.05, ub - 0.05), P(xe, ye + 0.02, ub - 0.25)], 0.011, seg=6)
+    if seated:
+        _junction(mm, P, xj, yj, ub, xe, ye)
+    else:
+        box(mm, AC, xj - .17, xj + .17, yj-.01, yj + .13,
+            *sorted((zc + kz * (ub - .30), zc + kz * (ub + .30))), skip=('-y',))
+        tube(mm, DARK, [P(xj + sd * .17, yj + .07, ub), P(sd * .95, yj + .05, ub - .05),
+                        P(xe, ye + .02, ub - .25)], .011, seg=6)
     # --- conduit to the car end, down into the end wall (piping there is built into the body)
     u_end = (z_end - zc) * kz
     ye2 = roof_profile_y(0.68) + 0.05

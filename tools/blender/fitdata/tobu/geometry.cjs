@@ -417,7 +417,8 @@ function profile(series, car, id) {
       for (const floor of floors) floor.add(positions, indices);
     },
     point(x, y, z, mat, shade) {
-      if (car === 1 && y < 3.84 && (mat.endsWith('_ac') || mat === 'rf_metal')) gear.push([x,y,z,mat]);
+      if (car === 1 && y < 3.84 && (mat.endsWith('_ac') || mat.endsWith('_black') || mat === 'rf_metal'))
+        gear.push([x,y,z,mat]);
       if (mat.endsWith('_ac') && (Math.abs(x) < .012 || (series === '30000' && Math.abs(Math.abs(x)-.486) < .012) ||
           (Math.abs(x) > .7 && Math.abs(x) < .76) ||
           (series === '50000' && y > 3.86 && Math.abs(x) < .85)))

@@ -41,7 +41,23 @@ function supports(body, gear, series, label) {
     for (const x of [-.5,.5]) for (const u of [-.70,.40]) corners(x, z(u), .09, .055);
     corners(.73, z(-.40), .08, .05);
     corners(-.68, z(-.95), .07, .07);
-    corners(twin ? -.45 : -.62, z(twin ? -1.36 : -2.30), .17, .30, ac);
+    const box = twin ? -.45 : -.62, station = z(twin ? -1.36 : -2.30);
+    corners(box, station, .17, .30, ac);
+    // Test both hexagonal rings inside the solids, not just their centres.
+    // The pipe has a 24 mm radius (inscribed radius over 22 mm).
+    const entry = z(twin ? -1.67 : -2.55);
+    for (const [x,y,v,atPipe] of [
+      [box-.156,skinAt(body,box,station)+.070,station,false],
+      [pipe,skinAt(body,pipe,entry)+.045,entry,true],
+    ]) {
+      const ring = new Set();
+      for (const [a,b,c,m] of gear) {
+        if (!m.endsWith('_black') || Math.abs(Math.hypot(a-x,b-y,c-v)-.011) > .002) continue;
+        assert(atPipe ? Math.hypot(a-x,b-y) < .015 : a > box-.160, label+' exposed cable end');
+        ring.add([a,b,c].join(','));
+      }
+      assert.equal(ring.size, 6, label+' cable at '+[x,y,v]);
+    }
     for (const u of [.1,.9]) corners(-.74, z(u), .04, .02);
     for (let i = 0; i < 5; i++) {
       const t = z(-1.75-1.2*i);
