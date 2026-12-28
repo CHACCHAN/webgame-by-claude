@@ -23,6 +23,7 @@ from mathutils import Vector
 import train_kit as K
 import sys
 import jr_cab
+import jr_pilot
 import jr_cab_side as side_trim
 import body_n1000 as BD
 import tobu30000_body as T30
@@ -623,43 +624,10 @@ def build(part, kind):
 
 def cab_fittings(part, boxes, variant='boso'):
     liv = LIVERIES[variant]
-    jr_cab.Cab(part, sys.modules[__name__], '209').front(boxes)
-
-    # Sculpted strengthened V-skirt with trapezoid center coupler notch & angled outer bottom bevels
-    sk_mat = liv['skirt_mat']
-    xs = [-1.32, -1.08, -0.84, -0.66, -0.44, 0.0, 0.44, 0.66, 0.84, 1.08, 1.32]
-
-    def z_sk(x):
-        ax = abs(x)
-        if ax <= 1.08:
-            return 9.76 - 0.11 * (ax / 1.08)
-        return 9.65 - 0.27 * ((ax - 1.08) / 0.24)
-
-    def y_top(x):
-        ax = abs(x)
-        if ax <= 0.44:
-            return 0.40
-        if ax <= 0.66:
-            return 0.40 + 0.32 * (ax - 0.44) / 0.22
-        return 0.72
-
-    def y_bot(x):
-        ax = abs(x)
-        if ax <= 0.84:
-            return 0.20
-        return 0.20 + 0.14 * (ax - 0.84) / 0.48
-
-    thick = 0.022
-    for xa, xb in zip(xs[:-1], xs[1:]):
-        za, zb = z_sk(xa), z_sk(xb)
-        ta, tb = y_top(xa), y_top(xb)
-        ba, bb = y_bot(xa), y_bot(xb)
-        part.face_uv([(xa, ba, za), (xb, bb, zb), (xb, tb, zb), (xa, ta, za)], sk_mat, [(0, 0)] * 4, smooth=False, out=(0, 0, 1))
-        part.face_uv([(xb, bb, zb - thick), (xa, ba, za - thick), (xa, ta, za - thick), (xb, tb, zb - thick)], sk_mat, [(0, 0)] * 4, smooth=False, out=(0, 0, -1))
-        part.face_uv([(xa, ta, za), (xb, tb, zb), (xb, tb, zb - thick), (xa, ta, za - thick)], sk_mat, [(0, 0)] * 4, smooth=False, out=(0, 1, 0))
-        part.face_uv([(xb, bb, zb), (xa, ba, za), (xa, ba, za - thick), (xb, bb, zb - thick)], sk_mat, [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
-    for s in (-1, 1):
-        part.box(sk_mat, *sorted((s * 1.30, s * 1.34)), 0.34, 0.72, 9.18, z_sk(1.32))
+    cab = jr_cab.Cab(part, sys.modules[__name__], '209')
+    cab.front(boxes)
+    jr_pilot.lower_lip(cab)
+    jr_pilot.skirt(part, variant, liv['skirt_mat'])
 
 
 def side_fittings(part, boxes, kind):

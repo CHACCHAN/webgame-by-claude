@@ -77,10 +77,11 @@ def _subtract(poly, rect):
 class Apertures:
     def __init__(self, part, shape):
         self.part = part
-        self.rects = LIGHTS[shape]
+        self.pocket = (-.326, .326, .936, 1.131 if shape == 'tozai' else 1.107)
+        self.rects = (*LIGHTS[shape], self.pocket)
 
     def face_uv(self, pts, mat, uvs, **kwargs):
-        if not mat.endswith('_face'):
+        if not mat.endswith(('_face', '_under')):
             return self.part.face_uv(pts, mat, uvs, **kwargs)
         polys = [[(*p, *uv) for p, uv in zip(pts, uvs)]]
         for rect in self.rects:
@@ -248,7 +249,7 @@ class Cab:
     def box(self, mat, x0, x1, y0, y1, z0, z1, bevel=0.):
         self.part.box(self.p+mat, x0, x1, y0, y1, z0, z1, bevel=bevel, segments=1)
 
-    def panel(self, mat, rect, d, uv=None, nx=6, ny=1):
+    def panel(self, mat, rect, d, uv=None, *, nx=6, ny=1):
         x0, x1, y0, y1 = rect
         coords = texture(rect, uv) if uv else None
         prev = None
@@ -504,15 +505,15 @@ class Cab:
         x0, x1 = -1.288, -.549
         for x in (x0, x1):
             for dx, depth, width, mat in ((0., .006, .016, 'black'), (-.009, .007, .004, 'sill')):
-                self.panel(mat, (x+dx-width/2, x+dx+width/2, 1.153, 1.810), depth, 1, 8)
+                self.panel(mat, (x+dx-width/2, x+dx+width/2, 1.153, 1.810), depth, nx=1, ny=8)
         for a, b, d, mat in ((-.573, -.485, .009, 'black'), (-.564, -.555, .016, 'frame'),
                               (-.493, -.475, .013, 'under')):
-            self.panel(mat, (a, b, 1.768, 3.529), d, 2, 13)
-        self.panel('black', (x0, x1, 1.143, 1.157), .008, 12)
-        self.panel('frame', (x0, x1, 1.155, 1.161), .011, 12)
-        self.panel('black', (x0+.014, x1, 3.038, 3.110), .012, 12)
-        self.panel('frame', (x0+.014, x1, 3.089, 3.103), .018, 12)
-        self.panel('frame', (-1.236, -.602, 2.180, 2.194), .017, 12)
+            self.panel(mat, (a, b, 1.768, 3.529), d, nx=2, ny=13)
+        self.panel('black', (x0, x1, 1.143, 1.157), .008, nx=12)
+        self.panel('frame', (x0, x1, 1.155, 1.161), .011, nx=12)
+        self.panel('black', (x0+.014, x1, 3.038, 3.110), .012, nx=12)
+        self.panel('frame', (x0+.014, x1, 3.089, 3.103), .018, nx=12)
+        self.panel('frame', (-1.236, -.602, 2.180, 2.194), .017, nx=12)
         for x in (-1.22, -.597, -.446, 1.203):
             self.part.cylinder(self.p+'sill', self.point(x, 1.874, .006), .006, .010, axis='z', segments=8)
 

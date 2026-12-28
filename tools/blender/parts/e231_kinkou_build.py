@@ -31,6 +31,7 @@ for _p in (os.path.dirname(_here), _here):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 import train_kit as K
+import jr_pilot
 import jr_cab_side  # noqa: E402
 import e231_kinkou_body as KB  # noqa: E402
 import e231_kinkou_coupler as KC  # noqa: E402
@@ -159,6 +160,8 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     n = _tris(gear)
     if cab:
         KC.front_gear(gear, COUPLER_FACE)
+        jr_pilot.electrical(gear, COUPLER_FACE)
+        jr_pilot.sockets(gear, 'kinkou')
     if name != 'car2':
         CP.intercar_coupler(gear, -L / 2)
         jr_cab_side.jumpers(gear, KB.P)

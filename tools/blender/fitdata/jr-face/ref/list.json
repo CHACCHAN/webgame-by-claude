@@ -45,6 +45,21 @@
     "use": "中央総武緩行 B11の前面、灯具・帯・排障器"
   },
   {
+    "file": "j05.jpg",
+    "title": "File:JRE Series-E231 104.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:JRE_Series-E231_104.jpg",
+    "author": "MaedaAkihiko",
+    "licence": "CC BY-SA 4.0",
+    "size": [
+      3790,
+      2527
+    ],
+    "date": "2023-05-04",
+    "focal_mm": 82.28,
+    "equivalent_mm": 226,
+    "use": "常磐快速104 先頭連結器と電連、下端と切欠きの照合"
+  },
+  {
     "file": "j06.jpg",
     "title": "File:JRE Series-E231-0 111.jpg",
     "url": "https://commons.wikimedia.org/wiki/File:JRE_Series-E231-0_111.jpg",
@@ -103,6 +118,21 @@
     "focal_mm": 82.28,
     "equivalent_mm": 226,
     "use": "近郊 S-13 高運転台、ワイパー、排障器"
+  },
+  {
+    "file": "j17.jpg",
+    "title": "File:JRE Series-E231 K04.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:JRE_Series-E231_K04.jpg",
+    "author": "MaedaAkihiko",
+    "licence": "CC0",
+    "size": [
+      3690,
+      2460
+    ],
+    "date": "2024-07-10",
+    "focal_mm": 59.97,
+    "equivalent_mm": 164,
+    "use": "近郊 K04 排障器・頭灯・電連を照合"
   },
   {
     "file": "j24.jpg",

@@ -44,6 +44,7 @@ from mathutils import Vector
 import train_kit as K
 import sys
 import jr_cab
+import jr_pilot
 import jr_cab_side as side_trim
 import body_n1000 as BD
 
@@ -129,7 +130,7 @@ LIVERIES = {
                   front=EMERALD, front_bands=((1.64, 1.835, EMERALD), (1.568, 1.64, UGUISU)),
                   frp=((0.93, 0.93, 0.91), 0.32, 0.0), jr_front=(1.04, 1.7375, 0.11, (0.95, 0.95, 0.95)),
                   jr_side=(0.92, 0.92, 0.92), top_gaps={'cab': (-4.94, 4.715), 'middle': (-4.94, 4.94)},
-                  skirt=('#e4e4e0', 0.0, 0.40), electric_coupler=True, crew_door=True, signs='joban'),
+                  skirt=('#e4e4e0', 0.0, 0.40), electric_coupler=True, corner_boxes=False, crew_door=True, signs='joban'),
 }
 LIVERY = LIVERIES['musashino']
 
@@ -926,7 +927,9 @@ def atlas_uvs(part, car):
 
 
 def cab_fittings(part, boxes):
-    jr_cab.Cab(part, sys.modules[__name__], 'low').front(boxes)
+    cab = jr_cab.Cab(part, sys.modules[__name__], 'low')
+    cab.front(boxes)
+    jr_pilot.lower_lip(cab)
 
 
 def side_fittings(part, boxes, kind):
@@ -976,89 +979,5 @@ def side_fittings(part, boxes, kind):
 
 # ---------------------------------------------------------------- the skirt (strengthened V type)
 
-SKIRT_TOP = 0.69
-SKIRT_NOTCH = (0.51, 0.53, 0.73)     # notch bottom y, half width at its bottom, half width at the top edge
-SKIRT_BOTTOM = 0.16
-SKIRT_T = 0.008
-SKIRT_TIP = 9.94                     # the V's point (centre of its lower edge) — just behind the coupler face
-SKIRT_CORNER = (1.15, 9.80)          # where the front panels meet the rounded corners (x, z)
-SKIRT_SIDE = (1.34, 9.45)            # the wings' rear end (x, z)
-
-
-def _skirt_outline():
-    """the skirt's plan outline [(s, x, z, nx, nz)] from the right wing's back (−x) round the V to the left wing's back"""
-    cxr, czr = SKIRT_CORNER
-    bx, bz = SKIRT_SIDE
-
-    def corner(sign):
-        out = []
-        for k in range(1, 9):
-            t = k / 8
-            x = (1 - t) ** 2 * cxr + 2 * (1 - t) * t * bx + t * t * bx
-            z = (1 - t) ** 2 * czr + 2 * (1 - t) * t * (czr - 0.04) + t * t * bz
-            out.append((sign * x, z))
-        return out
-    xs = sorted(set([round(-cxr + 2 * cxr * k / 14, 6) for k in range(15)] + [-SKIRT_NOTCH[2], -SKIRT_NOTCH[1], 0.0, SKIRT_NOTCH[1], SKIRT_NOTCH[2]]))
-    front = [(x, SKIRT_TIP - (SKIRT_TIP - czr) * abs(x) / cxr) for x in xs]
-    pts = list(reversed(corner(-1))) + front + corner(1)
-    p = np.array(pts)
-    seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
-    s = np.concatenate([[0.0], np.cumsum(seg)])
-    s -= np.interp(0.0, p[:, 0], s)
-    t = np.gradient(p, axis=0)
-    t /= np.linalg.norm(t, axis=1)[:, None]
-    nrm = np.stack([-t[:, 1], t[:, 0]], 1)
-    if np.mean(nrm[:, 1][np.abs(p[:, 0]) < 0.5]) < 0:
-        nrm = -nrm
-    return [(float(a), float(b[0]), float(b[1]), float(c[0]), float(c[1])) for a, b, c in zip(s, p, nrm)]
-
-
-def _skirt_top(x):
-    """top edge: level at the sides, sloping down into the notch round the coupler"""
-    ax = abs(x)
-    yb, w0, w1 = SKIRT_NOTCH
-    if ax <= w0:
-        return yb
-    if ax >= w1:
-        return SKIRT_TOP
-    return yb + (SKIRT_TOP - yb) * (ax - w0) / (w1 - w0)
-
-
-def _skirt_bottom(x, z):
-    """bottom edge: level across the front, rising along the wings"""
-    return SKIRT_BOTTOM + 0.28 * K.smoothstep(SKIRT_CORNER[1], SKIRT_SIDE[1], z) if abs(x) > SKIRT_CORNER[0] - 1e-6 else SKIRT_BOTTOM
-
-
-def skirt(part):
-    ol = _skirt_outline()
-
-    def pos(o, y, back=0.0):
-        _, x, z, nx, nz = o
-        return (x - nx * back, y, z - nz * back)
-
-    for a, b in zip(ol[:-1], ol[1:]):
-        ya0, yb0 = _skirt_bottom(a[1], a[2]), _skirt_bottom(b[1], b[2])
-        ya1, yb1 = _skirt_top(a[1]), _skirt_top(b[1])
-        nrm = Vector((a[3] + b[3], 0, a[4] + b[4]))
-        rows = 3
-        for j in range(rows):
-            t0, t1 = j / rows, (j + 1) / rows
-            for back, flip in ((0.0, False), (SKIRT_T, True)):
-                pts = [pos(a, ya0 + (ya1 - ya0) * t0, back), pos(b, yb0 + (yb1 - yb0) * t0, back),
-                       pos(b, yb0 + (yb1 - yb0) * t1, back), pos(a, ya0 + (ya1 - ya0) * t1, back)]
-                part.face_uv(pts, P + 'skirt', [(0, 0)] * 4, smooth=True, out=(-nrm if flip else nrm))
-        part.face_uv([pos(a, ya0), pos(b, yb0), pos(b, yb0, SKIRT_T), pos(a, ya0, SKIRT_T)], P + 'skirt', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
-        part.face_uv([pos(a, ya1), pos(b, yb1), pos(b, yb1, SKIRT_T), pos(a, ya1, SKIRT_T)], P + 'skirt', [(0, 0)] * 4, smooth=False, out=(0, 1, 0))
-    for o in (ol[0], ol[-1]):
-        yb = _skirt_bottom(o[1], o[2])
-        yt = _skirt_top(o[1])
-        part.face_uv([pos(o, yb), pos(o, yt), pos(o, yt, SKIRT_T), pos(o, yb, SKIRT_T)], P + 'skirt', [(0, 0)] * 4, smooth=False, out=(0, 0, -1))
-    # stays: the skirt hangs from the underframe on vertical brackets behind its upper edge
-    for xs in (-0.95, -0.62, 0.62, 0.95):
-        o = min(ol, key=lambda q: abs(q[1] - xs))
-        x, _, z = pos(o, 0.0, 0.05)
-        top = _skirt_top(xs)
-        part.box(P + 'frame', x - 0.03, x + 0.03, top - 0.20, 1.00, z - 0.06, z + 0.0)
-    # a dark end beam behind it all, so the view under the face ends in shadow
-    for s_ in (-1, 1):
-        part.box(P + 'under', *sorted((s_ * 0.36, s_ * 1.30)), 0.62, 1.00, 9.40, 9.46)
+def skirt(part, coupled=False):
+    jr_pilot.skirt(part, 'joban' if coupled else 'low', P+'skirt')
