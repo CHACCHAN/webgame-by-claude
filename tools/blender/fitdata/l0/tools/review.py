@@ -5,6 +5,7 @@ is game.jpg. Its input is limited to hash-verified game.cjs screenshots.
 """
 import hashlib
 import json
+import math
 import sys
 from functools import lru_cache
 from pathlib import Path
@@ -79,6 +80,14 @@ def verify(root):
                 'glow': [1.5 if night else 0] * 3,
             }, file
             assert len(p['camera']) == 16 and len(p['cars']) == 3
+            # Only the depth convention differs between WebGPU and WebGL.
+            actual = p['projection']
+            assert len(actual) == 16 and all(math.isfinite(v) for v in actual), file
+            focal = 1 / math.tan(math.radians(p['fov']/2))
+            assert abs(actual[0]-focal*9/16) < 1e-9 and abs(actual[5]-focal) < 1e-9, file
+            for i,v in enumerate(actual):
+                if i not in (10,14):
+                    assert abs(v-gold[name]['projection'][i]) < 1e-10, (file,i)
             assert all(len(m) == 16 for m in p['cars'])
             for key in ('phase', 'tod', 's', 'speed', 'fov', 'camera', 'cars'):
                 assert p.get(key) == gold[name].get(key), (file, key)
