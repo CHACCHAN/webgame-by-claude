@@ -134,3 +134,21 @@ Linux では `gpu-errors.cjs` の `WEBGPU=1` と同じ `--enable-unsafe-webgpu -
 WebGL 2 の撮影だけ `QUERY=?webgl=1` を付け、出力の方式名と保存された画像を確認する。
 最後に models で `python3 -I "$SRC/review.py" --pair` を実行すると両版のカメラ位置と左前脚の足の位置を比較し、
 モデルとゲームの画面だけの[確認シート](../../../../../docs/visuals/roach/01-legs-shell.jpg)を作る。
+
+## 走行画面の合わせ方
+
+`game.cjs` は旧新版とも霧降湖の朝の路面でカウントダウンをそろえ、
+`sim.resetOnTrack(2270, 0, 18)` から 1/60 秒ずつ 12 回送った所で止める。
+追跡カメラ、後方、脚、頭、翼の 5 景を撮る。最後の 1 景だけ翅を開く。
+1280 × 720 の高設定、Radeon RX 5700 XT で WebGPU と WebGL 2 を調べた。
+コース位置は 2273.596 m。旧新版でカメラの位置、向き、画角、胴の原点は数値差 0。
+左前脚の `leg_L1_tarsus2` のワールド座標の差は 0.781 mm。
+上の接地中の差にはゲームの読込時の長さ補正を含めず、この差には含めた。
+写真で見た姿勢とは別に、同じ走行時刻で脚や翅の見え方を比べるための確認である。
+
+`roach-wings.cjs` は 960 × 540 で 3 方向 × 5 姿勢、その後に 9 m 浮かせてからの開閉と羽音を調べる。
+高負荷時に途中で止まったので、再試行はローカルコピーだけで撮影待ち時間を 30 秒から 120 秒へ延ばした。
+`paint-drawn.cjs` は既定色と全 4 色への切替、3 色での作り直し、夜の走行を検査する。
+画面遷移と追跡の確認は `WEBGPU=1 VEHICLES=roach,hayate,roach OUT="$R/gpu-1" node tools/gpu-errors.cjs`。
+2、3 回目は `VEHICLES=roach`、`VEHICLES=hayate,roach` とし、出力先を別々にする。
+WebGL 2 の確認は初回と同じ順番で `QUERY=?webgl=1` を付ける。

@@ -164,6 +164,10 @@ def game_check(before, after):
         def poses(d):
             p = json.loads((d / 'poses.json').read_text())
             assert p['renderer']['name'] == backend and p['errors'] == []
+            for state in p['states'].values():
+                assert state['model'] and state['boneCount'] == 61
+                # Both versions missing the foot would also give a zero delta.
+                assert np.linalg.norm(state['foot']) > .01
             return p['states']
         old, new = poses(a), poses(b)
         for name in ('road', 'back', 'leg', 'head', 'wings'):
