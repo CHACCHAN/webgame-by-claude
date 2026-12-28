@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 13:30 UTC 更新、作業中）
-- **いま／次の一手**: astra/tobu-face c541a0ff のcheck.cjsとb0ec4fde。GLB試作未コミット。check89d/eで正面・縁・側面の抜け0、t9_white欠落、8ガラス最薄10.65mm、旧灯具の縁で干渉。次は共通カバー、材質・三角分割・側面表示と肩を直し再出力、実写640点を配信形で測る。
+### Astra の欄（12-28 13:34 UTC 更新、作業中）
+- **いま／次の一手**: astra/tobu-face dd7de007。試作GLBは再生成可能、仕上げ後に記録。両端のガラス12.61～13.38mm、現・推奨レンズ干渉0、640点全RMS2.15/3.76cm相当、p78ワイパー25.91。次はtobu89_{cab,paint,side,pilot}で80000貫通扉端・窓端と両形式の乗車位置・案内、端の表示を調整し再出力。
 - **押さえているもの** : .claude/worktrees/tobu-face。tools/blender/{tobu[89]*.py,parts/tobu[89]*,fitdata/tobu-face/}、frontend/public/models/trains/tobu[89]*.glb、同枝docs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
