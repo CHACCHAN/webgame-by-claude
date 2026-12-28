@@ -35,7 +35,14 @@ def pivots(height):
 
 def pantograph(part, zc, knee=-1, height=WORK, groups=None):
     """Append the complete assembly to a train_kit.Part in car coordinates."""
+    # The photo looks across the train with the car centre to the
+    # right. For this -z end, the near side of g05 is the -x side.
+    # Build using positive offsets towards the viewer, then orient only
+    # this assembly without disturbing the roof already in this Part.
+    if knee not in (-1, 1):
+        raise ValueError(knee)
     mm = R._Mesh(part)
+    v0, f0 = len(mm.bm.verts), len(mm.bm.faces)
     ku, ky, hu, hy = pivots(height)
 
     def group(name):
@@ -73,7 +80,15 @@ def pantograph(part, zc, knee=-1, height=WORK, groups=None):
 
     group('frame')
     for u in (-.6526, .6326):
-        plate(FRAME, 0, 3.739, u, 1.734, .031, .062)
+        if u < 0:
+            # A shallow yoke under the folding pull rod. Its lowest point
+            # is above the centre line ribs, even at the two inside bends.
+            plate(FRAME, 0, 3.659, u, .510, .026, .062)
+            for side in (-1, 1):
+                plate(FRAME, side*.602, 3.739, u, .53, .031, .062)
+                R.beam(mm, FRAME, (side*.242,3.658,z(u)), (side*.351,3.742,z(u)), .062, .027)
+        else:
+            plate(FRAME, 0, 3.739, u, 1.734, .031, .062)
         for side in (-1, 1):
             x = side*.85
             R.cyl(mm, CARBON, (x, 3.763, z(u)), (x, 3.798, z(u)), .024, seg=6, caps=(False, True))
@@ -85,8 +100,8 @@ def pantograph(part, zc, knee=-1, height=WORK, groups=None):
         pin(FRAME, x-.036, x+.036, SHAFT, 0, .039)
     plate(FRAME, 0, 3.692, .320, .54, .027, .486)
     # Diaphragm cover, return stop and the two insulated jumper leads.
-    plate(FRAME, .284, 3.702, -.939, .257, .029, .295)
-    R.lathe(mm, BRIGHT, (.284, 3.710, z(-.939)), (0, 1, 0),
+    plate(FRAME, .383, 3.702, -.939, .252, .029, .295)
+    R.lathe(mm, BRIGHT, (.383, 3.710, z(-.939)), (0, 1, 0),
             [(.127, 0), (.129, .043), (.116, .195), (.108, .202), (0, .202)], seg=16, cap0=False)
     plate(FRAME, -.212, 3.738, -.184, .085, .054, .120)
     R.beam(mm, R.TIP, (-.212, 3.764, z(-.223)), (-.212, 3.833, z(-.172)), .047, .016)
@@ -107,9 +122,9 @@ def pantograph(part, zc, knee=-1, height=WORK, groups=None):
         R.tube(mm, CARBON, [(x,y,z(-.59)), (x,y+.020,z(-.46)), (side*1.143,3.713,z(-.36)),
                            (side*.943,3.783,z(-.41)), (side*.85,3.766,z(-.65))], .014, seg=7)
     R.tube(mm, FRAME, [(1.168,R.roof_profile_y(1.168)+.04,z(-1.45)), (1.04,3.641,z(-1.51)),
-                       (.345,3.669,z(-1.52)), (.284,3.689,z(-1.45)), (.284,3.734,z(-1.044))],
+                       (.465,3.669,z(-1.52)), (.383,3.689,z(-1.45)), (.383,3.734,z(-1.044))],
            .010, seg=6)
-    plate(BRIGHT, .284, 3.646, -1.51, .041, .071, .065)
+    plate(BRIGHT, .465, 3.643, -1.519, .041, .076, .061)
 
     group('shaft')
     pin(FRAME, -.362, .362, SHAFT, 0, .031)
@@ -139,7 +154,7 @@ def pantograph(part, zc, knee=-1, height=WORK, groups=None):
     # The two lower pivots sit on the near side of the knee. They stay
     # displaced by the same vector from their matching ends at the frame
     # and head, which keeps each tie-rod at its original length.
-    for x, offset, drop in ((.180, -.093, .083), (.225, .034, .053)):
+    for x, offset, drop in ((.180, -.093, .083), (.225, .054, .009)):
         R.beam(mm, FRAME, (x,ky,z(ku)), (x,ky-drop,z(ku+offset)), .021, .021)
         pin(FRAME, x-.016, x+.016, ky-drop, ku+offset, .018)
     pin(FRAME, .175, .238, ky, ku, .022)
@@ -149,13 +164,13 @@ def pantograph(part, zc, knee=-1, height=WORK, groups=None):
     group('drawbar')
     rod(FRAME, .180, SHAFT-.083, -.093, ky-.083, ku-.093, .0095)
     group('balance')
-    rod(BRIGHT, .225, ky-.053, ku+.034, hy-.053, hu+.034, .007)
+    rod(BRIGHT, .225, ky-.009, ku+.054, hy-.009, hu+.054, .007)
 
     group('carrier')
     pin(FRAME, -.414, .414, hy, hu, .024)
     pin(BRIGHT, -.103, .002, hy, hu, .035)
-    R.beam(mm, FRAME, (.225,hy,z(hu)), (.225,hy-.053,z(hu+.034)), .018, .019)
-    pin(FRAME, .204, .246, hy-.053, hu+.034, .016)
+    R.beam(mm, FRAME, (.225,hy,z(hu)), (.225,hy-.009,z(hu+.054)), .018, .019)
+    pin(FRAME, .204, .246, hy-.009, hu+.054, .016)
     for x in (-.394,.394):
         pin(BRIGHT, x-.018, x+.018, hy, hu, .031)
         plate(FRAME, x, hy+.009, hu, .049, .024, .30)
@@ -176,7 +191,7 @@ def pantograph(part, zc, knee=-1, height=WORK, groups=None):
         for i in (-1,1):
             # The end pieces curl down before the horns start.
             R.tube(mm, BRIGHT, [(i*x,height-y,z(u)) for x,y in
-                ((.536,.015),(.69,.018),(.746,.024),(.780,.042),(.802,.080))],
+                ((.533,.019),(.69,.020),(.746,.024),(.780,.042),(.802,.080))],
                 .016, seg=8, scale=(1.4,1), n0=(0,0,1))
     group('horns')
     for side in (-1, 1):
@@ -185,4 +200,9 @@ def pantograph(part, zc, knee=-1, height=WORK, groups=None):
             R.tube(mm, FRAME, [(side*x,height-y,z(u)) for x,y in
                 ((.738,.042),(.806,.052),(.896,.069),(.954,.091),(.992,.132),
                  (1.023,.205),(1.073,.338))], .0115, seg=7)
+    if knee < 0:
+        for v in list(mm.bm.verts)[v0:]:
+            v.co.x = -v.co.x
+        for face in list(mm.bm.faces)[f0:]:
+            face.normal_flip()
     return mm.tris
