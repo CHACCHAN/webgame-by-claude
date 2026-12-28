@@ -1,5 +1,5 @@
 """
-JR East 209 series (JR東日本 209系: 0番台 京浜東北線 / 500番台 中央・総武緩行線 / 2100番台 房総色),
+JR East 209 series (JR東日本 209系: 2100番台 房総色 / 2200番台 南武線),
 three cars as the game shows them (クハ209 + モハ209 + クハ208), photo-matched against Wikimedia Commons
 photographs and built from numbers and our own painted textures (no outside model, no photo pixels).
 """
@@ -12,8 +12,8 @@ sys.dont_write_bytecode = True
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
-import train_kit as K
-import jr_pilot
+import train_kit as K  # noqa: E402
+import jr_pilot  # noqa: E402
 import jr_cab_side  # noqa: E402
 import jr209_body as BD  # noqa: E402
 import e231_bogie as BG  # noqa: E402
@@ -99,7 +99,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     n = tris(gear)
     # Roof panel datum retained from the roof photo fit. The visible
     # cab door now ends at 9.45 m, a different station on the side.
-    RF.roof_set(gear, cab, VARIANT, BD.END, 9.34, PANTOGRAPH, flip)
+    RF.roof_set(gear, cab, VARIANT, BD.END, BD.ROOF_JOIN, PANTOGRAPH, flip)
     count['roof'] = tris(gear) - n
     n = tris(gear)
     if cab:

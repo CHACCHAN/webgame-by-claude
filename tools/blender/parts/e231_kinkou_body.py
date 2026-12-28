@@ -17,6 +17,9 @@ API (the game's car frame of train_kit: x left, y up, z forward, metres; a cab c
   atlas_uvs(part, car), number_decals(part, car, kind)
   half_profile(), side_x(y), face_z(x, y), CAB_JOIN, END, P
 
+Original survey notes follow. For the revised front moulding, apertures,
+doors, wipers and skirt, see fitdata/jr-face and parts/jr_cab*.py.
+
 Figures (ja.wikipedia JR東日本E231系電車, read 2026-11-04; the wikitext is in the scratch folder):
 - car 20,000 mm over the couplers (all ordinary cars), body width 2,950, roof 3,655, floor 1,165 (door sill tip
   1,150), bogie centres 13,800 (as the commuter type: "通勤・近郊タイプの基本仕様を統一").
@@ -64,6 +67,7 @@ photos' roll (≤ 1.8°, fitted).
 """
 import math
 import os
+import sys
 
 import bmesh  # noqa: F401
 import bpy
@@ -71,7 +75,6 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
-import sys
 import jr_cab
 import jr_pilot
 import jr_cab_side as side_trim

@@ -45,10 +45,10 @@ def project(cam, pts):
 
 
 def evaluate(folder, name):
-    details, contours = {}, defaultdict(dict)
+    details, contours, common = {}, defaultdict(dict), defaultdict(dict)
     stations = json.loads((HERE/'cameras.json').read_text())
     assert set(stations) == set(VIEWS) | set(CROPS)
-    by_variant = {}
+    by_variant, observations_by_photo = {}, {}
     for key, view in VIEWS.items():
         car = view['variant']
         if name and name != car:
@@ -73,16 +73,23 @@ def evaluate(folder, name):
             assert np.isfinite(d).all()
             offsets[n] = np.linalg.norm(d)*cm
             details[key+'/'+n] = offsets[n]
+            if n in item['former']:
+                old = item['former'][n]
+                other = project(cam, [old])[0]
+                common['before'][key+'/'+n] = np.linalg.norm(other-pixels)*cm
+                common['after'][key+'/'+n] = offsets[n]
             if '--detail' in sys.argv:
                 print(key, n, 'x %.3f y %.3f z %.3f' % tuple(v),
                       'delta cm %+.1f %+.1f' % tuple(d*cm))
+        checked = stats(list(offsets.values()))
+        observations_by_photo[key] = dict(controls=rms, checks=checked, worst=max(offsets, key=offsets.get))
         print(key, car, 'reserved' if hold else 'shape', 'controls', rms,
-              'checks', stats(list(offsets.values())), 'worst', max(offsets, key=offsets.get))
+              'checks', checked, 'worst', observations_by_photo[key]['worst'])
         # Compare the rolled lower edge and both sides of the pilot.
         # The dark rubber and the bolted brackets may share the pilot
         # finish. Isolate just the leading plate in space on both models.
         for build in ('before', 'after'):
-            plate = np.asarray(item[build]['skirt'])
+            plate = np.asarray(item[build])
             plate = plate[(plate[:, :, 1].max(axis=1) < .81) &
                           (plate[:, :, 2].min(axis=1) > 9.25)]
             assert len(plate)
@@ -107,8 +114,17 @@ def evaluate(folder, name):
         sample = {n:e for n,e in details.items() if n.split('/')[1].startswith(starts)}
         if sample:
             summary(label, sample)
+    for build, errors in common.items():
+        summary(build+' fittings', errors)
+        for label, prefixes in (('display', ('run','dest')), ('wiper', ('pivot','blade')), ('light', ('tail',))):
+            subset = {n:e for n,e in errors.items() if n.split('/')[1].startswith(prefixes)}
+            if subset:
+                summary(build+' '+label, subset)
     for label, samples in contours.items():
         summary(label, samples)
+    if '--report' in sys.argv:
+        assert not name, 'report needs all views'
+        (folder/'checks.json').write_text(json.dumps(observations_by_photo, indent=2)+'\n')
 
 
 if __name__ == '__main__':

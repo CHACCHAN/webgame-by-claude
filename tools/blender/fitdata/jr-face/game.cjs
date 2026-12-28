@@ -11,6 +11,8 @@ const { chromium, executablePath } = require(path.join(root, 'tools/browser.cjs'
 const { restoreTrainGlb } = require(path.join(root, 'build/train-files.ts'));
 const { createHash } = require('node:crypto');
 const hash = buf => createHash('sha256').update(buf).digest('hex');
+// PLAN=1 is a separate capture. Operate on the ephemeral page only.
+const plan = process.env.PLAN === '1';
 const quality = process.env.QUALITY || 'medium';
 const gl = process.env.QUERY === '?webgl=1';
 const [folder, dir = path.join(root, 'public/models/trains')] = process.argv.slice(2);
@@ -25,6 +27,11 @@ const all = [
 ];
 const subset = process.env.LINES?.split(',');
 const paints = subset ? all.filter(([n])=>subset.includes(n)) : all;
+if (plan) {
+  assert(['proposed-wg','proposed-gl'].includes(path.basename(folder)));
+  assert.equal(quality,'medium');
+  assert(paints.every(([l])=>['kinkou','boso','nambu'].includes(l)));
+}
 assert(paints.length && (!subset || paints.length === subset.length));
 const frame = (page, count=8) => page.evaluate(async n => {
   for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
@@ -109,6 +116,48 @@ const views = [
   ['rear', [-1.2, .82, -13.29], [0, .714, -9.74], 42, 2],
   ['upper', [1.65, 4.33, 14.36], [0, 2.82, 9.68], 42],
 ];
+
+// Reproduce the two parametric corrections in the browser's own data.
+// The light meshes are built by the game at race entry. For the saloon,
+// update the same per-object values the material reads on every draw.
+async function verifyPlan(page, line) {
+  const train = line==='kinkou' ? 'e231' : 'jr209';
+  const values = await page.evaluate(train => {
+    const g = window.__game, cars = g.player.visual.rig.train.cars;
+    if (train==='jr209') {
+      g.original.train.lamps = g.original.lamps;
+      delete g.original;
+    }
+    return cars.map((car,i) => {
+      const windows = [];
+      car.traverse(o => {
+        const w = o.userData.trainWindows;
+        if (!w) return;
+        if (train==='jr209') w.layout.x = 1/4.94;
+        else if (i!==1) w.ends[i===0?'z':'w'] = 4.94/(6.08-4.94/2)-1;
+        windows.push([w.layout.x,w.ends.z,w.ends.w,...w.train.band.toArray()]);
+      });
+      const lenses = car.children
+        .filter(o=>o.isMesh && o.geometry.type==='PlaneGeometry' && Math.abs(o.position.z)>9.5)
+        .map(o=>[...o.position.toArray(),o.geometry.parameters.width,o.geometry.parameters.height]);
+      return { windows, lenses };
+    });
+  },train);
+  for (const [i,{ windows,lenses }] of values.entries()) {
+    const stretch = train==='e231' ? 4.94/(6.08-4.94/2)-1 : 0;
+    const band = train==='e231' ? [1.95,2.90,.06] : [1.92,2.86,.06];
+    assert(windows.length);
+    for (const w of windows) assert.deepEqual(w,[1/4.94,i===0?stretch:0,i===2?stretch:0,...band]);
+    if (i===1 || train!=='jr209') continue;
+    const [x,w,h] = i===0 ? [.670,.190,.130] : [.910,.161,.126];
+    assert.equal(lenses.length,2);
+    for (const [cx,cy,,width,height] of lenses) {
+      assert(Math.abs(Math.abs(cx)-x)<.005 && Math.abs(cy-1.45)<.005, JSON.stringify(lenses));
+      assert.deepEqual([width,height],[w,h]);
+    }
+  }
+  console.log('proposed layout',line,JSON.stringify(values.map(v=>[v.windows[0],v.lenses])));
+}
 
 async function shoot() {
   const url = new URL((process.env.URL || 'http://127.0.0.1:4173/') + (process.env.QUERY || ''));
@@ -209,10 +258,17 @@ async function shoot() {
           cars:g.garageCar.rig.train.cars.map(c=>c.matrixWorld.toArray()) };
       });
       await shot('garage', garage);
-      await page.evaluate(({ carId, color }) => {
-        delete window.__game.update;
-        window.__game.startRace({ mode:'time_attack', carId, color });
-      }, { carId, color });
+      await page.evaluate(({ carId, color, plan }) => {
+        const g = window.__game;
+        delete g.update;
+        if (plan && carId==='jr209') {
+          const train = g.garageCar.spec.train;
+          g.original = {train, lamps:train.lamps};
+          train.lamps = { ...train.lamps,
+            head:{ x:.670, y:1.45, w:.19, h:.13 }, tail:{ x:.91, y:1.45, w:.161, h:.126 } };
+        }
+        g.startRace({ mode:'time_attack', carId, color });
+      }, { carId, color, plan });
       await page.waitForFunction(carId => {
         const g = window.__game;
         if (g.player?.sim.spec.id !== carId) return false;
@@ -221,6 +277,7 @@ async function shoot() {
       }, carId, { timeout:180000 });
       assert.equal(await page.evaluate(()=>window.__game.player.visual.color), color);
       assert.deepEqual(await page.evaluate(geometry, false), tris);
+      if (plan) await verifyPlan(page, line);
       const take = async (label, options) => {
         const state = await page.evaluate(aim, options);
         assert.equal(state.phase, 'racing');
@@ -249,7 +306,7 @@ async function shoot() {
       }
       assert(last-start > 44, 'moving train');
       assert.deepEqual([...errors], []);
-      const result = { api, quality, sha256:hash(source), tris, photos };
+      const result = { api, quality, plan, sha256:hash(source), tris, photos };
       fs.writeFileSync(path.join(out, 'shots.json'), JSON.stringify(result, null, 2)+'\n');
       console.log(api, quality, line, tris, photos.length, 'views checked');
     }

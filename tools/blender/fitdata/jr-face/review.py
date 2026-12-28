@@ -49,6 +49,11 @@ GAME = {'garage': '車庫', **{'dawn-'+k: '朝　'+v for k, v in TRACK.items()},
         **{'night-'+k: '夜　'+TRACK[k] for k in ('head', 'screen', 'tail', 'door', 'gap', 'crew', 'chase')},
         **{'motion-'+str(i): '走行　'+str(i+1)+'/9' for i in range(9)}}
 POSES = {'race': '後退', 'replay': '録画の再生', 'loop': 'ループ'}
+PLANS = {'proposed-wg': ('WebGPU','game-after'), 'proposed-gl': ('WebGL 2','webgl2')}
+PLAN_VIEWS = {
+    r: (['night-door', 'night-crew', 'night-gap'] +
+        ([] if r == 'kinkou' else ['dawn-head', 'dawn-lamp', 'dawn-tail', 'night-head', 'night-tail']))
+    for r in ('kinkou','boso','nambu')}
 CAMLUT = json.loads((TOOLS/'cameras.json').read_text())
 
 
@@ -68,11 +73,15 @@ def rgb(path):
 def verify(root):
     for route, (_, asset) in LINES.items():
         gold = None
-        for folder, api, quality in [('game-before', 'webgpu', 'medium'), ('game-after', 'webgpu', 'medium'),
-                                     ('ultra', 'webgpu', 'ultra'), ('webgl2', 'webgl2', 'medium')]:
+        captures = [('game-before', 'webgpu', 'medium'), ('game-after', 'webgpu', 'medium'),
+                    ('ultra', 'webgpu', 'ultra'), ('webgl2', 'webgl2', 'medium')]
+        if route in PLAN_VIEWS:
+            captures += [('proposed-wg','webgpu','medium'), ('proposed-gl','webgl2','medium')]
+        for folder, api, quality in captures:
             base = root.parent/'base' if folder == 'game-before' else ROOT
             shots = json.loads((root/folder/route/'shots.json').read_text())
             assert (shots['api'], shots['quality']) == (api, quality)
+            assert shots.get('plan',False) == (folder in PLANS)
             assert shots['sha256'] == digest(base/f'frontend/public/models/trains/{asset}.glb')
             frames = {p['file']: p for p in shots['photos']}
             assert set(frames) == {k+'.jpg' for k in GAME}
@@ -147,6 +156,8 @@ def game_sheet(root):
 
 def references(root):
     sources = {}
+    survey = json.loads((root/'shapes/checks.json').read_text())
+    assert set(survey)==set(VIEWS)
     per_route = {r: [] for r in LINES}
     rows, sides = [], []
     for key, text in CAMS.items():
@@ -161,6 +172,9 @@ def references(root):
             assert x+w <= image.width and y+h <= image.height
             image.crop((x,y,x+w,y+h)).convert('RGB').resize(target, RESAMPLE).save(photo)
         credit = meta['author']+'　'+meta['licence']
+        if key in survey:
+            n, rms, _ = survey[key]['checks']
+            text += f'　改修案 {n} 点　写真上のずれ RMS {rms:.1f} cm 相当'
         target_rows = sides if key in CROPS else rows
         target_rows.append((f'{text}　　　撮影　{credit}', [(f, None) for f in [*files, photo]]))
         per_route[line(key)].append(target_rows[-1])
@@ -214,6 +228,12 @@ def pages(root, photos):
           'どちらも改修案。WebGPU で描画し、影や映り込みの違いを比較。')
     group('api', '描画方式', 'WebGPU', 'WebGL 2', real('game-after','webgl2'),
           'どちらも改修案の中画質。描画方式による反射や影の違いを確認できます。')
+    proposed = [(folder+'/'+route+'/'+key, backend+'　'+LINES[route][0]+'　'+GAME[key],
+                 f'{current}/{route}/{key}.jpg', f'{folder}/{route}/{key}.jpg')
+                for folder,(backend,current) in PLANS.items()
+                for route,keys in PLAN_VIEWS.items() for key in keys]
+    group('plan', '照明案', '現行設定', '位置補正案', proposed,
+          '同じ改修車両に対し、209 系の発光位置と客扉間隔、近郊形の先頭客扉の位置をブラウザ内でのみ仮調整。')
     group('pose', '後退', 'WebGPU', 'WebGL 2',
           [(car+k, label+'　'+v, f'poses-webgpu/{car}-{k}.jpg', f'poses-webgl2/{car}-{k}.jpg')
            for car,label in [('e231', '武蔵野線'), ('jr209', '房総色')] for k,v in POSES.items()],

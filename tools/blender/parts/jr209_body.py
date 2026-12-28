@@ -1,19 +1,15 @@
 """
 Body shell of the JR East 209 series (JR東日本 209系: 2100番台 房総色 / 2200番台 南武線).
 
-Photo-matched against real Wikimedia Commons photographs of 209-2100 (C602 / Kisarazu C439) and
-209-2200 (Naha52 Shitte):
-- Straight 2,800 mm brushed stainless body, crisp white FRP outer perimeter frame enclosing ONE continuous
-  glossy black front mask (y 1.23..3.35) with header displays, tinted windscreen + sun visor + set card,
-  line-colour bands + official-proportion white JR mark (using e235_body.jr_mark_sd), warm halogen inboard
-  headlamps & dark-red outboard taillamps, parallel wipers, and sculpted strengthened V-skirt (white on
-  2100番台 Boso, dark grey on 2200番台 Nambu).
-- Side JR mark is placed via properly-oriented per-side decal quads (following e231_body.py's SIDE_ATLAS /
-  DECAL_UV pattern) so 'JR' reads left-to-right on BOTH left (+x) and right (-x) sides of every car!
+For the measurements of the doors, windscreen, mask and pilot, see
+fitdata/jr-face. The two sets have different set cards, LED displays,
+coupler pockets and skirts. On the 2100 an electrical connector sits
+under the tight-lock head. The side marks are on the two driving cars.
 Material prefix `j9_`.
 """
 import math
 import os
+import sys
 
 import bmesh  # noqa: F401
 import bpy
@@ -21,7 +17,6 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
-import sys
 import jr_cab
 import jr_pilot
 import jr_cab_side as side_trim
@@ -56,6 +51,7 @@ END = 9.75
 END_R = 0.05
 FACE_Z = 9.82
 CAB_JOIN = 9.47
+ROOF_JOIN = 9.34  # upper end of the gutter taper and datum of the roof ribs
 CAB_BULGE = 0.035
 R_SIDE, R_TOP = 0.14, 0.12
 CREW_DOOR = (8.87, 9.45, 1.14, 2.98)
@@ -270,7 +266,10 @@ class Body:
 
     def stations(self):
         z0, z1 = -(END - END_R), self.z_end()
-        zs = {z0, z1, z0 + 0.05, z1 - 0.05}
+        # The last 50 mm of the rain gutter taper to zero. Keep its
+        # termination independent of the door clearance below.
+        roof_end = ROOF_JOIN if self.cab else z1
+        zs = {z0, z1, z0 + .05, roof_end - .05, roof_end}
         for a, b, *_ in self.openings():
             zs.add(a)
             zs.add(b)
@@ -284,8 +283,8 @@ class Body:
         return fine + [out[-1]]
 
     def amp(self, z):
-        z0, z1 = -(END - END_R), self.z_end()
-        return 0.0 if (abs(z - z0) < 1e-6 or abs(z - z1) < 1e-6) else 1.0
+        z0, z1 = -(END - END_R), ROOF_JOIN if self.cab else self.z_end()
+        return 0.0 if z <= z0+1e-6 or z >= z1-1e-6 else 1.0
 
     def in_opening(self, za, zb, ya, yb):
         for z0, z1, y0, y1, *_ in self.openings():

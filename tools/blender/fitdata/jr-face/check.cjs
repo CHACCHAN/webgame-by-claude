@@ -12,7 +12,7 @@ const { ALL_EXTENSIONS } = lib('@gltf-transform/extensions');
 const { MeshoptDecoder } = lib('meshoptimizer');
 const { dequantize } = lib('@gltf-transform/functions');
 const { pathToFileURL } = require('node:url');
-let Vector3, Matrix4, Triangle, Ray;
+let Vector3, Matrix3, Matrix4, Triangle, Ray;
 
 
 async function read(io, file) {
@@ -31,10 +31,12 @@ async function read(io, file) {
       assert(name.startsWith(tag + '_') && mesh && !shapes.has(mesh), 'unique car mesh ' + name);
       shapes.add(mesh);
       const matrix = new Matrix4().fromArray(node.getMatrix());
+      const nMatrix = new Matrix3().getNormalMatrix(matrix);
       const names = [];
       for (const prim of mesh.listPrimitives()) {
         const mat = prim.getMaterial().getName(), pos = prim.getAttribute('POSITION');
         const ix = prim.getIndices(), points = [];
+        const normals = mat.includes('_skirt') && prim.getAttribute('NORMAL');
         if (/_(?:cab_glass|cover)$/.test(mat)) {
           assert.equal(prim.getMaterial().getAlphaMode(), 'BLEND');
           assert.equal(prim.getMaterial().getDoubleSided(), false);
@@ -58,7 +60,12 @@ async function read(io, file) {
         }
         for (let i = 0; i < ix.getCount(); i += 3) {
           const [p, q, r] = [0, 1, 2].map(k => points[ix.getScalar(i+k)]);
-          faces.push({ p, q, r, mat });
+          const face = { p, q, r, mat };
+          if (normals) {
+            face.shading = [0,1,2].map(k=>new Vector3()
+              .fromArray(normals.getElement(ix.getScalar(i+k),[])).applyNormalMatrix(nMatrix));
+          }
+          faces.push(face);
         }
       }
       layout[name] = { parent: tag, materials: names.sort() };
@@ -154,6 +161,29 @@ function lensClearance(front, key) {
   if (key !== 'old209') assert(low > .004);
 }
 
+// Measure the wall faces, sunblinds and partitions themselves. A side
+// view alone can miss the outer end of a long panel at the cab bend.
+function lining(car) {
+  const walls = car.faces.filter(f=>f.mat.endsWith('_cab_panel'));
+  const outside = car.faces.filter(f=>!f.mat.endsWith('_cab_panel') && xyz(f).some(p=>p.z>7.15));
+  const front = probe(outside,'z',1,-1.38,1.38,1.5,3.33);
+  const side = [-1,1].map(sign=>probe(outside,'x',sign,7.2,9.58,1.5,3.33));
+  let dx = Infinity, dz = Infinity, samples=0;
+  for (const f of walls) for (const [a,b] of [[f.p,f.q],[f.q,f.r],[f.r,f.p]]) {
+    for (let j=0; j<10; j++) {
+      const v = a.clone().lerp(b,j/10);
+      const x = side[Number(v.x>0)](v.z,v.y).depth-Math.abs(v.x);
+      const z = front(v.x,v.y).depth-v.z;
+      assert(Math.min(x,z)>.004,'exposed cab lining '+[...v.toArray(),x,z]);
+      dx = Math.min(dx,x);
+      dz = Math.min(dz,z);
+      samples++;
+    }
+  }
+  console.log('lining',samples,'inside mm',round(dx*1000),round(dz*1000));
+  assert(samples>500);
+}
+
 function glazing(car, type, spec) {
   const mat = prefix(type), glass = mat+'cab_glass';
   const panes = spec.lights[type];
@@ -235,6 +265,18 @@ function sides(car, type, driving) {
   return tests;
 }
 
+// 7afa63de has either a single rod per wiper or several segments and
+// a small shoe. Only its pivot and the left extremity correspond to
+// the current linkage. These search centres come from cab_fittings in
+// the four old body scripts. The reported coordinates are read from the
+// decoded geometry, including its depth, in both builds.
+const oldWipers = {
+  low: [[.22,2.13,-.627,2.489],[.97,2.13,.123,2.489]],
+  tozai: [[.44,2.09,-.343,2.256],[1.14,2.09,.260,2.277]],
+  kinkou: [[.24,2.105,-.770,2.321],[1.02,2.105,.010,2.321]],
+  209: [[.18,1.98,-.52,2.16],[.84,1.98,.14,2.16]],
+};
+
 function exam(car, type, variant, rear, data) {
   const p = prefix(type), points = {};
   const members = new Map();
@@ -258,6 +300,18 @@ function exam(car, type, variant, rear, data) {
     assert(best<tolerance, 'missing '+key+' at '+[mat,x,y,best]);
     points[key]=closest.toArray();
   }
+  group('run','led',a=>type==='kinkou'? a.y<2.45 : a.x<-.56);
+  group('dest','led',a=>a.x>-.54 && a.y>3.);
+  for (const s of [-1,1]) {
+    const i = s<0 ? 1 : 2;
+    group('tail'+i,'tail',v=>s*v.x>0);
+    if (!data) {
+      const [x,y,u,v] = oldWipers[type][i-1];
+      group('pivot'+i,'black',p=>Math.hypot(p.x-x,p.y-y)<.031);
+      group('blade'+i,'black',p=>Math.hypot(p.x-u,p.y-v)<.027);
+    }
+  }
+  if (!data) return points;
   const [,base,crown] = data.mask[type];
   find('top','frame',0,crown);
   find('bottom','frame',0,base);
@@ -266,8 +320,6 @@ function exam(car, type, variant, rear, data) {
   for (const [key,y] of [['visor',y1],['desk',y0]]) {
     group(key,'cab_glass',a=>Math.abs(a.y-y)<.002 && Math.abs(a.x-middle)<.041);
   }
-  group('run','led',a=>type==='kinkou'? a.y<2.45 : a.x<-.56);
-  group('dest','led',a=>a.x>-.54 && a.y>3.);
   // Only the set numbers use the atlas below the sunband. The Sobu
   // and Joban cabs also have a white number along the bottom edge.
   const [left,, lo, hi] = data.lights[type][0];
@@ -292,6 +344,35 @@ function exam(car, type, variant, rear, data) {
     variant==='kinkou' ? [.351,.312,.172] :
     variant==='tozai' ? [.559,.559,.172] :
     variant==='joban' && !rear ? [.342,.326,.172] : [.541,.513,.172];
+  // Check both sides of the folded plate across its central 2.04 m.
+  // Its flanks slope 1:8. Reduce the depth along z to normal thickness.
+  const pilot = probe(car.faces.filter(f=>f.mat===p+sk), 'z', 1, -1.05,1.05,.2,.72);
+  const gauge = variant==='nambu' ? .011 : .009;
+  const thickness = [], facing = [], normals = [], error = [];
+  for (let k=-204; k<204; k++) for (let h=0; h<6; h++) {
+    const x = (k+.5)*.005, y = .232+h*.011;
+    const front = pilot(x,y), back = pilot(x,y,f=>normal(f).z>=0);
+    assert(front.depth>9.79, 'missing pilot '+[x,y,front.depth]);
+    // Nambu's diagonal return starts earlier, at the 892 mm stay.
+    const side = Math.abs(x), flare = variant==='nambu' && side>.892;
+    const slope = flare ? (9.949-.125*.892-9.798)/(1.054-.892) : .125;
+    const z = flare ? 9.798+(1.054-side)*slope : 9.949-side*slope;
+    const n = new Vector3(Math.sign(x)*slope,0,1).normalize();
+    facing.push(normal(front.face).dot(n));
+    normals.push(min(front.face.shading.map(v=>v.dot(n))));
+    error.push(Math.abs(front.depth-z));
+    const span = (front.depth-back.depth)*n.z;
+    assert(Math.abs(span-gauge)<.0015, 'pilot thickness '+[x,y,span]);
+    thickness.push(span*1000);
+  }
+  assert(pilot(0,cut[1]-.012).depth>9.94);
+  assert(pilot(0,cut[1]+.012).depth<9.89);
+  // Two 4 mm-wide cuts made for the sockets on the Boso and Tozai
+  // cars can change geometric normals by 11° after quantisation. Check
+  // exported normals as well as winding and physical plane deviation.
+  console.log('skirt mm',thickness.length, round(min(thickness)), round(max(thickness)),
+    'winding',round(min(facing)), 'normal',round(min(normals)), 'plane mm', round(1000*max(error)));
+  assert(min(facing)>.97 && min(normals)>.97 && max(error)<.0015);
   find('fold',sk,0,cut[2]);
   for (const s of [-1,1]) {
     const i=s<0?1:2;
@@ -303,16 +384,14 @@ function exam(car, type, variant, rear, data) {
     group('pivot'+i,'sill',near(pivot,.015));
     group('arm'+i,type==='209'?'jamb':'end',near(link,.008));
     group('blade'+i,'black',a=>a.z>9.72 && near(tip,.011)(a));
-    group('tail'+i,'tail',v=>s*v.x>0);
     group('beam'+i,type==='209'?'head':'lamp',v=>s*v.x>0);
   }
   return points;
 }
 
 function outline(car) {
-  return Object.fromEntries(['face','skirt'].map(key => [key, car.faces.filter(f =>
-    f.mat.includes('_'+key) && Math.max(...xyz(f).map(v=>v.z))>9.08)
-    .map(f=>xyz(f).map(v=>v.toArray()))]));
+  return car.faces.filter(f=>f.mat.includes('_skirt') && Math.max(...xyz(f).map(v=>v.z))>9.08)
+    .map(f=>xyz(f).map(v=>v.toArray()));
 }
 
 // Eaves and the crown share longitudinal subdivisions with the door
@@ -349,7 +428,7 @@ function roofDistance(source, target, joint) {
 
 async function compare(a,b,out,filter) {
   const three = path.join(path.dirname(lib.resolve('three')), 'three.module.js');
-  ({ Vector3, Matrix4, Triangle, Ray } = await import(pathToFileURL(three).href));
+  ({ Vector3, Matrix3, Matrix4, Triangle, Ray } = await import(pathToFileURL(three).href));
   await MeshoptDecoder.ready;
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
   const data = require('./sections.json');
@@ -401,8 +480,10 @@ async function compare(a,b,out,filter) {
       console.log('car',i,car.slots,car.faces.length,'envelope',car.width,car.height,car.tip,
         'side rays',sides(car,type,i!==1));
       if (i===1) continue;
+      lining(car);
       glazing(car,type,data);
-      result[i]={ before:outline(prev), after:outline(car), points:exam(car,type,id,i===2,data) };
+      result[i]={ before:outline(prev), after:outline(car),
+        former:exam(prev,type,id,i===2), points:exam(car,type,id,i===2,data) };
     }
     fs.writeFileSync(path.join(out,id+'.json'),JSON.stringify(result));
   }

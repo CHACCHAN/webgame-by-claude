@@ -5,6 +5,9 @@ stainless body with its tapered lower sides, the roof, the gangway ends, the FRP
 spot-weld rows and seams, the orange / white / maroon stripes, windows, the cab face's black glass area, orange band
 and lamp panel) drawn here with numpy. Material prefix `ek_`.
 
+Original survey notes follow. For the revised front moulding, apertures,
+doors, wipers and skirt, see fitdata/jr-face and parts/jr_cab*.py.
+
 Figures (ja.wikipedia JR東日本E231系電車, 209系電車, read 2026-11-03):
 - car 20,000 mm over the couplers, body 19,500, body width 2,950 (2,966 over the gutters), roof 3,655 at the centre
   line, floor 1,165 (door sill tip 1,150), bogie centres 13,800.
@@ -35,6 +38,7 @@ Frame: the game's car frame of train_kit (x left, y up, z forward, metres). A ca
 """
 import math
 import os
+import sys
 
 import bmesh  # noqa: F401
 import bpy
@@ -42,7 +46,6 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
-import sys
 import jr_cab
 import jr_pilot
 import jr_cab_side as side_trim

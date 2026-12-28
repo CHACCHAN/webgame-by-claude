@@ -7,6 +7,9 @@ spot-weld rows, the sky-blue / blue bands, windows, the cab face's black glass a
 drawn here with numpy. A copy of e231_body (the 0番台) with the 800's own figures; same API and material names
 (prefix `ek_`), so the assembly e231.py uses it for `--variant tozai`.
 
+Original survey notes follow. For the revised front moulding, apertures,
+doors, wipers and skirt, see fitdata/jr-face and parts/jr_cab*.py.
+
 Figures (ja.wikipedia JR東日本E231系電車 800番台, JR東日本209系電車 1000番台, read 2026-11-04):
 - body width 2,800 mm (subway gauge; 209-1000 based), car 20,000 over the couplers, body 19,500, bogie centres 13,800;
   roof 3,655 at the centre line (E231 general figure; 209: 3,670), floor 1,165 (door sill tip 1,150); 4 doors a side,
@@ -40,6 +43,7 @@ Frame: the game's car frame of train_kit (x left, y up, z forward, metres). A ca
 """
 import math
 import os
+import sys
 
 import bmesh  # noqa: F401
 import bpy
@@ -47,7 +51,6 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
-import sys
 import jr_cab
 import jr_pilot
 import jr_cab_side as side_trim
