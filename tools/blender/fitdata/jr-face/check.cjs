@@ -604,6 +604,33 @@ function budget(file) {
   return [triangles, bytes.length];
 }
 
+// Bottom envelope of delivered triangles in car coordinates, including
+// the trailing car's actual half-turn. Do not count the moving contact
+// patches of the driven wheelsets against fixed equipment.
+function underside({ faces }, layout) {
+  const matrix = new Matrix4().fromArray(layout);
+  matrix.setPosition(0,0,0);
+  const points = new Map();
+  for (const f of faces) {
+    const mat = f.mat;
+    for (const v of xyz(f)) {
+      if (v.y > .86) continue;
+      const key = mat.includes('_skirt') ? 'pilot'
+        : mat.startsWith('eu_') ? 'floor'
+        : (mat === 'eb_wheel' || mat === 'eb_tread') ? 'wheel'
+        : mat.startsWith('eb_') ? 'bogie'
+        : mat.endsWith('_under') && Math.abs(v.z+10)<.39 && Math.abs(v.x)>.78 ? 'jumper'
+        : null;
+      if (!key) continue;
+      const {x,y,z} = v.clone().applyMatrix4(matrix);
+      const cell = [key,Math.floor(x/.45),Math.floor(z/.65)].join();
+      const prev = points.get(cell);
+      if (!prev || prev[2]>y) points.set(cell,[key,x,y,z]);
+    }
+  }
+  return [...points.values()];
+}
+
 async function compare(stock,a,b,out,filter) {
   const three = path.join(path.dirname(lib.resolve('three')), 'three.module.js');
   ({ Vector3, Matrix3, Matrix4, Triangle, Ray } = await import(pathToFileURL(three).href));
@@ -631,6 +658,8 @@ async function compare(stock,a,b,out,filter) {
     assert.deepEqual(sizes,before.sizes);
     joints(cars,type);
     const result = { record };
+    const samples = [before, after].map(model=>model.cars.map((car, k)=>underside(car,model.layout['car'+k])));
+    fs.writeFileSync(path.join(out,'ground-'+id+'.json'), JSON.stringify(samples));
     for (const [i,car] of cars.entries()) {
       const key = 'car'+i, prev = before.cars[i];
       assert.deepEqual(before.layout[key],after.layout[key]);

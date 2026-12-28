@@ -665,7 +665,9 @@ def paint_side(kind, w=4096, h=512):
         sd = SRR(U, V, zb, 2.12, 0.050, 0.15, 0.008)
         cv.paint(cv.cover(sd), (0.80, 0.81, 0.80), 0.3, 0.6)
         cv.paint(cv.cover(np.sqrt((U - zb) ** 2 + (V - 2.09) ** 2) - 0.014), (0.86, 0.50, 0.12), 0.4, 0.0)
-        cv.paint(cv.cover(SRR(U, V, zb, 2.165, 0.026, 0.024, 0.004)), (0.15, 0.15, 0.16), 0.4, 0.0)
+        # A dark grey inscription above the button. Leave enough
+        # headroom for occlusion and texture compression at night.
+        cv.paint(cv.cover(SRR(U, V, zb, 2.165, 0.026, 0.024, 0.004)), (0.40, 0.40, 0.41), 0.4, 0.0)
     _dots(cv, U, V, 2.97, z_end0, z_end1)
     _dots(cv, U, V, 1.88, z_end0, z_end1)
     _dots(cv, U, V, TOP_BAND[0] - 0.035, z_end0, z_end1)

@@ -119,6 +119,9 @@ def door_light(im, frame, route, former=False, corners=False):
             specks.append(int(sum(areas[:-1])))
         return specks
     mask = [count(x-.025, c-.054, c+.054, 2.077, 2.754) for c in (z-.65,z,z+.65)]
+    if route == 'kinkou':
+        # The door button's small label sits inside the window band.
+        mask.append(count(x, z+.735, z+.785, 2.145, 2.185))
     if narrow:
         centre, base, size = (6.18, 2.20, .28) if former else (6.36, 2.38, .30)
         extent = .81*size + .005
@@ -126,15 +129,15 @@ def door_light(im, frame, route, former=False, corners=False):
     return mask
 
 
-def lamp_error(im, frame, end, side):
+def lamp_error(im, frame, end, lamp):
     """Compare the image with the centre of the revised 209 lamp.
-    The cover is near z=9.818 and the game places the light 15 mm
-    further out. Measure the core in a 52 cm box, not the halo.
+    Use the position read back from the game's lens on the revised
+    car. Measure the core inside a 52 cm box around that same point.
     """
     import numpy as np
     camera = np.asarray(frame['camera']).reshape(4, 4).T
     car = np.asarray(frame['cars'][0 if end == 1 else 2]).reshape(4, 4).T
-    target = [side * (.670 if end == 1 else .910), 1.450, end * 9.833, 1.]
+    target = [*lamp[:3], 1.]
     point = np.linalg.solve(camera, car @ target)
     assert point[2] < 0
     scale = -im.height / (2 * point[2] * np.tan(np.radians(frame['fov']/2)))
@@ -153,7 +156,10 @@ def lamp_error(im, frame, end, side):
 def inspect_signals(root):
     for proposal, (_, normal) in PLANS.items():
         for line in ('boso', 'nambu'):
+            trial = json.loads((root/proposal/line/'shots.json').read_text())['proposedLenses']
             for tag, end in (('head', 1), ('tail', -1)):
+                pair = sorted(trial[0 if end == 1 else 2])
+                assert len(pair)==2 and pair[0][0]<0<pair[1][0]
                 name = f'night-{tag}.jpg'
                 errors = []
                 for capture in (normal, proposal):
@@ -161,7 +167,7 @@ def inspect_signals(root):
                     frames = json.loads((path/'shots.json').read_text())['photos']
                     frame = next(f for f in frames if f['file'] == name)
                     image = rgb(path/name)
-                    errors.append([lamp_error(image, frame, end, side) for side in (-1, 1)])
+                    errors.append([lamp_error(image, frame, end, lamp) for lamp in pair])
                 print(proposal, line, tag, 'old and proposed offsets (cm)',
                       [[round(e, 2) for e in pair] for pair in errors])
                 assert max(errors[1]) < min(errors[0])
@@ -201,6 +207,8 @@ def verify(root):
                             print(folder, route, 'seal and emblem leaks', leaks)
                             if folder != 'game-before':
                                 assert not any(leaks), (file, leaks)
+                                specks = door_light(im, p, route, corners=True)
+                                print(folder, route, 'isolated bright pixels by door pane', specks)
                 if name != 'garage.jpg':
                     expected = [1,1.5,1.5,1.5] if name.startswith('night-') else [.6,0,0,0]
                     assert p.get('lamps') == expected, (file, p.get('lamps'))

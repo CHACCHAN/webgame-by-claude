@@ -167,12 +167,15 @@ async function verifyPlan(page, line) {
     if (i===1 || train!=='jr209') continue;
     const [x,w,h] = i===0 ? [.670,.190,.130] : [.910,.161,.126];
     assert.equal(lenses.length,2);
-    for (const [cx,cy,,width,height] of lenses) {
+    assert(lenses[0][0]*lenses[1][0]<0);
+    for (const [cx,cy,cz,width,height] of lenses) {
+      assert(Math.abs(cz-(i===0 ? 9.854 : -9.848))<.002,'209 lens depth '+cz);
       assert(Math.abs(Math.abs(cx)-x)<.005 && Math.abs(cy-1.45)<.005, JSON.stringify(lenses));
       assert.deepEqual([width,height],[w,h]);
     }
   }
   console.log('proposed layout',line,JSON.stringify(values.map(v=>[v.windows[0],v.lenses])));
+  return values.map(v=>v.lenses);
 }
 
 async function shoot() {
@@ -306,7 +309,7 @@ async function shoot() {
       }, carId, { timeout:180000 });
       assert.equal(await page.evaluate(()=>window.__game.player.visual.color), color);
       assert.deepEqual(await page.evaluate(geometry, false), tris);
-      if (plan) await verifyPlan(page, line);
+      const proposedLenses = plan ? await verifyPlan(page, line) : undefined;
       const take = async (label, options) => {
         const state = await page.evaluate(aim, options);
         assert.equal(state.phase, 'racing');
@@ -336,7 +339,7 @@ async function shoot() {
       }
       assert(last-start > 44, 'moving train');
       assert.deepEqual([...errors], []);
-      const result = { api, adapter, quality, plan, sha256:hash(source), tris, photos };
+      const result = { api, adapter, quality, plan, proposedLenses, sha256:hash(source), tris, photos };
       fs.writeFileSync(path.join(out, 'shots.json'), JSON.stringify(result, null, 2)+'\n');
       console.log(api, quality, line, tris, photos.length, 'views checked');
     }
