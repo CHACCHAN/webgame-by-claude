@@ -85,7 +85,8 @@ if (glass := bpy.data.materials.get('e_cab_glass')) and glass.use_backface_culli
 solved = json.loads((here / 'solved/cams.json').read_text())['cams']
 out = Path(arg('--dir'))
 out.mkdir(parents=True, exist_ok=True)
-for name in arg('--shots', 'p11').split(','):
+stock = set(arg('--standard', '').split(',')) - {''}
+for name in list(filter(None, arg('--shots', 'p11').split(','))) + sorted(stock):
     path = str(out / (name + '.png'))
     if name in solved:
         photo(name, path, E.SAMPLES, E.SIZE[1])
@@ -93,4 +94,5 @@ for name in arg('--shots', 'p11').split(','):
         sc.camera.data.sensor_fit = 'AUTO'
         sc.camera.data.shift_x = sc.camera.data.shift_y = 0
         E.lamps(name)
-        S.render(VIEWS.get(name) or E.VIEW_SET[name], path, size=E.SIZE, samples=E.SAMPLES)
+        size, samples = ((1280, 720), 12) if name in stock else (E.SIZE, E.SAMPLES)
+        S.render(VIEWS.get(name) or E.VIEW_SET[name], path, size=size, samples=samples)
