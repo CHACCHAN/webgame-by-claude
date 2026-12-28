@@ -103,7 +103,10 @@ out.mkdir(parents=True, exist_ok=True)
 for name in arg('--shots', 'head').split(','):
     path = str(out / (name + '.png'))
     if name.startswith('s') and name[1:] in solved:
-        photo(name, path, E.SAMPLES, E.SIZE[0])
+        # A narrow side crop can exceed 3,000 px in height. Keep the
+        # same angular framing and cap the working set for both versions.
+        _, _, w, h = clicks.frame(name)
+        photo(name, path, E.SAMPLES, min(E.SIZE[1], int(E.SIZE[0] * w / h)))
     elif name in solved:
         photo(name, path, E.SAMPLES, E.SIZE[1])
     else:
