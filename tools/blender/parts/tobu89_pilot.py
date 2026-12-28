@@ -7,6 +7,7 @@ import math
 
 import coupler_n1000 as CN
 import roof_n1000 as RN
+import train_kit as K
 from tobu89_cab import Cab, DOWN, FWD, UP
 from tobu89_side import JOIN, LOW, LOWER
 
@@ -138,15 +139,16 @@ def equipment(part, art, s, red):
     box(iron, .404, .517, .665, .956, 9.411, 9.605)
     box(iron, .476, .536, .274, .662, 9.423, 9.571)
     box(iron, .987, 1.105, .438, .966, 9.276, 9.454)
-    box(iron, 1.036, 1.246, .415, .572, 9.381, 9.601)
+    box(iron, 1.036, 1.182, .415, .572, 9.381, 9.601)
     box(iron, .51, 1.052, .363, .477, 9.374, 9.49)
     if not art:
-        box('cp_steel', .001, 1.231, .252, .5, 9.43, 9.655)
+        if s == 1:
+            box('cp_steel', -1.19, 1.19, .252, .5, 9.43, 9.655)
         box(iron, .915, 1.199, .294, .598, 9.186, 9.525)
         RN.beam(mm, st, (s*.551, .387, 9.59), (s*.699, .354, 10.056), .056, .082)
     else:
         RN.beam(mm, iron, (s*.48, .419, 9.439), (s*.512, .44, 10.147), .071, .081)
-    box(st, .232, .57, .662, .735, 9.754, 9.927)
+    box(st, .24, .57, .662, .735, 9.754, 9.927)
     box(st, .232, .301, .715, .761, 9.746, 9.871)
     box(st, .461, .589, .693, .862, 9.554, 9.761)
     for x in (.436, .565):
@@ -162,10 +164,8 @@ def equipment(part, art, s, red):
                                (.953, 10.069), (1.052, 9.822), (1.052, 9.69)],
                      x*s-.008, x*s+.008)
             CN._emit(part, pc)
-            for u in (.398, .605):
-                if x > .4:
-                    continue
-                RN.cyl(mm, bright, (s*u, .911, 10.), (s*u, .891, 10.), .014, seg=6)
+        for u in (.398, .605):
+            RN.cyl(mm, bright, (s*u, .911, 10.), (s*u, .891, 10.), .014, seg=6)
         box(st, .739, .862, .929, 1.037, 9.602, 9.827)
         for x in (.77, .83):
             for h in (.947, 1.015):
@@ -173,10 +173,10 @@ def equipment(part, art, s, red):
     # Horizontal step below the beam. One end of the set has its
     # red terminal box on the opposite side. The paired hoses sag
     # between the fittings and turn inboard behind the pilot.
-    x = .942 if art else .987
-    z = 9.988 if art else 9.894
-    box(st, x-.225, x+.259, .823, .856, z-.367, z)
-    box(iron, x+.092, x+.151, .843, .961, z-.339, z-.231)
+    x = .938 if art else .984
+    z = 9.903 if art else 9.902
+    box(st, x-.231, x+.221, .823, .856, z-.367, z)
+    box(iron, x+.078, x+.131, .843, .961, z-.339, z-.231)
     box(iron, .676, .81, .798, .972, 9.409, 9.649)
     if s == red:
         x0 = .907 if art else .754
@@ -196,6 +196,11 @@ def equipment(part, art, s, red):
         RN.cyl(mm, iron, (s*a, b-.013, 9.759), (s*a, b-.017, 9.766), .016, seg=7)
 
 
+def add_materials(m):
+    m.add('tc_oxide', '#834626', metallic=.42, roughness=.56)
+    m.add('tc_port', '#c38c36', metallic=.75, roughness=.29)
+
+
 def build(body, gear, src, face, rear):
     c = Cab(body, src)
     for s in (-1, 1):
@@ -205,5 +210,19 @@ def build(body, gear, src, face, rear):
     mm = RN._Mesh(gear)
     RN.box(mm, 'cp_steel' if c.art else 'tu_light', -.24, .24, .662, .735, 9.754, 9.927)
     RN.box(mm, 'cp_grime', -.107, .107, .733, .82, 9.713, 9.859)
+    # The steel at the contact face darkens away from the machined
+    # tracks. Both ends have two gold-coloured air ports (b01, r005).
+    first = len(gear.bm.faces)
     CN._head(gear, face, .88, .105)
+    gear.bm.faces.ensure_lookup_table()
+    for i in range(first, len(gear.bm.faces)):
+        f = gear.bm.faces[i]
+        x, y, z = K.G(f.calc_center_median())
+        name = gear.slots[f.material_index]
+        if abs(y-.88) < .089 or z < face-.035:
+            continue
+        if name == 'cp_grime':
+            f.material_index = gear.slot('tc_oxide')
+        elif name == 'cp_worn':
+            f.material_index = gear.slot('tc_port')
     CN._draft_gear(gear, face, .88)

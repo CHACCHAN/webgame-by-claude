@@ -49,7 +49,7 @@ CARS = (
 def materials(tex_dir):
     m = K.Materials()
     boxes = BD.add_materials(m, tex_dir)
-    for mod in (RF, UF, BG, CP):
+    for mod in (RF, UF, BG, CP, pilot):
         mod.add_materials(m)
     return m, boxes
 

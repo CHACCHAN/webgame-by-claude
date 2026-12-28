@@ -163,7 +163,7 @@ class Side:
 
     def window(self, a, b, lo, hi, kind):
         self.opening((a, b, lo, hi, .074), 0., [
-            (.006, .002, 'sill'), (.012, -.009, 'jamb'), (.021, -.016, 'rubber')], seg=3)
+            (.006, .002, 'sill'), (.012, -.009, 'jamb'), (.021, -.016, 'rubber')], seg=4)
         if kind == 'bay':
             z = (a+b)*.5
             self.box('frame', -.017, -.007, lo+.020, hi-.017, z-.031, z+.031)
@@ -204,7 +204,7 @@ class Side:
             self.fill_around((x0, x1, bottom, top), aperture, d, 'side')
             layers = [] if art else [(extra, d+.001, 'sky' if mid < -7 else 'indigo')]
             layers += [(extra+.009, d+.003, 'sill'), (extra+.017, d-.006, 'rubber')]
-            self.opening((*aperture, r+extra), d, layers)
+            self.opening((*aperture, r+extra), d, layers, seg=4 if art else 5)
         self.box('rubber', d, d+.009, lo+.012, hi-.012, mid-.011, mid+.011)
         self.box('sill', d-.001, .009, lo-.018, lo+.004, a-.01, b+.01)
         self.box('chrome', .002, .011, lo-.004, lo+.002, a+.008, b-.008)
@@ -216,8 +216,12 @@ class Side:
         frame = self.reveal(a, b, lo, hi, .032, d, .05, .061, metal, 'rubber')
         opening = (a+.105, b-.102, 2.058, 2.823)
         self.fill_around(frame, opening, d, metal)
-        self.opening((*opening, .038), d, [(.011, d+.005, 'chrome'), (.026, d-.013, 'rubber')],
-                     base=metal, mat='cab_glass')
+        pane = self.opening((*opening, .038), d, [(.011, d+.005, 'chrome'), (.026, d-.013, 'rubber')],
+                            base=metal, mat='cab_glass', seg=4)
+        inner = [(z, y, h-.011) for z, y, h in pane]
+        self.panel(inner, 'cab_glass', flip=True)
+        for i in range(len(pane)):
+            self.panel([pane[i-1], pane[i], inner[i], inner[i-1]], 'cab_glass')
         self.box('chrome', -.008, .026, hi+.009, hi+.044, a-.016, b+.016)
         self.box('sill', -.012, .026, lo-.038, lo-.005, a-.036, b+.036)
         for z in (a-.034, b+.041):
@@ -232,9 +236,16 @@ class Side:
             self.box('chrome', .015, .037, y-.016, y+.016, a+.043, a+.183)
         for y in (1.433, 2.68):
             self.box('sill', d, .015, y-.049, y+.049, b-.028, b+.014)
-        self.box('sill', -.092, .034, .711, .737, a+.081, b-.081)
-        for z in (a+.11, b-.11):
-            self.box('jamb', -.091, -.064, .735, LOW+.025, z-.016, z+.016)
+        self.box('sill', -.092, .012, .711, .737, a+.073, b-.062)
+        self.box('chrome', .008, .016, .719, .741, a+.073, b-.062)
+        for z in (a+.117, b-.11):
+            self.box('sill', -.079, .008, .831, .847, z-.038, z+.038)
+            self.box('jamb', -.054, -.022, .733, LOW+.008, z-.012, z+.012)
+        if not self.src.ART:
+            self.box('jamb', -.018, .009, .665, .703, b-.187, b-.026)
+            self.box('jamb', -.018, .006, .667, .855, b-.049, b-.022)
+            self.rect(b-.178, b-.023, .666, .709, .011, 'brass')
+            self.rect(b-.05, b-.019, .7, .851, .008, 'brass')
 
     def build(self, z0, z1):
         prev = z0
