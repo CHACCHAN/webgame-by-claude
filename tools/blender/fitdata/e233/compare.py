@@ -6,7 +6,7 @@ from pathlib import Path
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageOps
 
 a, b, out = map(Path, sys.argv[1:])
 names = sorted(p.stem for p in a.glob('*.png'))
@@ -24,5 +24,6 @@ for i, name in enumerate(names):
     draw.text((8, i*(h+24)+4), label, fill='white')
     heat = Image.fromarray(np.minimum(255, diff*4).astype(np.uint8))
     for j, pic in enumerate([*images, heat]):
-        canvas.paste(pic.resize((w, h), Image.Resampling.LANCZOS), (w*j, i*(h+24)+24))
+        thumb = ImageOps.contain(pic, (w, h), method=Image.Resampling.LANCZOS)
+        canvas.paste(thumb, (w*j+(w-thumb.width)//2, i*(h+24)+24+(h-thumb.height)//2))
 canvas.save(out, quality=93)

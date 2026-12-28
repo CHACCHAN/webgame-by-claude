@@ -229,8 +229,18 @@ def glazing(part):
         line = perimeter(grid(inset, shift))
         strip(part, rim, line, 'e3_black', closed=True)
         rim = line
-    outer = grid(.016, -.002)
-    inner = grid(.016, -.002-GLASS)
+    # Fold the inner edge back into the gasket. This barrier belongs to
+    # the same node as the lip and covers rays from a grazing angle.
+    return_edge = perimeter(grid(.015, -.023))
+    for k in range(len(rim)):
+        x, y, _ = rim[k]
+        sheet(part, [rim[k-1], rim[k], return_edge[k], return_edge[k-1]],
+              'e3_black', (-x, 2.78-y, 0))
+    # Opaque material and glazing go to different nodes. The two meshes
+    # quantise in different frames. Insert 5 mm under the black lip to
+    # cover their relative error in every packed variant.
+    outer = grid(.011, -.002)
+    inner = grid(.011, -.002-GLASS)
     for rows, d in [(outer, 1), (inner, -1)]:
         for a, b in zip(rows, rows[1:]):
             strip(part, a, b, 'e3_cab_glass', (0, .2*d, d))
