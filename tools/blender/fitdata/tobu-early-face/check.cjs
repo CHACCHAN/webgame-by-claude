@@ -324,10 +324,10 @@ function partition(car, {old, extension}) {
   const ray=new Ray(new Vector3(),new Vector3(0,0,-1)), hit=new Vector3();
   let count=0, min=Infinity, bad=0;
   const door = old ? 0 : -.895;
-  const fixed = old ? -.848 : -.119;
+  const fixed = old ? -.848 : -.036, scale = old ? 1 : .74;
   for (const layers of [1,2,3]) for (let i=0; i<28; ++i) for (let j=0;j<19;++j) {
     const sample=i<14 ? .6113+i*.0091 : .832+(i-14)*.0157;
-    const x=layers===3 ? door-.1151+i*.0075 : layers===2 ? fixed+.848-sample : sample;
+    const x=layers===3 ? door-.1151+i*.0075 : layers===2 ? fixed+scale*(.848-sample) : sample;
     ray.origin.set(x,2.2487+j*.02183,z+.12);
     const at=[];
     for (const f of boards)

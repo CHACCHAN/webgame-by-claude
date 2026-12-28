@@ -230,8 +230,10 @@ def interior(part, s):
     partition(door, (-.36, .36, s.sill, 3.033), (-.255, .255, 2.004, 2.873),
               (-.246, .246, 2.074, 2.865), (-.234, .234, 2.208, 2.825), .052, (-.172, .11))
     door.slab('seal', (-.239, .242, 2.677, 2.761), .062, .071)
-    fixed_x = -.848 if s.old else -.119
-    fixed = Skin(part, s, lambda x, y, d: (fixed_x-x, y, z0+d), False)
+    # The central pane visible through the e51 and b26 windscreens
+    # covers about 100 px at 225 px/m. Scale its entire surround with it.
+    fixed_x, width = (-.848, 1.) if s.old else (-.036, .74)
+    fixed = Skin(part, s, lambda x, y, d: (fixed_x-width*x, y, z0+d), False)
     partition(fixed, (-.355, .355, 1.9, 3.064), (-.318, .307, 1.985, 2.894),
               (-.307, .305, 2.111, 2.889), (-.298, .294, 2.168, 2.801), .037, (-.278, -.074, .222))
 
@@ -239,9 +241,10 @@ def interior(part, s):
     left = .443 if s.old else .147
     desk.slab('desk', (left, 1.28, 1.246, 1.984), -.59, -.17, True)
     desk.slab('wall', (left, 1.28, 1.98, 2.012), -.644, -.135, True)
-    desk.slab('dash', (left+.038, 1.16, 2.009, 2.18), -.567, -.326, True)
-    desk.slab('grille', (left+.017, 1.193, 2.176, 2.202), -.604, -.296, True)
-    desk.slab('dash', (.54, 1.018, 2.201, 2.242), -.534, -.324, True)
+    hood = 2.18 if s.old else 2.244
+    desk.slab('dash', (left+.038, 1.16, 2.009, hood), -.567, -.326, True)
+    desk.slab('grille', (left+.017, 1.193, hood-.004, hood+.022), -.604, -.296, True)
+    desk.slab('dash', (.54, 1.018, hood+.021, hood+.062), -.534, -.324, True)
     desk.slab('seal', (.736, .804, 2.008, 2.043), -.637, -.578, True)
     # T handle and its pivot housing just behind the instrument hood.
     desk.rail('chrome', [(.77, 2.018, -.61), (.76, 2.142, -.691)], .014)
