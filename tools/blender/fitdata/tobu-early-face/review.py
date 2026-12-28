@@ -99,9 +99,13 @@ def verify(root):
                 assert len(p['camera']) == 16 and len(p['cars']) == 3
                 assert all(len(m) == 16 for m in p['cars'])
                 name = name.removeprefix('aligned-')
+                night = name.startswith('night-')
+                assert p['tod'] == ('night' if night else 'dawn')
+                assert p['lightLevel'] == (1 if night else .5 if name=='garage.jpg' else .6)
+                assert p['interiors'] == [1.5 if night else 0]*3
                 # Every paired frame uses the same world-space camera.
                 assert max(abs(a - b) for a, b in zip(p['camera'], gold[name]['camera'])) < 1e-12, file
-                for key in ('phase', 'tod', 's', 'speed', 'fov', 'cars'):
+                for key in ('phase', 'tod', 's', 'speed', 'fov', 'cars', 'lightLevel', 'interiors'):
                     assert p.get(key) == gold[name].get(key), (file, key)
             print(folder, route, shots['tris'], len(frames), 'hashes and positions matched')
     for name in ['game-after','ultra','webgl2']:

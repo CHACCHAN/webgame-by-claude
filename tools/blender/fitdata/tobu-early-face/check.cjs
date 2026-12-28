@@ -315,8 +315,34 @@ function insideCab(car) {
   assert(n>150 && minX>.004 && minZ>.004, 'cabin outside '+JSON.stringify(first));
 }
 
+function partition(car, {old, extension}) {
+  // The 1 mm colour layers used behind the glazing originally collapsed
+  // to a shared plane. Probe the clear parts between the vertical bars.
+  const z=(old?8.59:8.64+extension)-.068;
+  const boards=car.faces.filter(f=>f.mat.endsWith('_face') &&
+    [f.p,f.q,f.r].every(v=>v.z>=z-.003 && v.z<=z+.095));
+  const ray=new Ray(new Vector3(),new Vector3(0,0,-1)), hit=new Vector3();
+  let count=0, min=Infinity, bad=0;
+  for (const s of [-1,0,1]) for (let i=0; i<28; ++i) for (let j=0;j<19;++j) {
+    const x=s ? s*(i<14 ? .6113+i*.0091 : .832+(i-14)*.0157) : -.1151+i*.0075;
+    ray.origin.set(x,2.2487+j*.02183,z+.12);
+    const at=[];
+    for (const f of boards)
+      if (ray.intersectTriangle(f.p,f.q,f.r,false,hit)) at.push(hit.z-z);
+    at.sort((a,b)=>a-b);
+    for (let k=1;k<at.length;++k) min=Math.min(min,at[k]-at[k-1]);
+    // One bulkhead and the panel behind the seal. The centre door also
+    // has its steel backing plate between these two surfaces.
+    if (at.length!==(s?2:3)) bad++;
+    count++;
+  }
+  console.log('partition', {count,bad,min});
+  assert(!bad && min>.009, 'partition layers');
+}
+
 function frontEnd(car, config) {
   insideCab(car);
+  partition(car,config);
   const test=probe(car.faces,'z',1,-1.44,1.44,.16,3.644);
   console.log('current lenses',lamps(test,config,false),'aligned lenses',lamps(test,config,true));
   glazings(car,config);

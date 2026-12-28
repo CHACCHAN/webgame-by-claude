@@ -60,7 +60,13 @@ function aim({ eye, at, focal, tod, steps, speed, end }) {
   g.spy = null;
   g.camera.up.set(0, 1, 0);
   g.chase.mode = 'chase';
-  if (g.timeOfDay !== tod) g.applyTimeOfDay(tod);
+  // The preset alone changes the environment. Keep the actual player's
+  // road grip, lamp level and passenger interiors in sync (Game.roamStage).
+  if (g.timeOfDay !== tod) {
+    g.applyTimeOfDay(tod);
+    sim.gripScale = g.roadGrip;
+  }
+  visual.setHeadlights(g.env.preset.lampsOn > .5 ? 1 : .6);
   if (speed !== undefined) {
     sim.resetOnTrack(2640, 0, speed/3.6);
     g.accumulator = 0;
@@ -195,9 +201,26 @@ async function shoot() {
       async function shot(label, state) {
         const file = label+'.jpg';
         await frame(page);
+        const lighting = await page.evaluate(() => {
+          const g = window.__game;
+          const visual = g.phase === 'garage' ? g.garageCar : g.player.visual;
+          const interiors = visual.rig.train.cars.map(car => {
+            const levels = new Set();
+            car.traverse(o => {
+              const windows = o.userData.trainWindows;
+              if (windows) levels.add(windows.train.glow);
+            });
+            if (levels.size !== 1) throw Error('ambiguous saloon lighting');
+            return [...levels][0];
+          });
+          return { lightLevel:visual.lightLevel, interiors };
+        });
+        const night = state.tod === 'night';
+        assert.equal(lighting.lightLevel, night ? 1 : state.phase === 'garage' ? .5 : .6, label);
+        assert.deepEqual(lighting.interiors, Array(3).fill(night ? 1.5 : 0), label);
         const data = await page.screenshot({ path:path.join(out, file), type:'jpeg', quality:97 });
         console.log(label, state?.s?.toFixed(3) ?? 'garage', state?.speed?.toFixed(2) ?? '');
-        photos.push({ file, sha256:hash(data), ...state });
+        photos.push({ file, sha256:hash(data), ...state, ...lighting });
       }
       await page.evaluate(({ id, color:paint }) => {
         const g = window.__game;
