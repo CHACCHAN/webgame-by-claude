@@ -420,11 +420,8 @@ def end_box(mm, z, side=-1):
         box(mm, METAL, x-.055, x+.055, y-.009, y+.030, z-.132, z+.132, skip=('-y',))
         box(mm, METAL, x-.029, x+.029, y+.028, y+.11, z-.115, z+.115)
     box(mm, METAL, -.245, .245, y+.09, y+.121, z-.117, z+.117)
-    # Five profiles of a pressed shell with a local lip at the joint.
-    prev = None
-    for h, w, l, r, mat in ((.115, .246, .134, .041, METAL), (.133, .275, .159, .049, METAL),
-                            (.154, .277, .160, .049, DARK), (.167, .251, .136, .047, METAL),
-                            (.194, .242, .131, .051, RIB), (.228, .176, .089, .048, RIB)):
+
+    def ring(h, w, l, r):
         row = []
         for i in range(4):
             for j in range(4):
@@ -432,13 +429,29 @@ def end_box(mm, z, side=-1):
                 x = (w-r)*(1 if i in (0, 3) else -1) + r*math.cos(a)
                 u = (l-r)*(1 if i < 2 else -1) + r*math.sin(a)
                 row.append(mm.v((x, y+h, z+u)))
-        if prev:
+        return row
+
+    # The pressed shell, gasket, rim and lid are quantised separately.
+    # Carry their edges inside each other so a shift of one grid step
+    # cannot expose the underside of the case. All sizes are estimates.
+    def shell(mat, *sections):
+        prev = ring(*sections[0])
+        ph = sections[0][0]
+        mm.face(prev, mat, ref=(0, y+ph+.04, z))
+        for h, w, l, r in sections[1:]:
+            row = ring(h, w, l, r)
             for j in range(len(row)):
                 mm.face([prev[j-1], prev[j], row[j], row[j-1]], mat, ref=(0, y+(h+ph)/2, z), smooth=True)
-        else:
-            mm.face(row, METAL, ref=(0, y+h+.04, z))
-        prev, ph = row, h
-    mm.face(row, RIB, ref=(0, y, z))
+            prev, ph = row, h
+        mm.face(prev, mat, ref=(0, y, z))
+
+    lower = (.133, .275, .159, .049)
+    upper = (.154, .277, .160, .049)
+    lip = (.167, .251, .136, .047)
+    shell(METAL, (.115, .246, .134, .041), lower, (.137, .270, .154, .049))
+    shell(DARK, (.129, .263, .147, .049), lower, upper, (.158, .263, .146, .049))
+    shell(METAL, (.150, .271, .154, .049), upper, lip, (.172, .245, .130, .047))
+    shell(RIB, (.163, .247, .132, .047), lip, (.194, .242, .131, .051), (.228, .176, .089, .048))
     for sx in (-1, 1):
         for sz in (-1, 1):
             x, u = .224*sx, z+.130*sz
