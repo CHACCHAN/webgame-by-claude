@@ -132,3 +132,13 @@ for key, (side, lintels, steps) in DOORS.items():
         for i, point in enumerate(marks):
             if point:
                 OBS[key][f'{part}{i}_{side}'] = native(key, point, 2.3, SIDE)
+
+
+def frame(k):
+    """Original pixel rectangle for direct visual comparison."""
+    if k.startswith('s'):
+        return SIDE[k[1:]][:4]
+    if k in ('r002', 'r005', 'r104'):
+        return {'r002': (130, 60, 690, 755), 'r005': (330, 60, 630, 770),
+                'r104': (670, 78, 610, 750)}[k]
+    return CROP[k][:4]
