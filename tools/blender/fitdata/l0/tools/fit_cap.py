@@ -46,7 +46,8 @@ def panel(xyz):
     # The first intersection, interpolated between the sampled rings.
     half = xyz[1:, :S.HALF_N]
     ds = S.NOSE_TIP-half[:, 0, 2]
-    for x, y in [(x, S.HEAD_Y) for x in S.HEAD_X] + [S.CAM_WIN[:2], S.CAM_LOW[:2]]:
+    # Fixed probe positions, independent of later changes to the window rims.
+    for x, y in [(x, S.HEAD_Y) for x in S.HEAD_X] + [(0., .807), (0., .570)]:
         widths = [np.interp(y, ring[:, 1], ring[:, 0], left=-1., right=-1.) for ring in half]
         j = np.argmax(np.array(widths) >= x)
         if j == 0:

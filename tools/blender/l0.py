@@ -9,7 +9,8 @@ Run with Blender 5.x:
       views also 'photo:<cams.json>:<photo>' (a solved camera of the fit, for the comparison sheets)
 
 Parts (tools/blender/parts/):
-  l0_shape   the sections and the nose (fitted), the cars' frames      l0_body   shells, atlas, lamp panel, logo, hoods
+  l0_shape   the sections and the nose (fitted), the cars' frames      l0_body   shells, atlas, logo, hoods
+  l0_panels  lights and fittings following the nose
   l0_under   bogies (magnet units, support and guide wheels), floor
 The logo plate: textures/l0/l0_logo.png (l0_textures.py, our own drawing).
 
@@ -37,6 +38,7 @@ import train_kit as K  # noqa: E402
 import body_n1000 as BD  # noqa: E402
 import l0_shape as S  # noqa: E402
 import l0_body as LB  # noqa: E402
+import l0_panels as LP  # noqa: E402
 import l0_under as LU  # noqa: E402
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
@@ -71,7 +73,7 @@ def build_parts(name, kind, shell):
     n = tris(body)
     if kind == 'end':
         LB.logo_plates(body, shell)
-        LB.lamp_panel(body, shell)
+        LP.build(body, shell)
         LB.hood(body, S.JOINT_END + S.GAP, -1)
     else:
         for sign in (-1, 1):
@@ -117,7 +119,7 @@ def main():
     print(f'TRIS total {total}')
     print('MATERIALS', len({id(v) for v in m.mats.values()}))
     for x, y in LB.lamp_centres():
-        print(f'LAMP head x {x:+.3f} y {y:.3f} r {LB.HEAD_R}')
+        print(f'LAMP head x {x:+.3f} y {y:.3f} r {S.HEAD_R}')
     if OUT:
         K.export_glb(OUT, roots)
     if RENDER:

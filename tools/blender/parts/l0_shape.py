@@ -189,14 +189,15 @@ def load_shape(sh):
 # head lamps in the outer part of each (c12, lit: x ±0.407, ±0.540, y 0.80); the inner one reads red behind the glass on
 # c07 (a red element seen at x 0.35–0.43 on the glass from above and to the side: behind it, further out and lower, at
 # the inner lamp), so a white/red lamp; a camera window on the centre line 0.150 × 0.115 m at the windows' height, and
-# a smaller one below it, 0.125 × 0.082 m at y 0.57 (c07).
-LAMP_WIN = (0.20, 0.62, 0.745, 0.868, 0.03)            # x0, x1, y0, y1, corner radius
+# a smaller one below it (c07). Leave room for the 4 mm seal outside the
+# headlight glass. On the refitted lip the lower camera spans y .519–.608.
+LAMP_WIN = (0.204, 0.616, 0.749, 0.864, 0.018)         # x0, x1, y0, y1, corner radius
 HEAD_X = (0.407, 0.542)
 HEAD_Y = 0.80
 HEAD_R = 0.036
 TAIL_X = HEAD_X[0]                                     # the inner lamp shows red too (c07; white when lit on c12)
 CAM_WIN = (0.0, 0.807, 0.150, 0.115)                   # x, y, w, h
-CAM_LOW = (0.0, 0.570, 0.125, 0.082)
+CAM_LOW = (0.0, 0.564, 0.140, 0.089)
 
 
 # ---------------------------------------------------------------- the half section

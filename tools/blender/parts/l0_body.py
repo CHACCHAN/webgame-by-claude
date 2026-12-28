@@ -1,6 +1,6 @@
 """
 L0 series: the shells (a loft of l0_shape's sections with texture coordinates), the painted atlas (livery, windows,
-doors, louvres, the roof panel), the nose's lamp panel, the logo plates and the hoods over the car joints.
+doors, louvres, the roof panel), the logo plates and the hoods over the car joints.
 
 Livery and fittings, measured on the photos of fitdata/l0/ref/list.json through the solved cameras
 (fitdata/l0/tools/measure.py: pixel → the fitted shell), in the car frame of l0_shape (d = distance from the nose tip):
@@ -73,9 +73,6 @@ LOGO = (-5.28, -3.64, 1.46, 2.11)                      # z0, z1, y0, y1 (end car
 LOUVRE = (0.49, 1.44, 1.53, 2.46)                      # from the joint's centre: near, far; y0, y1 (c04: z −6.76 … −5.81)
 NOSE_VENT = (11.93, 12.24, 1.58, 1.95, 0.55)           # d0, d1 (at its foot), y0, y1, lean (d per m up)
 # lamp panel: l0_shape (shared with the fit tools)
-LAMP_WIN, HEAD_X, HEAD_Y, HEAD_R, TAIL_X, CAM_WIN, CAM_LOW = (S.LAMP_WIN, S.HEAD_X, S.HEAD_Y, S.HEAD_R, S.TAIL_X,
-                                                            S.CAM_WIN, S.CAM_LOW)
-
 def _vk():
     """texture v of each ring point: the arc length round the body's half section, 0 … 1"""
     pts = S.half_section(dict(S.BODY))
@@ -107,6 +104,10 @@ class Shell:
 
     def uv(self, z, j):
         u0, u1 = U_RANGE[self.kind]
+        if self.kind == 'end':
+            # Leave a white gutter around the tight tip. When u approached
+            # one, the mip taps wrapped into the blue bands at the joint.
+            z -= .61 * max(0., 1. - (S.NOSE_TIP-z))
         u = (z - u0) / (u1 - u0)
         v = (STRIP[self.kind] + 0.004 + 0.992 * VK[j]) / 2.0
         return (min(max(u, 0.0), 1.0), v)
@@ -356,14 +357,6 @@ def _nose_vent(pt, side):
         pt.paint(pt.cover(sl, 0.005) * inside, LOUVRE_DARK, 0.5)
 
 
-def _snout_seams(pt):
-    """the riveted snout panel's joint across the nose, and the centre line seam of the lower snout"""
-    D, X, Y = pt.D, np.abs(pt.X), pt.Y
-    up = pt.NY > -0.2
-    sd = np.abs(D - (1.95 + 0.25 * (X / 1.3) ** 2)) - 0.0025
-    pt.paint(pt.cover(sd, 0.004) * up * (D < 3.0), SEAM, 0.4)
-
-
 def paint_car(shell, columns=slice(None)):
     pt = Paint(shell, columns)
     side = (pt.X > 0.6) & (np.abs(pt.NX) > 0.5)
@@ -384,7 +377,6 @@ def paint_car(shell, columns=slice(None)):
         _door(pt, zc, w, side)
         _louvre(pt, S.JOINT_END + LOUVRE[0], S.JOINT_END + LOUVRE[1], side)
         _nose_vent(pt, side)
-        _snout_seams(pt)
     else:
         for zc in MID_WINDOWS:
             _window(pt, zc, side)
@@ -405,9 +397,9 @@ def add_materials(m, tex_dir, shells):
     m.add(P + 'hood', '#2e3033', roughness=0.85)
     m.add(P + 'glass', '#0e1114', roughness=0.06)
     # behind the dark glass by day (c07): the lenses and reflectors read grey, the tail lamp dark red
-    m.add(P + 'lamp', '#6d7277', metallic=0.0, roughness=0.08)
+    m.add(P + 'lamp', '#293338', metallic=0.0, roughness=0.08)
     m.add(P + 'reflector', '#8f949a', metallic=1.0, roughness=0.25)
-    m.add(P + 'tail', '#5a1416', roughness=0.08)
+    m.add(P + 'tail', '#31161a', roughness=0.08)
     m.add(P + 'camera', '#1b1e22', roughness=0.1)
     m.add(P + 'lens', '#05070a', metallic=0.0, roughness=0.04)
     rgb = np.zeros((ATLAS, ATLAS, 3), np.float32)
@@ -462,27 +454,8 @@ def _save_image(name, arr, path, data=False):
     return img
 
 
-# ---------------------------------------------------------------- the lamp panel (geometry on the snout's face)
-def lamp_panel(part, shell):
-    """lamp windows (dark glass plates), the head lamps' lenses and reflectors, the tail lamps, the camera windows"""
-    x0, x1, y0, y1, r = LAMP_WIN
-    for s in (1, -1):
-        K.rounded_rect(part, shell, P + 'glass', s * (x0 + x1) / 2, (y0 + y1) / 2, x1 - x0, y1 - y0, r, 'z', 1,
-                       lift=0.004, segments=4, rings=3)
-        for x in HEAD_X:
-            K.rounded_rect(part, shell, P + 'reflector', s * x, HEAD_Y, 2 * HEAD_R + 0.016, 2 * HEAD_R + 0.016,
-                           HEAD_R + 0.008, 'z', 1, lift=0.007, segments=4, rings=2)
-            # the inner lamp is white and red (l0_shape): its lens reads red by day
-            K.rounded_rect(part, shell, P + ('tail' if x == TAIL_X else 'lamp'), s * x, HEAD_Y, 2 * HEAD_R,
-                           2 * HEAD_R, HEAD_R, 'z', 1, lift=0.009, segments=4, rings=2)
-    for x, y, w, h in (CAM_WIN, CAM_LOW):
-        K.rounded_rect(part, shell, P + 'camera', x, y, w, h, 0.012, 'z', 1, lift=0.004, segments=3, rings=2)
-        K.rounded_rect(part, shell, P + 'lens', x, y, w * 0.45, w * 0.45, w * 0.22, 'z', 1, lift=0.007, segments=4,
-                       rings=2)
-
-
 def lamp_centres():
-    return [(s * x, HEAD_Y) for s in (1, -1) for x in HEAD_X]
+    return [(s * x, S.HEAD_Y) for s in (1, -1) for x in S.HEAD_X]
 
 
 # ---------------------------------------------------------------- the logo plates
