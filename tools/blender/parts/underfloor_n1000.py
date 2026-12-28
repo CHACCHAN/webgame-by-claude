@@ -162,6 +162,24 @@ def _pipe(p, mat, axis, centre, r, length, n=8):
 
 # ---------------------------------------------------------------- small hardware on a side face
 # a face has its outward direction s (+1: x > 0, the left side) and sits at x = xf; "xo" is the surface of a panel on it
+def _lever(p, s, xo, zc, yc, vertical=False):
+    """lever latch: round base and a bar"""
+    _extrude(p, 'uf_hw', 'x', [(z, y) for z, y in _ngon(zc, yc, 0.021, 6)], xo, xo + s * 0.007)
+    if vertical:
+        _box(p, 'uf_hw', xo + s * 0.007, xo + s * 0.024, yc - 0.045, yc + 0.030, zc - 0.009, zc + 0.009, c=0.003)
+    else:
+        _box(p, 'uf_hw', xo + s * 0.007, xo + s * 0.024, yc - 0.009, yc + 0.009, zc - 0.045, zc + 0.030, c=0.003)
+
+
+def _pocket(p, s, xo, zc, yc, w=0.07, h=0.09):
+    """recessed pocket handle: dark opening in a frame"""
+    _box(p, 'uf_dark', xo, xo + s * 0.002, yc - h / 2, yc + h / 2, zc - w / 2, zc + w / 2)
+    b = 0.010
+    for z0, z1, y0, y1 in ((zc - w / 2 - b, zc - w / 2, yc - h / 2 - b, yc + h / 2 + b), (zc + w / 2, zc + w / 2 + b, yc - h / 2 - b, yc + h / 2 + b),
+                           (zc - w / 2, zc + w / 2, yc + h / 2, yc + h / 2 + b), (zc - w / 2, zc + w / 2, yc - h / 2 - b, yc - h / 2)):
+        _box(p, 'uf_steel', xo, xo + s * 0.010, y0, y1, z0, z1)
+
+
 def _press(p, s, x, z, y, sections, cap):
     """Nested drawn rectangular sections against a solid backing.
     Each section gives the outward offset, width, height and material
@@ -179,7 +197,7 @@ def _press(p, s, x, z, y, sections, cap):
         p.face(prev,cap)
 
 
-def _lever(p, s, xo, zc, yc, vertical=False):
+def _tongue(p, s, xo, zc, yc, vertical=False):
     """Lever catch with a wider socket at the short end of a tapered tongue."""
     # A stepped, forged outline. Socket sits on a solid sheet on the back.
     tongue = [(-.043,-.005),(-.032,-.011),(.007,-.015),(.021,-.009),
@@ -194,7 +212,7 @@ def _lever(p, s, xo, zc, yc, vertical=False):
     p.face(top,'uf_hw')
 
 
-def _pocket(p, s, xo, zc, yc, w=.07, h=.09):
+def _recess(p, s, xo, zc, yc, w=.07, h=.09):
     _press(p,s,xo,zc,yc,[(-.001,w+.021,h+.021,None),(.013,w+.018,h+.018,'uf_steel'),
                           (.013,w,h,'uf_steel'),(.002,w-.006,h-.006,'uf_steel')],'uf_dark')
 
@@ -204,43 +222,55 @@ def _plate(p, s, xo, zc, yc, w=0.15, h=0.035, dark=False):
     _box(p, 'uf_dark' if dark else 'uf_hw', xo, xo + s * 0.003, yc - h / 2, yc + h / 2, zc - w / 2, zc + w / 2)
 
 
-def _lid(p, s, xf, z0, z1, y0, y1, mat='uf_lid', plates=0, pockets=None, levers=None, t=0.013):
+def _lid(p, s, xf, z0, z1, y0, y1, mat='uf_lid', plates=0, pockets=None, levers=None, t=0.013, *, pressed=False):
     """a raised lid panel with hinges on top, lever latches and optional pocket handles / plates"""
     w, h = z1 - z0, y1 - y0
     xo = xf + s * t
-    _press(p,s,xf,(z0+z1)/2,(y0+y1)/2,
-           [(-.001,w+.014,h+.014,None),(.004,w+.014,h+.014,'uf_dark'),
-            (.004,w,h,'uf_dark'),(t-.004,w,h,mat),(t,w-.008,h-.008,mat)],mat)
+    if pressed:
+        _press(p,s,xf,(z0+z1)/2,(y0+y1)/2,
+               [(-.001,w+.014,h+.014,None),(.004,w+.014,h+.014,'uf_dark'),
+                (.004,w,h,'uf_dark'),(t-.004,w,h,mat),(t,w-.008,h-.008,mat)],mat)
+        latch, pocket = _tongue, _recess
+        lz, hinge = min(0.07, w * 0.21), 0.21 * w
+    else:
+        _box(p, 'uf_dark', xf, xf + s * 0.004, y0 - 0.007, y1 + 0.007, z0 - 0.007, z1 + 0.007)      # the gap round the lid
+        _box(p, mat, xf, xo, y0, y1, z0, z1, c=0.004)
+        latch, pocket = _lever, _pocket
+        lz, hinge = (0.07 if w >= 0.5 else 0.0), 0.12 * w + 0.04
     if levers is None:
         levers = 4 if w >= 0.5 else 2
     zc, yc = (z0 + z1) / 2, (y0 + y1) / 2
-    lz = min(0.07, w * 0.21)
     top, bot = y1 - 0.07, y0 + 0.07
     if levers >= 4:
         for zz, yy in ((z0 + lz, top), (z1 - lz, top), (z0 + lz, bot), (z1 - lz, bot)):
-            _lever(p, s, xo, zz, yy)
-    elif levers:
-        _lever(p, s, xo, zc, top)
-        _lever(p, s, xo, zc, bot)
-    for zz in (z0 + 0.21 * w, z1 - 0.21 * w):      # two hinge brackets on the top edge
+            latch(p, s, xo, zz, yy)
+    elif levers or not pressed:
+        latch(p, s, xo, zc, top)
+        latch(p, s, xo, zc, bot)
+    for zz in (z0 + hinge, z1 - hinge):      # two hinge brackets on the top edge
         _box(p, 'uf_steel', xf, xo + s * 0.006, y1 - 0.030, y1 + 0.012, zz - 0.025, zz + 0.025)
     if pockets is None:
         pockets = w >= 0.7
     if pockets:
         for zz in (z0 + 0.22 * w, z1 - 0.22 * w):
-            _pocket(p, s, xo, zz, yc - 0.06 * h)
+            pocket(p, s, xo, zz, yc - 0.06 * h)
     for k in range(plates):
         _plate(p, s, xo, zc, yc + h * 0.22 - k * 0.055, dark=bool(k % 2))
 
 
-def _grille(p, s, xf, z0, z1, y0, y1, pitch=0.042, depth=0.05, bar=0.032, divider=False):
+def _grille(p, s, xf, z0, z1, y0, y1, pitch=0.042, depth=0.05, bar=0.032, divider=False, *, pressed=False):
     """a mesh-covered intake in a proud frame: frame bars, dark depth, real wire bars at the front"""
     xo = xf + s * depth
-    w,h = z1-z0,y1-y0
-    inner = w-2*bar, h-2*bar
-    _press(p,s,xf,(z0+z1)/2,(y0+y1)/2,
-           [(-.002,w,h,None),(depth-.004,w,h,'uf_lid'),(depth,w-.008,h-.008,'uf_lid'),
-            (depth,*inner,'uf_lid'),(.003,*inner,'uf_steel')],'uf_dark')
+    if pressed:
+        w,h = z1-z0,y1-y0
+        inner = w-2*bar, h-2*bar
+        _press(p,s,xf,(z0+z1)/2,(y0+y1)/2,
+               [(-.002,w,h,None),(depth-.004,w,h,'uf_lid'),(depth,w-.008,h-.008,'uf_lid'),
+                (depth,*inner,'uf_lid'),(.003,*inner,'uf_steel')],'uf_dark')
+    else:
+        _box(p, 'uf_dark', xf, xf + s * 0.004, y0, y1, z0, z1)
+        for a0, a1, b0, b1 in ((z0, z0 + bar, y0, y1), (z1 - bar, z1, y0, y1), (z0 + bar, z1 - bar, y1 - bar, y1), (z0 + bar, z1 - bar, y0, y0 + bar)):
+            _box(p, 'uf_lid', xf, xo, b0, b1, a0, a1, c=0.004)
     iz0, iz1, iy0, iy1 = z0 + bar, z1 - bar, y0 + bar, y1 - bar
     nz, ny = int((iz1 - iz0) / pitch), int((iy1 - iy0) / pitch)
     wire = 0.004
@@ -253,6 +283,20 @@ def _grille(p, s, xf, z0, z1, y0, y1, pitch=0.042, depth=0.05, bar=0.032, divide
     if divider:       # photo 07: a fatter vertical bar in the middle of each grille
         zc = (z0 + z1) / 2
         _box(p, 'uf_lid', xf, xo, iy0, iy1, zc - 0.012, zc + 0.012, c=0.003)
+
+
+def _louvre(p, s, xf, z0, z1, y0, y1, n=12):
+    """a louvred intake: frame and slanted slats (outer edge lower)"""
+    xo = xf + s * 0.05
+    _box(p, 'uf_dark', xf, xf + s * 0.004, y0, y1, z0, z1)
+    b = 0.03
+    for a0, a1, b0, b1 in ((z0, z0 + b, y0, y1), (z1 - b, z1, y0, y1), (z0 + b, z1 - b, y1 - b, y1), (z0 + b, z1 - b, y0, y0 + b)):
+        _box(p, 'uf_lid', xf, xo, b0, b1, a0, a1, c=0.004)
+    pitch = (y1 - y0 - 2 * b) / n
+    for k in range(n):
+        yk = y0 + b + pitch * (k + 0.5)
+        poly = [(xf + s * 0.012, yk + 0.021), (xf + s * 0.012, yk + 0.015), (xf + s * 0.046, yk - 0.015), (xf + s * 0.046, yk - 0.009)]
+        _extrude(p, 'uf_body', 'z', poly, z0 + b, z1 - b)
 
 
 def _hangers(p, s, xf, z0, z1, zs):
@@ -272,6 +316,19 @@ def _bars(p, s, xf, zs, y0, y1, mat='uf_body'):
 def _flange(p, x0, x1, z0, z1, mat='uf_steel'):
     """the bottom flange of a big box (darker, brake dust)"""
     _box(p, mat, x0 - 0.01, x1 + 0.01, BOT - 0.004, BOT + 0.05, z0 - 0.01, z1 + 0.01, c=0.004)
+
+
+def _run(p, mat, start, moves, r, n=8):
+    """an axis-aligned pipe run: start (x, y, z), moves [(axis, delta)]; the segments overlap at the elbows"""
+    cur = list(start)
+    for axis, d in moves:
+        i = 'xyz'.index(axis)
+        end = list(cur)
+        end[i] += d
+        centre = tuple((a + b) / 2 for a, b in zip(cur, end))
+        _pipe(p, mat, axis, centre, r, abs(d) + 2 * r, n)
+        cur = end
+    return cur
 
 
 def _tank(p, centre, r, length, axis, straps=(-0.3, 0.3), n=14, mat='uf_body'):
@@ -300,7 +357,7 @@ def _tank(p, centre, r, length, axis, straps=(-0.3, 0.3), n=14, mat='uf_body'):
         _box(p, 'uf_steel', cx + half * 0.6 - 0.025, cx + half * 0.6 + 0.025, cy - r - 0.03, cy - r + 0.005, cz - 0.025, cz + 0.025)
 
 
-def _cable_box(p, s, x0, x1, y0, y1, z0, z1, lids=2, mat='uf_body', lidmat='uf_lid'):
+def _cable_box(p, s, x0, x1, y0, y1, z0, z1, lids=2, mat='uf_body', lidmat='uf_lid', *, pressed=False):
     """a small junction box with lids on its outer face"""
     _box(p, mat, x0, x1, y0, y1, z0, z1, c=0.008)
     xf = x1 if s > 0 else x0
@@ -308,16 +365,18 @@ def _cable_box(p, s, x0, x1, y0, y1, z0, z1, lids=2, mat='uf_body', lidmat='uf_l
     zw = (z1 - z0 - 0.04) / n
     for k in range(n):
         a = z0 + 0.02 + k * zw
-        _lid(p, s, xf, a + 0.01, a + zw - 0.01, y0 + 0.04, y1 - 0.04, mat=lidmat, levers=2, pockets=False)
+        _lid(p, s, xf, a + 0.01, a + zw - 0.01, y0 + 0.04, y1 - 0.04, mat=lidmat, levers=2, pockets=False, pressed=pressed)
     _hangers(p, s, xf, z0, z1, (z0 + 0.06, z1 - 0.06))
 
 
 # ---------------------------------------------------------------- the frame between the boxes
-def _frame(p, z0, z1):
+def _frame(p, z0, z1, *, th2100=False):
+    # Other builders use this frame for their own wheelbase and conduit runs.
+    conduit = 0.646 if th2100 else 1.22
     # cross members (I section), every 1.2 m
     k0, k1 = math.ceil(z0 / 1.2 - 1e-9), math.floor(z1 / 1.2 + 1e-9)
     for k in range(k0, k1 + 1):
-        if abs(k) == 5:  # two air springs bear directly against the body
+        if th2100 and abs(k) == 5:  # two air springs bear directly against the body
             continue
         z = k * 1.2
         _box(p, 'uf_steel', -X, X, 0.915, 0.955, z - 0.004, z + 0.004)
@@ -325,13 +384,13 @@ def _frame(p, z0, z1):
         _box(p, 'uf_steel', -X, X, 0.898, 0.915, z - 0.05, z + 0.05)
         for x in (-0.55, 0.55):         # pipe clamps
             _box(p, 'uf_steel', x - 0.028, x + 0.028, 0.894, 0.936, z - 0.012, z + 0.012)
-        for x in (-0.646, 0.646):         # conduit clamps
+        for x in (-conduit, conduit):         # conduit clamps
             _box(p, 'uf_steel', x - 0.022, x + 0.022, 0.912, 0.948, z - 0.012, z + 0.012)
     L = z1 - z0
     zc = (z0 + z1) / 2
     for x in (-0.55, 0.55):
         _pipe(p, 'uf_steel', 'z', (x, 0.915, zc), 0.020, L, n=8)
-    for x in (-0.646, 0.646):
+    for x in (-conduit, conduit):
         _pipe(p, 'uf_dark', 'z', (x, 0.93, zc), 0.015, L, n=8)
     # a cable tray along the centre line
     _box(p, 'uf_dark', -0.10, 0.10, 0.905, 0.95, z0, z1)
@@ -339,7 +398,7 @@ def _frame(p, z0, z1):
 
 def underframe(part, z0, z1):
     tmp = K.Part('uf_tmp')
-    _frame(tmp, z0, z1)
+    _frame(tmp, z0, z1, th2100=True)
     return _emit(part, tmp, False)
 
 
@@ -372,7 +431,7 @@ def _junctions(p):
     # Both end plates carry junction boxes behind the couplers' hoses.
     for z in (-7.97, 7.97):
         for s in (-1, 1):
-            _cable_box(p, s, min(s*.55, s*.98), max(s*.55, s*.98), .655, TOP, z-.157, z+.157, lids=1)
+            _cable_box(p, s, min(s*.55, s*.98), max(s*.55, s*.98), .655, TOP, z-.157, z+.157, lids=1, pressed=True)
             _lead(p, [(s*.55,.76,z),(s*.46,.756,z),(s*.41,.77,z),(s*.37,.82,z),
                       (s*.35,.88,z),(s*.35,.954,z)], .018)
 
@@ -400,24 +459,24 @@ def _traction(p):
     for s in (-1, 1):
         x = s * xf
         # Mesh over dark vanes. Short plinth, visible strip of light above the box.
-        _grille(p, s, x, -.776, -.279, .392, .816, pitch=.034, depth=.043, bar=.023)
+        _grille(p, s, x, -.776, -.279, .392, .816, pitch=.034, depth=.043, bar=.023, pressed=True)
         _box(p, 'uf_lid', x, x+s*.044, .354, .392, -.776, -.279)
         for z in (-.265, 1.048, 2.349):
             _extrude(p, 'uf_steel', 'z', [(x,.798),(x-s*.118,.815),(x-s*.20,.951),(x,.951)], z-.023,z+.023)
         for z in (-.750, -.326):
             _box(p, 'uf_steel', x-.014, x+.014, .80, .959, z-.017,z+.017)
         _bars(p, s, x, (-.261,1.05,2.345), .353, .81)
-        _lid(p, s, x, -.231, 1.020, .376, .790, plates=1 if s>0 else 2)
+        _lid(p, s, x, -.231, 1.020, .376, .790, plates=1 if s>0 else 2, pressed=True)
         for z in (-.187, .975):
-            _lever(p, s, x+s*.013, z, .566, vertical=True)
+            _tongue(p, s, x+s*.013, z, .566, vertical=True)
         if s > 0:
-            _lid(p, s, x, 1.08, 2.314, .376, .790, plates=2)
+            _lid(p, s, x, 1.08, 2.314, .376, .790, plates=2, pressed=True)
             for z in (1.126, 2.268):
-                _lever(p, s, x+s*.013, z, .566, vertical=True)
+                _tongue(p, s, x+s*.013, z, .566, vertical=True)
         else:
-            _lid(p, s, x, 1.08, 1.685, .376, .790, pockets=True, plates=1)
-            _lid(p, s, x, 1.701, 2.314, .376, .790, pockets=True)
-            _lid(p, s, x, 2.372, 2.527, .376, .790, levers=2)
+            _lid(p, s, x, 1.08, 1.685, .376, .790, pockets=True, plates=1, pressed=True)
+            _lid(p, s, x, 1.701, 2.314, .376, .790, pockets=True, pressed=True)
+            _lid(p, s, x, 2.372, 2.527, .376, .790, levers=2, pressed=True)
     # Service leads behind both ends, including the low loop on 1009.
     for x in (-1.083, -.96, .585, .737):
         _lead(p, [(x,.521,2.54),(x,.519,2.627),(x,.487,2.68),(x,.441,2.708),
@@ -442,11 +501,11 @@ def _compressor(p):
     x, a, b = -1.221, -3.253, -1.804
     _box(p, 'uf_light', x, -.137, .367, TOP, a, b, c=.012)
     _flange(p, x, -.137, a, b)
-    _lid(p,-1,x,a+.021,-2.548,.396,.868,mat='uf_light',levers=0,pockets=False)
+    _lid(p,-1,x,a+.021,-2.548,.396,.868,mat='uf_light',levers=0,pockets=False, pressed=True)
     for z in (-3.145,-2.63):
         _handle(p,x-.013,z,.652)
     for z in (-3.08,-2.679):
-        _lever(p,-1,x-.013,z,.442)
+        _tongue(p,-1,x-.013,z,.442)
     _box(p,'uf_light',x-.012,x,.396,.868,-2.531,b-.017,c=.003)
     for z in (-2.487,-2.18,-1.873):
         for y in (.425,.852):
@@ -459,8 +518,8 @@ def _compressor(p):
         _extrude(p, 'uf_body', 'x', [(b,y+.009),(b,y+.014),(b+.018,y+.003),(b+.018,y-.002)],
                  -1.15,-.626)
     _hangers(p,-1,x,a,b,(-3.155,-1.907))
-    _cable_box(p,-1,-1.137,-.419,.428,TOP,-4.067,-3.562,lids=1)
-    _cable_box(p,-1,-1.107,-.358,.492,TOP,-1.601,-.997,lids=1)
+    _cable_box(p,-1,-1.137,-.419,.428,TOP,-4.067,-3.562,lids=1, pressed=True)
+    _cable_box(p,-1,-1.107,-.358,.492,TOP,-1.601,-.997,lids=1, pressed=True)
     for x in (-.712,-.815,-.921):
         _lead(p, [(x,.72,-3.231),(x,.714,-3.309),(x,.684,-3.366),(x,.603,-3.422),
                   (x,.56,-3.488),(x,.596,-3.55),(x,.635,-3.604)], .021)
@@ -475,12 +534,12 @@ def _muc(p, trailing):
     _compressor(p)
     # Seven cases at the stations measured on 1017 and 1024.
     _blade(p, 4.203, .367)
-    _cable_box(p, 1, .253, 1.231,.402, TOP, 3.44,4.010,lids=1)
-    _cable_box(p, 1, .492, 1.184,.504, TOP, 2.823,3.239,lids=1)
+    _cable_box(p, 1, .253, 1.231,.402, TOP, 3.44,4.010,lids=1, pressed=True)
+    _cable_box(p, 1, .492, 1.184,.504, TOP, 2.823,3.239,lids=1, pressed=True)
     _blade(p, -1.442,.354,.232)
-    _cable_box(p, 1, .242,1.256,.393, TOP, -2.499,-1.728,lids=1)
+    _cable_box(p, 1, .242,1.256,.393, TOP, -2.499,-1.728,lids=1, pressed=True)
     _box(p, 'uf_body', .285,1.219,.356,TOP,-3.362,-2.684,c=.011)
-    _lid(p, 1, 1.219,-3.323,-2.723,.404,.845,levers=4)
+    _lid(p, 1, 1.219,-3.323,-2.723,.404,.845,levers=4, pressed=True)
     _hangers(p, 1, 1.219,-3.362,-2.684,(-3.27,-2.78))
     if not trailing:
         # Pressed vents across the lid of the forward cabinet.
@@ -488,8 +547,8 @@ def _muc(p, trailing):
             z = -3.195 + i*.057
             _box(p,'uf_dark',1.231,1.237,.558,.696,z-.014,z+.014)
             _box(p,'uf_lid',1.231,1.249,.686,.704,z-.023,z+.023)
-    _cable_box(p, 1, .185,1.219,.354,TOP,-4.180,-3.548,lids=1)
-    _cable_box(p, -1, -1.19,-.047,.492,TOP,2.867,3.39,lids=1)
+    _cable_box(p, 1, .185,1.219,.354,TOP,-4.180,-3.548,lids=1, pressed=True)
+    _cable_box(p, -1, -1.19,-.047,.492,TOP,2.867,3.39,lids=1, pressed=True)
     for x in (-.926,-.435):
         _tank(p, (x,.656,3.843), .184,.756,'z',straps=(-.24,.24),n=12)
         _lead(p, [(x,.675,3.29),(x,.678,3.395),(x,.656,3.439),(x,.656,3.536)], .014,'uf_steel')
@@ -507,7 +566,7 @@ def underfloor_motor_car(part, cab_at_plus_z=True, with_frame=True, *, trailing=
     ends = K.Part('uf_ends')
     _junctions(ends)
     if with_frame:
-        _frame(ends, -8.3, 8.2)
+        _frame(ends, -8.3, 8.2, th2100=True)
     return n + _emit(part, ends, not cab_at_plus_z)
 
 
@@ -523,16 +582,16 @@ def _tpu(p):
         for y in (.451,.562,.685,.818):
             _extrude(p,'uf_steel','x',_ngon(z,y,.012,6),x-.022,x-.016)
     for a in (.373,1.087):
-        _grille(p,-1,x,a,a+.678,.482,.870,pitch=.032,divider=True,bar=.024)
+        _grille(p,-1,x,a,a+.678,.482,.870,pitch=.032,divider=True,bar=.024, pressed=True)
     for z in (.381,1.066,1.76):
         _box(p,'uf_steel',x-.008,-.17,.38,.487,z-.010,z+.010)
-    _lid(p,-1,x,1.813,2.624,.401,.878,plates=3,pockets=False)
+    _lid(p,-1,x,1.813,2.624,.401,.878,plates=3,pockets=False, pressed=True)
     for z in (1.943,2.503):
         _handle(p,x-.013,z,.638)
     _bars(p,-1,x,(.350,1.788),.422,.86)
     _hangers(p,-1,x,-.247,2.654,(-.179,.359,1.067,1.789,2.557))
     _box(p,'uf_body',-1.166,-.109,.422,TOP,-1.831,-.355,c=.009)
-    _lid(p,-1,-1.166,-1.798,-.387,.456,.86,pockets=False,plates=1)
+    _lid(p,-1,-1.166,-1.798,-.387,.456,.86,pockets=False,plates=1, pressed=True)
     _hangers(p,-1,-1.166,-1.83,-.355,(-1.699,-.481))
     # Battery cases visible from the sea side of 1018.
     x = 1.238
@@ -542,20 +601,20 @@ def _tpu(p):
     for z in (-.247,.478):
         _box(p,'uf_steel',x-.022,x+.012,.368,.885,z-.010,z+.010)
         for y in (.481,.781):
-            _lever(p,1,x+.012,z,y)
+            _tongue(p,1,x+.012,z,y)
     for a,b in ((-.823,-.268),(-.225,.457)):
-        _lid(p,1,x,a,b,.402,.853,mat='uf_light',levers=0,pockets=False)
-    _lid(p,1,x,.509,1.201,.415,.856,mat='uf_light',plates=1,pockets=True)
-    _cable_box(p,1,.192,1.223,.398,TOP,1.326,1.897,lids=1,mat='uf_light',lidmat='uf_light')
-    _cable_box(p,1,.246,1.228,.367,TOP,2.067,2.761,lids=1)
+        _lid(p,1,x,a,b,.402,.853,mat='uf_light',levers=0,pockets=False, pressed=True)
+    _lid(p,1,x,.509,1.201,.415,.856,mat='uf_light',plates=1,pockets=True, pressed=True)
+    _cable_box(p,1,.192,1.223,.398,TOP,1.326,1.897,lids=1,mat='uf_light',lidmat='uf_light', pressed=True)
+    _cable_box(p,1,.246,1.228,.367,TOP,2.067,2.761,lids=1, pressed=True)
     _blade(p,4.003,.429)
     _blade(p,-2.152,.377,.262)
-    _cable_box(p,1,.166,1.246,.366,TOP,-3.409,-2.761,lids=1)
-    _cable_box(p,1,.282,1.112,.451,TOP,-4.072,-3.563,lids=1)
+    _cable_box(p,1,.166,1.246,.366,TOP,-3.409,-2.761,lids=1, pressed=True)
+    _cable_box(p,1,.282,1.112,.451,TOP,-4.072,-3.563,lids=1, pressed=True)
     # Air reservoirs and stowage at both ends. Supply lines to the cabinets.
     for s in (-1,1):
-        _cable_box(p,-1,-1.216,-.759,.411,TOP,s*3.755-.119,s*3.755+.119,lids=1)
-        _cable_box(p,-1,-1.15,-.81,.480,TOP,s*3.218-.173,s*3.218+.173,lids=1)
+        _cable_box(p,-1,-1.216,-.759,.411,TOP,s*3.755-.119,s*3.755+.119,lids=1, pressed=True)
+        _cable_box(p,-1,-1.15,-.81,.480,TOP,s*3.218-.173,s*3.218+.173,lids=1, pressed=True)
         _tank(p,(-.411,.675,s*3.434),.164,1.165,'z',n=12)
         _lead(p,[(-.41,.685,s*2.951),(-.41,.703,s*2.803),(-.453,.734,s*2.767),
                  (-.528,.776,s*2.753),(-.55,.828,s*2.754),(-.55,.918,s*2.754)],.017,'uf_steel')
@@ -573,7 +632,7 @@ def underfloor_trailer_pantograph(part, with_frame=True):
     _tpu(tmp)
     _junctions(tmp)
     if with_frame:
-        _frame(tmp, -8.3, 8.3)
+        _frame(tmp, -8.3, 8.3, th2100=True)
     return _emit(part, tmp, False)
 
 

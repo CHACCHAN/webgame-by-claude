@@ -30,6 +30,7 @@ import train_kit as K  # noqa: E402
 import body_n1000 as BD  # noqa: E402
 import bogie_th2100 as BG  # noqa: E402
 import coupler_n1000 as CP  # noqa: E402
+import pt7117a_n1000 as PT  # noqa: E402
 import roof_n1000 as RF  # noqa: E402
 import underfloor_n1000 as UF  # noqa: E402
 
@@ -49,7 +50,7 @@ TEX = opt('--tex')
 
 BOGIE_Z = 6.0           # bogie centres ±6.0 m (estimate, see bogie_th2100)
 COUPLER_FACE = 9.0      # the cab car's coupler face: cars 18.0 m over the couplers
-PANTOGRAPHS = ((RF.P_Z, 1), (-RF.P_Z, -1))   # Tpu: one near each end, knee towards the car end (roof_n1000)
+PANTOGRAPHS = ((PT.P_Z, 1), (-PT.P_Z, -1))   # Tpu: one near each end, knee towards the car end (pt7117a_n1000)
 # name, kind, position along the train, turned round, car number on the face
 CARS = (('car0', 'cab', 0.0, False, '001'), ('car1', 'middle', -18.0, False, None), ('car2', 'cab', -36.0, True, '008'))
 
@@ -104,8 +105,8 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
         RF.roof_details(gear, -BD.END, 8.0)
     else:
         for zc, knee in PANTOGRAPHS:
-            RF.pantograph(gear, zc, knee=knee)
-            RF.pantograph_gear(gear, zc, knee=knee)
+            PT.pantograph(gear, zc, knee=knee)
+            PT.pantograph_gear(gear, zc, knee=knee)
         RF.roof_details(gear, -BD.END, BD.END)
     count['roof'] = tris(gear) - n
     n = tris(gear)
@@ -122,7 +123,7 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
     if cab:
         CP.front_coupler(gear, COUPLER_FACE)
     if name != 'car2':      # one bar coupler per gap, carried by the car ahead
-        CP.intercar_coupler(gear, -BD.END - 0.25)
+        CP.intercar_coupler(gear, -BD.END - 0.25, jumpers=True)
     count['couplers'] = tris(gear) - n
 
     if cab:

@@ -61,7 +61,7 @@ def floor():
         if motor:
             CP.front_coupler(coupler, 9.)
         if i != 2:
-            CP.intercar_coupler(coupler, -9.)
+            CP.intercar_coupler(coupler, -9., jumpers=True)
         ends = tree(coupler.bm)
         coupler.bm.free()
         test('floor/coupler', body, ends, i)
@@ -131,7 +131,7 @@ def wheel():
 def spring():
     # A hard clamp at the end coils can turn the last wire back into
     # the previous one. Ignore only neighbours sharing a vertex.
-    mesh = BG._helix(BG.JOURNAL_X,BG.AXLE_Z+BG.SPRING_DZ,*BG.SPRING_Y,BG.SPRING_R,BG.WIRE_R,5.3,
+    mesh = BG._ground_coil(BG.JOURNAL_X,BG.AXLE_Z+BG.SPRING_DZ,*BG.SPRING_Y,BG.SPRING_R,BG.WIRE_R,5.3,
                      per_turn=BG.COIL_SEGMENTS, sides=BG.COIL_SIDES)
     mesh.verts.index_update()
     indices = [set(v.index for v in f.verts) for f in mesh.faces]
@@ -153,7 +153,7 @@ def covers():
     # the dark recessed part, independently of the mirror of car 2.
     for s in (-1,1):
         part = K.Part('side')
-        UF._lid(part,s,1.1*s,-.4,.4,.38,.82,pockets=True)
+        UF._lid(part,s,1.1*s,-.4,.4,.38,.82,pockets=True, pressed=True)
         body = tree(part.bm)
         for y,z,d in [(0.6,0,.013),(.574,.224,.015),(.574,-.224,.015),(.377,.0,.004)]:
             p,n,_,_ = body.ray_cast(K.B(1.4*s,y,z),K.B(-s,0,0))

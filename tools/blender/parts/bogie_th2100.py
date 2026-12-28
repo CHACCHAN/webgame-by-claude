@@ -224,8 +224,28 @@ def _tube(a, b, r, segs=8, caps=True):
 
 
 def _helix(cx, cz, y0, y1, R, wr, turns, per_turn=10, sides=4):
-    """a coil spring standing on y0 with closed (flat) end turns"""
-    bm = bmesh.new()
+    """Closed-end approximation used by JR bogies. Retain their proportions and tangent frame."""
+    n = int(turns * per_turn)
+    pitch = (y1 - y0 - 2 * wr) / (turns - 1.1)
+    def stations():
+        for i in range(n + 1):
+            u = turns * i / n
+            th = 2 * math.pi * u
+            y = min(max(y0 + wr + pitch * (u - 0.55), y0 + wr), y1 - wr)
+            c = Vector((cx + R * math.cos(th), y, cz + R * math.sin(th)))
+            # tangent by finite difference
+            u2 = u + 0.01
+            th2 = 2 * math.pi * u2
+            y2 = min(max(y0 + wr + pitch * (u2 - 0.55), y0 + wr), y1 - wr)
+            t = (Vector((cx + R * math.cos(th2), y2, cz + R * math.sin(th2))) - c).normalized()
+            rad = Vector((math.cos(th), 0, math.sin(th)))
+            nrm = (rad - t * rad.dot(t)).normalized()
+            yield c, t, nrm
+    return _wind(stations(), wr, sides)
+
+
+def _ground_coil(cx, cz, y0, y1, R, wr, turns, per_turn=10, sides=4):
+    """Variable-pitch journal spring with ground seats on the TH-2100."""
     n = int(turns * per_turn)
     # Pitch is tight at the ends and opens smoothly in the middle.
     # Keep successive centrelines apart by at least one wire diameter.
@@ -236,24 +256,33 @@ def _helix(cx, cz, y0, y1, R, wr, turns, per_turn=10, sides=4):
     extra = pitch - (2*wr + .001)
     assert extra >= 0
     rate = math.tau/turns
+    def stations():
+        for i in range(n + 1):
+            u = turns * i / n
+            th = math.tau*u
+            y = y0 + land + pitch*u - extra*math.sin(rate*u)/rate
+            dy = pitch - extra*math.cos(rate*u)
+            c = Vector((cx + R * math.cos(th), y, cz + R * math.sin(th)))
+            t = Vector((-R*math.tau*math.sin(th), dy, R*math.tau*math.cos(th))).normalized()
+            nrm = Vector((math.cos(th), 0, math.sin(th)))
+            yield c, t, nrm
+    return _wind(stations(), wr, sides, (y0, y1))
+
+
+def _wind(stations, wr, sides, seats=None):
+    bm = bmesh.new()
     rings = []
-    for i in range(n + 1):
-        u = turns * i / n
-        th = math.tau*u
-        y = y0 + land + pitch*u - extra*math.sin(rate*u)/rate
-        dy = pitch - extra*math.cos(rate*u)
-        c = Vector((cx + R * math.cos(th), y, cz + R * math.sin(th)))
-        t = Vector((-R*math.tau*math.sin(th), dy, R*math.tau*math.cos(th))).normalized()
-        nrm = Vector((math.cos(th), 0, math.sin(th)))
+    for c, t, nrm in stations:
         bin_ = t.cross(nrm)
         ring = []
         for k in range(sides):
             ph = 2 * math.pi * k / sides
             p = c + (nrm * math.cos(ph) + bin_ * math.sin(ph)) * wr
-            p.y = min(y1,max(y0,p.y))
+            if seats:
+                p.y = min(seats[1], max(seats[0], p.y))
             ring.append(bm.verts.new(B(*p)))
         rings.append(ring)
-    for i in range(n):
+    for i in range(len(rings) - 1):
         for k in range(sides):
             l = (k + 1) % sides
             bm.faces.new([rings[i][k], rings[i][l], rings[i + 1][l], rings[i + 1][k]])
@@ -375,7 +404,7 @@ def _axle_box(acc, za):
             copies='both')
     # coil springs
     for dz in (-SPRING_DZ, SPRING_DZ):
-        acc.put(_helix(JOURNAL_X, za + dz, SPRING_Y[0], SPRING_Y[1], SPRING_R, WIRE_R, 5.3, per_turn=COIL_SEGMENTS, sides=COIL_SIDES),
+        acc.put(_ground_coil(JOURNAL_X, za + dz, SPRING_Y[0], SPRING_Y[1], SPRING_R, WIRE_R, 5.3, per_turn=COIL_SEGMENTS, sides=COIL_SIDES),
                 'frame', sharp=95, copies='both')
 
 

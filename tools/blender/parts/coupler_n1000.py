@@ -441,7 +441,7 @@ def _electric_coupler(part, zf, Y0):
     _emit(part, pc)
 
 
-def _cross_bar(part, Y0):
+def _cross_bar(part, Y0, *, inset=False):
     st = 'cp_steel'
     ya, yb = Y0 - 0.242, Y0 - 0.152          # 0.638 … 0.728
     zb, zfr = 8.71, 8.79
@@ -456,7 +456,10 @@ def _cross_bar(part, Y0):
     # bottom corners; photo 02: faint, rising towards the middle)
     pc = _Piece()
     for s in (-1, 1):
-        pc.beam('cp_grime', (s * 0.47, Y0 - 0.534, 8.624), (s * 0.20, Y0 - 0.38, 8.36), 0.04, 0.03)
+        # E235 uses the bar at the original depth. Only the Keikyu
+        # return moved in when the apron was fitted from photographs.
+        drop, z = (.534, 8.624) if inset else (.47, 8.80)
+        pc.beam('cp_grime', (s * 0.47, Y0 - drop, z), (s * 0.20, Y0 - 0.38, 8.36), 0.04, 0.03)
     _emit(part, pc)
     pc = _Piece()
     for s in (-1, 1):
@@ -470,10 +473,10 @@ def _cross_bar(part, Y0):
             _bolt(part, xb, (ya + yb) / 2 - 0.007, zfr + 0.008)
 
 
-def _vent_box(part, xc, Y0):
+def _vent_box(part, xc, Y0, *, inset=False):
     st, cv, dk = 'cp_steel', 'cp_cover', 'cp_dark'
-    w, ya, yb = 0.125, Y0 - 0.133, Y0 + 0.068
-    zf = 8.637
+    w = .125
+    ya,yb,zf = (Y0-.133,Y0+.068,8.637) if inset else (Y0-.123,Y0+.094,8.75)
     pc = _Piece()
     pc.box('cp_grime', xc - w / 2, xc + w / 2, ya, yb, 8.40, zf, ch=0.008)
     _emit(part, pc)
@@ -508,7 +511,7 @@ def _vent_box(part, xc, Y0):
     pc.recalc = False
     _emit(part, pc)
     # oval louvre: a dark stadium with a raised rim and 6 slats
-    yc, ow, oh = Y0 - 0.028, 0.059, 0.112
+    yc, ow, oh = Y0 + (-.028 if inset else .005), 0.059, 0.112
     rr = ow / 2
     stad = []
     for k in range(9):
@@ -607,15 +610,15 @@ def front_coupler(part, z_face=9.0, y_axis=0.88, horn=0.10):
     _head(part, z_face, y_axis, horn)
     _draft_gear(part, z_face, y_axis)
     _electric_coupler(part, z_face, y_axis)
-    _cross_bar(part, y_axis)
+    _cross_bar(part, y_axis, inset=True)
     for s in (-1, 1):
-        _vent_box(part, s * 0.5104, y_axis)
+        _vent_box(part, s * 0.5104, y_axis, inset=True)
     _hoses(part, z_face, y_axis)
     return _tris(part) - t0
 
 
 # ---------------------------------------------------------------- between the cars
-def intercar_coupler(part, z_mid, y_axis=0.88):
+def intercar_coupler(part, z_mid, y_axis=0.88, *, jumpers=False):
     """the semi-permanent bar coupler between two cars, centred on z_mid; returns the triangles added"""
     t0 = _tris(part)
     Y0, zm = y_axis, z_mid
@@ -650,6 +653,8 @@ def intercar_coupler(part, z_mid, y_axis=0.88):
         pc = _Piece(angle=50)
         pc.tube('cp_rubber', _catmull(ctrl, 2), 0.02, n=8)
         _emit(part, pc)
+    if not jumpers:
+        return _tris(part) - t0
     # Lower jumper leads are outside the centre pair. Their droop and
     # unequal spans are visible on c1017a/c1018a. Carry the loops on
     # the same car as the coupler to keep the pair together on curves.
@@ -688,7 +693,7 @@ def _harness():
 
     p = K.Part('coupler')
     nf = front_coupler(p)
-    ni = intercar_coupler(p, -9.0)
+    ni = intercar_coupler(p, -9.0, jumpers=True)
     print('TRIS front', nf, 'intercar', ni)
     p.build(root, m.mats)
 
