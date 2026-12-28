@@ -8,8 +8,9 @@ import json
 import sys
 from functools import lru_cache
 from pathlib import Path
+from statistics import median
 
-from PIL import Image, ImageDraw, ImageFont, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageFont, ImageOps, ImageStat
 
 TOOLS = Path(__file__).resolve().parent
 ROOT = TOOLS.parents[3]
@@ -102,8 +103,27 @@ def glow_pixels(root):
                 print('51007 lamp: no pixels reached threshold', key)
 
 
+def compare_pixels(images):
+    # Preserve all originals. Compare the whole frame after a common
+    # JPEG 1/8 decode to make a large difference easy to find for review.
+    # Values in 8-bit display codes, not a material or exposure measurement.
+    for folder in ('game-before', 'webgl2', 'ultra', 'aligned'):
+        errors = []
+        for (kind, route, file), image in images.items():
+            if folder != kind:
+                continue
+            target = images['game-after', route, file]
+            error = ImageStat.Stat(ImageChops.difference(target, image)).mean[0]
+            errors.append((error, route, file))
+        errors.sort()
+        print('luma MAE vs medium', folder, len(errors), 'p50', round(median(e[0] for e in errors), 3),
+              'p95', round(errors[(len(errors)*95-1)//100][0], 3),
+              'worst', [(round(e, 3), r, f) for e, r, f in errors[-3:]])
+
+
 def verify(root):
     downloads = {}
+    images = {}
     for route, (_, asset) in LINES.items():
         gold = None
         for folder, api, quality in [('game-before', 'webgpu', 'medium'), ('game-after', 'webgpu', 'medium'),
@@ -134,6 +154,12 @@ def verify(root):
                 assert digest(file) == p['sha256'], file
                 with Image.open(file) as im:
                     assert im.size == (1920, 1080), file
+                    im.draft('RGB', (240, 135))
+                    thumb = im.convert('L').resize((240, 135), Image.Resampling.BOX)
+                    lo, hi = thumb.getextrema()
+                    assert hi > lo, ('constant frame', file)
+                    kind = 'aligned' if name.startswith('aligned-') else folder
+                    images[kind, route, name.removeprefix('aligned-')] = thumb
                 assert len(p['camera']) == 16 and len(p['cars']) == 3
                 assert all(len(m) == 16 for m in p['cars'])
                 name = name.removeprefix('aligned-')
@@ -146,6 +172,8 @@ def verify(root):
                 for key in ('phase', 'tod', 's', 'speed', 'fov', 'cars', 'lightLevel', 'interiors'):
                     assert p.get(key) == gold[name].get(key), (file, key)
             print(folder, route, shots['tris'], len(frames), 'hashes and positions matched')
+    assert len(images) == 810
+    compare_pixels(images)
     for name in ['game-after','ultra','webgl2']:
         assert downloads[name] == downloads['game-after']
     for name, files in downloads.items():
@@ -200,6 +228,7 @@ def game_sheet(root):
     for name, title, stem in [
             ('3', '30000系 東上線　走行時の先頭', 'motion-4'),
             ('3', '30000系 東上線　貫通扉とワイパー', 'dawn-screen'),
+            ('3', '30000系 東上線　夜間の戸当たりと室内灯', 'night-door'),
             ('3i', '30000系 伊勢崎線　電気連結器と鋼枠', 'dawn-coupler'),
             ('3i', '30000系 伊勢崎線　車間の幌と渡り線', 'dawn-gap'),
             ('5', '50000型 東上線　前面と乗務員室', 'dawn-head'),
