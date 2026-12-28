@@ -113,7 +113,7 @@ SIGNS = os.path.join(_TEXTURES, 'tozai')
 # one livery (the K sets); kept as a dict like e231_body's so the assembly can read its flags
 LIVERIES = {
     'tozai': dict(top=(TOP_BAND[0], TOP_BAND[1], SKY), waist=((1.765, 1.865, BLUE, 0.40), (1.465, 1.765, SKY, 0.42)),
-                  front_bands=((1.485, 1.611, BLUE), (1.234, 1.485, SKY)), crew_door=True, signs='tozai',
+                  front_bands=((1.508, 1.637, BLUE), (1.264, 1.508, SKY)), crew_door=True, signs='tozai',
                   electric_coupler=False, corner_boxes=False),
 }
 LIVERY = LIVERIES['tozai']
@@ -672,7 +672,7 @@ def paint_side(kind, number_img=None, w=4096, h=512):
 
 
 FRONT_BAND_X = 1.325                             # the bands' half width (the corner pillars stay silver)
-LAMP_UNIT = (0.93, 1.439, 0.62, 0.254, 0.035)    # centre |x|, y, w, h, r (black bezel)
+LAMP_UNIT = (.933, 1.439, .615, .277, .035)    # centre |x|, y, w, h, r (black bezel)
 HEAD = (0.800, 1.439, 0.205, 0.175)              # |x|, y, w, h (lens window)
 TAIL = (1.085, 1.439, 0.205, 0.175)
 LEDS = (('led_runno', -0.86, 3.255, 0.46, 0.17), ('led_dest', 0.02, 3.325, 0.80, 0.19))   # key, x, y, w, h
@@ -720,22 +720,6 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
     jw = jh * jr.shape[1] / jr.shape[0]
     samp, inside = BD._sample(jr, X, V, jx - jw / 2, jx + jw / 2, jy - jh / 2, jy + jh / 2)
     cv.paint(samp[..., 3] * inside, jcol, 0.35, 0.0)
-    # the lamp units: black bezels across the bands, head lamp inside, tail lamp outside
-    ux, uy, uw, uh, ur = LAMP_UNIT
-    for s in (-1, 1):
-        sdu = SRR(X, V, s * ux, uy, uw, uh, ur)
-        cv.paint(cv.cover(sdu, aa), (0.035, 0.035, 0.04), 0.2, 0.0)
-        cv.paint(cv.cover(np.abs(sdu + 0.004) - 0.003, aa) * 0.6, (0.20, 0.20, 0.22), 0.3, 0.3)
-        for (lx, lyc, lw_, lh_), col in ((HEAD, (0.09, 0.09, 0.09)), (TAIL, (0.13, 0.03, 0.035))):
-            sdl = SRR(X, V, s * lx, lyc, lw_ + 0.02, lh_ + 0.02, 0.03)
-            cv.paint(cv.cover(sdl, aa), (0.06, 0.06, 0.065), 0.3, 0.0)
-            sdl = SRR(X, V, s * lx, lyc, lw_, lh_, 0.025)
-            cv.paint(cv.cover(sdl, aa), col, 0.12, 0.0)
-        # the four screws at the tail lens's corners
-        for dx in (-1, 1):
-            for dy in (-1, 1):
-                sdc = np.hypot(X - s * (TAIL[0] + dx * (TAIL[2] / 2 + 0.018)), V - (uy + dy * (TAIL[3] / 2 - 0.01))) - 0.008
-                cv.paint(cv.cover(sdc, aa) * 0.8, (0.30, 0.30, 0.32), 0.3, 0.8)
     # the lip: a bright edge on top, a shadow under it; the bumper strip a lighter grey with the coupler's gap
     _line(cv, X, V, y=LIP + 0.004, w=0.008, colour=(0.95, 0.95, 0.95), alpha=0.7, rough=0.2)
     _line(cv, X, V, y=LIP - 0.012, w=0.012, colour=(0.38, 0.38, 0.40), alpha=0.6)
@@ -912,97 +896,8 @@ def atlas_uvs(part, car):
 # ---------------------------------------------------------------- the cab's fittings
 
 
-def _on_face(x, y, lift):
-    return (x, y, face_z(x, y) + lift)
-
-
-def _quad_on_face(part, mat, x0, x1, y0, y1, uv, lift, nx=4, ny=2):
-    u0, v0, u1, v1 = uv
-    for j in range(ny):
-        for i in range(nx):
-            xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
-            ya, yb = y0 + (y1 - y0) * j / ny, y0 + (y1 - y0) * (j + 1) / ny
-            pts = [_on_face(xa, ya, lift), _on_face(xb, ya, lift), _on_face(xb, yb, lift), _on_face(xa, yb, lift)]
-
-            def uv_(x, y):
-                return (u0 + (u1 - u0) * (x - x0) / (x1 - x0), v0 + (v1 - v0) * (y - y0) / (y1 - y0))
-            part.face_uv(pts, mat, [uv_(xa, ya), uv_(xb, ya), uv_(xb, yb), uv_(xa, yb)], out=(0, 0.2, 1))
-
-
-def _round_rect_on_face(part, mat, cx, cy, w, h, r, lift, seg=4):
-    ring_ = []
-    for qx, qy, a in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
-        ox, oy = cx + qx * (w / 2 - r), cy + qy * (h / 2 - r)
-        for k in range(seg + 1):
-            t = math.radians(a + 90.0 * k / seg)
-            ring_.append(_on_face(ox + r * math.cos(t), oy + r * math.sin(t), lift))
-    c = _on_face(cx, cy, lift)
-    for a, b in zip(ring_, ring_[1:] + ring_[:1]):
-        part.face_uv([c, a, b], mat, [(0, 0)] * 3, out=(0, 0.2, 1))
-
-
-def _lens(part, mat, cx, cy, w, h, r, depth, lift_rim):
-    """a lamp lens sunk `depth` behind a rim at `lift_rim` (a short tube of side faces + the lens)"""
-    ring_out, ring_in = [], []
-    seg = 3
-    for qx, qy, a in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
-        ox, oy = cx + qx * (w / 2 - r), cy + qy * (h / 2 - r)
-        for k in range(seg + 1):
-            t = math.radians(a + 90.0 * k / seg)
-            px, py = ox + r * math.cos(t), oy + r * math.sin(t)
-            ring_out.append(_on_face(px, py, lift_rim))
-            ring_in.append(_on_face(px, py, lift_rim - depth))
-    nn = len(ring_out)
-    for k in range(nn):
-        a, b = ring_out[k], ring_out[(k + 1) % nn]
-        c, d = ring_in[(k + 1) % nn], ring_in[k]
-        mid = Vector([(a[q] + b[q]) / 2 for q in range(3)])
-        part.face_uv([a, b, c, d], P + 'black', [(0, 0)] * 4, smooth=False, out=mid - Vector((cx, cy, mid.z + 0.5)))
-    c = _on_face(cx, cy, lift_rim - depth)
-    for k in range(nn):
-        part.face_uv([c, ring_in[k], ring_in[(k + 1) % nn]], mat, [(0, 0)] * 3, smooth=False, out=(0, 0.1, 1))
-
-
 def cab_fittings(part, boxes):
-    """front displays behind the glass, the lamp units' bezels and lenses, wipers"""
-    jr_cab.Cab(part, sys.modules[__name__], 'tozai').front()
-    for key, cx, cy, w, h in LEDS:
-        if key in boxes:
-            _quad_on_face(part, P + 'led', cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2, boxes[key], 0.002)
-    ux, uy, uw, uh, ur = LAMP_UNIT
-    for s in (-1, 1):
-        # the unit's bezel stands a little proud of the face: a rounded rim round the two lens windows
-        _bezel(part, s * ux, uy, uw, uh, ur, 0.012)
-        hx, hy, hw, hh = HEAD
-        _lens(part, P + 'lamp', s * hx, hy, hw - 0.02, hh - 0.02, 0.02, 0.006, 0.012)
-        tx, ty, tw, th = TAIL
-        _lens(part, P + 'tail', s * tx, ty, tw - 0.02, th - 0.02, 0.02, 0.006, 0.012)
-
-
-def _bezel(part, cx, cy, w, h, r, lift, seg=3):
-    """a flat rounded-rectangle rim `lift` off the face (its outer wall down to the face), open in the middle (the
-    lens windows are painted on the face and their lenses are geometry)"""
-    def outline(ww, hh, rr):
-        pts = []
-        for qx, qy, a0 in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
-            ox, oy = cx + qx * (ww / 2 - rr), cy + qy * (hh / 2 - rr)
-            for k in range(seg + 1):
-                t = math.radians(a0 + 90.0 * k / seg)
-                pts.append((ox + rr * math.cos(t), oy + rr * math.sin(t)))
-        return pts
-    o = outline(w, h, r)
-    i = outline(w - 0.03, h - 0.03, max(0.005, r - 0.015))
-    n = len(o)
-    for k in range(n):
-        a, b = o[k], o[(k + 1) % n]
-        c, d = i[(k + 1) % n], i[k]
-        top = [_on_face(*a, lift), _on_face(*b, lift), _on_face(*c, lift), _on_face(*d, lift)]
-        part.face_uv(top, P + 'black', [(0, 0)] * 4, smooth=False, out=(0, 0.1, 1))
-        wall = [_on_face(*a, 0.0), _on_face(*b, 0.0), _on_face(*b, lift), _on_face(*a, lift)]
-        mid = Vector([(a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy, 0.0])
-        part.face_uv(wall, P + 'black', [(0, 0)] * 4, smooth=False, out=mid)
-        wall = [_on_face(*d, lift), _on_face(*c, lift), _on_face(*c, 0.0), _on_face(*d, 0.0)]
-        part.face_uv(wall, P + 'black', [(0, 0)] * 4, smooth=False, out=-mid)
+    jr_cab.Cab(part, sys.modules[__name__], 'tozai').front(boxes)
 
 
 def side_fittings(part, boxes, kind):

@@ -90,6 +90,10 @@ LIVERIES = {
     ),
 }
 
+LEDS = (('led_type', -.826, 3.244, .380, .158), ('led_dest', -.042, 3.297, .817, .203))
+LAMP_UNIT = (.470, 1.081, 1.31, 1.587)
+HEAD = (.670, 1.450, .190, .130)
+TAIL = (.910, 1.450, .161, .126)
 SET_PLATE = (-.936, 2.946, .215, .112)
 SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'jr209')
 
@@ -534,19 +538,13 @@ def paint_face(body, variant='boso', w=2048, h=1440):
     jr_cab.visor(cv)
     jr_cab.number(cv, variant == 'nambu')
 
-    # Line colour band INSIDE the black mask (y = 1.56..1.84, |x| <= 1.12)
+    # The 209 carries the line colours inside the black mask.
     in_band = np.abs(X) - 1.210
     for y0, y1, col in liv['front']:
         cv.paint(cv.cover(np.maximum(np.maximum(y0 - V, V - y1), in_band), aa), col, 0.28, 0.04)
     # Official-proportion white JR mark on right side of the colour band
     _paint_jr_mark(cv, X, V, .846, 1.655, .127, (0.95, 0.96, 0.97), aa)
 
-    # Recessed metallic-rimmed lamp pockets (x = ±(0.55..1.03), y = 1.27..1.47)
-    for s in (-1, 1):
-        ax0, ax1 = sorted((s * 0.55, s * 1.03))
-        sd_pod = _rr(X, V, ax0, ax1, 1.27, 1.47, 0.025)
-        cv.paint(cv.cover(sd_pod, aa), (0.04, 0.045, 0.055), 0.28, 0.25)
-        cv.paint(cv.cover(np.abs(sd_pod) - 0.008, aa), (0.28, 0.30, 0.32), 0.32, 0.50)
     return cv
 
 
@@ -623,43 +621,9 @@ def build(part, kind):
     Body(kind).build(part)
 
 
-def _on_face(x, y, lift):
-    return (x, y, face_z(x, y) + lift)
-
-
-def _quad_on_face(part, mat, x0, x1, y0, y1, uv, lift, nx=4, ny=2):
-    u0, v0, u1, v1 = uv
-    for j in range(ny):
-        for i in range(nx):
-            xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
-            ya, yb = y0 + (y1 - y0) * j / ny, y0 + (y1 - y0) * (j + 1) / ny
-            pts = [_on_face(xa, ya, lift), _on_face(xb, ya, lift), _on_face(xb, yb, lift), _on_face(xa, yb, lift)]
-            uvs = [(u0 + (u1 - u0) * (p[0] - x0) / (x1 - x0), v0 + (v1 - v0) * (p[1] - y0) / (y1 - y0)) for p in pts]
-            part.face_uv(pts, mat, uvs, out=(0, 0.2, 1))
-
-
-def _fan_on_face(part, mat, outline, lift):
-    cx = sum(p[0] for p in outline) / len(outline)
-    cy = sum(p[1] for p in outline) / len(outline)
-    c = _on_face(cx, cy, lift)
-    n = len(outline)
-    for k in range(n):
-        a, b = outline[k], outline[(k + 1) % n]
-        part.face_uv([c, _on_face(*a, lift), _on_face(*b, lift)], mat, [(0, 0)] * 3, smooth=False, out=(0, 0.1, 1))
-
-
 def cab_fittings(part, boxes, variant='boso'):
     liv = LIVERIES[variant]
-    jr_cab.Cab(part, sys.modules[__name__], '209').front()
-    if 'led_type' in boxes:
-        _quad_on_face(part, 'j9_led', -1.037, -.657, 3.154, 3.314, boxes['led_type'], 0.005)
-    if 'led_dest' in boxes:
-        _quad_on_face(part, 'j9_led', -.482, .378, 3.181, 3.391, boxes['led_dest'], 0.005)
-    for s in (-1, 1):
-        hx0, hx1 = sorted((s * 0.60, s * 0.79))
-        tx0, tx1 = sorted((s * 0.83, s * 0.99))
-        _fan_on_face(part, 'j9_head', _rr_outline(hx0, hx1, 1.31, 1.43, 0.014), 0.010)
-        _fan_on_face(part, 'j9_tail', _rr_outline(tx0, tx1, 1.31, 1.43, 0.014), 0.010)
+    jr_cab.Cab(part, sys.modules[__name__], '209').front(boxes)
 
     # Sculpted strengthened V-skirt with trapezoid center coupler notch & angled outer bottom bevels
     sk_mat = liv['skirt_mat']

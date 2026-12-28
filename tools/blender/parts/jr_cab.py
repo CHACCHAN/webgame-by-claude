@@ -94,6 +94,10 @@ def materials(m, prefix):
     glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .343
     glass.surface_render_method = 'BLENDED'
     glass.use_backface_culling = True
+    cover = m.add(prefix+'cover', '#798e9a', roughness=.058)
+    cover.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .128
+    cover.surface_render_method = 'BLENDED'
+    cover.use_backface_culling = True
     # Light mineral-grey partition and the roll-up screen, seen through tinted glass.
     m.add(prefix+'cab_panel', '#969d9d', metallic=.08, roughness=.57)
 
@@ -416,12 +420,17 @@ class Cab:
         for x in (-1.234, 1.234):
             box('black', x-.021, x+.021, sill-.03, crown+.010, 9.572, 9.614)
 
-    def front(self):
+    def front(self, boxes):
         self.gasket()
         for rect in LIGHTS[self.shape]:
             self.pane(rect)
         self.cabin()
         self.fittings()
+        self.lamps()
+        for key, cx, cy, w, h in self.bd.LEDS:
+            if key in boxes:
+                self.panel('black', in_box(cx, cy, w+.027, h+.022), .0035, nx=10)
+                self.panel('led', in_box(cx, cy, w, h), .006, boxes[key], nx=10)
 
     def wiper(self, pivot, arm, tip):
         """Parked position. Two links pin to the middle of a sprung blade.
@@ -506,3 +515,115 @@ class Cab:
         self.panel('frame', (-1.236, -.602, 2.180, 2.194), .017, 12)
         for x in (-1.22, -.597, -.446, 1.203):
             self.part.cylinder(self.p+'sill', self.point(x, 1.874, .006), .006, .010, axis='z', segments=8)
+
+    def rim(self, cx, cy, width, height, radius, profile, *, circle=False, steps=4, cap=None):
+        """A component stamped out of the same doubly curved face sheet.
+        Each successive ring can roll forward or return into the housing.
+        """
+        def contour(inset, lift):
+            if circle:
+                return [self.point(cx+(radius-inset)*math.cos(t),
+                                   cy+(radius-inset)*math.sin(t), lift)
+                        for t in seq(0, math.tau, 24)[:-1]]
+            corners = ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270))
+            row = []
+            r = max(.002, radius-inset)
+            for sx, sy, start in corners:
+                x = cx+sx*(width/2-inset-r)
+                y = cy+sy*(height/2-inset-r)
+                for t in seq(start, start+90, steps):
+                    angle = math.radians(t)
+                    row.append(self.point(x+r*math.cos(angle), y+r*math.sin(angle), lift))
+                if sy == sx:
+                    row.extend(self.point(a, y+sy*r, lift) for a in seq(x, 2*cx-x, 5)[1:-1])
+            return row
+
+        a = None
+        for inset, lift, mat in profile:
+            b = contour(inset, lift)
+            if a is not None:
+                for i, curr in enumerate(a):
+                    x, y = ((curr[j]+a[i-1][j])/2-c for j, c in enumerate((cx, cy)))
+                    side = (lift-last)/max(.0001, abs(inset-previous))
+                    size = max(.001, math.hypot(x, y))
+                    sheet(self.part, [a[i-1], curr, b[i], b[i-1]],
+                          self.p+mat, (x/size*side, y/size*side, 1), smooth=True)
+            a, previous, last = b, inset, lift
+        if cap:
+            mat, lift = cap
+            c = self.point(cx, cy, lift)
+            for i in range(len(a)):
+                sheet(self.part, [a[i-1], a[i], c], self.p+mat)
+
+    def optic(self, x, y, w, h, head, circle=False):
+        material = ('head' if self.shape == '209' else 'lamp') if head else 'tail'
+        # Draw the reflector and each lens at the bottom of the bezel.
+        # The front glass is a second surface, independent of the pigment.
+        r = w/2 if circle else .024 if head else .013
+        surround = 'chrome' if head or self.shape == 'kinkou' else 'frame'
+        self.rim(x, y, w, h, r, (
+            (-.013, .0025, None), (-.012, .016, 'black'),
+            (-.004, .017, surround), (.0, .008, 'frame'),
+            (.008, .011, material), (.021, .014, material),
+        ), circle=circle, cap=(material, .0165))
+        if circle:
+            self.rim(x, y, .144, .144, .072, (
+                (.0, -.001, None), (.004, .013, 'frame'), (.011, .017, 'black'),
+                (.017, .016, 'chrome'), (.018, .005, 'black'),
+            ), circle=True)
+            self.rim(x, y, .124, .124, .062,
+                     ((0., .018, None), (.008, .021, 'cover')),
+                     circle=True, cap=('cover', .025))
+            return
+        for sign in (-1, 1):
+            a, b = x+sign*(w/2+.007), y-h/2
+            self.part.beam(self.p+'sill', self.point(a, b+.019, .018),
+                           self.point(a, b+h-.019, .018), .0025, .0035)
+        # Axial flutes catch light along one edge of the lens.
+        for edge in (-1, 1):
+            for i in range(5):
+                a = x+(i-2)*.017
+                b = y+edge*(h/2-.010)
+                self.part.beam(self.p+'sill', self.point(a-.004, b, .012),
+                               self.point(a+.004, b, .012), .002, .002)
+
+    def lamps(self):
+        """Twin rectangular lights at waist level, except for the
+        suburban cab with high-mounted round main-beams."""
+        part, p, point = self.part, self.p, self.point
+        high = self.shape == 'kinkou'
+        if self.shape == 'tozai':
+            ux, uy, uw, uh, r = self.bd.LAMP_UNIT
+        else:
+            x0, x1, y0, y1 = self.bd.LAMP_UNIT
+            ux, uy, uw, uh = (x0+x1)/2, (y0+y1)/2, x1-x0, y1-y0
+            r = .029
+        for sign in (-1, 1):
+            x, y = sign*ux, uy
+            self.rim(x, y, uw, uh, r, (
+                (.000, -.005, None), (.004, .018, 'black'), (.009, .024, 'frame'),
+                (.019, .025, 'black'), (.022, .027, 'frame'), (.028, .027, 'black'),
+                (.036, .002, 'frame'),
+            ), cap=('black', .003))
+            for dx in (-1, 1):
+                for dy in (-1, 1):
+                    a = x + dx*(uw/2-.014)
+                    b = y + dy*(uh/2-.044)
+                    for radius, depth, h, material in ((.0078, .025, .005, 'jamb'),
+                                                       (.0039, .028, .003, 'black')):
+                        part.cylinder(p+material, point(a, b, depth), radius, h, axis='z', segments=8)
+            if high:
+                hx, hy, d = self.bd.HEAD
+                self.optic(sign*hx, hy, d, d, True, circle=True)
+                self.rim(x, y, .453, .168, .014, (
+                    (0., .005, None), (.007, .012, 'sill'),
+                    (.013, .008, 'chrome'), (.018, .0055, 'jamb'),
+                ), cap=('frame', .006))
+            else:
+                hx, hy, w, h = self.bd.HEAD
+                self.optic(sign*hx, hy, w, h, True)
+            tx, ty, w, h = self.bd.TAIL
+            self.optic(sign*tx, ty, w, h, False)
+            self.rim(x, y, uw, uh, r,
+                     ((.026, .025, None), (.037, .026, 'cover')),
+                     cap=('cover', .028))

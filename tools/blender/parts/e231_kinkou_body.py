@@ -697,7 +697,7 @@ def paint_side(kind, w=4096, h=512):
 
 
 LAMP_PANEL = (1.295, 1.205, 1.48, 0.06)        # half width, y0, y1, r
-LAMP_UNIT = (0.61, 1.215, 1.225, 1.46)         # |x| from, to; y0, y1
+LAMP_UNIT = (.609, 1.220, 1.211, 1.466)         # |x| from, to; y0, y1
 HEAD = (0.92, 3.325, 0.080)                    # |x|, y, lens diameter (round; dark housing 0.13)
 TAIL = (0.92, 1.335, 0.200, 0.115)             # |x|, y, w, h
 LEDS = (('led_dest', 0.0, 3.325, 0.78, 0.195), ('led_runno', -0.94, 2.29, 0.42, 0.12))   # key, x, y, w, h
@@ -765,16 +765,6 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
     sd = SRR(X, V, 0.0, (ly0 + ly1) / 2, 2 * lw, ly1 - ly0, lr)
     cv.paint(cv.cover(sd + 0.004, aa), (0.30, 0.30, 0.31), 0.3, 0.6)
     cv.paint(cv.cover(sd + 0.012, aa), (0.025, 0.025, 0.028), 0.15, 0.0)
-    ux0, ux1, uy0, uy1 = LAMP_UNIT
-    tx, ty, tw, th = TAIL
-    for s in (-1, 1):
-        sdu = SRR(X, V, s * (ux0 + ux1) / 2, (uy0 + uy1) / 2, ux1 - ux0, uy1 - uy0, 0.02)
-        cv.paint(cv.cover(np.abs(sdu) - 0.009, aa), (0.24, 0.24, 0.25), 0.3, 0.8)    # the unit's bezel
-        cv.paint(cv.cover(sdu + 0.012, aa), (0.07, 0.07, 0.075), 0.1, 0.0)         # its dark cover glass
-        sdr = SRR(X, V, s * (tx - 0.02), ty, 0.44, 0.17, 0.02)
-        cv.paint(cv.cover(sdr, aa), (0.33, 0.33, 0.34), 0.2, 0.9)                    # the reflector housing behind it
-        cv.paint(cv.cover(np.abs(sdr) - 0.004, aa), (0.10, 0.10, 0.11), 0.3, 0.3)
-        cv.paint(cv.cover(SRR(X, V, s * tx, ty, tw + 0.03, th + 0.03, 0.015), aa), (0.30, 0.30, 0.31), 0.25, 1.0)
     # the lower face: a crease where the FRP turns under, the ledge is geometry
     _line(cv, X, V, y=1.115, w=0.010, lo=-LEDGE[4] - 0.02, hi=LEDGE[4] + 0.02, colour=(0.14, 0.14, 0.15), alpha=0.85, aa=aa)
     return cv, X
@@ -931,48 +921,6 @@ def atlas_uvs(part, car):
 # ---------------------------------------------------------------- the cab's fittings
 
 
-def _on_face(x, y, lift):
-    return (x, y, surface_z(x, y) + lift)
-
-
-def _quad_on_face(part, mat, x0, x1, y0, y1, uv, lift, nx=4, ny=2):
-    u0, v0, u1, v1 = uv
-    for j in range(ny):
-        for i in range(nx):
-            xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
-            ya, yb = y0 + (y1 - y0) * j / ny, y0 + (y1 - y0) * (j + 1) / ny
-            pts = [_on_face(xa, ya, lift), _on_face(xb, ya, lift), _on_face(xb, yb, lift), _on_face(xa, yb, lift)]
-
-            def uv_(x, y):
-                return (u0 + (u1 - u0) * (x - x0) / (x1 - x0), v0 + (v1 - v0) * (y - y0) / (y1 - y0))
-            part.face_uv(pts, mat, [uv_(xa, ya), uv_(xb, ya), uv_(xb, yb), uv_(xa, yb)], out=(0, 0.2, 1))
-
-
-def _lens(part, mat, cx, cy, w, h, r, depth, lift_rim, seg=3):
-    """a lamp lens sunk `depth` behind a rim at `lift_rim` (a short tube of side faces + the lens); w = h = 2r: round"""
-    ring_out, ring_in = [], []
-    for qx, qy, a in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
-        ox, oy = cx + qx * (w / 2 - r), cy + qy * (h / 2 - r)
-        for k in range(seg + 1):
-            t = math.radians(a + 90.0 * k / seg)
-            px, py = ox + r * math.cos(t), oy + r * math.sin(t)
-            ring_out.append(_on_face(px, py, lift_rim))
-            ring_in.append(_on_face(px, py, lift_rim - depth))
-    nn = len(ring_out)
-    for k in range(nn):
-        a, b = ring_out[k], ring_out[(k + 1) % nn]
-        c, d = ring_in[(k + 1) % nn], ring_in[k]
-        if (Vector(a) - Vector(b)).length < 1e-6:
-            continue
-        mid = Vector([(a[q] + b[q]) / 2 for q in range(3)])
-        part.face_uv([a, b, c, d], P + 'black', [(0, 0)] * 4, smooth=False, out=mid - Vector((cx, cy, mid.z + 0.5)))
-    c = _on_face(cx, cy, lift_rim - depth)
-    for k in range(nn):
-        if (Vector(ring_in[k]) - Vector(ring_in[(k + 1) % nn])).length < 1e-6:
-            continue
-        part.face_uv([c, ring_in[k], ring_in[(k + 1) % nn]], mat, [(0, 0)] * 3, smooth=False, out=(0, 0.1, 1))
-
-
 def _ledge(part):
     """the FRP's bottom ledge: a bumper strip standing out from the lower face on each side of the coupler notch, its
     ends rounded off (photo S-13: |x| 0.325 … 1.27, y 0.975 … 1.10)"""
@@ -999,16 +947,7 @@ def _ledge(part):
 
 
 def cab_fittings(part, boxes):
-    """front displays behind the glass, head and tail lamp lenses, wipers, the bottom ledge"""
-    jr_cab.Cab(part, sys.modules[__name__], 'kinkou').front()
-    for key, cx, cy, w, h in LEDS:
-        if key in boxes:
-            _quad_on_face(part, P + 'led', cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2, boxes[key], 0.002)
-    hx, hy, hd = HEAD
-    tx, ty, tw, th = TAIL
-    for s in (-1, 1):
-        _lens(part, P + 'lamp', s * hx, hy, hd, hd, hd / 2 - 1e-4, 0.008, 0.012, seg=5)
-        _lens(part, P + 'tail', s * tx, ty, tw, th, 0.016, 0.008, 0.012)
+    jr_cab.Cab(part, sys.modules[__name__], 'kinkou').front(boxes)
     _ledge(part)
 
 

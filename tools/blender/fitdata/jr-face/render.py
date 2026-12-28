@@ -101,7 +101,10 @@ scene = bpy.context.scene
 scene.render.threads_mode = 'FIXED'
 scene.render.threads = 4
 # Match the outward/inward faces of the glass as drawn by the game.
-if (glass := bpy.data.materials.get(prefix+'cab_glass')) and glass.use_backface_culling:
+for suffix in ('cab_glass', 'cover'):
+    glass = bpy.data.materials.get(prefix+suffix)
+    if not glass or not glass.use_backface_culling:
+        continue
     nt = glass.node_tree
     alpha = nt.nodes['Principled BSDF'].inputs['Alpha']
     mask = nt.nodes.new('ShaderNodeMath')

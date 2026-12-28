@@ -695,11 +695,10 @@ def paint_side(kind, number_img=None, w=4096, h=512):
 
 FRONT_BAND = (1.530, 1.845)
 LAMP_PANEL = (1.38, 1.212, 1.521, 0.10)          # half width, y0, y1, r
-LAMP_UNIT = (0.63, 1.24, 1.245, 1.49)       # |x| from, to; y0, y1
+LAMP_UNIT = (.634, 1.243, 1.238, 1.497)       # |x| from, to; y0, y1
 HEAD = (0.790, 1.367, 0.200, 0.160)            # |x|, y, w, h (lens)
 TAIL = (1.050, 1.367, 0.190, 0.150)
-LEDS = (('led_runno', -0.87, 0.42, 0.17), ('led_dest', 0.0, 0.78, 0.20))
-LED_Y = 3.326
+LEDS = (('led_runno', -.864, 3.326, .442, .166), ('led_dest', 0., 3.326, .773, .199))
 SET_PLATE = (-0.948, 2.977, 0.225, 0.123)           # behind the glass: centre x, y, w, h
 
 
@@ -749,15 +748,6 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
     sd = SRR(X, V, 0.0, (ly0 + ly1) / 2, 2 * lw, ly1 - ly0, lr)
     cv.paint(cv.cover(sd + 0.006, aa), (0.20, 0.20, 0.21), 0.35, 0.3)
     cv.paint(cv.cover(sd + 0.016, aa), (0.035, 0.035, 0.038), 0.18, 0.0)
-    ux0, ux1, uy0, uy1 = LAMP_UNIT
-    for s in (-1, 1):
-        sdu = SRR(X, V, s * (ux0 + ux1) / 2, (uy0 + uy1) / 2, ux1 - ux0, uy1 - uy0, 0.03)
-        cv.paint(cv.cover(np.abs(sdu) - 0.008, aa), (0.30, 0.30, 0.31), 0.3, 0.8)    # the unit's bezel
-        for (lx, lyc, lw_, lh_), col in ((HEAD, (0.10, 0.10, 0.10)), (TAIL, (0.16, 0.035, 0.04))):
-            sdl = SRR(X, V, s * lx, lyc, lw_ + 0.02, lh_ + 0.02, 0.025)
-            cv.paint(cv.cover(sdl, aa), (0.06, 0.06, 0.065), 0.3, 0.0)
-            sdl = SRR(X, V, s * lx, lyc, lw_, lh_, 0.02)
-            cv.paint(cv.cover(sdl, aa), col, 0.12, 0.0)
     # the lower face: a crease line where the FRP turns under, the small boxes are geometry
     _line(cv, X, V, y=1.157, w=0.006, colour=(0.42, 0.42, 0.43), alpha=0.7)
     _line(cv, X, V, y=1.150, w=0.004, colour=(0.90, 0.90, 0.90), alpha=0.5, rough=0.2)
@@ -935,68 +925,8 @@ def atlas_uvs(part, car):
 # ---------------------------------------------------------------- the cab's fittings
 
 
-def _on_face(x, y, lift):
-    return (x, y, face_z(x, y) + lift)
-
-
-def _quad_on_face(part, mat, x0, x1, y0, y1, uv, lift, nx=4, ny=2):
-    u0, v0, u1, v1 = uv
-    for j in range(ny):
-        for i in range(nx):
-            xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
-            ya, yb = y0 + (y1 - y0) * j / ny, y0 + (y1 - y0) * (j + 1) / ny
-            pts = [_on_face(xa, ya, lift), _on_face(xb, ya, lift), _on_face(xb, yb, lift), _on_face(xa, yb, lift)]
-
-            def uv_(x, y):
-                return (u0 + (u1 - u0) * (x - x0) / (x1 - x0), v0 + (v1 - v0) * (y - y0) / (y1 - y0))
-            part.face_uv(pts, mat, [uv_(xa, ya), uv_(xb, ya), uv_(xb, yb), uv_(xa, yb)], out=(0, 0.2, 1))
-
-
-def _round_rect_on_face(part, mat, cx, cy, w, h, r, lift, seg=4):
-    ring_ = []
-    for qx, qy, a in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
-        ox, oy = cx + qx * (w / 2 - r), cy + qy * (h / 2 - r)
-        for k in range(seg + 1):
-            t = math.radians(a + 90.0 * k / seg)
-            ring_.append(_on_face(ox + r * math.cos(t), oy + r * math.sin(t), lift))
-    c = _on_face(cx, cy, lift)
-    for a, b in zip(ring_, ring_[1:] + ring_[:1]):
-        part.face_uv([c, a, b], mat, [(0, 0)] * 3, out=(0, 0.2, 1))
-
-
-def _lens(part, mat, cx, cy, w, h, r, depth, lift_rim):
-    """a lamp lens sunk `depth` behind a rim at `lift_rim` (a short tube of side faces + the lens)"""
-    ring_out, ring_in = [], []
-    seg = 3
-    for qx, qy, a in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
-        ox, oy = cx + qx * (w / 2 - r), cy + qy * (h / 2 - r)
-        for k in range(seg + 1):
-            t = math.radians(a + 90.0 * k / seg)
-            px, py = ox + r * math.cos(t), oy + r * math.sin(t)
-            ring_out.append(_on_face(px, py, lift_rim))
-            ring_in.append(_on_face(px, py, lift_rim - depth))
-    nn = len(ring_out)
-    for k in range(nn):
-        a, b = ring_out[k], ring_out[(k + 1) % nn]
-        c, d = ring_in[(k + 1) % nn], ring_in[k]
-        mid = Vector([(a[q] + b[q]) / 2 for q in range(3)])
-        part.face_uv([a, b, c, d], P + 'black', [(0, 0)] * 4, smooth=False, out=mid - Vector((cx, cy, mid.z + 0.5)))
-    c = _on_face(cx, cy, lift_rim - depth)
-    for k in range(nn):
-        part.face_uv([c, ring_in[k], ring_in[(k + 1) % nn]], mat, [(0, 0)] * 3, smooth=False, out=(0, 0.1, 1))
-
-
 def cab_fittings(part, boxes):
-    """front displays behind the glass, head and tail lamp lenses, wipers, the small boxes at the lower corners"""
-    jr_cab.Cab(part, sys.modules[__name__], 'low').front()
-    for key, cx, w, h in LEDS:
-        if key in boxes:
-            _quad_on_face(part, P + 'led', cx - w / 2, cx + w / 2, LED_Y - h / 2, LED_Y + h / 2, boxes[key], 0.002)
-    for s in (-1, 1):
-        hx, hy, hw, hh = HEAD
-        _lens(part, P + 'lamp', s * hx, hy, hw - 0.02, hh - 0.02, 0.018, 0.010, 0.016)
-        tx, ty, tw, th = TAIL
-        _lens(part, P + 'tail', s * tx, ty, tw - 0.02, th - 0.02, 0.018, 0.010, 0.016)
+    jr_cab.Cab(part, sys.modules[__name__], 'low').front(boxes)
 
 
 def side_fittings(part, boxes, kind):
