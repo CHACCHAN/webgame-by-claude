@@ -5159,3 +5159,9 @@ Abolished `CLAUDE.md` and merged its entire body verbatim into `AGENTS.md` (pres
 - オーナーの追加依頼で v3.9.0 起点の `astra/shinjuku`。まず東口広場と歌舞伎町の4本の通り。写真は形と比を読むためだけに使う。外部の画素はゲームにも資料画像にも入れない。
 - `docs/realism/views/entrances.json` に13視点。既存の `city-look.cjs` に任意の `CLOCK`（秒、街の時計）と `SWIFTSHADER=1` を加えた。後者は新宿から読み、近景と遠景が揃ってから撮る。実機のコストを名乗れないので `COST` と `PASSES` はこのモードで拒む。実際のブラウザと視点の確認は次。
 - 比較は API を止めた preview で `CLOCK=1798099792 VIEWS=@../docs/realism/views/entrances.json W=1280 H=720 QUALITY=medium TOD=night,dawn SWIFTSHADER=1 node tools/city-look.cjs <記録先>`。撮り始めは `ONLY=east,ichiban`。実 GPU で確認する場合は `SWIFTSHADER` を外す。
+
+## 2026-12-28　Astra　靖国通りの入口4か所、造形の初稿
+
+- 一番街の柱間10.50 mとさくら通りの9.50 mは今の街の値を維持。正面写真から読むと、一番街の中央の名板の幅は柱間の約半分、2本の赤い帯の幅はそれぞれ約5%。中央に5.23 mをとり、手前側を上へ、奥側を下へ曲げ、一方の帯では柱の途中まで3列の球を並べた。
+- さくら通りは扇形の2段の名板と色のついた小窓。セントラルロードは左右のL字灯、東通りは吊り下げ灯と袖看板。後者は資料が少なく細部は推定。両方とも中央で空が見える。写真のキャラクターやロゴは使わず、既存の自作の通り名を表示する。寸法・撮影資料は確認後に `docs/SHINJUKU.md` にまとめる。
+- `entrances.ts` の金物と `Visions.ts` の文字を同じ座標から組み立て、`visions.webp` の既存の文字を切り出し配色。街のタイルのデータや配信画像は変更なし。初稿時点で `git diff --check` のみ。既存版の駅東口の試し撮りは手前に面が重なったので、比較用の位置は取り直す。

@@ -3,7 +3,8 @@
 // their walls and the gates' posts off the carriageway); what they show is our own (`tools/city/visions.cjs`). The
 // workers build the steel and the light on the street (`addLandmarks`), `Visions.ts` draws the pictures. DOM-free.
 import type { StreetOut } from './street';
-import { STUFF, paint, type Paint, type V3 } from './mesh';
+import { STUFF, paint, type Paint } from './mesh';
+import { entrance } from './entrances';
 
 /** a screen on a wall: its middle on the wall's face (m, heights as surveyed), its size, the way it looks */
 export interface Screen {
@@ -27,11 +28,7 @@ export interface Gate {
   half: number;
   nx: number;
   nz: number;
-  /** its cells in the picture (`SIGN_CELLS`): the name over the street, the boxes on the posts */
-  sign: number;
-  post: number;
-  steel: string;
-  light: string;
+  style: 'ichiban' | 'sakura' | 'central' | 'azuma';
 }
 export interface Landmarks {
   screens: Screen[];
@@ -50,10 +47,10 @@ const SHINJUKU: Landmarks = {
     { name: '高田馬場駅前', x: -506.4, y: 39.5, z: -1432.7, w: 13, h: 7.3, nx: 0.335, nz: -0.942, film: 5 },
   ],
   gates: [
-    { name: '歌舞伎町一番街', x: -813.4, y: 32.87, z: 679.8, half: 5.25, nx: -0.289, nz: 0.957, sign: 0, post: 4, steel: '#7e1417', light: '#ffb43c' },
-    { name: 'さくら通り', x: -694, y: 32.94, z: 714.9, half: 4.75, nx: -0.363, nz: 0.932, sign: 1, post: 5, steel: '#c9b8bd', light: '#ff6fa8' },
-    { name: '東通り', x: -648.7, y: 32.97, z: 727.8, half: 3.75, nx: -0.363, nz: 0.932, sign: 2, post: 5, steel: '#24473a', light: '#7dffb0' },
-    { name: 'セントラルロード', x: -766.9, y: 32.72, z: 690, half: 3.95, nx: -0.291, nz: 0.957, sign: 3, post: 4, steel: '#20304e', light: '#68b4ff' },
+    { name: '歌舞伎町一番街', x: -813.4, y: 32.87, z: 679.8, half: 5.25, nx: -0.289, nz: 0.957, style: 'ichiban' },
+    { name: 'さくら通り', x: -694, y: 32.94, z: 714.9, half: 4.75, nx: -0.363, nz: 0.932, style: 'sakura' },
+    { name: '東通り', x: -648.7, y: 32.97, z: 727.8, half: 3.75, nx: -0.363, nz: 0.932, style: 'azuma' },
+    { name: 'セントラルロード', x: -766.9, y: 32.72, z: 690, half: 3.95, nx: -0.291, nz: 0.957, style: 'central' },
   ],
 };
 const NONE: Landmarks = { screens: [], gates: [] };
@@ -65,11 +62,11 @@ export const FILM_CELL = { w: 682 / 2048, h: 384 / 1024 }, SIGN_CELL = { w: 682 
 /** the mean light of the films (linear), for what falls on the street */
 const MEAN = [0.24, 0.16, 0.12];
 
-/** how far a screen's face stands before its wall; a gate's: the free height under it, its sign, its posts */
+/** how far a screen's face stands before its wall; the clear height over the carriageway */
 export const SCREEN_OUT = 0.66;
-export const GATE = { clear: 5.3, sign: 1.55, deep: 0.36, post: 0.42, box: { w: 0.4, h: 2.13, foot: 2.35 } } as const;
+export const GATE = { clear: 5.3 } as const;
 
-const STEEL = paint('#4b5054', STUFF.metal), DARK = paint('#15171a', STUFF.paint), PLINTH = paint('#8d8a83', STUFF.stone);
+const STEEL = paint('#4b5054', STUFF.metal), DARK = paint('#15171a', STUFF.paint);
 
 /** Into the tile whose corner is at (x0, z0): its steel, its posts and its light. */
 export function addLandmarks(out: StreetOut, glows: number[], marks: Landmarks, x0: number, z0: number, size: number, over: (x: number, z: number) => number) {
@@ -93,42 +90,7 @@ export function addLandmarks(out: StreetOut, glows: number[], marks: Landmarks, 
     const [gx, gz] = at(0, SCREEN_OUT), lit = s.w * s.h * 1.6;
     glows.push(gx, gz, s.nx, s.nz, s.w / 2, Math.max(4, s.y - over(x + s.nx * 6, z + s.nz * 6)), MEAN[0] * lit, MEAN[1] * lit, MEAN[2] * lit, s.y, s.h / 2, MEAN[0] * 2.4, MEAN[1] * 2.4, MEAN[2] * 2.4, 1);
   }
-  for (const g of marks.gates) {
-    if (!here(g)) continue;
-    const x = g.x - x0, z = g.z - z0, rx = g.nz, rz = -g.nx, steel = paint(g.steel, STUFF.paint), light = paint(g.light, STUFF.board, 0.85), white: Paint = [1, 0.9, 0.7, STUFF.board];
-    const box = (u: number, o: number, y0: number, y1: number, w: number, d: number, c: Paint, faces = 63) => out.tall.box(x + rx * u + g.nx * o, z + rz * u + g.nz * o, y0, y1, w, d, rx, rz, c, faces);
-    const p = (u: number, y: number, o: number): V3 => [x + rx * u + g.nx * o, y, z + rz * u + g.nz * o];
-    const foot = g.y + GATE.clear, head = foot + GATE.sign, wide = g.half - GATE.post / 2 - 0.1;
-    for (const e of [-1, 1]) {
-      const u = e * g.half, px = x + rx * u, pz = z + rz * u, y = over(px, pz);
-      box(u, 0, y - 0.3, y + 0.42, GATE.post + 0.24, GATE.post + 0.24, PLINTH, 31), box(u, 0, y + 0.42, head + 0.35, GATE.post, GATE.post, steel, 31);
-      // a ball of light on top; the box with a name on both faces of the post
-      out.tall.tube(px, pz, head + 0.35, head + 0.5, 0.16, 0.16, 10, steel), out.tall.tube(px, pz, head + 0.5, head + 0.92, 0.2, 0.2, 12, white);
-      for (const o of [-1, 1]) box(u, o * (GATE.post / 2 + 0.07), g.y + GATE.box.foot, g.y + GATE.box.foot + GATE.box.h, GATE.box.w + 0.06, 0.14, DARK);
-      out.posts.push(px, pz, 0.36, head + 0.9 - y);
-    }
-    // the beam: two chords with the sign between them, and over it a bow of tubes
-    for (const y of [foot - 0.16, head]) box(0, 0, y, y + 0.16, 2 * g.half, 0.24, steel);
-    box(0, 0, foot, head, 2 * wide, GATE.deep - 0.02, DARK, 15);
-    for (const o of [-1, 1]) {
-      const f = o * (GATE.deep / 2 + 0.05);
-      for (const y of [foot - 0.1, head + 0.05]) box(0, o * 0.15, y, y + 0.05, 2 * g.half - 0.5, 0.05, light);
-      // bulbs along the sign's foot and head
-      for (let k = 0, n = Math.round(wide / 0.24); k <= n; k++) for (const y of [foot + 0.03, head - 0.09]) box((k / n - 0.5) * 2 * (wide - 0.06), f, y, y + 0.06, 0.06, 0.05, white, o > 0 ? 8 + 16 : 4 + 16);
-    }
-    const rise = 0.95, N = 14, bow = (t: number) => head + 0.16 + rise * (1 - (2 * t - 1) ** 2);
-    for (let k = 0; k < N; k++) {
-      const a = k / N, b = (k + 1) / N, ua = (a - 0.5) * 2 * (g.half - 0.2), ub = (b - 0.5) * 2 * (g.half - 0.2), ya = bow(a), yb = bow(b);
-      for (const [y, t, c] of [[0, 0.12, steel], [0.12, 0.055, light]] as [number, number, Paint][]) for (const o of [-1, 1]) {
-        const q = o * (c === steel ? 0.12 : 0.05), l = [p(ua, ya + y, q), p(ub, yb + y, q), p(ub, yb + y + t, q), p(ua, ya + y + t, q)];
-        o > 0 ? out.tall.quad(l[0], l[1], l[2], l[3], c) : out.tall.quad(l[1], l[0], l[3], l[2], c);
-      }
-      out.tall.quad(p(ua, ya + 0.175, 0.12), p(ub, yb + 0.175, 0.12), p(ub, yb + 0.175, -0.12), p(ua, ya + 0.175, -0.12), light), out.tall.quad(p(ub, yb, 0.12), p(ua, ya, 0.12), p(ua, ya, -0.12), p(ub, yb, -0.12), steel);
-      if (k) box(ua, 0, head + 0.16, ya + 0.02, 0.07, 0.1, steel, 15);
-    }
-    const c = light, lit = wide * GATE.sign * 0.9;
-    for (const o of [-1, 1]) glows.push(x + g.nx * o * 0.3, z + g.nz * o * 0.3, g.nx * o, g.nz * o, wide, GATE.clear + 0.8, (c[0] * 0.6 + 0.25) * lit, (c[1] * 0.6 + 0.25) * lit, (c[2] * 0.6 + 0.25) * lit, foot + GATE.sign / 2, GATE.sign / 2, c[0] * 1.3 + 0.55, c[1] * 1.3 + 0.55, c[2] * 1.3 + 0.55, 1);
-  }
+  for (const g of marks.gates) if (here(g)) entrance(g, out, glows, x0, z0, over);
 }
 
 /** does a screen hang on this wall (a line in the tile's metres with its way out)? Nothing else is hung there then. */
