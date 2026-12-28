@@ -104,6 +104,46 @@ class Mesh:
         return self.pts
 
 
+def arm_crossings(data, ends, rear):
+    """On p78 the blade joint is hidden in a reflection. Keep the
+    original error above, and independently compare where the driven
+    arm crosses the bottom bead in the image, in all eight views.
+    """
+    # Pixel centres, same display coordinates as survey.py. On p78
+    # retain the original pick. Do not use them to reposition the arm.
+    marks = {'c00': (574, 409), 'c01': (525, 444), 'c02': (517, 477),
+             'r002': (438, 393), 'r005': (777, 405), 'r104': (1163, 432),
+             'p78': (372, 343), 'p173': (445, 431)}
+    errors = []
+    for key, mark in marks.items():
+        i = int(key in rear)
+        c = S.cameras[key]
+        v = np.asarray(data[i]['after']['t9_black'])
+        # Centres of the four edges at each internal bend of the arm.
+        # The passenger-side arm, rubber blade and secondary link are
+        # distinct parts. Use only the right-hand primary link here.
+        points = [ends[i]['crank']]
+        for t in (.25, .5, .75):
+            xy = np.array([.907, 1.901])*(1-t)+np.array([.464, 2.221])*t
+            vs = v[np.linalg.norm(v[:, :2]-xy, axis=1)<.023]
+            assert len(vs) >= 4 and np.ptp(vs[:, 2]) < .045
+            points.append((vs.min(axis=0)+vs.max(axis=0))*.5)
+        points.append(ends[i]['blade'])
+        p = c.project(np.array(points))
+        a, b = c.project(np.asarray([ends[i]['glass3'], ends[i]['glass4']]))
+        hits = []
+        for q, r in zip(p, p[1:]):
+            t, u = np.linalg.solve(np.column_stack((r-q, a-b)), a-q)
+            if 0 <= t <= 1 and 0 <= u <= 1:
+                hits.append(q+t*(r-q))
+        assert len(hits) == 1
+        obs = np.array(S.clicks.native(key, mark)[:2])
+        error = np.linalg.norm(obs-hits[0])*c.mm()*.1
+        errors.append(error)
+        print('arm at sill', key, 'image px', (hits[0]-obs).round(2), 'cm', round(error, 2))
+    print('arm at sill RMS', round(np.sqrt(np.mean(np.square(errors))), 2))
+
+
 def report(directory, family):
     data = json.loads((directory / f'tobu{family}0000.glb.json').read_text())
     ends = [Mesh(family, d['after']).place() for d in data]
@@ -127,6 +167,8 @@ def report(directory, family):
               'max', round(max(group_err),2))
         errors.extend(group_err)
     print('all', len(errors), 'RMS', round(np.sqrt(np.mean(np.square(errors))),2))
+    if family == 9:
+        arm_crossings(data, ends, rear)
     print('RMS per point')
     for name, values in sorted(detail.items()):
         print(name, round(np.sqrt(np.mean(np.square(values))),2), ends[0][name].round(4))

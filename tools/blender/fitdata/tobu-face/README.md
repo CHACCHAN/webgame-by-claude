@@ -64,3 +64,74 @@ p78 と p173 は低い位置からの広角で、遠い扉ほど細く不鮮明�
   r002・005・104の中央の白い灯具は片側10粒、c00・01・02では内側4粒、外側の尾灯は各4粒と読んだ。
 - r007・009・011 を車間、扉の色、車号の位置の参考にした。各車1か所のフリースペース横の客扉のみ水色。
   表示の文字とマークは既存の自作素材を使う。窓枠の厚みや奥行き、連結器の背後の構造は推定。
+
+## 圧縮後の車体
+
+`ccfc99f6` の屋根と妻面を出発点に、`parts/tobu89_cab.py` で正面の傾斜と横方向のふくらみ、穴の縁と窓枠、
+内外2面の窓、運転台、LEDとワイパーを組み、`tobu89_pilot.py` で排障器と機器、
+`tobu89_side.py` と `tobu89_paint.py` でドア・側窓・帯・ほろ・渡り線を構成。
+先頭向きの車両に81501・91003、反対に85501・90003を使う。80000系の先頭車で記念表示を使わない。
+連結面は10.47、先頭車どうしの台車中心間の距離は40 mのまま。3両に省略したときの実車の中間車の選択と見えない配管は推定。
+
+### 形状検査
+
+CPUゲートを通し、`models` の `frontend` から実行。実機ブラウザとは別の時間に行う。
+`D=/webgame-by-claude/.devcontainer/data`。あらかじめ `D/base` に `ccfc99f6` の `frontend` と
+`tools/blender`、`D/stock` に屋根改修前 `3efc3496` の `frontend/public/models/trains` を同じ階層で取り出す。
+
+```sh
+Q=../tools/blender/fitdata/tobu-face
+node tools/blender-models.cjs trains tobu80000 tobu90000
+node "$Q/check.cjs" "$D/base/frontend/public/models/trains" public/models/trains \
+  "$D/stock/frontend/public/models/trains" "$D/points"
+```
+
+`fit` のルートで `"$PY" tools/blender/fitdata/tobu-face/measure.py .devcontainer/data/points`。
+正面の目地、窓の角、レンズ、アームや排障器などを圧縮解除後の頂点から選び、各画像のカメラで投影する。
+`survey.py` の仮座標に対する距離は用いない。中心を読む部品は付近の頂点の範囲の中点で近似。
+
+|車両|三角形|バイト|最多材質／両|推定用RMS|比較用RMS|全体RMS cm相当|
+|---|---:|---:|---:|---:|---:|---:|
+|80000|160,383|3,191,924|29|1.62|1.78|1.71|
+|90000|157,514|3,246,188|30|3.50|3.91|3.71|
+
+- ガラスの光軸方向の厚みは12.61～13.35 mm。水平な平行光線で車体正面、縁、側面の指定範囲の抜けを検査。
+  内部全体の水密性は調べていない。屋根と合わせて三角形・容量それぞれ屋根着手前の1.5倍以内。
+- b08で上端が7.07、p173で裾のへこみが13.98、p78でワイパーの継ぎ目が25.91 cm相当ずれる。
+  p78の元の測点は架線柱の映り込みと窓下辺の付近。アームとブレードの継ぎ目の対応点とは断定できない。
+  元の値はそのまま残し、窓下辺との交点の投影を別に記録する。後者で測点や車体を合わせ直さない。
+
+### 同一視点での比較
+
+`models` の `frontend` で `R="$D/review"` とし、上の `Q` を使う。旧画像は `--src "$D/base/tools/blender"` を付け
+`"$R/before/$i"` に描画。正面写真からは車端の向きも反映し、側面4枚はそのカメラを使って視野を移す。
+
+```sh
+common=head,front34,screen,blade,lamp,lower,rear,wings,interior,crew,cab,gap,step,windows,jumper,corner,roof,prow,flank
+for i in 8 9
+do
+  case "$i" in
+    8) views=b00,b01,b02,b03,b04,b05,b06,b08,sb04,sb06 ;;
+    9) views=c00,c01,c02,p78,p173,r002,r005,r104,sc00,sr002 ;;
+  esac
+  blender -t 4 -b --factory-startup --python-exit-code 1 -P "$Q/render.py" -- \
+    --series "$i" --size 1440x810 --samples 16 --dir "$R/after/$i" --shots "$views,$common"
+done
+```
+
+`gpu` の `frontend` で、両ビルドのプレビューを順番に4173番（`API_PROXY=http://127.0.0.1:9`）で開く。
+旧版では `node "$Q/game.cjs" "$R/game-before" "$D/base/frontend/public/models/trains"`。
+改修版は次の通り。
+
+```sh
+QUALITY=medium node "$Q/game.cjs" "$R/game-after"
+QUALITY=ultra node "$Q/game.cjs" "$R/ultra"
+QUALITY=medium QUERY='?webgl=1' node "$Q/game.cjs" "$R/webgl2"
+export TRAINS=tobu80000,tobu90000 QUALITY=medium W=1600 H=900
+node tools/train-poses.cjs "$R/poses-webgpu"
+QUERY='?webgl=1' node tools/train-poses.cjs "$R/poses-webgl2"
+```
+
+`models` で `python3 -I "$Q/review.py" "$R"` を実行すると、画像と配信GLBのハッシュ、カメラ、時刻と3両の姿勢を比較し、
+確認用のHTMLとシートを作る。表示テストはブラウザ用コンテナの `node "$Q/check-review.cjs" "$R"`。
+写真を含む出力は全て作業ツリーの除外領域内にとどめる。共有用はゲーム画像だけの `game.jpg`。
