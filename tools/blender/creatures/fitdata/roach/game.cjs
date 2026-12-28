@@ -14,6 +14,12 @@ function place(view) {
   if (view === 'road') {
     g.update = () => {};
     g.autoDrive = false;
+    // Start the creature's distance-driven gait at the same instant on both
+    // graphics backends. Tick the countdown and the race with a fixed step.
+    const step = Object.getPrototypeOf(g).update.bind(g);
+    g.countdownT = .025;
+    for (let i = 0; i < 3; i++) step(1 / 60);
+    if (g.phase !== 'racing') throw Error(g.phase);
     // Clear the last substep and the previous camera's zoom. A wall-clock
     // remainder of 1/120 s moves the visual up to 15 cm at this speed.
     g.accumulator = 0;
@@ -26,7 +32,6 @@ function place(view) {
     sim.resetOnTrack(2270, 0, 18);
     g.player.proj.index = -1;
     g.chase.reset();
-    const step = Object.getPrototypeOf(g).update.bind(g);
     for (let i = 0; i < 12; i++) step(1 / 60);
   }
   visual.root.updateMatrixWorld(true);
@@ -106,12 +111,17 @@ async function capture(browser, backend) {
     assert.equal(renderer.name, backend);
     assert.deepEqual(renderer.size, [1280, 720]);
     assert(!/swiftshader|llvmpipe/i.test(renderer.device), 'software fallback');
-    await page.evaluate(() => window.__game.startRace({mode: 'time_attack', carId: 'roach'}));
+    await page.evaluate(() => {
+      const g = window.__game;
+      const live = g.update.bind(g);
+      g.update = dt => {
+        if (g.phase !== 'countdown' && g.phase !== 'racing') live(dt);
+      };
+      g.startRace({mode: 'time_attack', carId: 'roach'});
+    });
     await page.waitForFunction(() => {
       const g = window.__game;
-      if (g.player?.sim.spec.id !== 'roach') return false;
-      g.countdownT = Math.min(g.countdownT, .01);
-      return g.phase === 'racing';
+      return g.player?.sim.spec.id === 'roach' && g.phase === 'countdown';
     }, null, {timeout: 180000});
     assert(loaded, 'Missing delivery GLB');
     const states = {};
