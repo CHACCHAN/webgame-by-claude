@@ -97,6 +97,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           }
         }
         g.spy = { from: up(f), at: up(a) };
+        if (swift && o.on && g.city.stream.progress(f[0], f[2], radius)[0]) await g.city.gather(f[0], f[2], radius);
         if (o.car) {
           g.startRoam({ carId: g.player.sim.spec.id, color: g.player.visual.color, at: { x: o.car[0], z: o.car[1], heading: o.car[2], y: o.car[3] } });
           g.city.physics.round([{ x: o.car[0], z: o.car[1] }]);
@@ -107,7 +108,13 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
         await frames(swift ? 4 : 50);
         if (swift && g.city.stream.progress(f[0], f[2], radius)[0]) throw Error('Missing tiles at the camera');
         const out = { at: [Math.round(f[0]), Math.round(f[2])], near: g.city.stream.near.size, far: g.city.stream.far.size, lamps: g.city.lamps.list.length, reach: Math.round(g.city.lamps.reach), draws: g.renderer.info.render.drawCalls, triangles: g.renderer.info.render.triangles, errors: g.city.stream.stats.errors, worst: Math.round(g.city.stream.stats.worst) };
-        if (swift) Object.assign(out, { detail: g.quality.surfaceDetail, size: [g.renderer.domElement.width, g.renderer.domElement.height] });
+        if (swift || hold) {
+          if (g.camera.position.distanceTo(g.spy.from) > 0.005 || g.phase !== 'roam') throw Error('Camera missed the requested view');
+          Object.assign(out, {
+            detail: g.quality.surfaceDetail, size: [g.renderer.domElement.width, g.renderer.domElement.height],
+            hour: g.timeOfDay, view: g.camera.matrixWorld.elements.map((n) => +n.toFixed(6)), fov: g.camera.fov,
+          });
+        }
         if (o.car?.[3] !== undefined) out.vehicleY = +g.player.sim.position.y.toFixed(2);
         if (cost) {
           const t = performance.now();
@@ -116,6 +123,8 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
         }
         return out;
       }, [from, at, opt, COST, software, clock !== null]);
+      if (software && (info.hour !== tod || info.detail !== ['low', 'medium', 'high', 'ultra'].indexOf(settings.quality)))
+        throw Error('Incorrect town preset or hour');
       const file = path.join(OUT, `${tod}-${label}.jpg`);
       await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
       console.log(tod, label, JSON.stringify(info));

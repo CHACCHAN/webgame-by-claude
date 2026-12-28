@@ -18,6 +18,8 @@ import { buildNear, latticeAt } from '../../src/game/city/build';
 import { CityPhysics } from '../../src/game/city/CityPhysics';
 import type { CityStream, Near } from '../../src/game/city/CityStream';
 import { KIND, PER, SHEET, TILE, decodeRoads, decodeSheet, type Roads, type Sheet } from '../../src/game/city/format';
+import { withStations } from '../../src/game/city/stations';
+import { landmarksOf } from '../../src/game/city/landmarks';
 import { SHINJUKU } from '../../src/game/city/shinjuku';
 import { Track } from '../../src/game/track/Track';
 import { CAR_SPECS, type CarId } from '../../src/game/vehicle/carSpecs';
@@ -26,6 +28,8 @@ import { VehicleSim, emptyInput } from '../../src/game/vehicle/VehicleSim';
 
 const opt = (n: string, d: string) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
 const PACK = opt('pack', path.join(path.dirname(fileURLToPath(import.meta.url)), '../../public/city/shinjuku'));
+// The posts of the four entrances are placed in the worker, not in the .bin files.
+const boards = { guides: [], plates: [], marks: landmarksOf(PACK) };
 const cars = (process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'hayate,r34,e231,type10,roach').split(',') as CarId[];
 
 /** the streamer's part the physics needs, with the tiles built here */
@@ -37,7 +41,7 @@ class Tiles {
     let s = this.sheets.get(name);
     if (s === undefined) {
       try {
-        s = decodeSheet(gunzipSync(readFileSync(`${PACK}/${name}.bin`)));
+        s = withStations(decodeSheet(gunzipSync(readFileSync(`${PACK}/${name}.bin`))));
       } catch {
         s = null;
       }
@@ -61,7 +65,7 @@ class Tiles {
     for (let j = Math.floor((z - r) / TILE); j <= Math.floor((z + r) / TILE); j++) for (let i = Math.floor((x - r) / TILE); i <= Math.floor((x + r) / TILE); i++) {
       const si = Math.floor(i / PER), sj = Math.floor(j / PER), k = (j - sj * PER) * PER + (i - si * PER), name = `${si}_${sj}`, key = `${name}_${k}`;
       if (this.near.has(key)) continue;
-      const s = this.sheet(name), data = s && buildNear(s, k, () => 0.3);
+      const s = this.sheet(name), data = s && buildNear(s, k, () => 0.3, undefined, boards);
       if (!data) continue;
       const t = { key, x: i * TILE, z: j * TILE, sheet: name, k, data } as unknown as Near;
       this.near.set(key, t);

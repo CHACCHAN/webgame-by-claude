@@ -64,7 +64,7 @@ const MEAN = [0.24, 0.16, 0.12];
 
 /** how far a screen's face stands before its wall; the clear height over the carriageway */
 export const SCREEN_OUT = 0.66;
-export const GATE = { clear: 5.3 } as const;
+export const GATE = { clear: 5.25 } as const;
 
 const STEEL = paint('#4b5054', STUFF.metal), DARK = paint('#15171a', STUFF.paint);
 

@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import * as THREE from 'three';
+import { Visions } from '../city/Visions';
 import { describe, expect, it } from 'vitest';
 import { RASTER, buildNear, rasterOf } from '../city/build';
 import { KIND, PER, SHEET, TILE, decodeSheet, type Sheet } from '../city/format';
@@ -42,6 +44,83 @@ describe('the great signs of the town', () => {
     }
     expect(sum).toEqual({ posts: 2 * marks.gates.length, glows: marks.screens.length + 2 * marks.gates.length });
     expect(build(0, 0)).toEqual({ faces: 0, posts: 0, glows: 0 });
+  });
+
+  it('keeps the actual steel clear of traffic and the two open entrances clear to the sky', () => {
+    for (const g of marks.gates) {
+      const out = { tall: new Solids(), posts: [] as number[] } as StreetOut;
+      const build = () => addLandmarks(out, [], { screens: [], gates: [g] }, g.x - 40, g.z - 68, TILE, () => g.y);
+      build();
+      const { attributes, index } = out.tall.buffers(), p = attributes.position.array;
+      expect(index.length / 3, g.name).toBeLessThan(4000);
+      expect(out.posts).toHaveLength(8);
+      for (const s of [-1, 1]) {
+        const i = s === 1 ? 4 : 0;
+        expect(out.posts[i]).toBeCloseTo(40 + g.nz * s * g.half);
+        expect(out.posts[i + 1]).toBeCloseTo(68 - g.nx * s * g.half);
+        expect(out.posts[i + 2]).toBe(0.36);
+      }
+      let low = Infinity, gap = Infinity, area = Infinity;
+      for (let t = 0; t < index.length; t += 3) {
+        const a = index[t] * 3, b = index[t + 1] * 3, c = index[t + 2] * 3;
+        const v = (k: number) => new THREE.Vector3().fromArray(p, k);
+        area = Math.min(area, v(b).sub(v(a)).cross(v(c).sub(v(a))).length());
+        const u = (k: number) => (p[k] - 40) * g.nz - (p[k + 2] - 68) * g.nx;
+        const left = Math.min(u(a), u(b), u(c)), right = Math.max(u(a), u(b), u(c));
+        gap = Math.min(gap, Math.max(0, left, -right));
+        if (left < g.half - 0.65 && right > -g.half + 0.65)
+          low = Math.min(low, p[a + 1] - g.y, p[b + 1] - g.y, p[c + 1] - g.y);
+      }
+      expect(area, g.name).toBeGreaterThan(1e-7);
+      expect(low, g.name).toBeGreaterThanOrEqual(GATE.clear);
+      const open = g.style === 'azuma' || g.style === 'central';
+      expect(gap > 2, g.name).toBe(open);
+    }
+  });
+
+  it('keeps the words on both faces of the metalwork and the four letters in reading order', () => {
+    const map = new THREE.Texture(), mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    for (const g of marks.gates) {
+      const own = { screens: [], gates: [g] };
+      const out = { tall: new Solids(), posts: [] as number[] } as StreetOut;
+      addLandmarks(out, [], own, g.x, g.z, TILE, () => g.y);
+      const { attributes, index } = out.tall.buffers();
+      const shape = new THREE.BufferGeometry();
+      shape.setAttribute('position', new THREE.BufferAttribute(attributes.position.array, 3));
+      shape.setIndex(new THREE.BufferAttribute(index, 1));
+      const steel = new THREE.Mesh(shape, mat), signs = new Visions(own, map);
+      const { position, normal, uv, cell } = signs.mesh!.geometry.attributes;
+      expect(position.count, g.name).toBeGreaterThan(0);
+      const crown: number[][] = [[], []];
+      for (let i = 0; i < position.count; i += 4) {
+        const n = new THREE.Vector3().fromBufferAttribute(normal, i).normalize();
+        const point = (k: number) => new THREE.Vector3().fromBufferAttribute(position, i + k).sub(new THREE.Vector3(g.x, 0, g.z));
+        const center = point(0).lerp(point(2), 0.5);
+        const forward = point(1).sub(point(0)).cross(point(2).sub(point(0))).normalize();
+        expect(n.dot(forward), g.name).toBeGreaterThan(0.999);
+        const depth = new THREE.Raycaster(center.clone().addScaledVector(n, 0.6), n.clone().negate()).intersectObject(steel)[0]?.distance;
+        expect(depth, g.name).toBeGreaterThan(0.602);
+        expect(depth, g.name).toBeLessThan(0.632);
+        for (let j = i; j < i + 4; j++) {
+          expect(cell.getX(j)).toBe(1);
+          for (const q of [uv.getX(j), uv.getY(j)]) {
+            expect(q, g.name).toBeGreaterThanOrEqual(0);
+            expect(q, g.name).toBeLessThanOrEqual(1);
+          }
+        }
+        if (g.style === 'sakura' && cell.getY(i) === 4) crown[Number(n.z > 0)].push(uv.getX(i));
+      }
+      if (g.style === 'sakura') {
+        expect(crown[1]).toHaveLength(4);
+        expect(crown[1]).toEqual([...crown[1]].sort((a, b) => a - b));
+        expect(crown[1]).toEqual(crown[0].reverse());
+      }
+      expect(signs.mesh!.geometry.groups).toHaveLength(0);
+      shape.dispose();
+      signs.dispose();
+    }
+    mat.dispose();
+    map.dispose();
   });
 
   it.runIf(there)('hang flat on a wall that is as wide and as high as they are', () => {
