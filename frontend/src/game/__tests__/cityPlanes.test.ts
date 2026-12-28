@@ -3,7 +3,9 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear, type NearTile } from '../city/build';
 import { PER, SHEET, TILE, decodeSheet } from '../city/format';
-import { STUFF, type Buffers } from '../city/mesh';
+import { STUFF, Solids, type Buffers } from '../city/mesh';
+import { landmarksOf } from '../city/landmarks';
+import { screenFrame } from '../city/visionScreenFrame';
 import { MARK } from '../city/paving';
 
 const PACK = `${process.cwd()}/public/city/shinjuku`;
@@ -98,5 +100,13 @@ describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never
     const t = tileAt(-374.1, -267.8), cuts = faces(t.ground, 'area', (q, o) => q[o + 1] === MARK.patch || q[o + 1] === MARK.tar);
     expect(cuts.length).toBeGreaterThan(100);
     expect(shared(cuts, cuts, 0.00005)).toBeLessThan(0.1);
+  });
+
+  it('the station screens and their continuous band have no double skins', () => {
+    const frames = new Solids();
+    for (const s of landmarksOf('/city/shinjuku').screens) if (s.mount) screenFrame(frames, s, -1024, 640);
+    const boards = faces(frames.buffers());
+    expect(boards.length).toBeGreaterThan(0);
+    expect(shared(boards, boards, 0.005)).toBeLessThan(0.001);
   });
 });
