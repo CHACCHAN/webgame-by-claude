@@ -16,7 +16,7 @@ assert(record, 'No matching city-look capture for this night tower image');
 const { view, fov, size, errors, streetErrors, sha256, hour, name } = JSON.parse(record.slice(record.indexOf('{')));
 assert.equal(hash, sha256);
 assert.equal(hour, 'night');
-assert.equal(errors, 0);
+assert.equal(errors, '', 'CityStream must report no tile errors');
 assert.deepEqual(streetErrors, []);
 assert(view.length === 16 && view.every(Number.isFinite) && fov > 0);
 const [width, height] = size;
