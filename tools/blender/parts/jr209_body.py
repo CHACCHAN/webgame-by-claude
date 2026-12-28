@@ -520,6 +520,7 @@ def paint_face(body, variant='boso', w=2048, h=1440):
         t = float(np.clip((y - rows_y[i]) / max(rows_y[i + 1] - rows_y[i], 1e-6), 0, 1))
         X[j] = np.interp(U[j], rows_u[i], rows_x[i]) * (1 - t) + np.interp(U[j], rows_u[i + 1], rows_x[i + 1]) * t
         Z[j] = np.interp(U[j], rows_u[i], rows_z[i]) * (1 - t) + np.interp(U[j], rows_u[i + 1], rows_z[i + 1]) * t
+    X = jr_cab.raster_x(body, X, 'j9_face')
     dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
     aa = np.maximum(cv.px * dxdu, 1e-4)
 
@@ -659,11 +660,6 @@ def cab_fittings(part, boxes, variant='boso'):
         tx0, tx1 = sorted((s * 0.83, s * 0.99))
         _fan_on_face(part, 'j9_head', _rr_outline(hx0, hx1, 1.31, 1.43, 0.014), 0.010)
         _fan_on_face(part, 'j9_tail', _rr_outline(tx0, tx1, 1.31, 1.43, 0.014), 0.010)
-    for px, tx in ((0.18, -0.52), (0.84, 0.14)):
-        py, ty = 1.98, 2.16
-        z0 = face_z(px, py)
-        part.cylinder('j9_black', (px, py, z0 + 0.016), 0.018, 0.032, axis='z', segments=10)
-        part.beam('j9_black', (px, py, z0 + 0.032), (tx, ty, face_z(tx, ty) + 0.028), 0.013, 0.012)
 
     # Sculpted strengthened V-skirt with trapezoid center coupler notch & angled outer bottom bevels
     sk_mat = liv['skirt_mat']

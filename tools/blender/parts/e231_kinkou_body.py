@@ -703,51 +703,9 @@ TAIL = (0.92, 1.335, 0.200, 0.115)             # |x|, y, w, h
 LEDS = (('led_dest', 0.0, 3.325, 0.78, 0.195), ('led_runno', -0.94, 2.29, 0.42, 0.12))   # key, x, y, w, h
 LED_BOX = (0.0, 3.325, 0.84, 0.26)              # the display's dark surround
 SET_PLATE = (-1.09, 2.49, 0.26, 0.10)          # behind the glass: centre x, y, w, h
-WIPERS = ((0.24, 2.105), (1.02, 2.105))        # pivots; arms 0.62 up-left at 162°, blades ~level, 0.64 long
 LEDGE = (0.975, 1.10, 0.325, 0.04, 1.27)       # the FRP's bottom ledge: y0, y1, notch half width, depth, outer |x|
 JR_FRONT = (1.12, 0.12, (0.92, 0.93, 0.92))    # centre x, height, colour (on the green band)
 JR_SIDE = (-4.94, 0.15, (0.80, 0.82, 0.81))    # centre z, height, colour (on the green waist band)
-
-
-class _Collect:
-    """stands in for a UVPart: records the faces (game-frame points, texture coordinates) of one material"""
-
-    def __init__(self, mat):
-        self.mat, self.faces = mat, []
-
-    def face_uv(self, pts, mat, uvs, smooth=True, out=None):
-        if mat == self.mat:
-            self.faces.append((pts, uvs))
-
-
-def _raster_x(body, X):
-    """X (h, w) with every texel inside a face of the cab end's face texture set to that point's head-on x"""
-    col = _Collect(P + 'face')
-    body.cab_end(col)
-    h, w = X.shape
-    X = X.copy()
-    for pts, uvs in col.faces:
-        tris = [(0, 1, 2)] + ([(0, 2, 3)] if len(pts) == 4 else [])
-        for a, b, c in tris:
-            P_ = np.array([(uvs[k][0] * w - 0.5, uvs[k][1] * h - 0.5) for k in (a, b, c)])
-            xs = np.array([pts[k][0] for k in (a, b, c)])
-            i0, i1 = int(np.floor(P_[:, 0].min())), int(np.ceil(P_[:, 0].max()))
-            j0, j1 = int(np.floor(P_[:, 1].min())), int(np.ceil(P_[:, 1].max()))
-            i0, j0 = max(i0, 0), max(j0, 0)
-            i1, j1 = min(i1, w - 1), min(j1, h - 1)
-            if i1 < i0 or j1 < j0:
-                continue
-            gi, gj = np.meshgrid(np.arange(i0, i1 + 1), np.arange(j0, j1 + 1))
-            (x0, y0), (x1, y1), (x2, y2) = P_
-            den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
-            if abs(den) < 1e-9:
-                continue
-            l0 = ((y1 - y2) * (gi - x2) + (x2 - x1) * (gj - y2)) / den
-            l1 = ((y2 - y0) * (gi - x2) + (x0 - x2) * (gj - y2)) / den
-            l2 = 1 - l0 - l1
-            m = (l0 >= -1e-3) & (l1 >= -1e-3) & (l2 >= -1e-3)
-            X[gj[m], gi[m]] = (l0 * xs[0] + l1 * xs[1] + l2 * xs[2])[m]
-    return X
 
 
 def paint_face(body, plate_img=None, w=2048, h=1600):
@@ -773,7 +731,7 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
         X[j] = xa + (xb - xa) * t
     # where the cab end's faces cover the texture, take the head-on x straight from them (rasterised over their
     # texture coordinates): exact on the rounded corners, where a row's y and its columns' y differ
-    X = _raster_x(body, X)
+    X = jr_cab.raster_x(body, X, P+'face')
     dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
     aa = np.maximum(cv.px * dxdu, 1e-4)
     cv.fill(FRP, 0.30, 0.55)
@@ -1051,29 +1009,6 @@ def cab_fittings(part, boxes):
     for s in (-1, 1):
         _lens(part, P + 'lamp', s * hx, hy, hd, hd, hd / 2 - 1e-4, 0.008, 0.012, seg=5)
         _lens(part, P + 'tail', s * tx, ty, tw, th, 0.016, 0.008, 0.012)
-    # wipers parked low on the glass, pivots at their right ends (seen from ahead): arm up and to the left, the blade
-    # lying almost level from the arm's end (photo S-13)
-    for px_, py_ in WIPERS:
-        a = math.radians(162.0)
-        ex, ey = px_ + 0.62 * math.cos(a), py_ + 0.62 * math.sin(a)
-        steps = 5
-        prev = None
-        for k in range(steps + 1):
-            t = k / steps
-            p = _on_face(px_ + (ex - px_) * t, py_ + (ey - py_) * t, 0.016)
-            if prev is not None:
-                part.beam(P + 'black', prev, p, 0.016, 0.010)
-            prev = p
-        bx0, bx1 = ex - 0.42, ex + 0.22
-        prev = None
-        for k in range(5):
-            t = k / 4
-            x = bx0 + (bx1 - bx0) * t
-            p = _on_face(x, ey + 0.012 - 0.03 * (x - ex), 0.011)
-            if prev is not None:
-                part.beam(P + 'black', prev, p, 0.012, 0.008)
-            prev = p
-        part.cylinder(P + 'black', _on_face(px_, py_, 0.012), 0.026, 0.03, axis='z', segments=10)
     _ledge(part)
 
 

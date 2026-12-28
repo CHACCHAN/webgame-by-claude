@@ -693,14 +693,14 @@ def paint_side(kind, number_img=None, w=4096, h=512):
     return cv
 
 
-FRONT_BAND = (1.557, 1.881)
+FRONT_BAND = (1.530, 1.845)
 LAMP_PANEL = (1.38, 1.212, 1.521, 0.10)          # half width, y0, y1, r
 LAMP_UNIT = (0.63, 1.24, 1.245, 1.49)       # |x| from, to; y0, y1
 HEAD = (0.790, 1.367, 0.200, 0.160)            # |x|, y, w, h (lens)
 TAIL = (1.050, 1.367, 0.190, 0.150)
 LEDS = (('led_runno', -0.87, 0.42, 0.17), ('led_dest', 0.0, 0.78, 0.20))
 LED_Y = 3.326
-SET_PLATE = (-0.93, 2.97, 0.26, 0.12)           # behind the glass: centre x, y, w, h
+SET_PLATE = (-0.948, 2.977, 0.225, 0.123)           # behind the glass: centre x, y, w, h
 
 
 def paint_face(body, plate_img=None, w=2048, h=1600):
@@ -724,6 +724,7 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
         xa = np.interp(U[j], rows_u[i], rows_x[i])
         xb = np.interp(U[j], rows_u[i + 1], rows_x[i + 1])
         X[j] = xa + (xb - xa) * t
+    X = jr_cab.raster_x(body, X, P+'face')
     dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
     aa = np.maximum(cv.px * dxdu, 1e-4)
     cv.fill(*LIVERY.get('frp', (FRP, 0.30, 0.55)))
@@ -996,27 +997,6 @@ def cab_fittings(part, boxes):
         _lens(part, P + 'lamp', s * hx, hy, hw - 0.02, hh - 0.02, 0.018, 0.010, 0.016)
         tx, ty, tw, th = TAIL
         _lens(part, P + 'tail', s * tx, ty, tw - 0.02, th - 0.02, 0.018, 0.010, 0.016)
-    # wipers: two arms parked low, pivots in the lower black part, lying up and to the left (photos p02-p04, p19)
-    for px_, py_ in ((0.22, 2.13), (0.97, 2.13)):
-        a = math.radians(157.0)
-        length = 0.92
-        x1, y1 = px_ + length * math.cos(a), py_ + length * math.sin(a)
-        steps = 6
-        prev = None
-        for k in range(steps + 1):
-            t = k / steps
-            p = _on_face(px_ + (x1 - px_) * t, py_ + (y1 - py_) * t, 0.014)
-            if prev is not None:
-                part.beam(P + 'black', prev, p, 0.014, 0.010)
-            prev = p
-        # the blade along the arm's outer two thirds
-        for k in range(2, steps):
-            t0, t1 = k / steps, (k + 1) / steps
-            pa = _on_face(px_ + (x1 - px_) * t0, py_ + (y1 - py_) * t0 - 0.012, 0.010)
-            pb = _on_face(px_ + (x1 - px_) * t1, py_ + (y1 - py_) * t1 - 0.012, 0.010)
-            part.beam(P + 'black', pa, pb, 0.020, 0.008)
-        part.cylinder(P + 'black', _on_face(px_, py_, 0.012), 0.028, 0.03, axis='z', segments=10)
-    # the small white boxes under the face's lower corners: e231_coupler.front_coupler(corner_boxes=True)
 
 
 def side_fittings(part, boxes, kind):

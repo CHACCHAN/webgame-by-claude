@@ -28,6 +28,20 @@ MASK = {
 }
 
 
+# Pivot, blade linkage and tip positions at rest. The other tip is
+# mirrored about the linkage. Heights and lateral locations in metres.
+WIPERS = {
+    'low': (((.255, 2.126), (-.295, 2.306), (-.605, 2.356)),
+            ((.989, 2.126), (.438, 2.315), (.115, 2.355))),
+    'tozai': (((.426, 2.116), (-.137, 2.233), (-.448, 2.271)),
+              ((1.093, 2.116), (.566, 2.236), (.224, 2.282))),
+    'kinkou': (((.296, 2.086), (-.354, 2.298), (-.697, 2.309)),
+               ((1.020, 2.086), (.368, 2.316), (.022, 2.331))),
+    '209': (((.318, 2.084), (-.352, 2.270), (-.663, 2.305)),
+            ((1.038, 2.084), (.401, 2.275), (.083, 2.325))),
+}
+
+
 def _split(poly, axis, edge, sign):
     inner, outer = [], []
     a = poly[-1]
@@ -77,11 +91,52 @@ class Apertures:
 
 def materials(m, prefix):
     glass = m.add(prefix+'cab_glass', '#1d4349', roughness=.092)
-    glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .405
+    glass.node_tree.nodes['Principled BSDF'].inputs['Alpha'].default_value = .343
     glass.surface_render_method = 'BLENDED'
     glass.use_backface_culling = True
     # Light mineral-grey partition and the roll-up screen, seen through tinted glass.
     m.add(prefix+'cab_panel', '#969d9d', metallic=.08, roughness=.57)
+
+
+class _Collect:
+    """stands in for a UVPart: records the faces (game-frame points, texture coordinates) of one material"""
+
+    def __init__(self, mat):
+        self.mat, self.faces = mat, []
+
+    def face_uv(self, pts, mat, uvs, smooth=True, out=None):
+        if mat == self.mat:
+            self.faces.append((pts, uvs))
+
+
+def raster_x(body, x, mat):
+    """X (h, w) with every texel inside a face of the cab end's face texture set to that point's head-on x"""
+    col = _Collect(mat)
+    body.cab_end(col)
+    h, w = x.shape
+    X = x.copy()
+    for pts, uvs in col.faces:
+        tris = [(0, 1, 2)] + ([(0, 2, 3)] if len(pts) == 4 else [])
+        for a, b, c in tris:
+            P_ = np.array([(uvs[k][0] * w - 0.5, uvs[k][1] * h - 0.5) for k in (a, b, c)])
+            xs = np.array([pts[k][0] for k in (a, b, c)])
+            i0, i1 = int(np.floor(P_[:, 0].min())), int(np.ceil(P_[:, 0].max()))
+            j0, j1 = int(np.floor(P_[:, 1].min())), int(np.ceil(P_[:, 1].max()))
+            i0, j0 = max(i0, 0), max(j0, 0)
+            i1, j1 = min(i1, w - 1), min(j1, h - 1)
+            if i1 < i0 or j1 < j0:
+                continue
+            gi, gj = np.meshgrid(np.arange(i0, i1 + 1), np.arange(j0, j1 + 1))
+            (x0, y0), (x1, y1), (x2, y2) = P_
+            den = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+            if abs(den) < 1e-9:
+                continue
+            l0 = ((y1 - y2) * (gi - x2) + (x2 - x1) * (gj - y2)) / den
+            l1 = ((y2 - y0) * (gi - x2) + (x0 - x2) * (gj - y2)) / den
+            l2 = 1 - l0 - l1
+            m = (l0 >= -1e-3) & (l1 >= -1e-3) & (l2 >= -1e-3)
+            X[gj[m], gi[m]] = (l0 * xs[0] + l1 * xs[1] + l2 * xs[2])[m]
+    return X
 
 
 def mask(cv, x, y, aa, shape):
@@ -287,11 +342,11 @@ class Cab:
         # Partition with a sliding passage door and smoked lights.
         # Opaque beyond the cabin. The finite three-car model has no saloon.
         box('cab_panel', left-.032, right+.032, 1.58, 3.197, back-.032, back)
-        box('black', left-.032, right+.032, 3.171, 3.20, back, 9.703)
-        box('under', left-.032, right+.032, 1.96, 2.01, back, 9.68)
+        box('black', left-.003, right+.003, 3.171, 3.20, back, 9.482)
+        box('under', left-.032, right+.032, 1.96, 2.01, back, 9.553)
         for side in (-1, 1):
-            scale = 1.34 if wide else 1.288
-            box('under', *sorted((side*scale, side*(scale+.040))), 1.7, 3.18, back, 9.602)
+            scale = 1.311 if wide else 1.268
+            box('under', *sorted((side*scale, side*(scale+.040))), 1.7, 3.18, back, 9.466)
             box('cab_panel', *sorted((side*scale, side*(scale-.020))), 1.94, 3.14, back, 9.440)
             z = 8.79 if high else 9.16 if shape == '209' else 8.745
             box('frame', *sorted((side*scale, side*(scale-.054))), 2.07, 2.87, z-.235, z+.235, .009)
@@ -366,3 +421,88 @@ class Cab:
         for rect in LIGHTS[self.shape]:
             self.pane(rect)
         self.cabin()
+        self.fittings()
+
+    def wiper(self, pivot, arm, tip):
+        """Parked position. Two links pin to the middle of a sprung blade.
+        The rubber strip returns to the glass while the arm clears it.
+        """
+        part, p, point = self.part, self.p, self.point
+        px, py = pivot
+        ax, ay = arm
+        tx, ty = tip
+
+        def stud(x, y, r, z, h, mat, steps=12):
+            part.cylinder(p+mat, point(x, y, z), r, h, axis='z', segments=steps)
+
+        stud(px, py, .031, .012, .026, 'black', 16)
+        stud(px, py, .020, .036, .036, 'frame')
+        stud(px, py, .013, .057, .008, 'sill', 6)
+        stud(px, py, .008, .062, .005, 'frame', 6)
+        stud(ax, ay, .012, .039, .031, 'black')
+        stud(ax, ay, .006, .055, .004, 'jamb', 6)
+
+        def link(t, d, y=0):
+            return point(px+(ax-px)*t, py+(ay-py)*t+y, d)
+
+        for t, u, w, h in ((0, .126, .027, .027), (.12, .394, .021, .021),
+                           (.39, .955, .011, .014), (.95, 1., .013, .019)):
+            part.beam(p+'black', link(t, .047), link(u, .047), w, h)
+        part.beam(p+'frame', link(.126, .058, .001), link(.386, .058, .001), .004, .010)
+        part.beam(p+'black', link(.237, .038, -.009), link(.958, .038, -.010), .006, .005)
+        stud(*link(.124, .045)[:2], .013, .049, .025, 'frame')
+
+        def blade(t, z):
+            return point(ax+(ax-tx)*t, ay+(ay-ty)*t, z)
+
+        for sign in (-1, 1):
+            def lay(u, v, d, e, w, h, material):
+                part.beam(p+material, blade(sign*u, d), blade(sign*v, e), w, h)
+
+            for i in range(4):
+                lay(i/4, (i+1)/4, .014, .014, .013, .010, 'black')
+            lay(.0, .54, .031, .022, .012, .012, 'frame')
+            lay(.54, .77, .022, .017, .009, .009, 'black')
+            for t in (.15, .54, .77):
+                stud(*blade(t*sign, .021)[:2], .006, .022, .014, 'frame', 8)
+            lay(.10, .87, .020, .018, .004, .005, 'frame')
+
+    def fittings(self):
+        shape, p, part, point = self.shape, self.p, self.part, self.point
+        # Driving cab is on the observer's right. The small third shaft is
+        # a washer jet, set a little away from the arm attachment.
+        for spec in WIPERS[shape]:
+            self.wiper(*spec)
+        (px, py), *_ = WIPERS[shape][0]
+        off = .120 if shape == 'tozai' else .198
+        for r, d, h, mat in ((.017, .010, .022, 'black'), (.009, .022, .008, 'sill')):
+            part.cylinder(p+mat, point(px+off, py, d), r, h, axis='z', segments=10)
+        part.beam(p+'black', point(px+off, py, .026), point(px+off+.070, py-.031, .032), .008, .009)
+        # Bottom demister rail with pressed flange and two end fixings.
+        x0, x1, y0, _ = LIGHTS[shape][-1]
+        y = 2.009 if shape == 'low' else 2.031 if shape == 'tozai' else 2.002
+        for left, right in ((x0+.047, x1-.047), *(((-1.183, -.657),) if shape == 'tozai' else ())):
+            for dy, d, h, mat in ((.0, .008, .024, 'black'), (.009, .011, .007, 'frame')):
+                self.panel(mat, (left, right, y+dy-h/2, y+dy+h/2), d, nx=22)
+            for x in (left+.012, right-.012):
+                part.cylinder(p+'steel', point(x, y, .012), .007, .009, axis='z', segments=8)
+        if shape == 'tozai':
+            self.door()
+
+    def door(self):
+        """Distinct frame on the left rather than a seam in the glass.
+        Outer and inner edges stand proud even below the mask."""
+        x0, x1 = -1.288, -.549
+        for x in (x0, x1):
+            for dx, depth, width, mat in ((0., .006, .016, 'black'), (-.009, .007, .004, 'sill')):
+                self.panel(mat, (x+dx-width/2, x+dx+width/2, 1.153, 1.810), depth, 1, 8)
+        for a, b, d, mat in ((-.573, -.485, .009, 'black'), (-.564, -.555, .016, 'frame'),
+                              (-.493, -.475, .013, 'under')):
+            self.panel(mat, (a, b, 1.768, 3.529), d, 2, 13)
+        self.panel('black', (x0, x1, 1.143, 1.157), .008, 12)
+        self.panel('frame', (x0, x1, 1.155, 1.161), .011, 12)
+        self.panel('black', (x0+.014, x1, 3.038, 3.110), .012, 12)
+        self.panel('frame', (x0+.014, x1, 3.089, 3.103), .018, 12)
+        self.panel('frame', (-1.236, -.602, 2.180, 2.194), .017, 12)
+        for x in (-1.22, -.597, -.446, 1.203):
+            self.part.cylinder(self.p+'sill', self.point(x, 1.874, .006), .006, .010, axis='z', segments=8)

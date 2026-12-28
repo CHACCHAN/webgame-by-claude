@@ -677,10 +677,9 @@ HEAD = (0.800, 1.439, 0.205, 0.175)              # |x|, y, w, h (lens window)
 TAIL = (1.085, 1.439, 0.205, 0.175)
 LEDS = (('led_runno', -0.86, 3.255, 0.46, 0.17), ('led_dest', 0.02, 3.325, 0.80, 0.19))   # key, x, y, w, h
 SET_PLATE = (-1.106, 2.289, .181, .098)           # "K 5" behind the door window: centre x, y, w, h
-JR_FRONT = (1.11, 1.847, 0.125, (0.93, 0.93, 0.93))   # centre x, y, height, colour
+JR_FRONT = (1.094, 1.870, 0.125, (0.93, 0.93, 0.93))   # centre x, y, height, colour
 LIP = 1.15                                       # the FRP's lower edge, a lip over the bumper strip
 COUPLER_GAP = 0.32                               # the bumper strip's gap round the coupler (half width)
-WIPERS = ((0.44, 2.09, 168.0, 0.80), (1.14, 2.09, 168.0, 0.90))   # pivot x, y, angle (deg), length
 
 
 def paint_face(body, plate_img=None, w=2048, h=1600):
@@ -704,6 +703,7 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
         xa = np.interp(U[j], rows_u[i], rows_x[i])
         xb = np.interp(U[j], rows_u[i + 1], rows_x[i + 1])
         X[j] = xa + (xb - xa) * t
+    X = jr_cab.raster_x(body, X, P+'face')
     dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
     aa = np.maximum(cv.px * dxdu, 1e-4)
     cv.fill(FRP, 0.30, 0.55)
@@ -977,25 +977,6 @@ def cab_fittings(part, boxes):
         _lens(part, P + 'lamp', s * hx, hy, hw - 0.02, hh - 0.02, 0.02, 0.006, 0.012)
         tx, ty, tw, th = TAIL
         _lens(part, P + 'tail', s * tx, ty, tw - 0.02, th - 0.02, 0.02, 0.006, 0.012)
-    # wipers: two arms parked low across the windscreen, pivots at its bottom, lying up and to the left (t06, t07)
-    for px_, py_, ang, length in WIPERS:
-        a = math.radians(ang)
-        x1, y1 = px_ + length * math.cos(a), py_ + length * math.sin(a)
-        steps = 6
-        prev = None
-        for k in range(steps + 1):
-            t = k / steps
-            p = _on_face(px_ + (x1 - px_) * t, py_ + (y1 - py_) * t, 0.014)
-            if prev is not None:
-                part.beam(P + 'black', prev, p, 0.014, 0.010)
-            prev = p
-        # the blade along the arm's outer two thirds
-        for k in range(2, steps):
-            t0, t1 = k / steps, (k + 1) / steps
-            pa = _on_face(px_ + (x1 - px_) * t0, py_ + (y1 - py_) * t0 - 0.012, 0.010)
-            pb = _on_face(px_ + (x1 - px_) * t1, py_ + (y1 - py_) * t1 - 0.012, 0.010)
-            part.beam(P + 'black', pa, pb, 0.020, 0.008)
-        part.cylinder(P + 'black', _on_face(px_, py_, 0.012), 0.028, 0.03, axis='z', segments=10)
 
 
 def _bezel(part, cx, cy, w, h, r, lift, seg=3):

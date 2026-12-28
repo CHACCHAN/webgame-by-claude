@@ -15,6 +15,21 @@
     "use": "MU2 前面と表示、灯具、ワイパー、スカート"
   },
   {
+    "file": "j01.jpg",
+    "title": "File:JRE Series-E231-0 MU10.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:JRE_Series-E231-0_MU10.jpg",
+    "author": "MaedaAkihiko",
+    "licence": "CC BY-SA 4.0",
+    "size": [
+      3512,
+      2342
+    ],
+    "date": "2021-10-06",
+    "focal_mm": 50.69,
+    "equivalent_mm": 139,
+    "use": "武蔵野線MU10 別編成の帯・窓・灯具・刃を照合"
+  },
+  {
     "file": "j04.jpg",
     "title": "File:JRE Series-E231 B11.jpg",
     "url": "https://commons.wikimedia.org/wiki/File:JRE_Series-E231_B11.jpg",
@@ -28,6 +43,21 @@
     "focal_mm": 146,
     "equivalent_mm": 400,
     "use": "中央総武緩行 B11の前面、灯具・帯・排障器"
+  },
+  {
+    "file": "j06.jpg",
+    "title": "File:JRE Series-E231-0 111.jpg",
+    "url": "https://commons.wikimedia.org/wiki/File:JRE_Series-E231-0_111.jpg",
+    "author": "MaedaAkihiko",
+    "licence": "CC BY-SA 4.0",
+    "size": [
+      3753,
+      2501
+    ],
+    "date": "2023-01-21",
+    "focal_mm": 91.1,
+    "equivalent_mm": 250,
+    "use": "常磐快速 111の前面、電連、灯具・帯・排障器"
   },
   {
     "file": "j08.jpg",
