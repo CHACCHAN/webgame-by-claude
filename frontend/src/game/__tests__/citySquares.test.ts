@@ -7,7 +7,8 @@ import { heading } from '../city/people/ground';
 import { openRoof } from '../city/roofPlan';
 import { addHoardings, addNoses, hoarded } from '../city/squares';
 import { CROSSED, HEDGES, PAINTED, STATIONS, WAITING, WRITTEN, onSquare, placeOf, queueOf, postsOf, stationBodies, withStations } from '../city/stations';
-import { Walls } from '../city/houses';
+import { Walls, type HouseOut } from '../city/houses';
+import { eastStair } from '../city/eastStation';
 import { Solids, Wires } from '../city/mesh';
 import type { StreetOut } from '../city/street';
 import { CLOSED, NIGHT, TOWN } from '../city/traffic/fleet';
@@ -102,6 +103,55 @@ describe.skipIf(!packed)('the squares before the stations', () => {
       for (const u of postsOf(s)) expect(FOOT, `${s.name} ${u}`).toContain(kindAt(...placeOf(s, u, s.deep - 0.4)));
       expect(onSquare(s.x, s.z) || Math.hypot(s.x - s.open[0], s.z - s.open[1]) < s.open[2] + 5).toBe(true);
     }
+  });
+  it('aligns the station screen to the measured east wall, with 45 continuous courses of fins on the left', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!;
+    const x = Math.floor(s.x / TILE) * TILE, z = Math.floor(s.z / TILE) * TILE;
+    const { solids, walls } = tileAt(s.x, s.z), pos = solids.attributes.position.array, levels = new Set<number>();
+    for (let k = 0; k < pos.length; k += 3) {
+      const a = pos[k] + x - s.x, b = pos[k + 2] + z - s.z;
+      const u = a * s.dx + b * s.dz, v = b * s.dx - a * s.dz;
+      if (Math.abs(u + 13.47) < 0.04 && Math.abs(v - 0.62) < 0.07 && pos[k + 1] > 46)
+        levels.add(Math.round(pos[k + 1] * 1000));
+    }
+    const edges = [...levels].sort((a, b) => a - b);
+    expect(edges).toHaveLength(2 * 45);
+    for (let i = 0; i < edges.length; i += 2) {
+      expect(edges[i + 1] - edges[i]).toBeCloseTo(106, 0);
+      if (i) expect(edges[i] - edges[i - 2]).toBeCloseTo(475, 0);
+    }
+    // The square advertisement sits in its own opening (no fin across it).
+    const p = walls.attributes.position.array;
+    const corners: number[][] = [];
+    for (let k = 0; k < p.length; k += 3) {
+      const a = p[k] + x - s.x, b = p[k + 2] + z - s.z;
+      const u = a * s.dx + b * s.dz, v = b * s.dx - a * s.dz;
+      if (Math.abs(v - 0.52) < 0.06 && Math.abs(u - 2.2) < 5.1 && p[k + 1] > 48.4 && p[k + 1] < 58.8)
+        corners.push([u, p[k + 1]]);
+    }
+    expect(corners).toHaveLength(4);
+    const span = (i: number) => Math.max(...corners.map((p) => p[i])) - Math.min(...corners.map((p) => p[i]));
+    expect(span(0)).toBeCloseTo(10, 1);
+    expect(span(1)).toBeCloseTo(10, 1);
+  });
+
+  it('uses the measured stair outline alone, retaining exactly the four surveyed collision edges', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!, [cx, cz] = placeOf(s, -2.35, 22.525);
+    const x = Math.floor(cx / TILE) * TILE, z = Math.floor(cz / TILE) * TILE;
+    const out: HouseOut = { solids: new Solids(), low: new Solids(), walls: new Walls(), stops: [], names: new Map(), glows: [], corner: [x, z] };
+    const sheet = sheetAt(cx, cz), tile = sheet.tiles[x / TILE - sheet.i * PER + (z / TILE - sheet.j * PER) * PER]!;
+    const candidates = tile.buildings.filter((b) => eastStair(out, b.ring.map((u) => u / 100), b.base / 10, b.height / 10));
+    expect(candidates).toHaveLength(1);
+    expect(out.stops).toHaveLength(24);
+    expect(out.solids.count).toBeGreaterThan(100);
+    const stairs = candidates[0], p = stairs.ring.map((u) => u / 100);
+    expect(eastStair(out, p.map((v, i) => i & 1 ? v : v + 1), stairs.base / 10, stairs.height / 10)).toBe(false);
+    expect(eastStair(out, p, stairs.base / 10, 4)).toBe(false);
+    const { stops } = tileAt(cx, cz);
+    let found = 0;
+    for (let i = 0; i < stops.length; i += 6)
+      if ([0, 6, 12, 18].some((o) => out.stops.slice(o, o + 6).every((v, k) => Math.abs(stops[i + k] - v) < 0.0001))) found++;
+    expect(found).toBe(4);
   });
   it('have nothing on a carriageway or in a wall', () => {
     const wrong: string[] = [];

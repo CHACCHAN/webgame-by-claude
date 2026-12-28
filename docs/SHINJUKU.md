@@ -382,6 +382,65 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   ward), `schedule.test.ts` (which regions the worker builds, keeps and tells when), `walkers.test.ts`, `round.test.ts` (out
   of the way of vehicles, round boards and bicycles), `page.test.ts` (late files, the first word).
 
+### Entrances on 靖国通り and the east side of the station
+
+The survey supplies positions and footprints. Proportions in this section are estimates
+from photographs. These references were used for measurement and visual comparison only.
+The game uses our meshes, type and artwork. There are no photographs of the real signs
+in the build.
+
+- [一番街, front view](https://www.moneypost.jp/641255). On a 660 px wide copy the post
+  centres are about 460 px apart, the name 230 px wide, the bands about 24 px wide and
+  the bend radius about 116 px. With the game's existing 10.50 m span these suggest
+  5.25 m, 0.55 m and 2.65 m. The lower band crosses in front and turns up. The upper one
+  comes down to the posts. Three rows of bulbs follow the bend. The side boxes give the
+  district name with the existing letters.
+- [さくら通り](https://commons.wikimedia.org/wiki/File:Sakura_Dori_street_Kabukicho-Sinjyuku-Tokyo.jpg).
+  Of the roughly 500 px between posts in the detail, the arch rises about 145 px and the
+  fan occupies about three fifths of the opening. The count and pattern of the stained
+  panes are approximate. The district name curves above the street name. The letters
+  are read in the same order from either side.
+- [セントラルロード, the association's design](https://kabukichojimukyoku.seesaa.net/article/2014-09-05-1.html)
+  and [the entrance in 2024](https://commons.wikimedia.org/wiki/File:Godzilla_Street_over_Yasukuni-dori_in_Shinjuku,_Tokyo,_Japan,_2024_May.jpg).
+  Two L-shaped standards leave the centre open. The arms reach about 22% of the span
+  apiece. We use the district and street names without the commercial marks.
+- [東通り](https://townphoto.net/tokyo/shinjuku9.html) and
+  [another view along it](https://shinjukuku2shin.com/archives/19883390.html). The lamps
+  at the sides are the basis for the two standards. The exact fittings, blade signs and
+  dimensions at the entrance are uncertain.
+
+`entrances.ts` puts the metalwork in the tile's existing batch, with two posts and
+two area samples at each entrance. `entranceSigns.ts` specifies the boxes and which
+part of the existing atlas supplies the letters. `Visions.ts` takes their coverage
+from the green channel and colours the face and ink separately. The films keep their
+own UVs and colours. After redrawing `visions.webp`, check both faces of さくら通り
+and the vertical word and long vowel mark on セントラルロード. An atlas layout or
+typeface change can move the individual letters.
+
+The [east entrance in 2023](https://commons.wikimedia.org/wiki/File:Shinjuku-STA_East-entrance_2023.jpg)
+shows the horizontal fins, window bands and covered stair on the square. We estimated
+the front plane on a 910 × 607 px copy. Clockwise from upper left its corners are
+approximately (268,43), (736,125), (793,540), (220,533). The lower corners are
+extrapolated. A projective mapping of these four points to the packed 36.48 × 32.3 m
+wall puts the poster at 10.7–20.6 m from the left and 11.3–21.4 m above the foot.
+The dark bands at x ≈ 328 px have a pitch of about 0.48 m after rectification.
+`eastStation.ts` builds 45 courses at 0.475 m, a frame for our square poster O7,
+and the name 新宿駅 in raised green strokes. We retain the game's canopy and gates
+at street level. The 5.94 × 6.46 m structure in front is interpreted as the covered
+stair. The head of the stair uses the existing room treatment. There is no traversable
+lower level. Its four collision edges follow the original survey.
+
+Both additions to the station depend on the measured positions and outlines,
+checked by `citySquares.test.ts`. If a new pack changes them, align them with the
+survey again. `cityLandmarks.test.ts` checks the entrance steel, clearance, and
+whether real geometry backs each sign on both faces. To check the sight line of
+a camera before running the game, use
+`bun tools/city/view-rays.ts ../docs/realism/views/entrances.json east --scan`
+in `frontend`. This checks static tile meshes only. For the pictures use
+`CLOCK=1798099792 VIEWS=@../docs/realism/views/entrances.json TOD=night,dawn QUALITY=medium W=1280 H=720 node tools/city-look.cjs <out>`.
+`SWIFTSHADER=1` selects bundled Chromium on WebGL 2 for a visual check. Use real
+hardware for timing.
+
 ## 4. Rules for anything added
 
 1. **As it is there.** Sizes, places and colours as in Tokyo; signs and markings by 道路標識令; no real brand, shop or
