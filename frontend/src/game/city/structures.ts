@@ -11,6 +11,7 @@ import { bar } from './street';
 import { CLEAR, COVER, lined, lining, roofUnder, waysOf } from './tunnels';
 
 export interface StructureOut {
+  corner?: readonly [number, number];
   solids: Solids;
   /** what only matters close by: rails, railings, nets */
   low: Solids;
@@ -228,11 +229,18 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
           sweep(out, r, from, to, (i) => [[-BROAD, r.y[i] + wall], [-BROAD, r.y[i]]], SIDE);
           continue;
         }
-        const solidly = t === FLOOR.rail ? wall : style === EDGE.railings ? 0.3 : style === EDGE.net ? 1.05 : SCREEN_FOOT;
+        // On 甲州街道 at 新宿駅 both long pavements meet occupied buildings.
+        // Keep the wheel stops at the surveyed deck boundary. The open
+        // three-bar rail lets one see the gates beyond it. Leave returns
+        // and the exposed bridge over the tracks as surveyed.
+        const frontage = t === FLOOR.street && id === 38 && style === EDGE.net &&
+          o.corner?.[0] === -896 && o.corner[1] === 1152 && Math.abs(r.x[from % n] - r.x[(to + 1) % n]) > 36;
+        const trim = frontage ? EDGE.railings : style;
+        const solidly = t === FLOOR.rail ? wall : trim === EDGE.railings ? 0.3 : trim === EDGE.net ? 1.05 : SCREEN_FOOT;
         sweep(out, r, from, to, (i) => parapet(r.y[i], solidly), SIDE, true);
         if (t !== FLOOR.rail) {
-          if (style === EDGE.railings) railings(o.low, r, from, to, 1.25, POST);
-          else if (style === EDGE.net) netting(o.low, r, from, to, 1.05, 2.6);
+          if (trim === EDGE.railings) railings(o.low, r, from, to, 1.25, POST);
+          else if (trim === EDGE.net) netting(o.low, r, from, to, 1.05, 2.6);
           else rail(o.low, r, from, to, (i) => r.y[i] + solidly, wall - solidly, -BROAD / 2);
         }
         for (let i = from; i <= to; i++) stop(o, r, i % n, -BROAD, what === 'bank' ? foot(i % n) : r.y[i % n] - 0.4, r.y[i % n] + wall + 0.4);
