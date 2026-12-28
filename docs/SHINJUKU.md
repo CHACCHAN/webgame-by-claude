@@ -427,8 +427,16 @@ The dark bands at x ≈ 328 px have a pitch of about 0.48 m after rectification.
 `eastStation.ts` builds 45 courses at 0.475 m, a frame for our square poster O7,
 and the name 新宿駅 in raised green strokes. We retain the game's canopy and gates
 at street level. The 5.94 × 6.46 m structure in front is interpreted as the covered
-stair. The head of the stair uses the existing room treatment. There is no traversable
-lower level. Its four collision edges follow the original survey.
+stair. A landing, two pairs of rails and sixteen steps of 30.5 × 15.8 cm show
+one flight descending under the paving. These are estimates. The lower level
+has no route into it. The four collision edges follow the original survey.
+`eastSquare.ts` clips the paving inside those walls. Only this tile has a
+second index buffer (`drawIndex`). The physical surface retains its original
+indices, vertex order and elevations. `geometryOf` uses the visible surface,
+as do the sight lines and triangle counts in the tools. `weigh.ts --audit`
+also checks the ground data used by the wheels and the ground triangles
+used by the body. The station lettering and stair lights must go in the
+street batch, which draws a luminous `STUFF.board` at night.
 
 Both additions to the station depend on the measured positions and outlines,
 checked by `citySquares.test.ts`. If a new pack changes them, align them with the

@@ -222,6 +222,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low), atRoots({ kindAt, y: over, corner }, trees, street.low);
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
+  out.well?.(ground.buffers);
   const position = ground.buffers.attributes.position.array;
   for (let i = 1; i < position.length; i += 3) (low = Math.min(low, position[i])), (high = Math.max(high, position[i]));
   for (const p of [out.walls.pos, out.solids.pos, street.tall.pos]) for (let i = 1; i < p.n; i += 3) (low = Math.min(low, p.a[i])), (high = Math.max(high, p.a[i]));

@@ -29,7 +29,8 @@ const audit = args.includes('--audit'), street = args.includes('--street'), radi
 const parks = street && index.parks ? decodeParks(read('parks.bin')) : null;
 const boards = street ? { ...boardsOf(index), marks: landmarksOf(PACK) } : undefined;
 const towns = index.towns.map((t) => lifeOf(t.name)), tops = decodeTops(read('tops.bin')), ultra = args.includes('--ultra'), roads = ultra ? decodeRoads(read('roads.bin')) : null, sheets = new Map<string, Sheet>();
-const bytes = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, b.index.byteLength);
+const faces = (b: Buffers) => b.drawIndex ?? b.index;
+const bytes = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, faces(b).byteLength);
 const PARTS = ['ground', 'walls', 'solids', 'tall', 'little', 'wires'] as const;
 if (!audit) console.log(`${'place'.padEnd(14)} tiles  median ms  worst   ${PARTS.map((p) => p.padEnd(16)).join('')}rest kB   all kB`);
 for (const [x, z] of places) {
@@ -53,21 +54,23 @@ for (const [x, z] of places) {
     if (!t) continue;
     ms.push(performance.now() - t0), n++;
     if (audit) {
-      const digest = (...parts: (Float32Array | Uint8Array | Int16Array)[]) => {
+      const digest = (...parts: (Float32Array | Uint8Array | Int16Array | Uint32Array | Uint16Array | Int8Array)[]) => {
         const hash = createHash('sha256');
         for (const a of parts) hash.update(a);
         return hash.digest('hex');
       };
       console.log(JSON.stringify({
-        tile: [I, J], triangles: PARTS.reduce((a, p) => a + t[p].index.length / 3, 0),
+        tile: [I, J], triangles: PARTS.reduce((a, p) => a + faces(t[p]).length / 3, 0),
         meshBytes: PARTS.reduce((a, p) => a + bytes(t[p]), 0), walls: t.stops.length / 6, posts: t.posts.length / 4,
         ground: digest(t.kinds, t.raise), wallEdges: digest(t.stops),
+        collision: digest(t.ground.attributes.position.array.subarray(0, t.points * 3),
+          Uint32Array.from(t.ground.index.subarray(t.ground.index.length - t.solid))),
         postBases: digest(t.posts.filter((_, i) => i % 4 !== 3), t.feet),
         heights: digest(t.posts.filter((_, i) => i % 4 === 3)),
       }));
       continue;
     }
-    PARTS.forEach((p, k) => ((kb[k] += bytes(t[p]) / 1024), (tri[k] += t[p].index.length / 3000)));
+    PARTS.forEach((p, k) => ((kb[k] += bytes(t[p]) / 1024), (tri[k] += faces(t[p]).length / 3000)));
     rest += (t.stops.byteLength + t.kinds.byteLength + t.raise.byteLength + t.lamps.byteLength + t.posts.byteLength + t.things.byteLength + t.sights.byteLength + (t.depths?.byteLength ?? 0) + Object.values(t.light).reduce((q, a) => q + a.byteLength, 0)) / 1024;
   }
   if (audit) continue;

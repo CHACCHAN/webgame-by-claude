@@ -45,7 +45,7 @@ function stand(a: Vector3, b: Vector3) {
       const { attributes, index } = tile[name];
       const shape = new BufferGeometry();
       shape.setAttribute('position', new BufferAttribute(attributes.position.array, 3));
-      shape.setIndex(new BufferAttribute(index, 1));
+      shape.setIndex(new BufferAttribute(tile[name].drawIndex ?? index, 1));
       const part = new Mesh(shape, mat);
       part.name = name;
       part.position.set(i * TILE, 0, j * TILE);

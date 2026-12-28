@@ -356,6 +356,9 @@ export interface HouseOut {
   ties?: number[];
   /** the street's own streams (a roof on posts has its lamps, and what stands under it) */
   street?: StreetOut;
+  /** A stairwell inside the surveyed outline. Applied after the streets
+   * have taken their samples from the uncut survey. */
+  well?: (ground: Buffers) => void;
 }
 
 /**
@@ -364,7 +367,7 @@ export interface HouseOut {
  */
 export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number, near: Land | null) {
   const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2, posts = openRoof(b, P, A);
-  if (near && eastStair(out, P, b.base / 10, b.height / 10)) return;
+  if (near && eastStair(out, P, b.base / 10, b.height / 10, near.y)) return;
   if (posts) return addRoof(out, b, posts, b.base / 10, near !== null);
   const seed = seedOf(b), l = lookOf(b, seed, life, A);
   const zero = b.base / 10, top = zero + b.height / 10, d = new Dice(seed ^ 0x51ed);

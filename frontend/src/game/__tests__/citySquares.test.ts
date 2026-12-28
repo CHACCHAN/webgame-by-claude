@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { geometryOf } from '../city/CityStream';
 import { RASTER, buildNear, latticeAt } from '../city/build';
 import { FORMAT, GLYPH_SIZE, KIND, PER, PROP, SHEET, TILE, USE, decodeRoads, decodeSheet, type Border, type Building, type Sheet } from '../city/format';
 import { heading } from '../city/people/ground';
@@ -9,7 +11,7 @@ import { addHoardings, addNoses, hoarded } from '../city/squares';
 import { CROSSED, HEDGES, PAINTED, STATIONS, WAITING, WRITTEN, onSquare, placeOf, queueOf, postsOf, stationBodies, withStations } from '../city/stations';
 import { Walls, type HouseOut } from '../city/houses';
 import { eastStair } from '../city/eastStation';
-import { Solids, Wires } from '../city/mesh';
+import { Solids, STUFF, Wires } from '../city/mesh';
 import type { StreetOut } from '../city/street';
 import { CLOSED, NIGHT, TOWN } from '../city/traffic/fleet';
 import { BUS, STAND, STEEP, park, rank } from '../city/traffic/parking';
@@ -135,6 +137,22 @@ describe.skipIf(!packed)('the squares before the stations', () => {
     expect(span(1)).toBeCloseTo(10, 1);
   });
 
+  it('puts the green strokes of all three station letters in the lit street batch', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!;
+    const x = Math.floor(s.x / TILE) * TILE, z = Math.floor(s.z / TILE) * TILE;
+    const { position, look } = tileAt(s.x, s.z).tall.attributes;
+    const strokes = [0, 0, 0], p = position.array;
+    for (let i = 0; i < p.length / 3; i++) {
+      if (look.array[4 * i + 3] !== STUFF.board) continue;
+      const a = p[3 * i] + x - s.x, b = p[3 * i + 2] + z - s.z;
+      const u = a * s.dx + b * s.dz, v = b * s.dx - a * s.dz;
+      if (Math.abs(v - 0.47) > 0.06 || Math.abs(p[3 * i + 1] - 45.88) > 0.9) continue;
+      const letter = 1 + Math.round((u - 2.21) / 1.96);
+      if (letter >= 0 && letter < 3) strokes[letter]++;
+    }
+    for (const count of strokes) expect(count).toBeGreaterThan(4 * 10);
+  });
+
   it('uses the measured stair outline alone, retaining exactly the four surveyed collision edges', () => {
     const s = STATIONS.find((s) => s.name === 'east')!, [cx, cz] = placeOf(s, -2.35, 22.525);
     const x = Math.floor(cx / TILE) * TILE, z = Math.floor(cz / TILE) * TILE;
@@ -152,6 +170,39 @@ describe.skipIf(!packed)('the squares before the stations', () => {
     for (let i = 0; i < stops.length; i += 6)
       if ([0, 6, 12, 18].some((o) => out.stops.slice(o, o + 6).every((v, k) => Math.abs(stops[i + k] - v) < 0.0001))) found++;
     expect(found).toBe(4);
+  });
+  it('shows all sixteen treads below grade but keeps the collision mesh continuous', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!, [cx, cz] = placeOf(s, -2.35, 22.525);
+    const x = Math.floor(cx / TILE) * TILE, z = Math.floor(cz / TILE) * TILE;
+    const { ground, solids, points, solid } = tileAt(cx, cz);
+    const at = (u: number, v: number) => new Vector3(cx - x + s.dx * u - s.dz * v, 38.5, cz - z + s.dz * u + s.dx * v);
+    const material = new MeshBasicMaterial({ side: DoubleSide });
+    const ray = new Raycaster(at(0, 0), new Vector3(0, -1, 0), 0, 6);
+    const paving = new Mesh(geometryOf(ground, at(0, 0)), material);
+    const terrain = new Mesh(geometryOf({ attributes: ground.attributes, index: ground.index.slice(-solid) }, at(0, 0)), material);
+    const stairs = new Mesh(geometryOf(solids, at(0, 0)), material);
+    expect(ground.drawIndex).toBeDefined();
+    expect(ground.index.subarray(ground.index.length - solid).every((i) => i < points)).toBe(true);
+    expect(tileAt(s.x, s.z).ground.drawIndex).toBeUndefined();
+    for (const u of [-2.34, -0.52, 1.26, 2.21]) {
+      let last = 0;
+      for (let i = 0; i < 16; i++) {
+        ray.ray.origin.copy(at(u, 2.46 - (i + 0.5) * 0.305));
+        expect(ray.intersectObject(terrain).length).toBeGreaterThan(0);
+        expect(ray.intersectObject(paving)).toHaveLength(0);
+        const hit = ray.intersectObject(stairs)[0];
+        expect(hit).toBeDefined();
+        if (i) expect(last - hit.point.y).toBeCloseTo(0.158, 3);
+        last = hit.point.y;
+      }
+      for (const v of [-3.09, 2.70, 3.60]) {
+        ray.ray.origin.copy(at(u, v));
+        const surface = ray.intersectObject(paving)[0], contact = ray.intersectObject(terrain)[0];
+        expect(surface.point.y).toBeCloseTo(contact.point.y, 2);
+      }
+    }
+    material.dispose();
+    for (const m of [paving, terrain, stairs]) m.geometry.dispose();
   });
   it('have nothing on a carriageway or in a wall', () => {
     const wrong: string[] = [];

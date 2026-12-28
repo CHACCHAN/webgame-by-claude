@@ -5,7 +5,8 @@ import type { HouseOut } from './houses';
 import { PANE } from './glazing';
 import { paint, STUFF, type V3 } from './mesh';
 import { glow, type Plane } from './shops';
-import { HALL, signCell, squareUv } from './signs';
+import { HALL, plateUv, signCell, squareUv, SUBWAY } from './signs';
+import { openWell } from './eastSquare';
 import { frame, hanging } from './squares';
 import { bar } from './shapes';
 import { STATIONS, placeOf } from './stations';
@@ -43,7 +44,10 @@ const NAME = [
   ],
 ];
 
-function stationName({ solids }: HouseOut, f: Plane) {
+function stationName({ solids, street }: HouseOut, f: Plane) {
+  // The street batch lights STUFF.board. The body of the building does
+  // not, so only the green face of each stroke belongs with the lamps.
+  const letters = street?.tall ?? solids;
   const scale = 1.56 / 100;
   NAME.forEach((letter, i) => {
     for (const [ax, ay, bx, by, w = 9.1] of letter) {
@@ -55,7 +59,7 @@ function stationName({ solids }: HouseOut, f: Plane) {
         p(bx + dx + dy, by + dy - dx, d), p(ax - dx + dy, ay - dy - dx, d),
       ];
       const a = points(0.26), b = points(0.49);
-      solids.quad(b[0], b[1], b[2], b[3], GREEN);
+      letters.quad(b[0], b[1], b[2], b[3], GREEN);
       for (let j = 0; j < 4; j++) {
         const k = (j + 1) % 4;
         solids.quad(a[j], a[k], b[k], b[j], EDGE);
@@ -139,10 +143,9 @@ export function eastFacade(out: HouseOut, f: Plane, h: number): boolean {
 /**
  * The survey's short rectangular building in the square appears as a
  * solid hut in the generic pass. Keep its entire collision outline and
- * top elevation. Model the head of the stairs as a recessed entrance
- * using the same interior panels as the lobbies, not a driveable hole.
+ * top elevation. The rendering shows one descending flight.
  */
-export function eastStair(out: HouseOut, outline: readonly number[], zero: number, height: number): boolean {
+export function eastStair(out: HouseOut, outline: readonly number[], zero: number, height: number, walk?: (x: number, z: number) => number): boolean {
   const corner = out.corner;
   if (!corner || outline.length !== 8 || Math.abs(height - 2.8) > 0.08) return false;
   const [cx, cz] = placeOf(EAST, -2.35, 22.525);
@@ -159,7 +162,7 @@ export function eastStair(out: HouseOut, outline: readonly number[], zero: numbe
   if (corners.size !== 4) return false;
   for (let i = 0; i < 8; i += 2) out.stops.push(outline[i], outline[i + 1], outline[(i + 2) % 8], outline[(i + 3) % 8], zero - 1.2, zero + height);
 
-  const { solids, low, walls } = out, f = frame(x, zero, z, EAST.dx, EAST.dz);
+  const { solids, low } = out, f = frame(x, zero, z, EAST.dx, EAST.dz);
   const bottom = height - 0.29, hang = hanging(out);
   const enamel = paint('#cec7bc', STUFF.paint), roof = paint('#969593', STUFF.membrane);
   f.box(solids, 0, 0, bottom + 0.12, height - 0.02, 2 * w, 2 * d, roof);
@@ -188,7 +191,7 @@ export function eastStair(out: HouseOut, outline: readonly number[], zero: numbe
     hang(sign(-0.58), sign(0.58), 0.29, squareUv('east'), 0.77, 61);
     for (const v of [-1.75, 1.75]) {
       f.box(solids, s * 1.34, v, bottom - 0.056, bottom, 1.19, 0.16, MULLION);
-      f.box(solids, s * 1.34, v, bottom - 0.067, bottom - 0.056, 1.13, 0.10, LIGHT, 32);
+      f.box(out.street?.tall ?? solids, s * 1.34, v, bottom - 0.067, bottom - 0.056, 1.13, 0.10, LIGHT, 32);
     }
   }
   // Station side: the wayfinding cabinet in the end wall.
@@ -197,28 +200,61 @@ export function eastStair(out: HouseOut, outline: readonly number[], zero: numbe
     f.box(solids, u, -d + 0.01, 0.69, 2.04, 1.45, 0.14, GRILLE);
     hang(f.at(u + 0.68, 0.74, -d - 0.08), f.at(u - 0.68, 0.74, -d - 0.08), 1.23, squareUv(u < 0 ? 'fares' : 'map'), 0.61, 76);
   }
-  // Forecourt side: the returns flank the recessed panes. The two handrails
-  // dip into the well. The passage has the same limits as in the survey.
-  const a = w - 0.29, h = bottom - 0.15, set = d - 1.24;
-  f.box(solids, 0, set - 0.075, -0.4, bottom, 2 * a, 0.10, RECESS);
+  // The back of the roof faces the station. The flight faces the square.
+  // Its entire mouth stays inside the surveyed footprint. The first
+  // landing meets the high side of the paving, which slopes across it.
+  const a = w - 0.20, back = -d + 0.20, first = d - 0.77;
+  const lip = 0.025 + Math.max(...[-a, 0, a].map((u) => {
+    const [px, , pz] = f.at(u, 0, d);
+    return (walk?.(px, pz) ?? zero) - zero;
+  }));
+  const count = 16, pace = 0.305, rise = 0.158, lower = lip - count * rise;
+  const warning = paint('#dfb246', STUFF.tile), step = paint('#858789', STUFF.stone);
+  const liner = paint('#c8c4ba', STUFF.tile), stripe = paint('#5b6a79', STUFF.tile);
+  const lit = out.street?.tall ?? solids;
+  out.well = (ground) => openWell(ground, x, z, zero, EAST.dx, EAST.dz, 2 * a, back, first + 0.12);
+  // Two sides, a smaller ceiling below the landing at the foot and
+  // the same station maps that stand on the square.
   for (const s of [-1, 1]) {
-    const u = s * a;
-    f.box(solids, u, d - 0.6, -0.43, bottom, 0.065, 1.25, enamel);
-    const p = (x: number, y: number): V3 => f.at(x, y, set);
-    const x = s < 0 ? -a + 0.04 : 0.05, b = x + a - 0.09;
-    walls.pane(p(x, 0), p(b, 0), p(b, h), p(x, h), [0, 0, b - x, h], b - x, h, s < 0 ? 632 : 633, HALL.stair, PANE.open, 0.90);
-    const rail = (v: number, y: number) => f.at(u - s * 0.12, y, v);
-    bar(solids, rail(d - 0.02, 1.08), rail(d - 0.44, 1.08), 0.033, 0.033, 8, BRIGHT);
-    bar(solids, rail(d - 0.44, 1.08), rail(set, 0.64), 0.033, 0.033, 8, BRIGHT);
-    f.box(solids, u - s * 0.12, d - 0.08, 0.09, 1.08, 0.05, 0.06, MULLION);
+    f.box(solids, s * (a - 0.026), 0, lower - 0.11, 0.52, 0.105, 2 * d - 0.09, liner);
+    f.box(low, s * (a - 0.085), -0.54, -0.39, -0.28, 0.018, 5.23, stripe, 3);
   }
-  f.box(solids, 0, set + 0.04, -0.30, bottom, 0.12, 0.11, BRIGHT);
-  f.box(solids, 0, set + 0.03, h, bottom, 2 * a, 0.14, GRILLE);
-  f.box(solids, 0, d - 0.63, -0.29, 0.22, 2 * a, 1.26, RECESS);
-  for (let k = 0; k < 4; k++) {
-    const v = d - 0.145 - k * 0.30, y = 0.40 - k * 0.054;
-    f.box(solids, 0, v, 0.18, y, 2 * a, 0.30, GRILLE);
-    f.box(low, 0, v + 0.11, y, y + 0.006, 2 * a, 0.043, k ? PANEL : paint('#d8b24e', STUFF.paint), 16);
+  f.box(solids, 0, back, lower - 0.18, bottom, 2 * a, 0.14, enamel);
+  f.box(solids, 0, back + 0.09, 0.47, 0.59, 2 * a, 0.05, stripe, 8);
+  f.box(solids, 0, back + 0.12, 0.63, 2.04, 3.01, 0.08, MULLION);
+  hang(f.at(-1.45, 0.69, back + 0.181), f.at(1.45, 0.69, back + 0.181), 1.29, squareUv('map'), 0.42, 636);
+  f.box(low, 0, 1.58, 2.04, bottom, 2.04, 0.13, MULLION);
+  hang(f.at(-0.88, 2.067, 1.66), f.at(0.88, 2.067, 1.66), 0.411, plateUv(SUBWAY), 0.87, 637);
+  // Granite treads and contrasting nosings. The landing's warning
+  // strip stops at the newels, with small ribs at the steps' edges.
+  f.box(solids, 0, (d + first) / 2, lip - 0.38, lip, 2 * a, d - first, step, 31);
+  f.box(low, 0, first + 0.36, lip, lip + 0.009, 2 * a - 0.28, 0.30, warning, 16);
+  for (let n = 0; n < count; n++) {
+    const v = first - (n + 0.5) * pace, y = lip - (n + 1) * rise;
+    f.box(solids, 0, v, y - rise - 0.006, y, 2 * a, pace, step, 20);
+    f.box(low, 0, v - 0.11, y, y + 0.005, 2 * a - 0.14, 0.042, PANEL, 16);
+  }
+  const end = first - count * pace;
+  f.box(solids, 0, (back + end) / 2, lower - 0.12, lower, 2 * a, end - back, step, 16);
+  // A central balustrade separates the two directions, with paired
+  // handrails and a lit end marker. The sides keep their own grab rails.
+  for (let i = 0; i <= count; i += 4) {
+    const v = first - i * pace, y = lip - i * rise;
+    f.box(solids, 0, v + 0.033, y - 0.17, y + 0.95, 0.085, 0.064, MULLION, 31);
+  }
+  f.box(solids, 0, first + 0.34, lip, lip + 0.94, 0.12, 0.14, BRIGHT);
+  f.box(lit, 0, first + 0.34, lip + 0.94, lip + 1.01, 0.12, 0.14, LIGHT, 31);
+  for (const u of [-a + 0.18, -0.096, 0.096, a - 0.18]) {
+    const top = f.at(u, lip + 0.92, first), foot = f.at(u, lower + 0.92, end);
+    const grasp = f.at(u, lip + 0.92, first + 0.49);
+    bar(solids, top, foot, 0.027, 0.027, 8, BRIGHT);
+    bar(solids, top, grasp, 0.027, 0.027, 8, BRIGHT);
+    bar(solids, grasp, f.at(u, lip + 0.67, first + 0.49), 0.027, 0.027, 8, BRIGHT);
+    bar(solids, foot, f.at(u, lower + 0.92, back + 0.051), 0.027, 0.027, 8, BRIGHT);
+    if (Math.abs(u) > 1) for (const i of [0, 5, 10, 15]) {
+      const v = first - i * pace, h = lip - i * rise + 0.92;
+      bar(low, f.at(u, h, v), f.at(Math.sign(u) * a, h - 0.085, v), 0.015, 0.015, 6, MULLION);
+    }
   }
   return true;
 }
