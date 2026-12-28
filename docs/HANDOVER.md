@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-28 12:36 UTC 更新、作業中）
-- **いま／次の一手**: astra/e233-face fbe44c8eの試写を継続、京浜東北からの3線は端末143→コンテナ戻し、ゲートで完了待ち。東武はastra/tobu-face 363a6854の資料を検証し、比較元・撮影ツールを準備。2枠ともBlender中はGPUを使わない。
+### Astra の欄（12-28 12:40 UTC 更新、作業中）
+- **いま／次の一手**: astra/e233-face b2238ef8（配信fbe44c8e）新旧各46枚のBlender描画完走（端末143後コンテナの終了0確認）。次はオフラインで実機1枠、WebGPU中・新旧、最高とWebGL2、後退・再生とgpu-errors、シート照合。東武は363a6854、並行で写真寸法と側面の集計。
 - **押さえているもの** : .claude/worktrees/{e233-face,tobu-face}。tools/blender/{e233.py,tobu[89]*.py,parts/e233*,parts/tobu[89]*,fitdata/e233/,fitdata/tobu-face/}、frontend/public/models/trains/{e233*,tobu[89]*}.glb、同枝docs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
