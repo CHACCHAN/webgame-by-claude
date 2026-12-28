@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from tobu35_form import Skin, circle, mix, outline
+from tobu35_form import Skin, circle, mix, outline, rect
 from tobu35_paint import panel_uv
 from tobu35_side import section
 import tobu30000_body as T30
@@ -192,6 +192,22 @@ def lamps(skin, bounds, rim, edge, kind):
     skin.cap('cab_glass', outline(bounds, r, .004, count, skirt+.005, (3, 1)), True)
 
 
+def partition(back, field, trim, lip, opening, depth, posts):
+    # A millimetre between superimposed quads can quantise to zero:
+    # the grille shows through the lighter partition as a striped patch.
+    # Cut through the sheet and gasket. Seat the panel inside the well.
+    outer = rect(field, depth)
+    back.link('door', outer, rect(field, .0))
+    for key, bounds, lift in (('door', trim, 0.), ('desk', lip, .004),
+                              ('grille', opening, .004), ('seal', opening, -.019)):
+        inner = rect(bounds, depth+lift)
+        back.link(key, outer, inner)
+        outer = inner
+    back.tile('wall', opening, depth-.019)
+    for x in posts:
+        back.slab('blind', (x, x+.024, opening[2]-.006, opening[3]+.006), depth, depth+.011)
+
+
 def interior(part, s):
     """Bulkhead, passage, driving desk and equipment. The roller shades
     stop above the primary sight line. No occupants in the model.
@@ -206,21 +222,13 @@ def interior(part, s):
     post = s.front(wall_x, 3.34)-.039
     wall.tile('wall', (-wide_x, wide_x, s.sill, 3.34))
     wall.slab('grille', (-.389, .389, s.sill, 3.065), 0., .019)
-    wall.slab('door', (-.36, .36, s.sill, 3.033), .019, .037)
-    wall.tile('desk', (-.255, .255, 2.004, 2.873), .038)
-    wall.tile('grille', (-.246, .246, 2.074, 2.865), .039)
-    wall.tile('wall', (-.234, .234, 2.208, 2.825), .04)
-    for x in (-.172, .11):
-        wall.tile('door', (x, x+.023, 2.08, 2.878), .041)
-    wall.tile('seal', (-.239, .242, 2.677, 2.761), .042)
+    partition(wall, (-.36, .36, s.sill, 3.033), (-.255, .255, 2.004, 2.873),
+              (-.246, .246, 2.074, 2.865), (-.234, .234, 2.208, 2.825), .052, (-.172, .11))
+    wall.slab('seal', (-.239, .242, 2.677, 2.761), .062, .071)
     for sign in (-1, 1):
         window_back = Skin(part, s, lambda x, y, d: (x*sign, y, z0+d), sign == 1)
-        window_back.slab('door', (.493, 1.203, 1.9, 3.064), .0, .022)
-        window_back.tile('desk', (.53, 1.155, 1.985, 2.894), .023)
-        window_back.tile('grille', (.541, 1.153, 2.111, 2.889), .025)
-        window_back.tile('wall', (.55, 1.142, 2.168, 2.801), .026)
-        for h in (.57, .774, 1.07):
-            window_back.tile('blind', (h, h+.026, 2.024, 2.862), .028)
+        partition(window_back, (.493, 1.203, 1.9, 3.064), (.53, 1.155, 1.985, 2.894),
+                  (.541, 1.153, 2.111, 2.889), (.55, 1.142, 2.168, 2.801), .037, (.57, .774, 1.07))
         desk = Skin(part, s, lambda x, y, d: (x*sign, y, z1+d), sign == 1)
         left = .443 if s.old else .217
         desk.slab('desk', (left, 1.28, 1.246, 1.984), -.59, -.17, True)
