@@ -6,6 +6,7 @@ import math
 
 import coupler_n1000 as CN
 from tobu35_form import Skin, tube
+from tobu35_paint import label
 
 
 def old_frame(body, s, rear):
@@ -80,7 +81,8 @@ def skirt_gear(part, s, rear):
             for x in (.681, .966):
                 box('cp_grime', x-.018, x+.018, .703, .787, -.464, -.417)
                 box('cp_steel', x-.011, x+.011, .71, .781, -.418, -.408)
-            box('cp_grime', .782, .944, .526, .563, -.447, -.442)
+            if not s.old:
+                box('cp_grime', .782, .944, .526, .563, -.447, -.442)
         else:
             box('cp_dark', .68, 1.053, .491, .844, -.97, -.733)
             box('tc_red', .833, .978, .773, .885, -.612, -.493)
@@ -96,6 +98,48 @@ def skirt_gear(part, s, rear):
         box('cp_steel', .41, .56, .433, .479, -.59, -.473)
         box('cp_steel', .411, .439, .477, .644, -.548, -.474)
         box('cp_dark', .251, .287, .701, .919, -.512, -.423)
+
+
+def steel_work(body, gear, s, rear):
+    """Carrier, folded return lips, hoses and pivots visible in a21."""
+    z = s.end
+    c = Skin(body, s, lambda x, y, d: (x, y, z+d))
+    hand = 1 if rear else -1
+    x = hand*.853
+    c.label('face', label(4, 4, 393, 84), (x-.12, x+.12, .521, .57), -.438)
+    # The box at the opposite side carries the brake pipe cock. Its
+    # lower shelf runs inward behind the opening, below the coupler.
+    for a, b, y0, y1, lo, hi, mat in (
+            (.044, .625, .368, .412, -.727, -.56, 'pilot'),
+            (.361, .69, .515, .551, -.762, -.592, 'case'),
+            (.331, .368, .477, .61, -.781, -.563, 'metal'),
+            (.668, .857, .363, .782, -.845, -.593, 'inner')):
+        c.slab(mat, (*sorted((-a*hand, -b*hand)), y0, y1), lo, hi, True)
+    for dx in (.016, .157):
+        xx = x+hand*dx
+        c.slab('lock', (xx-.033, xx+.033, .361, .393), -.445, -.428, True)
+    for h in (-1, 1):
+        for y in (.383, .738):
+            c.boss('metal', x+h*.134, y, .009, -.446, -.439, 6)
+        for y in (.626, .666):
+            c.slab('lock', (*sorted((.177*h, .531*h)), y, y+.007), -.254, -.238, True)
+        c.slab('primer', (*sorted((.403*h, .516*h)), .426, .467), -.489, -.443, True)
+        for xx, yy in ((h*.45, .447), (h*.426, .649), (h*.304, .649), (h*.214, .699)):
+            c.boss('bowl', xx, yy, .012, -.476 if yy < .5 else -.254,
+                   -.432 if yy < .5 else -.228, 6)
+        tube(gear, 'cp_rubber', [(h*a, y, z+d) for a, y, d in (
+            (.141, .786, -.251), (.197, .813, -.353), (.268, .856, -.569),
+            (.29, .748, -.712), (.232, .6, -.818), (.224, .563, -.992))], .023)
+        # Diagonal braces under the cab floor.
+        gear.beam('cp_grime', (h*.174, .68, z-.313), (h*.405, .873, z-.628), .037, .045)
+    for y in (.468, .688):
+        tube(gear, 'cp_steel', [(-hand*a, y, z+d) for a, d in (
+            (.702, -.651), (.714, -.534), (.745, -.496), (1.105, -.496))], .014)
+        cc = -hand*.935
+        c.boss('metal', cc, y, .029, -.516, -.47, 8)
+        c.slab('lock', (cc-.052, cc+.052, y-.007, y+.007), -.476, -.458)
+    c.boss('sill', -hand*.766, .812, .027, -.516, -.409, 9, r1=.017)
+    c.boss('grille', -hand*.766, .812, .009, -.41, -.406, 8)
 
 
 def double_deck(body, s):
@@ -133,5 +177,6 @@ def build(body, gear, shape, rear):
     skirt_gear(gear, shape, rear)
     if shape.old:
         old_frame(body, shape, rear)
+        steel_work(body, gear, shape, rear)
         if shape.connect:
             double_deck(body, shape)

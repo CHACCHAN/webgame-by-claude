@@ -7,7 +7,7 @@ import math
 import numpy as np
 
 from tobu35_form import Skin, circle, mix, outline
-from tobu35_paint import coat
+from tobu35_paint import panel_uv
 from tobu35_side import section
 import tobu30000_body as T30
 
@@ -25,7 +25,7 @@ def sample(points):
 
 
 def patch(part, s, mat, pts, out, smooth=False):
-    tex = [coat(mat)]*len(pts) if mat not in ('under', 'roof') else [(0., 0.)]*len(pts)
+    tex = panel_uv(mat, pts) if mat not in ('under', 'roof') else [(0., 0.)]*len(pts)
     part.face_uv(pts, s.p+(mat if mat in ('under', 'roof') else 'face'), tex, smooth=smooth, out=out)
 
 

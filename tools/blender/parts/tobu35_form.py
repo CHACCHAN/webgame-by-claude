@@ -54,7 +54,7 @@ class Skin:
 
     def paint(self, key, pts):
         if key in P.COATS:
-            return self.p+'face', [P.coat(key)]*len(pts)
+            return self.p+'face', P.panel_uv(key, pts)
         if key == 'side':
             return self.p+key, [P.side_uv(x, y, self.side) for x, y, _ in pts]
         return self.p+key, [(0, 0)]*len(pts)

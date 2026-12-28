@@ -149,7 +149,7 @@ def add_materials(m, tex_dir, shape):
     m.add('tb_head', '#d9dbdc', metallic=0.6, roughness=0.15)
     m.add('tb_tail', '#5a0a0e', roughness=0.25)
     m.add('tb_sidelamp', '#8f1f1b', roughness=0.25)
-    m.add('tb_letter', '#1a1a1c', roughness=0.4)
+    m.add('tb_letter', '#321424', roughness=0.4)
     # body_n1000.bellows paints with kb_ names: give them our colours under those names in this train's set
     m.mats['kb_frame'] = m.add('tb_frame', '#3a3a3c', metallic=0.3, roughness=0.5)
     m.mats['kb_bellows'] = m.mats['tb_bellows']

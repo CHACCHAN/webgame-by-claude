@@ -7,6 +7,7 @@ import math
 import body_n1000 as BD
 import tobu30000_body as T30
 from tobu35_form import Skin, outline, tube
+from tobu35_paint import label
 
 
 def run(part, mat, pts, out, smooth=True):
@@ -156,6 +157,18 @@ class Side(Skin):
         for (zl, zr), pane in zip(((l, mid-.014), (mid+.014, r)), s.panes(mid)):
             self.leaf((zl, zr, u, v), d, pane)
         self.slab('rubber', (mid-.014, mid+.014, u, v), d-.002, d+.007)
+        for hand in (-1, 1):
+            left = hand == self.hand
+            art = label(3, 177, 190, 252) if left else label(211, 177, 382, 252)
+            z = mid+hand*.239
+            w = .079 if s.old else .068
+            self.label('face', art, (z-w, z+w, 2.18, 2.262), d-.007, self.hand > 0)
+            if s.old:
+                self.tile('label', (z-.078, z+.078, 2.412, 2.564), d-.007)
+            # The black vertical bead on a48 stops short of the top
+            # and of the threshold.
+            edge = mid+hand*.616
+            self.slab('rubber', (edge-.006, edge+.006, 1.87, 2.628), d-.001, d+.009)
         self.slab('sill', (a-.019, b+.019, s.lo+.013, lo+.026), -.033, .014)
         self.slab('jamb', (a+.061, b-.061, lo+.021, lo+.036), -.031, .022)
         self.slab('jamb', (a-.018, b+.018, hi+.016, hi+.035), -.001, .023)
@@ -177,6 +190,8 @@ class Side(Skin):
             self.slab('plate', (a+.074, a+.133, y-.054, y+.037), d-.001, d+.009)
             self.boss('black', a+.103, y-.032, .012, d+.008, d+.012)
             self.rail('chrome', [(a+.102, y, d), (a+.112, y, .018), (a+.219, y, .018)], .011)
+        self.label('face', label(270, 94, 493, 163),
+                   (a-.23, a-.073, 2.573, 2.614), .0017, self.hand > 0)
         self.slab('sill', (a+.092, b-.091, .696, .732), -.136, .027, True)
         for z in (a+.107, b-.107):
             self.slab('under', (z-.013, z+.013, .73, s.lo+.008), -.117, -.056, True)
@@ -231,6 +246,7 @@ class Side(Skin):
         self.boss('sidelamp', z, h, .036, .022, .039, 10, .024)
         if s.old:
             tris, (width, height) = T30.number_tris(boxes, number)
+            self.label('face', label(14, 94, 224, 163), (-6.392, -5.986, 2.762, 2.88), .0018, self.hand > 0)
             scale = .101/height
             for pts in tris:
                 coords = [(6.18-self.hand*(x-width*.5)*scale, 2.821+(y-height*.5)*scale, .0019)

@@ -6,6 +6,7 @@ import os
 
 import numpy as np
 
+import train_kit as K
 import body_n1000 as BD
 import tobu30000_body as T30
 
@@ -53,7 +54,19 @@ EXTENT = -9.92, 9.92, .89, 3.4
 
 def coat(name):
     i = tuple(COATS).index(name)
-    return ((i % 8+.5)/8, (i//8+.5)/4)
+    return ((i % 8+.5)/16, (i//8+.5)/16)
+
+
+def panel_uv(key, pts):
+    if key == 'pilot':
+        return [(.527+abs(x)*.302, .042+y*.392) for x, y, _ in pts]
+    if key == 'enamel':
+        return [(.5+x*.335, .527+(y-.88)*.158) for x, y, _ in pts]
+    return [coat(key)]*len(pts)
+
+
+def label(x0, y0, x1, y1):
+    return x0/1024, (512-y1)/1024, x1/1024, (512-y0)/1024
 
 
 def side_uv(z, y, cab):
@@ -126,11 +139,30 @@ def maps(m, shape, directory):
     img, mr = cab.image(p+'side', os.path.join(directory, 'side.png'))
     del cab
     m.mats[p+'side'] = BD.textured_material(p+'side', img, mr)
-    cv = T30.Canvas((0., 1., 0., 1.), 512, 256)
+    cv = T30.Canvas((0., 1., 0., 1.), 1024, 1024)
     for i, (colour, rough, metal) in enumerate(COATS.values()):
         x, y = i % 8*64, i//8*64
         sl = np.s_[y:y+64, x:x+64]
         cv.rgb[sl] = [int(colour[k:k+2], 16)/255 for k in (0, 2, 4)]
         cv.rough[sl], cv.metal[sl] = rough, metal
+    labels = T30._load('labels.png')
+    cv.rgb[256:512, :512] = BD._pixels(labels)[:, :, :3]
+    cv.rough[256:512, :512] = .37
+    cv.metal[256:512, :512] = .25
+    # Uneven silver above the coupler. Short mottling close to the rails,
+    # narrower streaks where rain crosses the cab and its service hatch.
+    for key, width, start, amp in [('pilot', 512, 0, .165), ('enamel', 1024, 512, .044)]:
+        colour, rough, metal = COATS[key]
+        mask = np.s_[start:start+512, -width:]
+        fine = K._tile_noise(512, width, 296, 179, 5)
+        scale = K._tile_noise(512, width, 90, 67, 108)
+        run = K._tile_noise(512, width, 163, 9, 71)
+        grain = (fine-.5)*.81+(scale-.5)*.61+(run-.5)*.33
+        dust = np.clip(1.-np.arange(512)[:, None]/161., 0., 1.)**2
+        for i in range(3):
+            tint = int(colour[2*i:2*i+2], 16)/255
+            cv.rgb[mask][:, :, i] = tint+amp*(grain-dust*(.67+i*.058))
+        cv.rough[mask] = np.clip(rough+amp*(dust-grain*.45), .05, 1.)
+        cv.metal[mask] = metal
     img, mr = cv.image(p+'face', os.path.join(directory, 'face.png'))
     m.mats[p+'face'] = BD.textured_material(p+'face', img, mr)
