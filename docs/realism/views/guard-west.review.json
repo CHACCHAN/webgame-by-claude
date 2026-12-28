@@ -66,11 +66,20 @@
     ],
     "glaze": [
       "北へ向かう大通り",
+      "awg02",
       "awg01"
     ],
     "arc": [
       "線路沿いの角を上から",
-      "awg01"
+      "awg02"
+    ],
+    "oblique": [
+      "南東から見る角の窓",
+      "guard-e"
+    ],
+    "school": [
+      "低い塔屋の二面",
+      "awg02"
     ]
   },
   "sheets": {
@@ -78,9 +87,9 @@
       "night-overpass",
       "dawn-cross",
       "dawn-junction",
-      "night-between",
-      "dawn-gallery",
-      "night-skyline"
+      "night-gallery",
+      "dawn-oblique",
+      "night-glaze"
     ]
   }
 }

@@ -111,7 +111,32 @@ def fit(wh, marks, guess, scale):
     x, z, a, b, _, f, y = p
     aim = [x + 100 * np.sin(np.radians(a)), y + 100 * np.tan(np.radians(b)), z - 100 * np.cos(np.radians(a))]
     print('eye', np.round([x, y, z], 3), 'target', np.round(aim, 3),
-          'vertical 16:9 fov', round(2 * np.degrees(np.arctan(wh[0] * 9 / (32 * f))), 3))
+          'vertical 16:9 fov (crop or fit)',
+          np.round(2 * np.degrees(np.arctan(np.array([wh[0] * 9 / 16, wh[1]]) / (2*f))), 3))
+
+
+def actual(file, frame, marks, size):
+    # Re-read the camera from city-look, including terrain height,
+    # corrected aim, aspect and rounding. Three puts right, up,
+    # backwards and eye in the four columns of matrixWorld.
+    record = next(json.loads(line[len(frame) + 1:]) for line in open(file)
+                  if line.startswith(frame + ' '))
+    matrix = np.asarray(record['view']).reshape(4, 4).T
+    w, h = record['size']
+    f = h * 0.5 / np.tan(np.radians(record['fov']) * 0.5)
+    centre = np.array([w, h]) * 0.5
+
+    def project(pts):
+        local = (np.asarray(pts) - matrix[:3, 3]) @ matrix[:3, :3]
+        return local[..., :2] / -local[..., 2:] * [f, -f] + centre
+
+    # The much longer lens across the crossing cuts off both near signs
+    # and tower caps in a 16:9 vertical crop. Keep its complete height.
+    scale = h / size[1] if frame == 'dawn cross' else w / size[0]
+    diff = np.array([point(project, obj) - centre - (target - np.asarray(size) / 2) * scale
+                     for obj, target in marks])
+    print(frame, 'game RMS per axis and peak, px', np.round(
+        [np.sqrt(np.mean(diff**2)), np.max(np.abs(diff))], 2))
 
 
 if __name__ == '__main__':
@@ -119,3 +144,6 @@ if __name__ == '__main__':
         [15, 9, 12, 7, 0.5, 280, 1.2])
     fit((2200, 1467), cross, [-864, 739, -75.8, 8.7, 0, 3930, 33.1],
         [5, 4, 5, 7, 0.5, 180, 1.0])
+    if len(sys.argv) > 2:
+        actual(sys.argv[2], 'night overpass', night, (2000, 1333))
+        actual(sys.argv[2], 'dawn cross', cross, (2200, 1467))

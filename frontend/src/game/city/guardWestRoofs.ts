@@ -43,10 +43,11 @@ function floods(s: Solids, f: Plane, a: number, b: number, y: number, d: number,
 
 // Rear trestles of signs standing free on a terrace. Each pair of
 // uprights is joined by diagonal bracing right down to the plinth.
-function rack(s: Solids, f: Plane, a: number, b: number, foot: number, top: number, depth: number, panels: number) {
+function rack(s: Solids, f: Plane, a: number, b: number, base: number | readonly number[], top: number, depth: number, panels: number) {
   const w = (b - a) / panels;
+  const level = (i: number) => typeof base === 'number' ? base : base[i];
   for (let i = 0; i <= panels; i++) {
-    const u = a + i * w;
+    const u = a + i * w, foot = level(i);
     f.box(s, u - 0.21, u + 0.21, foot - 0.24, foot + 0.19, -depth - 0.22, -depth + 0.22, DARK, 31);
     f.box(s, u - 0.085, u + 0.085, foot + 0.15, top, -depth - 0.08, -depth + 0.08, EDGE, 31);
     for (const y of [top - 0.19, (foot + top) * 0.5]) {
@@ -56,10 +57,11 @@ function rack(s: Solids, f: Plane, a: number, b: number, foot: number, top: numb
     if (i < panels) for (const d of [-1, 1]) {
       const y0 = foot + 0.15, y1 = top - 0.18;
       bar(s, f.p(u, d > 0 ? y0 : y1, -depth + d * 0.05),
-        f.p(u + w, d < 0 ? y0 : y1, -depth + d * 0.05), 0.045, 0.045, 4, EDGE);
+        f.p(u + w, d < 0 ? level(i + 1) + 0.15 : y1, -depth + d * 0.05), 0.045, 0.045, 4, EDGE);
     }
   }
-  for (const y of [foot + 0.35, top - 0.12]) f.box(s, a - 0.18, b + 0.18, y - 0.07, y + 0.07, -depth - 0.17, -depth - 0.04, METAL, 63);
+  const sill = typeof base === 'number' ? base : Math.max(...base);
+  for (const y of [sill + 0.35, top - 0.12]) f.box(s, a - 0.18, b + 0.18, y - 0.07, y + 0.07, -depth - 0.17, -depth - 0.04, METAL, 63);
 }
 
 function song(s: Solids, w: Walls, f: Plane) {
@@ -97,7 +99,9 @@ function wedge(s: Solids, w: Walls, f: Plane) {
   // crown catch the light as the player approaches the intersection.
   for (const u of [0.47, b - 0.47]) {
     const x = f.x(u, 0.29), z = f.z(u, 0.29);
-    s.tube(x, z, 38.35, 76.96, 0.69, 0.69, 14, METAL);
+    f.box(s, u - 0.72, u + 0.72, 38.26, 38.50, -0.35, 1.04, EDGE);
+    s.tube(x, z, 38.44, 38.77, 0.75, 0.75, 14, SILVER);
+    s.tube(x, z, 38.72, 76.96, 0.69, 0.69, 14, METAL);
     s.tube(x, z, 76.93, 77.17, 0.76, 0.73, 14, SILVER);
     for (let k = 0; k <= 11; k++) {
       const y = k < 5 ? 40.5 + k * 5.6 : 66.58 + (k - 5) * 1.54;
@@ -113,7 +117,6 @@ function wedge(s: Solids, w: Walls, f: Plane) {
   notice(s, w, f, 'M', 1, 3.03, 12.44, 43.58, 45.91, 0.26);
 }
 
-
 // The ends of two neighbouring cabinets meet on the angle bisector,
 // not at the unoffset corner of the building.
 function mitre(f: Plane, next: Plane, d: number) {
@@ -125,13 +128,38 @@ function tracks(s: Solids, w: Walls, e: Edge) {
   // The thin high terrace and the deep low one are different levels in
   // the city pack. The east face overhangs the low terrace on trestles.
   cabinet(s, f, -1.40, f.L + join, 46.94, 53.14, d, -0.03);
-  f.board(w, 'L', 4, -1.40, f.L + join, 46.94, 53.14, d);
+  f.board(w, 'L', 4, -1.40, f.L + join, 46.94, 53.14, d, signCell('L', 4).lit, { wear: 0.09 });
   rack(s, f, 0.26, f.L - 1.62, 47.6, 53.01, 1.41, 3);
+  // Cantilever the last bay over the railway side of the low level.
+  for (const y of [49.08, 52.82]) {
+    f.box(s, -1.25, 0.32, y - 0.08, y + 0.08, -0.23, 0.01, METAL, 63);
+    bar(s, f.p(-1.22, y, -0.16), f.p(0.28, y - 1.28, -1.41), 0.075, 0.075, 4, EDGE);
+  }
   floods(s, f, -1.36, f.L - 0.23, 53.14, d, 5);
   cabinet(s, turn, -join, turn.L - 0.08, 46.88, 55.32, d, -0.03);
   turn.box(s, -join, turn.L - 0.08, 46.88, 55.32, 0.34, d, WHITE, 8);
-  turn.board(w, 'L', 4, -join + 0.25, turn.L - 0.31, 48.77, 52.78, d + 0.066);
-  turn.box(s, -join + 0.22, turn.L - 0.3, 53.45, 53.68, d, d + 0.06, EDGE, 8);
+  // Stack the two legends on the squarer return around an original
+  // car pictogram. The source rectangle in L4 is 512 by 256 pixels.
+  const [u, v] = signUv('L', 4), cell = signCell('L', 4);
+  const mid = (turn.L - 0.08 - join) * 0.5;
+  const legend = (half: number, y0: number, y1: number, x0: number, x1: number) => {
+    const a = mid - half, b = mid + half;
+    w.board(turn.p(a, y0, d + 0.05), turn.p(b, y0, d + 0.05), turn.p(b, y1, d + 0.05), turn.p(a, y1, d + 0.05),
+      [u + x0 / 2048, v + 4 / 2048, u + x1 / 2048, v + 96 / 2048], cell.lit, { make: cell.make, wear: 0.07 });
+  };
+  legend(3.10, 48.84, 51.82, 11, 210);
+  legend(3.37, 47.03, 48.76, 210, 503);
+  const teal = paint('#008352', STUFF.board);
+  turn.box(s, -join, turn.L - 0.08, 51.96, 55.32, d + 0.02, d + 0.055, teal, 8);
+  const p = (x: number, y: number) => turn.p(mid + x, y, d + 0.108);
+  turn.box(s, mid - 2.14, mid + 2.14, 52.99, 53.65, d + 0.08, d + 0.108, WHITE, 8);
+  s.quad(p(-1.78, 53.65), p(1.56, 53.65), p(0.87, 54.55), p(-1.34, 54.55), WHITE);
+  for (const x of [-1.3, 1.3]) {
+    turn.box(s, mid + x - 0.35, mid + x + 0.35, 52.5, 52.99, d + 0.08, d + 0.108, WHITE, 8);
+  }
+  for (const [a, b] of [[-1.27, -0.23], [-0.06, 1.03]]) {
+    turn.box(s, mid + a, mid + b, 53.73, 54.21, d + 0.11, d + 0.16, teal, 8);
+  }
   floods(s, turn, 0.68, turn.L - 0.4, 55.32, d, 3);
 }
 
@@ -154,17 +182,20 @@ function yellow(s: Solids, w: Walls, e: Edge) {
   panel(turn, -join, 6.15, 4);
   // Rear truss along the return between roof steps.
   const a = 6.35, b = turn.L - 1.14;
-  rack(s, turn, a, b, 67.36, 77.27, 0.26, 4);
+  rack(s, turn, a, b, [71.4, 70.8, 70.8, 66.8, 66.8], 77.27, 0.58, 4);
   for (let i = 0; i <= 6; i++) {
     const y = 68.27 + i * 1.46;
-    turn.box(s, 6.1, b, y, y + 0.067, -0.15, -0.05, METAL, 63);
+    turn.box(s, i < 2 ? a + (b - a) * 0.75 : 6.1, b, y, y + 0.067, -0.53, -0.45, METAL, 63);
   }
+  // The front cleats sit on a continuous sill above the office windows.
+  f.box(s, 0, f.L, 65.06, 67.39, -0.02, 0.135, DARK);
+  f.box(s, 0, f.L, 64.97, 65.29, -0.08, 0.33, METAL);
   for (const u of [0.1, 2.72, 5.34, 7.96, 10.58, f.L - 0.1]) f.box(s, u - 0.09, u + 0.09, 65.21, 67.42, -0.05, 0.28, METAL, 11);
   notice(s, w, f, 'H', 16, 1.46, 10.95, 54.2, 56.48, 0.18, 0.70);
 }
 
 function moving(s: Solids, w: Walls, f: Plane) {
-  rack(s, f, 0.75, f.L - 0.72, 66.91, 82.11, 2.52, 3);
+  rack(s, f, 0.75, f.L - 0.72, 66.5, 82.11, 2.52, 3);
   cabinet(s, f, -0.25, f.L - 0.34, 69.7, 82.4, 0.18, -0.16);
   f.box(s, -0.25, f.L - 0.34, 69.7, 82.4, 0.13, 0.18, WHITE, 8);
   // Stack the two parts of the game's moving-company drawing in portrait format.
@@ -177,7 +208,7 @@ function moving(s: Solids, w: Walls, f: Plane) {
   floods(s, f, 0.14, f.L - 0.48, 82.4, 0.18, 5);
   for (let i = 0; i <= 3; i++) {
     const u = 0.75 + (f.L - 1.47) * i / 3;
-    f.box(s, u - 0.12, u + 0.12, 66.92, 69.74, -0.21, 0.04, EDGE, 63);
+    f.box(s, u - 0.12, u + 0.12, 66.42, 69.74, -0.21, 0.04, EDGE, 63);
   }
 }
 
@@ -189,15 +220,20 @@ function glazed(s: Solids, w: Walls, e: Edge, l: Look, east: boolean) {
   const front = e(east ? 3 : 6), foot = east ? 32.5 : 33.1;
   const low = foot + l.ground + 0.51, cap = east ? 82.14 : 82.77, head = east ? 66.48 : 79.54;
   const f = east ? front : e(1);
-  const beams = (f: Plane, top: number, steps: number) => {
+  const beams = (f: Plane, top: number, steps: number, from = 0, to = f.L) => {
     for (let i = 0; i < steps; i++) {
-      const u = i * f.L / steps;
+      const u = from + i * (to - from) / steps;
       f.box(s, u - 0.036, u + 0.036, low, top, -0.024, 0.185, EDGE);
     }
   };
-  beams(f, cap - 1.9, east ? 11 : 19);
-  f.box(s, 0, f.L, cap - 1.9, cap, -0.12, 0.22, DARK);
+  // On the north side the high curtain stops just under six metres
+  // before the edge. Its last return follows the lower terrace.
+  const end = east ? f.L : 19.18;
+  beams(f, cap - 1.9, east ? 11 : 15, 0, end);
+  f.box(s, 0, end, cap - 1.9, cap, -0.12, 0.22, DARK);
   if (!east) {
+    beams(f, 77.71, 4, end, f.L);
+    f.box(s, end, f.L, 77.71, 79.64, -0.12, 0.22, DARK);
     // The lower screen is at d=0.63. Keep the mullions behind it.
     beams(front, cap, 19);
     front.box(s, 0, front.L, cap - 1.92, cap + 0.02, -0.08, 0.21, DARK);
@@ -251,19 +287,19 @@ function glazed(s: Solids, w: Walls, e: Edge, l: Look, east: boolean) {
 function school(s: Solids, w: Walls, e: Edge) {
   // Two signs facing either side of the bend. One public listing gives
   // 7.7 by 5.3 m for an advertising face at this corner.
-  const f = e(4), turn = e(5), d = 0.25, joint = mitre(f, turn, d);
-  const a = f.L + joint - 7.7;
-  rack(s, f, a + 0.35, f.L - 0.26, 49.1, 56.42, 0.72, 3);
-  rack(s, turn, 0.52, 7.46, 49.71, 56.42, 0.7, 3);
-  cabinet(s, f, a, f.L + joint, 51.25, 56.55, d, -0.09);
-  f.board(w, 'L', 8, a, f.L + joint, 51.25, 56.55, d);
-  floods(s, f, a + 0.31, f.L - 0.31, 56.55, d, 5);
-  cabinet(s, turn, -joint, 7.74, 51.22, 56.51, d, -0.09);
+  const f = e(4), turn = e(5), d = 0.25, joint = mitre(turn, f, d);
+  const a = -joint, b = a + 7.7, c = turn.L + joint;
+  rack(s, f, 0.53, 7.17, [49, 49, 46.6, 46.6], 56.42, 0.72, 3);
+  rack(s, turn, 7.65, 14.59, 49, 56.42, 0.75, 3);
+  cabinet(s, f, a, b, 51.25, 56.55, d, -0.09);
+  f.board(w, 'L', 8, a, b, 51.25, 56.55, d);
+  floods(s, f, a + 0.31, b - 0.31, 56.55, d, 5);
+  cabinet(s, turn, c - 7.7, c, 51.22, 56.52, d, -0.09);
   for (const [i, cell] of [91, 93, 92].entries()) {
-    const y = 51.22 + i * 5.29 / 3;
-    turn.board(w, 'N', cell, -joint, 7.74, y, y + 5.29 / 3, d, 0.79);
+    const y = 51.22 + i * 5.30 / 3;
+    turn.board(w, 'N', cell, c - 7.7, c, y, y + 5.30 / 3, d, 0.79);
   }
-  floods(s, turn, 0.29, 7.61, 56.51, d, 4);
+  floods(s, turn, c - 7.44, c - 0.3, 56.52, d, 4);
   notice(s, w, f, 'E', 6, 0.44, 2.32, 39.91, 45.93, 0.28, 0.78);
 }
 

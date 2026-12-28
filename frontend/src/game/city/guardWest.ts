@@ -131,8 +131,13 @@ export function guardWest(out: HouseOut, b: Building, p: number[], l: Look, near
     case 'arc':
       coat(FRONT.curtain, CLAD.curtain, '#839daf', 1.27);
       break;
+    case 'tracks':
+      coat(FRONT.ribbon, CLAD.panel, '#6b818a', 2.77);
+      break;
     default:
-      coat(FRONT.ribbon, CLAD.panel, kind === 'tracks' ? '#6b818a' : '#d9dcd7', 1.6);
+      // Two panes to a bay. Keep the rooms wide as the camera moves
+      // past the yellow return and the low office building next door.
+      coat(FRONT.ribbon, CLAD.panel, '#d9dcd7', kind === 'yellow' ? 2.56 : 3.1);
   }
   return near ? westRoofs(kind, out, (i) => westEdge(p, i), l) : undefined;
 }
