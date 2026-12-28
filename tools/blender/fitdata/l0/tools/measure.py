@@ -2,7 +2,8 @@
 measure.py: where pixels of a photo land on the fitted shell (ray from the solved camera to the first hit), to
 read the livery off the photos in the train frame.
 
-  py measure.py <cams.json> <photo> <shape.json> u,v [u,v ...] [--plane x=1.45]
+  py measure.py <cams.json> <photo> <shape.json|-> u,v [u,v ...] [--plane x=1.45]
+      '-' uses the shipped l0_shape table, without a separate fit output.
       -> per pixel: x y z (train frame) and d (distance from car0's nose tip); with --plane, the hit on that
          plane instead (e.g. the flat body side)
 """
@@ -50,8 +51,8 @@ def main():
     a = sys.argv[1:]
     cams = json.load(open(a[0]))['cams']
     photo = a[1]
-    sh = json.load(open(a[2]))
-    S.load_shape(sh)
+    if a[2] != '-':
+        S.load_shape(json.load(open(a[2])))
     plane = None
     if '--plane' in a:
         k, val = a[a.index('--plane') + 1].split('=')
