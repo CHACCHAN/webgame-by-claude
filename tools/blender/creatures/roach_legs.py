@@ -84,10 +84,15 @@ def build_leg(k, fr):
     part = Part(f'coxa_L{k}', 'roach_legs')
     o, X, Y, Z = fr['coxa']
     wb, wt = p['coxa_w']
+    # The middle femur swings past the forward rim of the hind coxa.
+    # Scallop that edge by 0.58 mm at midlength. The inner edge stays put.
+    def relief(s):
+        return .29 * math.sin(math.pi * s) ** 1.2 if k == 3 else 0
+
     seg_tube(part, (o - Y * 0.5, X, Y, Z), p['coxa'] + 0.75,
-             lambda s: wb + (wt - wb) * s ** 1.2, lambda s: p['coxa_t'] * (1 - 0.25 * s),
+             lambda s: wb + (wt - wb) * s ** 1.2 - relief(s), lambda s: p['coxa_t'] * (1 - 0.25 * s),
              leg_rect(k, 'coxa'), {bn('coxa'): 1.0}, cap0=0.18, cap1=0.16, n=12, n_mid=6,
-             offset=lambda s: (0.25 * math.sin(math.pi * s), 0.0))
+             offset=lambda s: (0.25 * math.sin(math.pi * s) + relief(s), 0.0))
     parts.append(part)
 
     # ---- femur (trochanter at its base)

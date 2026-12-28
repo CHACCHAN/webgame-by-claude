@@ -44,7 +44,7 @@ def save(path, img, quality):
 
 def proofs(before, after):
     views = ['top', 'plan', 'head', 'face', 'leg', 'shield', 'cover', 'knee', 'feet', 'lateral',
-             'chase', 'side', 'front34', 'below']
+             'chase', 'side', 'front34', 'below', 'anterior', 'oblique']
     for i in range(0, len(views), 4):
         names = views[i:i+4]
         img = np.full((230 * len(names), 820, 3), BG, np.uint8)
@@ -66,11 +66,11 @@ def specimen(name):
         return ref('shell')[89:456, 117:685]
     if name == 'cover':
         return ref('shell')[507:1100, 84:680]
-    if name == 'leg':
+    if name in ('leg', 'oblique'):
         return ref('closeleg')
     if name == 'face':
         return ref('face')
-    if name == 'head':
+    if name in ('head', 'anterior'):
         return ref('closehead')
     return ref('whole')
 
@@ -78,6 +78,8 @@ def specimen(name):
 def own(folder, name):
     im = load(R / folder / (name + '.png'))
     assert im.shape[:2] == (720, 1280)
+    if name == 'top':
+        return im[191:599, 376:904]
     return np.rot90(im[:, 411:869]) if name == 'plan' else im
 
 
@@ -91,7 +93,9 @@ def sheet(before, after, references=False):
     ]
     if references:
         rows.insert(0, ('top', 'Whole animal', 'dorsal'))
-        rows.insert(4, ('face', 'Eye lobes, sockets and flagellomeres', 'USGS'))
+        rows.insert(4, ('anterior', 'Frontal view of the head', 'anterior'))
+        rows.insert(5, ('face', 'Eye lobes, sockets and flagellomeres', 'USGS'))
+        rows.insert(7, ('oblique', 'Hind leg in profile', 'oblique'))
         headings = ['BEFORE    /    3efc3496', 'AFTER    /    MODEL', 'PHOTO    /    LOCAL REVIEW ONLY']
     else:
         rows.extend([('webgpu/back', 'On the road     /     WebGPU', ''),

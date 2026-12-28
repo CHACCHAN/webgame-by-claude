@@ -7,6 +7,10 @@ sys.path.insert(0, str(Path(sys.argv[sys.argv.index('--') - 1]).resolve().parent
 import roach_stage
 
 roach_stage.VIEWS.update({
+    # Frontal specimen with a narrow strip of pronotum above the ocelli.
+    'anterior': ((2.3, 9.6, 37), (0, 3.25, -1.5), 121),
+    # View of the near rear leg corresponding to the oblique photograph.
+    'oblique': ((52, 30, -40.6), (11.3, 3.7, -26.4), 68),
     'plan': ((0, 420, -19), (0, 0, -19), 186),
     'face': ((0, 17, 19), (0, 3.4, -1.5), 99),
     'shield': ((3, 60, -5.4), (0, 5, -5.4), 135),

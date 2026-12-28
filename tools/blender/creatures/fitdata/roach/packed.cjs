@@ -20,10 +20,10 @@ function widths(mesh, THREE) {
   });
   // Raster the two closed leaves at 0.05 mm pitch. The upper one's lowest
   // surface must remain above the lower one's highest, including the curled edges.
-  const upper = new Map(), lower = new Map(), underside = new Map();
+  const upper = new Map(), lower = new Map();
   for (let i = 0; i < ix.count; i += 3) {
     const {p: u, name} = vertices[ix.getX(i)];
-    if (name !== 'thorax' && !/^wing_[LR]$/.test(name)) continue;
+    if (!/^wing_[LR]$/.test(name)) continue;
     const v = vertices[ix.getX(i+1)].p, w = vertices[ix.getX(i+2)].p;
     const det = (v.x-u.x)*(w.z-u.z) - (w.x-u.x)*(v.z-u.z);
     if (Math.abs(det) < 1e-8) continue;
@@ -35,7 +35,6 @@ function widths(mesh, THREE) {
       const r = (b*(v.x-u.x) - a*(v.z-u.z)) / det;
       if (t < 0 || r < 0 || t+r > 1) continue;
       const y = u.y + t*(v.y-u.y) + r*(w.y-u.y), key = z*1024 + x;
-      underside.set(key, Math.min(underside.get(key) ?? Infinity, y));
       if (name === 'wing_L') upper.set(key, Math.min(upper.get(key) ?? Infinity, y));
       if (name === 'wing_R') lower.set(key, Math.max(lower.get(key) ?? -Infinity, y));
     }
@@ -72,10 +71,40 @@ function widths(mesh, THREE) {
       errors: errors.map(e => +e.toFixed(3)), rms: Math.sqrt(errors.reduce((s,d) => s + d*d, 0)/errors.length),
       peak: Math.max(...errors.map(Math.abs)) };
   }
-  return { result, underside };
+  return result;
 }
 
-async function load(file) {
+// Save rigid triangles and sampled transforms for posture.py. Local files only.
+// The transform here is inverted once, then each pose is evaluated by Blender's BVH checker.
+function writePoses(directory, meshes, bones, track, THREE) {
+  const parts = {};
+  const inv = Object.fromEntries(bones.map(b => [b.name, b.matrixWorld.clone().invert()]));
+  const pos = new THREE.Vector3();
+  for (const mesh of [meshes.roach_legs, meshes.roach_shell]) {
+    const { attributes: a, index: ix } = mesh.geometry;
+    const names = [], indices = [];
+    for (let i = 0; i < a.position.count; i++) {
+      const name = mesh.skeleton.bones[a.skinIndex.getX(i)].name;
+      if (!/^(leg_.+|wing_[LR]|thorax|head)$/.test(name)) continue;
+      assert.equal(a.skinWeight.getX(i), 1, name + ' must be rigid');
+      mesh.getVertexPosition(i, pos).applyMatrix4(mesh.matrixWorld).applyMatrix4(inv[name]);
+      const part = (parts[name] ??= { xyz: [], faces: [] });
+      names[i] = name;
+      indices[i] = part.xyz.push(pos.toArray()) - 1;
+    }
+    for (let i = 0; i < ix.count; i += 3) {
+      const tri = [ix.getX(i), ix.getX(i+1), ix.getX(i+2)];
+      const name = names[tri[0]];
+      if (!name) continue;
+      assert(tri.every(j => names[j] === name));
+      parts[name].faces.push(tri.map(j => indices[j]));
+    }
+  }
+  fs.mkdirSync(directory, { recursive: true });
+  fs.writeFileSync(path.join(directory, 'rig.json'), JSON.stringify({ names: bones.map(b => b.name), parts, track }));
+}
+
+async function load(file, tag) {
   const THREE = await import(lib.resolve('three').replace(/three\.cjs$/, 'three.module.js'));
   const data = fs.readFileSync(file);
   const end = 20 + data.readUInt32LE(12);
@@ -128,9 +157,7 @@ async function load(file) {
     scene.updateMatrixWorld(true);
   };
   scene.updateMatrixWorld(true);
-  const { result: shell, underside } = widths(meshes.roach_shell, THREE);
-  const thorax = bones.find(b => b.name === 'thorax');
-  const thoraxRest = thorax.matrixWorld.clone();
+  const shell = widths(meshes.roach_shell, THREE);
   console.log('shell widths in mm', JSON.stringify(shell));
   pose(0);
   const extent = new THREE.Box3().setFromObject(scene, true);
@@ -151,7 +178,7 @@ async function load(file) {
       assert(Math.abs(len - 1) < .025, 'non-unit normal ' + len);
       assert(pt(i).toArray().every(Number.isFinite));
       if (mesh === meshes.roach_shell) body.expandByPoint(pos);
-      if (mesh === meshes.roach_legs) sample.push([i, n, n.endsWith('_femur') || n.endsWith('_tibia')]);
+      if (mesh === meshes.roach_legs) sample.push([i, n]);
     }
     if (mesh !== meshes.roach_body) continue;
     // Same UV centroid rule and vertex average as lightEyes().
@@ -180,50 +207,36 @@ async function load(file) {
   const legs = meshes.roach_legs;
   // Foot heights after RoachModel's ground offset. Also sample between the 48 source keys.
   let deepest = Infinity, highest = -Infinity, legMin = Infinity, lowBone;
-  const lifted = new Set(), clearances = {};
-  let hitFrames = 0;
+  const lifted = new Set();
   for (let i = 0; i <= 192; i++) {
     pose(i / 192);
     for (const b of bones) track.push(...b.matrixWorld.elements);
-    const toRest = thorax.matrixWorld.clone().invert().premultiply(thoraxRest);
     const feet = {};
-    let collision = false;
-    for (const [j, n, reachesShell] of sample) {
+    for (const [j, n] of sample) {
       const h = (legs.getVertexPosition(j, pos).applyMatrix4(legs.matrixWorld).y - extent.min.y) * scale;
       if (h < legMin) { legMin = h; lowBone = n; }
-      if (reachesShell) {
-        // Bring each point back into the thorax frame. A leg must pass below
-        // the shell where the two overlap in plan. This samples between keys too.
-        pos.applyMatrix4(toRest).multiplyScalar(38 / 3.4);
-        const y = underside.get(Math.round(pos.z*20)*1024 + Math.round(pos.x*20));
-        if (y !== undefined) {
-          const gap = y - pos.y;
-          clearances[n] = Math.min(clearances[n] ?? Infinity, gap);
-          if (gap < 0) collision = true;
-        }
-      }
       if (n.endsWith('_tarsus2')) feet[n] = Math.min(feet[n] ?? Infinity, h);
     }
-    if (collision) hitFrames++;
     assert.equal(Object.keys(feet).length, 6);
     deepest = Math.min(deepest, ...Object.values(feet));
     highest = Math.max(highest, Math.min(...Object.values(feet)));
     for (const [n, h] of Object.entries(feet)) if (h > .08) lifted.add(n);
   }
   assert.equal(lifted.size, 6);
-  console.log('legs below shell in mm', JSON.stringify({hitFrames, clearances}));
+  if (process.env.ROACH_POSES)
+    writePoses(path.join(process.env.ROACH_POSES, tag), meshes, bones, track, THREE);
   const bytes = data.length;
   const stats = { file: path.basename(file), tris, bytes, bones: names.length, seconds: animations[0].duration,
     scale, body: body.getSize(pos).multiplyScalar(scale).toArray(), eyes: eyes.map(e => e.toArray()),
-    hitFrames, eyeVertices: count, feet: [deepest, highest], legMin, lowBone };
+    eyeVertices: count, feet: [deepest, highest], legMin, lowBone };
   console.log(JSON.stringify(stats));
   return { names, eyes, tris, bytes, track, stats, shell };
 }
 
 (async () => {
-  const a = await load(process.argv[2]);
+  const a = await load(process.argv[2], 'before');
   if (!process.argv[3]) return;
-  const b = await load(process.argv[3]);
+  const b = await load(process.argv[3], 'after');
   assert.deepEqual(b.names, a.names);
   assert.equal(b.stats.seconds, a.stats.seconds);
   // The poles of the front and rear knees can move. Their foot targets cannot.
@@ -249,7 +262,6 @@ async function load(file) {
   assert(b.tris <= a.tris * 1.5 && b.bytes <= a.bytes * 1.5);
   assert(fixedTrack < 1e-5);
   assert(footKeys < .0002 && footPlanted < .002);
-  assert.equal(b.stats.hitFrames, 0);
   assert(Math.abs(b.stats.scale - a.stats.scale) < .005);
   assert(b.shell.minGap > 0);
   assert(Math.max(...eyesDelta) < .015);
