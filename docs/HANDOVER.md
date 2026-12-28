@@ -72,7 +72,7 @@ docker compose ps -a
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙の外側は通過標識灯。
 - **押さえているもの** : .claude/worktrees/keikyu-face。tools/blender/{keikyu1000*,parts/*n1000*,fitdata/keikyu/}、frontend/public/models/trains/keikyu1000.glb、枝のdocs/PROGRESS.mdと確認シート。mainは引継書のみ。fit-tools・r-trafficは触らない。未統合・未公開。
 - **Astra・JR顔** 15:00 UTC astra/jr-face 41bb7cae WIP。E231・209専用本体・部品・テクスチャ・GLB・fitdata/jr-face・シートと枝のPROGRESS。運転台・ガラス・ワイパー・非常扉と灯箱実装、9枚カメラの基準点RMS1.77～2.64cm相当。次はBlender武蔵野・東西・房総で再試写、排障器と電連。採用時Opusは209のピッチ4.94・前照灯x.67y1.45、近郊先頭6.08に変更。
-- **Astra・東武旧型顔** 14:58 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。797ae101。30000の9視点を試写。机が尾灯を覆ったので奥へ移動。先頭28材質、未配信。50000写真8枚を台帳に記録。次は30000車番・機器箱と2段電連・後部の写真比を確認、50000のカメラ合わせ。
+- **Astra・東武旧型顔** 15:02 UTC astra/tobu-early-face （ccfc99f6から）。30000・50000全5編成、本体・専用部品・テクスチャ・fitdata/tobu-early-face・対応GLB・確認シート。14a69acd。30000の丸数字・機器箱・配管をa21とa47に合わせた。試写で見つけた尾灯の干渉は直し、再確認待ち。次は50000のカメラと別測点。昆虫GPUの後でメモリとI/Oを再確認して試写再開。
 - **Astra・昆虫** 15:01 UTC astra/roach d6b26fef。tools/blender/creatures/、frontend/public/models/roach/、確認シートと枝のdocs/PROGRESS.md。配信68,882三角形・3,243,596 B、61骨193位相差0、閉翅交差0、眼の重心差14.3 mm以内を実測。次は残り7視点・実写採寸シート（枝の.devcontainer/data/review/roach-reference.jpg）、建造・vitest。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
