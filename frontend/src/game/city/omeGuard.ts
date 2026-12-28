@@ -3,7 +3,8 @@
 // carriageways split 3 / 4 / 3, but the strips between them are asphalt.
 // Measurements and the view from each end are in docs/SHINJUKU.md.
 import type { BridgeOut } from './bridges';
-import { FLOOR, TILE, type Floor } from './format';
+import { FLOOR, TILE, type Tile } from './format';
+import { omeGirders } from './omeSteel';
 import { paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
 
 const X = -8 * TILE, Z = 5 * TILE;
@@ -54,7 +55,28 @@ function striped(out: Solids, a: Point, b: Point, s: number, length: number) {
 
 const at = (a: Point, y: number): V3 => [a[0], y, a[1]];
 
-function wall(o: BridgeOut, west: End, east: End, far: boolean) {
+const HOOD = paint('#444b49', STUFF.metal), GLASS = paint('#f5f4e6', STUFF.tube);
+type GuardOut = BridgeOut & { glows: number[] };
+
+// A row in the shade of the coping. These shine onto the carriageway
+// even in daylight. The same rectangles go to the worker's street glow
+// and to the directional lighting of the higher quality levels.
+function lamps(o: GuardOut, a: Point, x: number, z: number, length: number) {
+  const n = Math.ceil(length / 9);
+  for (let k = 0; k < n; k++) {
+    const d = length * (k + 0.5) / n, y = 35.95;
+    // low uses the street material, with the always-on tube emission.
+    const box = (reach: number, w: number, thick: number, lo: number, hi: number, c: Paint) =>
+      o.low.box(a[0] + d * x + reach * z, a[1] + d * z - reach * x, y + lo, y + hi, w, thick, x, z, c, 63);
+    box(0.06, 0.47, 0.17, -0.14, 0.22, IRON);
+    box(0.185, 0.89, 0.20, -0.112, 0.16, HOOD);
+    box(0.265, 0.79, 0.10, -0.101, 0.101, GLASS);
+    box(0.242, 0.94, 0.26, 0.105, 0.145, LEDGE);
+    o.glows.push(a[0] + d * x + 0.316 * z, a[1] + d * z - 0.316 * x, z, -x, 0.395, 4.3, 11.6, 11.9, 10.9, y, 0.101, 3.35, 3.43, 3.15, 2);
+  }
+}
+
+function wall(o: GuardOut, west: End, east: End, far: boolean) {
   const dx = east[0] - west[0], dz = east[1] - west[1], angle = Math.atan2(dz, dx);
   // The sides are the common outer tangents of the two different radii.
   const turn = Math.acos((west[2] - east[2]) / Math.hypot(dx, dz));
@@ -99,13 +121,17 @@ function wall(o: BridgeOut, west: End, east: End, far: boolean) {
     if (side) {
       // Shoe plates beneath the beams. The concrete enters the slab above.
       const x = (b[0] - a[0]) / length, z = (b[1] - a[1]) / length;
+      lamps(o, u, x, z, length);
       for (let d = 1.1; d < length; d += 4.4)
         o.low.box(u[0] + x * d + z * 0.05, u[1] + z * d - x * 0.05, 36.15, 36.75, 0.78, 0.13, x, z, IRON, 39);
     }
   }
 }
 
-export function addOmeGuard(o: BridgeOut, x0: number, z0: number, floors: readonly Floor[], far = false) {
-  if (x0 !== X || z0 !== Z || !floors.some((f) => f.t === FLOOR.rail && f.id === 149)) return;
-  for (const [west, east] of WALLS) wall(o, west, east, far);
+/** Same order as the other bridge parts, also for the seed of each lamp. */
+export function addOmeGuard(o: GuardOut, x0: number, z0: number, tile: Tile, far = false) {
+  const main = x0 === X;
+  if (z0 !== Z || (!main && x0 !== X + TILE) || !tile.floors.some((f) => f.t === FLOOR.rail && f.id === 149)) return tile.parts;
+  if (main) for (const [west, east] of WALLS) wall(o, west, east, far);
+  return far ? tile.parts : omeGirders(o.low, tile.parts, main);
 }

@@ -142,6 +142,18 @@ the clock, so everyone sees the same. The heights in the list are above the sea 
 `cityLandmarks.test.ts` fails when a screen is no longer flat on its wall, or a gate's posts stand on the carriageway,
 after the ground or the houses have changed. No other sign hangs where a screen does.
 
+**新宿大ガード** (`omeGuard.ts`, `omeSteel.ts`). Below rail floor 149, between
+[青梅街道](https://san-tatsu.jp/articles/386495/) and [靖国通り](https://nabephoto.jp/map/en/spot/shinjuku-o-guard/),
+two bearing walls split the ten lanes into groups of three, four and three. Their centres and radii fit the gaps
+between paths on streets 13256, 13250, 13272 and 13268 in the pack. Both the faces and the collision segments follow
+the common tangents of two circles. The north wall starts a little further in at the west end, where the road
+narrows. The foot is at 31.10 m above sea level and the cap enters the slab at 36.94 m. The [cross braces and
+wall lights](https://ameblo.jp/masakon0308/entry-12657999676.html) follow the girders of the nine tracks and the
+two walls respectively. These dimensions are estimates for the game. The mesh on either side of the tile joint
+keeps the same flange depth (0.8 m). `cityOmeGuard.test.ts` checks the joint, the facing and material of the lamps,
+vertical clearance on the lane paths and the swept outline of a bus. For a new survey check the [views from
+the two ends and below](realism/views/ome-guard.json) with `tools/city-look.cjs`.
+
 **Draw calls**: about five a tile, 35–40 near tiles, 30 sheets: ~200. A part that would add one per tile has to be worth
 it; one that would add one per object is out. **Triangles**: 1.0–1.9 M at ultra now.
 

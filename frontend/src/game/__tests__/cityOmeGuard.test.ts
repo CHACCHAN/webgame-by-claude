@@ -2,12 +2,14 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { addParts } from '../city/bridges';
 import { buildNear, latticeAt } from '../city/build';
 import { geometryOf } from '../city/CityStream';
-import { decodeRoads, decodeSheet, PER, SHEET, TILE } from '../city/format';
+import { decodeRoads, decodeSheet, PART, PER, SHEET, TILE, type Part } from '../city/format';
 import { floorAt } from '../city/floors';
-import { Solids } from '../city/mesh';
+import { Solids, STUFF } from '../city/mesh';
 import { addOmeGuard } from '../city/omeGuard';
+import type { StreetOut } from '../city/street';
 import { TOWN } from '../city/traffic/fleet';
 import { weave } from '../city/traffic/paths';
 import { Marks, Tracks } from '../city/traffic/tracks';
@@ -15,10 +17,10 @@ import { Marks, Tracks } from '../city/traffic/tracks';
 const PACK = 'public/city/shinjuku', x0 = -8 * TILE, z0 = 5 * TILE;
 const bytes = (name: string) => gunzipSync(readFileSync(`${PACK}/${name}.bin`));
 const packed = () => decodeSheet(bytes('-2_1'));
-const build = (far = false) => {
-  const out = { solids: new Solids(), low: new Solids(), stops: [] as number[] };
-  addOmeGuard(out, x0, z0, packed().tiles[PER]!.floors, far);
-  return out;
+const build = (far = false, tile = packed().tiles[PER]!) => {
+  const out = { solids: new Solids(), low: new Solids(), stops: [] as number[], glows: [] as number[] };
+  const parts = addOmeGuard(out, x0, z0, tile, far);
+  return { ...out, parts };
 };
 
 describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街道ガード', () => {
@@ -57,9 +59,46 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     expect(far.stops).toEqual([]);
   });
 
+  it('keeps the underside across the tile edge and mounts its lights on the wall face', () => {
+    const sheet = packed(), here = sheet.tiles[PER]!, east = sheet.tiles[PER + 1]!;
+    const before = structuredClone(here.parts);
+    const out = build(false, here), { glows, low } = out;
+    const next = addOmeGuard(out, x0 + TILE, z0, east);
+    const beams = (parts: readonly Part[]) => parts.filter((q) => q.t === PART.girder && q.p[0] === 1);
+    expect(here.parts).toEqual(before);
+    expect(beams(out.parts).length).toBe(18);
+    expect(beams(next).length).toBe(2);
+    const joint = (parts: readonly Part[], edge: number) => beams(parts).flatMap(({ p, pts }) => {
+      const ends: number[][] = [];
+      for (let j = 0; j < pts.length; j += 3) if (pts[j] === edge)
+        ends.push([pts[j + 1], pts[j + 2] - 10 * p[2], p[1]]);
+      return ends;
+    }).sort((a, b) => a[0] - b[0]);
+    const seam = joint(out.parts, TILE * 100);
+    expect(seam.length).toBe(2);
+    expect(joint(next, 0)).toEqual(seam);
+
+    // Only the street meshes have an emissive shader (City.ts).
+    const mesh = new THREE.Mesh(geometryOf(low.buffers(), new THREE.Vector3()), new THREE.MeshBasicMaterial());
+    expect(glows.length).toBe(18 * 15);
+    let error = 0;
+    for (let i = 0; i < glows.length; i += 15) {
+      const [x, z, dx, dz] = glows.slice(i, i + 4);
+      const dir = new THREE.Vector3(-dx, 0, -dz);
+      const origin = new THREE.Vector3(x, glows[i + 9], z).addScaledVector(dir, -0.4);
+      const hit = new THREE.Raycaster(origin, dir).intersectObject(mesh)[0];
+      expect(hit && mesh.geometry.getAttribute('look').array[4 * hit.face!.a + 3]).toBe(STUFF.tube);
+      error = Math.max(error, Math.abs(hit.distance - 0.401));
+    }
+    expect(error).toBeLessThan(0.001);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  });
+
   it('clears the body of a city bus on all ten lanes and their connecting turns', () => {
     const roads = decodeRoads(bytes('roads')), web = weave(roads), marks = new Marks();
-    marks.add('-2_1', packed());
+    const sheet = packed();
+    marks.add('-2_1', sheet);
     marks.add('-3_1', decodeSheet(bytes('-3_1')));
     const tracks = new Tracks(web, roads, marks), bus = TOWN.find(({ id }) => id === 'bus')!;
     const streets = new Set([13256, 13250, 13272, 13268]), paths = new Set<number>();
@@ -69,14 +108,28 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     for (let n = web.lanes; n < web.length.length; n++) {
       if (paths.has(web.from[n]) || paths.has(web.to[n])) paths.add(n);
     }
-    const { stops } = build(), l = bus.length / 2, w = bus.width / 2;
-    let gap = Infinity, samples = 0;
+    const out = build(false, sheet.tiles[PER]!), { stops, parts } = out, l = bus.length / 2, w = bus.width / 2;
+    addParts(out, {} as StreetOut, parts.filter((q) => q.t === PART.girder), () => 0, 0, () => {});
+    const meshes = [out.solids, out.low].map((s) =>
+      new THREE.Mesh(geometryOf(s.buffers(), new THREE.Vector3()), new THREE.MeshBasicMaterial()));
+    let gap = Infinity, samples = 0, headroom = Infinity, overhead = 0;
     for (const id of paths) {
       const length = web.length[id], steps = Math.max(1, Math.ceil(length / 0.2));
       for (let i = 0; i <= steps; i++) {
         const [x, z, dx, dz] = tracks.pose(id, length * i / steps, 0, [0, 0, 0, 1]);
         if (x < -946 || x > -886) continue;
         samples++;
+        // One vertical ray per metre into the actual, front-facing
+        // flanges, gussets and braces. Spaces between beams are open.
+        if (i % 5 === 0 && x >= x0 && x < x0 + TILE) {
+          const y = latticeAt(sheet.y, x - sheet.i * SHEET, z - sheet.j * SHEET);
+          const ray = new THREE.Raycaster(new THREE.Vector3(x - x0, y, z - z0), new THREE.Vector3(0, 1, 0));
+          const hit = ray.intersectObjects(meshes)[0];
+          if (hit) {
+            headroom = Math.min(headroom, hit.distance);
+            overhead++;
+          }
+        }
         // Separating axes of the bus rectangle and one collision segment.
         // Positive separation on even one axis leaves the whole bus clear.
         for (let k = 0; k < stops.length; k += 6) {
@@ -92,6 +145,12 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
         }
       }
     }
+    for (const m of meshes) {
+      m.geometry.dispose();
+      m.material.dispose();
+    }
+    expect(overhead).toBeGreaterThan(60);
+    expect(headroom).toBeGreaterThan(4.0);
     expect(samples).toBeGreaterThan(2500);
     expect(gap).toBeGreaterThan(0.35);
   }, 30000);

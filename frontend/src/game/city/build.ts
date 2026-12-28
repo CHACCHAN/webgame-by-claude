@@ -202,9 +202,9 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);
-  addOmeGuard(out, corner[0], corner[1], tile.floors);
+  const bridgeParts = addOmeGuard(out, corner[0], corner[1], tile);
   const lamps = street.lamps.length;
-  addParts(out, street, tile.parts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at), addBanks(out, m, lies, tile.buildings);
+  addParts(out, street, bridgeParts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at), addBanks(out, m, lies, tile.buildings);
   const halls = addLights(street, tile.parts, roof, (x, z, y) => {
     for (const v of lies.at(x, z, (t) => t === FLOOR.tunnel)) if (Math.abs(v - y) < 1) return v;
     return y;
@@ -401,7 +401,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     if (floors.length) {
       const above = (x: number, z: number) => (kind(x, z) === KIND.void ? null : h.at(x * 100, z * 100) / 100);
       addStructures(out, { m, at: above }, floors, tile.parts, undefined, true), addPartsFar(out.solids, tile.parts), addPortals(out, frontsOf(tile.parts), roofUnder(above), true);
-      addOmeGuard(out, sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE, tile.floors, true);
+      addOmeGuard(out, sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE, tile, true);
     }
     addRailwayFar(out.solids, tile.parts);
     parts.push({ ground: groundMesh(m, h, true), out, k });
