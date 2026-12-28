@@ -6,6 +6,9 @@ the top left. Metres here are those of the photographs, before fitting
 the whole cabinet to the game's simplified outline. No camera distortion
 model, no guarantee of absolute geolocation.
 """
+import json
+from pathlib import Path
+
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -24,8 +27,12 @@ def flat(s, *_):
     return np.atleast_1d(s), np.zeros_like(np.atleast_1d(s))
 
 
-def fit(label, spec, corners, foot, params, limits, guess, model, ribbons=()):
-    w, h, mm, sw, sh = spec
+def fit(label, spec, foot, params, limits, guess, model, ribbons=()):
+    with Path(__file__).with_name('vision-corners.json').open() as f:
+        measured = json.load(f)[label]
+    w, h = measured['wh']
+    corners = measured['corners']
+    mm, sw, sh = spec
     focal = np.hypot(w, h) * mm / np.hypot(36, 24)
 
     def residual(p, prior=True):
@@ -86,22 +93,18 @@ def fit(label, spec, corners, foot, params, limits, guess, model, ribbons=()):
           np.round(feet, 2))
 
 
-fit('square', (864, 648, 20, 12.806, 7.204),
-    [[(388, 243), (515, 236)], [(388, 313), (517, 308)]],
+fit('square', (20, 12.806, 7.204),
     [(394, 438), (500, 441)], [16.0], ([10], [26]), [0, 47, 5, 13],
     lambda w, _: (flat, [0, w]))
 
 # For the shorter return on the left, turn the *same* curve by 90 degrees.
 # The camera's u is measured along the entry wall, v along the long façade.
-fit('corner', (1368, 912, 27, 18.96, 8.16),
-    [[(517, 250), (869, 349)], [(507, 455), (872, 519)]],
+fit('corner', (27, 18.96, 8.16),
     [(556, 866), (783, 867)], [18, .5, 2.6],
     ([10, .05, 1.1], [26, 1.65, 3.8]), [31, 20, -46, 20],
     lambda w, _: (bend, [0, w]))
 
-fit('avenue', (756, 1008, 29, 13.12, 7.36),
-    [[(206, 518), (306, 494), (355, 484), (506, 477), (565, 484), (656, 511)],
-     [(201, 589), (303, 568), (355, 564), (509, 560), (568, 565), (662, 587)]],
+fit('avenue', (29, 13.12, 7.36),
     [(226, 810), (464, 814), (635, 816)], [24, 22, 15, 2.3],
     ([16, 11, 8, 1], [31, 28, 26, 4.2]), [66, 52, -39, 17],
     lambda w, p: (bend, [p[2], p[2] + w, 26.4 - w / 2, 26.4 + w / 2,
