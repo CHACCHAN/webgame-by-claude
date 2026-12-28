@@ -149,8 +149,26 @@ def rms(xs):
     return round(np.mean(np.square(xs))**.5, 2)
 
 
+def crown_height(k, mesh, narrow):
+    # In an oblique photograph the high point of the curved brow need
+    # not be at the vehicle centreline. Report its vertical discrepancy
+    # at the picked column separately, preserving the full xy error too.
+    x, y = S.OBS[k]['top']
+    points = []
+    width = 1.32 if narrow else 1.335
+    stations = [.636*i/6 for i in range(7)]+[.636+(width-.636)*i/6 for i in range(1, 4)]
+    for u in [-v for v in stations[:0:-1]]+stations:
+        h = 3.610-.067*u*u
+        z = 9.789-.059*u*u-.014*(h-2.)
+        points.append(S.cameras[k].project(mesh.near((u, h, z))))
+    xx, yy = zip(*points)
+    assert xx[0] < x < xx[-1]
+    return abs(np.interp(x, xx, yy)-y)*S.cameras[k].mm()*.1
+
+
 def report(directory, series):
     errors = {True: [], False: []}
+    height = []
     lamps = {'before': [], 'after': []}
     for name, keys in TRAINS.items():
         if int(name[4]) != series:
@@ -168,6 +186,9 @@ def report(directory, series):
                 errors[k in S.TRAIN[series]].extend(d.values())
                 worst = max(d, key=d.get)
                 print(k, len(d), 'RMS cm', rms(list(d.values())), 'max', worst, round(d[worst], 2))
+                if series == 5:
+                    height.append(crown_height(k, current, name.endswith('isesaki')))
+                    print('brow', k, 'height cm', round(height[-1], 2))
                 for tag, mesh in zip(lamps, (stock, current)):
                     for n, v in mesh.lights().items():
                         xy = S.OBS[k].get(n)
@@ -177,6 +198,8 @@ def report(directory, series):
                             lamps[tag].append(distance(k, v, xy[:2]))
     for train, errs in errors.items():
         print(series, 'measured' if train else 'other views', len(errs), 'RMS cm', rms(errs))
+    if height:
+        print('brow vertical', len(height), 'RMS cm', rms(height))
     for tag, errs in lamps.items():
         print(series, 'lamps', tag, len(errs), 'RMS cm', rms(errs))
 
