@@ -138,7 +138,10 @@ function sakura(f: Frame) {
     const [a, e] = left, [b, c] = right, center = pointOn(arch(angle, 0), 0);
     const jewel = Math.abs(i - 7) === 2 || Math.abs(i - 7) === 5;
     f.faces(a, b, c, e, 0.274, jewel ? ruby : green);
-    if (jewel) continue;
+    if (jewel) {
+      f.dot(center, 0.029, 0.285, paint('#d4240d', STUFF.lamp));
+      continue;
+    }
     // A small rosette of four pieces of glass around each globe.
     const tips: [XY, XY, XY, XY] = [pointOn(left, 0.5), pointOn([a, b], 0.5), pointOn(right, 0.5), pointOn([e, c], 0.5)];
     f.faces(...tips, 0.281, lead);
@@ -149,7 +152,7 @@ function sakura(f: Frame) {
     }
     f.dot(center, 0.067, 0.298, heart);
   }
-  for (let i = -38; i <= 38; i++) for (const p of arch(i / 38, 0.315)) f.dot(p, 0.024, 0.274, cold);
+  for (let i = -38; i <= 38; i++) for (const p of arch(i / 38, 0.315)) f.dot(p, 0.028, 0.274, cold);
 
   const fan: Rib[] = [], panel: Rib[] = [];
   for (let k = -12; k <= 12; k++) {
@@ -161,7 +164,7 @@ function sakura(f: Frame) {
   f.band(fan, 0.156, azure, IRON);
   f.band(panel, 0.186, gold, IRON);
   f.box(0, 5.27, 5.35, 4.21, 0.42, frame);
-  for (let i = -13; i <= 13; i++) f.dot([i * 0.15, 5.31], 0.022, 0.221, cold);
+  for (let i = -13; i <= 13; i++) f.dot([i * 0.15, 5.31], 0.026, 0.221, cold);
   for (const p of panelsOf(f.g)) {
     // A return behind each letter on the fan, also under the lower name.
     f.box(p.u, p.y - p.h / 2, p.y + p.h / 2, p.w, (p.d - 0.009) * 2, p.label === 'sakura' ? gold : azure);
@@ -174,6 +177,12 @@ function sakura(f: Frame) {
     // Splayed capital and three silver ribs rising to a point at either end.
     f.band([[[u - 0.27, 4.68], [u - 0.52, 5.23]], [[u + 0.27, 4.68], [u + 0.52, 5.23]]], 0.28, frame, IRON);
     f.box(u, 5.17, 5.28, 1.12, 0.62, BRIGHT);
+    // The light strings follow the rake of the capital and continue
+    // onto the two metal ribs, ending a metre below the collar.
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) f.dot([u + side * (0.23 + i * 0.065), 4.73 + 0.15 * i], 0.028, i === 3 ? 0.323 : 0.291, cold);
+      for (let i = 0; i < 6; i++) f.dot([u + side * 0.19, 4.50 - i * 0.168], 0.028, 0.246, cold);
+    }
     const tip: XY = [s * 1.82, 9.22];
     for (const bend of [0, 0.25, 0.50]) {
       const line = Array.from({ length: 11 }, (_, k): XY => {
