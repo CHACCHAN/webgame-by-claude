@@ -6,8 +6,8 @@ import { KIND, LEVEL, PER, PROP, RUN, SHEET, TILE, TREE, type Run, type Sheet, t
 import { MARK, PIT_GRATE, PIT_SOIL, type Layer } from './paving';
 import { Dice, STUFF, hash, paint, type Solids } from './mesh';
 import { Heights, upAt } from './ground';
+import { crownWall } from './treeCanopy';
 import { parkTrees } from './parkGreen';
-import { arcadeOf } from './omoidePlan';
 import { offWays } from './parks';
 
 /**
@@ -56,12 +56,11 @@ function housesOf(sheet: Sheet): House[] {
   if (out) return out;
   out = [];
   for (const [k, t] of sheet.tiles.entries()) for (const b of t?.buildings ?? []) {
-    // Over a street on legs there is room below. Beside the low
-    // arcade keep the existing pruning line at the gutter.
-    if (b.build === 3 && (!t || arcadeOf(t)?.house !== b)) continue;
-    const ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE, n = b.ring.length / 2, ring = new Float32Array(2 * n);
+    const shape = crownWall(b);
+    if (!shape) continue;
+    const ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE, n = shape.length / 2, ring = new Float32Array(2 * n);
     let x = 0, z = 0, r = 0;
-    for (let i = 0; i < n; i++) (x += ring[2 * i] = b.ring[2 * i] / 100 + ox), (z += ring[2 * i + 1] = b.ring[2 * i + 1] / 100 + oz);
+    for (let i = 0; i < n; i++) (x += ring[2 * i] = shape[2 * i] / 100 + ox), (z += ring[2 * i + 1] = shape[2 * i + 1] / 100 + oz);
     (x /= n), (z /= n);
     for (let i = 0; i < n; i++) r = Math.max(r, Math.hypot(ring[2 * i] - x, ring[2 * i + 1] - z));
     out.push({ x, z, r, ring });

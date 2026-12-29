@@ -6,6 +6,7 @@ import { GAP, GLYPH, LEVEL, PER, PROP, RUN, SHEET, TILE, USE, type Building, typ
 import { fitSignRing } from './signRingPlan';
 import { openYanagi } from './yanagiPlan';
 import { openArcade } from './omoidePlan';
+import { raiseTochoLink } from './tochoLink';
 
 export interface Station {
   /** its board in the signs' pictures (`signs.ts` `squareUv`) */
@@ -152,6 +153,7 @@ export function withStations(s: Sheet): Sheet {
   fitSignRing(s);
   openArcade(s);
   openYanagi(s);
+  raiseTochoLink(s);
   const X = s.i * SHEET, Z = s.j * SHEET;
   for (const [t, p, x, z, a] of SET) {
     const i = Math.floor((x - X) / TILE), j = Math.floor((z - Z) / TILE), tile = i >= 0 && j >= 0 && i < PER && j < PER ? s.tiles[j * PER + i] : null;

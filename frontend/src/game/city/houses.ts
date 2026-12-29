@@ -18,6 +18,8 @@ import { buried, dress, homely, machineAt, planHome, vending, type Land, type Si
 import { addMasts } from './redlamps';
 import { isCocoon } from './cocoonShape';
 import { addCocoon } from './cocoon';
+import { addTochoDeck } from './tochoDeck';
+import { isTochoDeck } from './tochoLink';
 import { addChuoWall, chuoTower } from './chuo';
 import { addPavilionEaves, isChuoPavilion, pavilionPane, pavilionRoof } from './chuoPavilion';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
@@ -397,6 +399,7 @@ function reserve(o: HouseOut): FrontOut {
  */
 export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number, near: Land | null) {
   const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2, posts = openRoof(b, P, A);
+  if (b.build === 3 && isTochoDeck(b)) return addTochoDeck(out.solids, P);
   if (isCocoon(b)) return addCocoon(out, b, P, near !== null, pack565);
   if (near && eastStair(out, P, b.base / 10, b.height / 10, near.y)) return;
   if (posts) return addRoof(out, b, posts, b.base / 10, near !== null);

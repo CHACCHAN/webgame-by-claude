@@ -2,6 +2,7 @@
 // around the north entrance, then crosses a tile boundary at z = 768.
 // The city, the people and the traffic all read it through withStations.
 import { USE, type Building, type Sheet, type Tile } from './format';
+import { keepTreeClearance } from './treeCanopy';
 
 const outline = [7932,8949, 7057,8830, 5580,10275, 6337,16710, 6068,16626, 5270,10179,
   5783,9431, 6351,8892, 6989,8523, 7704,8650, 7849,8748] as const;
@@ -71,6 +72,7 @@ export function openArcade(s: Sheet) {
       ![6765,9382,6804,10072,6310,10504,5745,10607,5692,10274,6700,9315].every((v,k) => pub.ring[k] === v)) return;
   // As for the other roofs standing over a street, omit the footprint
   // from collision, the raster of closed houses and barriers to pedestrians.
+  keepTreeClearance(h);
   h.build = 3;
   // This bar block begins 4.18 m north of the ordinary LANES search.
   pub.use = USE.shop;
