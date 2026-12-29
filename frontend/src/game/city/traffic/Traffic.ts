@@ -789,6 +789,9 @@ export class Traffic {
    */
   private trail(c: Car, o: number, a: number) {
     if (!(Math.abs(o - c.towO) < 3)) {
+      // A long frame can skip the descent into an underpass. Reacquire
+      // the surface on this part of the line along with the direction.
+      if (!Number.isNaN(c.towO)) c.anew(), (c.hy = NaN);
       c.towO = o - 5 * a;
       c.yaw = c.way = this.wayAt(c, c.towO);
     }
@@ -862,10 +865,16 @@ export class Traffic {
       c.posed = c.o;
     } else c.lean -= c.lean * ease;
     // the road before it (as it drives on, these places are the ones under its wheels a moment later)
-    if (c.far < LAID) for (let i = 0; i < LAY.length; i++) {
-      this.level(c, c.o + LAY[i]);
-      const mid = (this.yl + this.yr) / 2, side = (this.yl - this.yr) / (2 * b.track);
-      (c.lay[2 * i] = mid + side), (c.lay[2 * i + 1] = mid - side);
+    if (c.far < LAID) {
+      // A street can climb more than two metres in the next 15 m.
+      // Start the next wheel search here, still under the bridge.
+      const here = Number.isNaN(c.y) ? c.hy : c.y;
+      for (let i = 0; i < LAY.length; i++) {
+        this.level(c, c.o + LAY[i]);
+        const mid = (this.yl + this.yr) / 2, side = (this.yl - this.yr) / (2 * b.track);
+        (c.lay[2 * i] = mid + side), (c.lay[2 * i + 1] = mid - side);
+      }
+      c.hy = here;
     }
     // lamps
     c.brake = c.v < 0.25 || c.sa < -0.75;

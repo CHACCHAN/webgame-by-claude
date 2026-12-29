@@ -26,7 +26,21 @@ function arrive(y0: number, y1: number, under = 0, deck = true, approaching = fa
   return t.shown[0];
 }
 
-describe('traffic first seen on a bridge joint', () => {
+// A few seconds of the same straight line, with the slope and bridge
+// varied independently of the timetable and wheel geometry.
+function straight(ground: Ground, z: number, v: number) {
+  const t = new Traffic(ground, [TOWN[0]], [build], []);
+  const born = new Float64Array(1 + BACK * SPOT).fill(NaN);
+  born[0] = 1;
+  born.set([9, 0, z - v, 0, 1, v, NaN, 0], 1 + (BACK - 1) * SPOT);
+  for (let i = 0; i <= 3; i++) {
+    const cars = Float64Array.of(1, 0, 9 + (i + 1) * v, v, 0, z + i * v, 0, 1, v, NaN, 0, 0);
+    t.feed({ t: i + 1, epoch: 0, cars, born: i ? new Float64Array() : born, lines: new Float64Array() });
+  }
+  return t;
+}
+
+describe('traffic crossing a bridge joint or passing underneath', () => {
   it('starts on the upper road when the previous place is on the bridge', () => {
     const c = arrive(40, NaN);
     expect(c.y).toBeCloseTo(40, 5);
@@ -43,5 +57,39 @@ describe('traffic first seen on a bridge joint', () => {
   });
   it('does not use a tunnel as a bridge hint', () => {
     expect(arrive(40, NaN, 1).y).toBeCloseTo(33, 5);
+  });
+  it('keeps looking under the deck when the street beyond it climbs', () => {
+    // The steep end of a ramp is visible 15 m ahead. Re-reading the
+    // four wheels next frame must start down here, under the crossing.
+    const rise = (z: number) => 33 + .15 * Math.max(0, z - 1.5);
+    const ground: Ground = {
+      kindAt: () => 0,
+      heightAt: (_, z) => rise(z),
+      surface: (_, z, from) => z >= -6 && z <= 1.5 && from >= 36.5 ? 36.5 : rise(z),
+    };
+    const t = straight(ground, 0, 9);
+    const eye = new Vector3(0, 35, -8);
+    for (let i = 0; i <= 16; i++) {
+      t.update(1 + i / 120, 1 / 120, eye, []);
+      const c = t.shown[0];
+      expect(c.y).toBeCloseTo(33, 4);
+      expect(c.pitch).toBeCloseTo(0, 4);
+      expect(c.lay[4]).toBeCloseTo(rise(15 + 9 * i / 120), 4);
+    }
+  });
+  it('starts under a crossing after missing a second on the descent', () => {
+    const drop = (z: number) => 33 + .15 * Math.max(0, -4.5 - z);
+    const ground: Ground = {
+      kindAt: () => 0,
+      heightAt: (_, z) => drop(z),
+      surface: (_, z, from) => z >= -4.5 && z <= 4.5 && from >= 36.5 ? 36.5 : drop(z),
+    };
+    const t = straight(ground, -16, 16);
+    const eye = new Vector3(0, 35, -8);
+    t.update(1, .05, eye, []);
+    expect(t.shown[0].y).toBeCloseTo(drop(-18), 4);
+    t.update(2, .05, eye, []);
+    expect(t.shown[0].y).toBeCloseTo(33, 4);
+    expect(t.shown[0].pitch).toBeCloseTo(0, 4);
   });
 });
