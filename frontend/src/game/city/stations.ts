@@ -7,6 +7,7 @@ import { fitSignRing } from './signRingPlan';
 import { openYanagi } from './yanagiPlan';
 import { openArcade } from './omoidePlan';
 import { fitOmeLamp } from './omePlan';
+import { openTsunohazu } from './tsunohazuPassage';
 import { raiseTochoLink } from './tochoLink';
 
 export interface Station {
@@ -155,6 +156,7 @@ export function withStations(s: Sheet): Sheet {
   fitOmeLamp(s);
   openArcade(s);
   openYanagi(s);
+  openTsunohazu(s);
   raiseTochoLink(s);
   const X = s.i * SHEET, Z = s.j * SHEET;
   for (const [t, p, x, z, a] of SET) {
