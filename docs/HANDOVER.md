@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-29 03:03 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku ca181c6f。北通路は床236/236、近遠の視線36本、周辺56件・型、2区画の車道・歩道と段差フラグ不変。次は両入口の隅切り、灯り、区の図で確認した10箱・5面の内装、実機。
+### Astra の欄（12-29 03:11 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 4fe39410。大ガード北の展示箱10・額5、隅切り天井と30灯、型・ビルド・光線で奥行確認。次は実機WG16視点朝夜と8経路の旧新比較、中央柱の白線と外側の仕上げ。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/{structures,ome*,signs,bridges,build,banks,people/ground}の鉄道149・歩道・地面、同試験、frontend/{tools/city*,public/textures/city/boards*}・docs。西口・南口・大型映像各分担保留。e235-face,e233-face,tobu-face,l0-nose保留。mainは引継書のみ。
+- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/city/{structures,ome*,signs,bridges,build,banks,people/ground,markings,lanes}の鉄道149と路面・歩道、同試験、frontend/{tools/city*,public/textures/city/boards*}・docs。e235-face,e233-face,tobu-face,l0-nose保留。mainは引継書のみ。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・新宿西口** 03:03 UTC astra/shinjuku-chuo（作業場所 shinjuku-west） 73442fb6｜frontend/src/game/city/{chuo*,houses}・専用試験・tools/city/{chuo*,west-review}・docs/{realism,visuals/city,PROGRESS}。中央通りのセンター、三井の外観・走行目線調査と旧版生成量確認。共通パック・衝突温存。 繭73442fb6・西口23b2d851検証済・親統合待ち。保留JR顔09a49f22、46件・型・ビルド済、新75枚・実機は次、照明案はjr-face/README。
 - **Astra・大ガード西** 03:08 UTC astra/shinjuku-guardwest（shinjuku-signsツリー継続・基点astra/shinjuku-signs d79a8dd9で17視点の朝夜・実機両方式・22試験済、同ツリーreview/final-pairs）。保有 frontend/src/game/city/guardWest*・houses.ts（L395の個別外壁とL404/430自動広告）・cityGuardWest試験とcityPlanes.test.ts末尾・専用撮影ツール・docs/{realism,visuals/city,PROGRESS}。152bae8f 同教室の片面を案内に合わせ35件・型・ビルド、12タイルの5種一致を再確認。WG→GL2各40枚の再撮影、fit・図・記録へ。次は思い出横丁入口調査。 保留 astra/tobu-early-face 078efe3a（実機810枚、46件、GPU4回、tobu-early-face/.devcontainer/data/review/review.html）。Opusへ灯具変更案は同枝PROGRESS末尾。台車・屋根高・側灯は未着手。
