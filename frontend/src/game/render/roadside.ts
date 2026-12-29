@@ -745,16 +745,17 @@ function settled(first: number, side: number): Hang {
   return { out: between(0, (r) => 0.018 * r), up: between(1.7, (r) => 0.024 * (r - 0.5)), luck: (k) => own(k, 3.1) };
 }
 
-/** An arrow of reflecting tape (red, yellow, red) stuck over the folds of a rail, pointing on along the road. */
+/** An arrow of reflecting tape (red, yellow, red) stuck over the folds of the rail's length that begins at `s`, pointing on along the road. */
 function railArrow(rs: Roadside, s: number, side: number, fade: number, hang: Hang) {
-  const reach = 0.13, half = 0.145, wide = 0.075;
+  // (all in the first metre of the length: there the beam is straight, and in a hairpin a centimetre nearer than the road's own line)
+  const begins = 0.65, reach = 0.13, half = 0.145, wide = 0.075;
   // (on the two waves and the valley between them, not on the slopes that run out to the edges)
   const face = FOLD.slice(1, -1), { out, up } = hang;
   const at = (k: number, along: number) => {
-    const q = s + along + reach * (1 - Math.abs(face[k][1] - 0.6) / half);
-    return rs.at(q, side, RAIL + out(q) + face[k][0] - 0.008, up(q) + face[k][1]);
+    const [a, b] = [s, s + 1].map((q) => rs.at(q, side, RAIL + out(q) + face[k][0] - 0.008, up(q) + face[k][1]));
+    return a.lerp(b, begins + along + reach * (1 - Math.abs(face[k][1] - 0.6) / half));
   };
-  const inside = rs.at(s, side, RAIL + 0.3, 0.6);
+  const inside = rs.at(s + begins, side, RAIL + 0.3, 0.6);
   (['red', 'yellow', 'red'] as const).forEach((name, i) => {
     const [r, g, b] = TAPE[name], from = (i - 2) * wide, to = from + wide;
     rs.tape.use([r * fade, g * fade, b * fade]);
@@ -846,7 +847,7 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       if (parts.guardrail) rs.bake(dent ?? parts.guardrail, steelSink(s), way > 0 ? s : s + 4, side, way, out, hang.up, 'length', dent ? scraped : undefined);
       plain(parts.guardrail ? steel.far : steel.near, s, s + 4, s + 2);
       const luck = (Math.floor(s) * 0.6180339887) % 1;
-      if (luck > 0.07 && arrow) railArrow(rs, s + 0.65, side, 0.62 + 0.38 * luck, hang);
+      if (luck > 0.07 && arrow) railArrow(rs, s, side, 0.62 + 0.38 * luck, hang);
     }
     for (const [s, dz] of [[s0, -1], [s1, 1]] as const) {
       if (parts.guardrail_end) rs.bake(parts.guardrail_end, steelSink(s), s, side, dz, out, hang.up, 'end');

@@ -65,7 +65,7 @@ describe('mountain roadside', () => {
   });
 
   it('keeps a metric projection and outward shading normals on every triangle, including caps and bars', () => {
-    for (const id of ['guardrail', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'] as const) {
+    for (const id of ['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'] as const) {
       const part = roadsidePart(id)!;
       expect(part?.size, id).toBeGreaterThan(0);
       for (const [name, g] of part) {
@@ -104,20 +104,57 @@ describe('mountain roadside', () => {
   });
 
   it('mates both ends of every span to the terminal and keeps its fasteners behind the barrier', () => {
-    const edge = (id: 'guardrail' | 'guardrail_end', z: number) => {
+    const edge = (id: 'guardrail' | 'guardrail_dent' | 'guardrail_end', z: number) => {
       const p = roadsidePart(id)!.get('galvanised')!.attributes.position;
       return Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i))
         .filter((v) => Math.abs(v.z - z) < 0.0005).map((v) => v.setZ(0));
     };
     const end = edge('guardrail_end', 0);
     expect(end.length).toBeGreaterThan(10);
-    for (const z of [0, 4]) {
-      const span = edge('guardrail', z);
-      for (const v of end) expect(span.some((u) => u.distanceTo(v) < 0.0005)).toBe(true);
+    for (const id of ['guardrail', 'guardrail_dent'] as const) {
+      for (const z of [0, 4]) {
+        const span = edge(id, z);
+        for (const v of end) expect(span.some((u) => u.distanceTo(v) < 0.0005)).toBe(true);
+      }
+      for (const g of roadsidePart(id)!.values()) {
+        g.computeBoundingBox();
+        expect(g.boundingBox!.min.x + 0.13).toBeGreaterThan(0);
+      }
     }
-    for (const g of roadsidePart('guardrail')!.values()) {
-      g.computeBoundingBox();
-      expect(g.boundingBox!.min.x + 0.13).toBeGreaterThan(0);
+  });
+
+  it('is the standard rail Gr-C-4E: beam, post and joint where the drawing has them', () => {
+    const p = roadsidePart('guardrail')!.get('galvanised')!.attributes.position;
+    const all = Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i));
+    const between = (axis: 'x' | 'y' | 'z', of: THREE.Vector3[]) => [Math.min(...of.map((v) => v[axis])), Math.max(...of.map((v) => v[axis]))];
+    // the beam a metre from the post: 350 high round 600, 50 deep
+    const beam = all.filter((v) => Math.abs(v.z - 1) < 0.001), [low, high] = between('y', beam), [front, back] = between('x', beam);
+    expect(low).toBeCloseTo(0.425, 2), expect(high).toBeCloseTo(0.775, 2), expect(back - front).toBeCloseTo(0.05, 2);
+    // the post in the middle of the length: 114.3 across, its face 83 behind the beam's, its cap under the beam's upper edge
+    const post = all.filter((v) => Math.abs(v.z - 2) < 0.06 && v.x > front + 0.08), [left, right] = between('z', post);
+    expect(right - left).toBeCloseTo(0.1143, 2), expect(between('x', post)[0] - front).toBeCloseTo(0.083, 2);
+    expect(between('y', post)[1]).toBeCloseTo(0.716, 2);
+  });
+
+  it('laps the beams in the direction of the traffic on both sides of the road, one post every four metres', () => {
+    const rs = stretch();
+    const valley = new Uint8Array(rs.track.count).fill(1);
+    layRoadside(rs, { left: { valley }, right: { valley } });
+    const steel = new THREE.Mesh(rs.steel(60).near.geometry()!, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    const depth = (s: number, side: number, h: number, from = -0.2) =>
+      new THREE.Raycaster(rs.at(s, side, from, h), rs.track.getRight(Math.round(s)).multiplyScalar(side), 0, 0.5).intersectObject(steel)[0]?.distance;
+    for (const side of [-1, 1]) {
+      const stands = (s: number) => depth(s, side, 0.3) !== undefined;
+      let first = 40;
+      while (!stands(first)) first += 0.03;
+      const posts = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => first + 0.04 + 4 * k);
+      for (const s of posts) expect([s - 0.12, s, s + 0.12, s + 2].map(stands)).toEqual([false, true, false, false]);
+      // over the joint two sheets lie one on the other: what comes along the road goes from the upper sheet down to the lower one
+      const way = side < 0 ? 1 : -1;
+      for (const at of posts) {
+        const before = depth(at + way * 0.06, side, 0.7)!, after = depth(at + way * 0.21, side, 0.7)!;
+        expect(after - before).toBeGreaterThan(0.0015), expect(after - before).toBeLessThan(0.005);
+      }
     }
   });
 
@@ -245,14 +282,16 @@ describe('mountain roadside', () => {
         expect(pbr.getX(a)).toBeCloseTo(METAL.galvanised[3], 4);
         expect(hit.uv!.x).toBeCloseTo(s, 3);
         const heights = new THREE.Vector3(tint.getW(a), tint.getW(b), tint.getW(c));
-        expect(heights.dot(hit.barycoord!)).toBeCloseTo(h, 2);
+        // (each post stands up to 12 mm higher or lower than drawn: the weathering goes with the beam, not with the road)
+        expect(Math.abs(heights.dot(hit.barycoord!) - h)).toBeLessThan(0.013);
       }
     }
     update(rs.track.pointAt(70));
     expect(steel.filter((m) => m.visible).map((m) => m.name)).toEqual(['roadside-steel-0']);
     update(new THREE.Vector3(0, 0, 1000));
     expect(steel.filter((m) => m.visible).map((m) => m.name)).toEqual(['roadside-steel-far-0']);
-    expect(gpuBytes(group)).toBeLessThan(2_300_000);
+    // (a length of the rail as the standard drawing has it, six bolts a joint: 850 vertices, 20 kB more than the one before it)
+    expect(gpuBytes(group)).toBeLessThan(2_800_000);
   });
 });
 
