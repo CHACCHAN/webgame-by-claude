@@ -18,6 +18,8 @@ import { NodeIO, type Material, type Node, type Texture } from '@gltf-transform/
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { MeshoptDecoder, MeshoptSimplifier } from 'meshoptimizer';
 import sharp from 'sharp';
+import { Vector3 } from 'three';
+import { ConvexHull } from 'three/examples/jsm/math/ConvexHull.js';
 import { JR } from '../src/game/city/traffic/rails';
 import { BLOCK, CHARTS, FOOT, HIGH, LONG, PART, SIDE, WIDE, onChart, packTrains, type CarMesh, type Chart, type TrainCars } from '../src/game/city/traffic/trainCars';
 import { hasSaloonGlass } from '../src/game/render/trainInterior';
@@ -193,6 +195,34 @@ function pieces(s: Soup) {
   }
   for (let f = 0; f < count(s); f++) for (let k = 1; k < 3; k++) up[find(corner[3 * f + k])] = find(corner[3 * f]);
   return { corner, corners: up.length, root: Int32Array.from({ length: count(s) }, (_, f) => find(corner[3 * f])) };
+}
+
+/**
+ * The roof's coolers closed up: a grille is hundreds of holes in a sheet, and no hole goes away by thinning out. The
+ * grille is in the picture; the shape is the outline of each part.
+ */
+function closed(s: Soup, grille: (i: number) => boolean): Soup {
+  const { root } = pieces(s), parts = new Map<number, number[]>(), plain: number[] = [], p: number[] = [], skin: number[] = [];
+  for (let f = 0; f < count(s); f++) if (grille(f)) (parts.get(root[f]) ?? parts.set(root[f], []).get(root[f])!).push(f);
+    else plain.push(f);
+  for (const faces of parts.values()) {
+    const hull = new ConvexHull().setFromPoints(faces.flatMap((f) => [0, 3, 6].map((k) => new Vector3(s.p[9 * f + k], s.p[9 * f + k + 1], s.p[9 * f + k + 2]))));
+    let told = 0;
+    const own: number[] = [];
+    for (const face of hull.faces) {
+      let e = face.edge;
+      const corners: Vector3[] = [];
+      do corners.push(e.head().point), (e = e.next);
+      while (e !== face.edge);
+      for (let k = 2; k < corners.length; k++) told++, own.push(...[corners[0], corners[k - 1], corners[k]].flatMap((c) => c.toArray()));
+    }
+    // (a small part with few faces stays as it is)
+    if (told < faces.length) p.push(...own), skin.push(...Array(told).fill(s.skin[faces[0]]));
+    else plain.push(...faces);
+  }
+  const rest = new Set(plain), kept = pick(s, (i) => rest.has(i));
+  // (no picture of their own is asked of these: they are painted from the whole)
+  return { p: Float64Array.from([...kept.p, ...p]), uv: Float64Array.from([...kept.uv, ...Array((6 * p.length) / 9).fill(0)]), skin: Int32Array.from([...kept.skin, ...skin]) };
 }
 
 /** thinned out to so many triangles (m of error at the most): corners, triangles */
@@ -378,7 +408,7 @@ async function bake(square: number, id: string): Promise<Baked> {
       return kind === 'mid' ? 'mid' : c[0] > 0 ? 'left' : 'right';
     };
     const is = /side|bay|roof|face|_end$|stain|steel|jamb|sill|rib/, a = pick(all, (i) => !inside[i] && !lamp(i) && !panto(i) && is.test(name(i))), b = pick(all, (i) => !inside[i] && !lamp(i) && !panto(i) && !is.test(name(i))), c = pick(all, (i) => !inside[i] && panto(i));
-    const A = thin(a, shell, 0.03), B = thin(b, gear, 0.07);
+    const A = thin(a, shell, 0.03), B = thin(closed(b, (i) => /^er_(ac|light)$/.test(skins[b.skin[i]].name)), gear, 0.07);
     add(o, A.p, A.index, PART.body, chart), add(o, B.p, B.index, PART.body, chart);
     let told = `${id} ${kind}: ${count(whole)} triangles, ${count(all)} seen; shell ${count(a)} -> ${A.index.length / 3} (${(A.off * 1000).toFixed(0)} mm), gear ${count(b)} -> ${B.index.length / 3} (${(B.off * 1000).toFixed(0)} mm)`;
     if (count(c)) {
@@ -389,9 +419,16 @@ async function bake(square: number, id: string): Promise<Baked> {
     for (const [part, re] of [[PART.head, LAMP.head], [PART.tail, LAMP.tail], [PART.led, LAMP.led]] as const) {
       const s = pick(all, (i) => re.test(name(i)));
       if (!count(s)) continue;
-      const p = before(s, pick(all, pane(all))), [x0, y0, w, h] = CHARTS.led;
-      add(o, p, [...Array(3 * count(s)).keys()], part, chart, part === PART.led ? (f, k) => [(x0 + 0.5 + s.uv[6 * f + 2 * k] * (w - 1)) / BLOCK, (y0 + 0.5 + s.uv[6 * f + 2 * k + 1] * (h - 1)) / BLOCK] : undefined);
-      if (part === PART.led || kind === 'mid') continue;
+      const p = before(s, pick(all, pane(all)));
+      if (part === PART.led) {
+        const [x0, y0, w, h] = CHARTS.led;
+        add(o, p, [...Array(3 * count(s)).keys()], part, chart, (f, k) => [(x0 + 0.5 + s.uv[6 * f + 2 * k] * (w - 1)) / BLOCK, (y0 + 0.5 + s.uv[6 * f + 2 * k + 1] * (h - 1)) / BLOCK]);
+        continue;
+      }
+      // (a lamp's reflector and bulbs are in the picture: its shape is a flat piece)
+      const flat = thin({ ...s, p: Float64Array.from(p) }, 24, 0.012);
+      add(o, flat.p, flat.index, part, chart);
+      if (kind === 'mid') continue;
       const box = [9, 9, 9, -9, -9, -9];
       for (let i = 0; i < p.length; i += 3) if (p[i] > 0) for (let k = 0; k < 3; k++) (box[k] = Math.min(box[k], p[i + k])), (box[3 + k] = Math.max(box[3 + k], p[i + k]));
       const l = (out.lamps[model] ??= { head: [], tail: [] }), of = part === PART.head ? l.head : l.tail;
