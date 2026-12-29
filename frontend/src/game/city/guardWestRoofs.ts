@@ -295,11 +295,12 @@ function school(s: Solids, w: Walls, e: Edge) {
   f.board(w, 'L', 8, a, b, 51.25, 56.55, d);
   floods(s, f, a + 0.31, b - 0.31, 56.55, d, 5);
   cabinet(s, turn, c - 7.7, c, 51.22, 56.52, d, -0.09);
-  for (const [i, cell] of [91, 93, 92].entries()) {
+  // F38 advertises the same language school without quoting another floor.
+  for (const [i, cell] of [36, 38, 37].entries()) {
     const y = 51.22 + i * 5.30 / 3;
-    turn.board(w, 'N', cell, c - 7.7, c, y, y + 5.30 / 3, d, 0.79);
+    turn.board(w, 'F', cell, c - 7.7, c, y, y + 5.30 / 3, d, 0.79);
   }
-  floods(s, turn, c - 7.44, c - 0.3, 56.52, d, 4);
+  floods(s, turn, c - 7.44, c - 0.3, 56.52, d, 5);
   notice(s, w, f, 'E', 6, 0.44, 2.32, 39.91, 45.93, 0.28, 0.78);
 }
 
