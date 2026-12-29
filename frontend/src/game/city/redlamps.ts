@@ -1,6 +1,7 @@
 // The red lamps of high buildings: over 60 m the aviation law asks for them (航空障害灯). At the roof's corners, over 90 m
 // also on the way up, no more than 45 m apart; from 150 m on those on top, and on the masts that stand there, flash
 // slowly, the others burn on. The workers say where they are (`redLamps`), `RedLampsView.ts` draws them. DOM-free.
+import { isWestStationBlock, westStationLamps } from './westStationPlan';
 import { chuoTower } from './chuo';
 import { addCenterRoof, centerMasts, addMitsuiRoof, mitsuiMasts } from './chuoRoof';
 import { TOWER } from './cladding';
@@ -71,6 +72,7 @@ export function redLamps(b: Building, out: number[], dx = 0, dz = 0) {
     }
     return;
   }
+  if (isWestStationBlock(b)) return westStationLamps(b, out, dx, dz);
   // (a farm of them flashes together; in a town every house has a clock of its own)
   const base = b.base / 10, when = H >= 150 ? hash(b.ring[0], b.ring[1]) * 0.999 : -1, floors = H > 90 ? Math.ceil(H / 45) : 1, masts = mastsOf(b);
   for (let k = 1; k <= floors; k++) {
