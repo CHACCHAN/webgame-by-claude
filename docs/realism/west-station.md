@@ -61,6 +61,14 @@
 | 通常 | 47,478 → 52,588 | 2,433,908 → 2,252,384 |
 | 最高 | 58,885 → 62,683 | 3,148,674 → 2,882,046 |
 
+## 実機で見た違い
+
+[新旧6組](../visuals/city/west-station.jpg)は左が8fecdb23、右が34346e8a。中画質、1280×720、WebGPU。正面に並んでいた店舗の看板に代わり、閉じた本館の窓と養生、灯りのともった改札を確認できる。写真に合わせた `january` の11点の再投影は実機のカメラ行列で夜朝ともRMS 4.70px、最大9.15px。
+
+15視点の夜朝30組でカメラ、画角、時計と歩行者数が一致した。初回は手すりを避けるため7視点を補正し、旧版の該当14枚だけ撮り直した。読込順の違いで `night-lift` は新版の車が9台多く、読み込んだ区画数は近景4組、遠景14組で異なる。旧新比較の全30組は、幅1366pxと390pxで照合した。
+
+同じ新版のWebGL 2で9視点の夜朝雨27景。WebGPUと比べた夜朝18組で視点・時計・歩行者数は一致し、`night-january` の車が1台多く、近景区画数は4組で異なった。既知の `queueSerial` 性能警告4回、描画と街路のエラー0。撮影と同時に測ったマシン全体のVRAM使用量は最大1,297MiB、空きメモリは最低14,148MiB。走行は周囲の8街路、各車種10走481m、衝突・落下・停止なし。駅の車寄せの全経路は走らせていない。
+
 ## 再現
 
 [開発環境](../wiki/devcontainer.md)のゲートを通し、`frontend` から実行する。比較の基点は `8fecdb23`。写真は不要。Dは手元の比較ディレクトリを使う。
@@ -76,6 +84,8 @@ node tools/city-look.cjs "$D/before" > "$D/before.log"
 # 新版のプレビューに切り替える
 node tools/city-look.cjs "$D/after" > "$D/after.log"
 node tools/city/west-station-fit.cjs "$D/after.log"
+TOD=night,dawn,rain ONLY=january,cranes,exit,under,walls,street,lift,net,far QUERY=?webgl=1 \
+  node tools/city-look.cjs "$D/gl" > "$D/gl.log"
 unset TOD
 node tools/city/entrance-review.cjs "$D" --sheets --set=../docs/realism/views/west-station.review.json
 ```
