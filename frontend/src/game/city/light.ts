@@ -10,6 +10,7 @@ import { GLOW } from './shops';
 import { isOpenRoof } from './roofPlan';
 import { COCOON, cocoonTops, isCocoon } from './cocoonShape';
 import { LAMP } from './street';
+import { kitaRoof, kitaTower } from './kitaPlan';
 import { isNomura, nomuraTops } from './nomuraPlan';
 import { isSompo, sompoTops } from './sompoPlan';
 import { assemblyLightRoofs } from './tochoPlan';
@@ -52,6 +53,16 @@ export function rasterOf(sheet: Sheet, bare = false): Float32Array {
     for (const b of t.buildings) {
       if (b.build === 3 || (bare && isOpenRoof(b))) continue;
       const put = (h: number) => (i: number, j: number) => (r![j * N + i] = Math.max(r![j * N + i], (b.base + h) / 10));
+      if (sheet.i === -3 && sheet.j === 1 && k === 9 && b.storeys === 0 && b.build === 2 && !b.roofs.length) {
+        const rings = kitaTower([sheet.i * SHEET + ox, sheet.j * SHEET + oz], b.ring.map(x => x / 100), b.base / 10, b.height / 10);
+        if (rings) {
+          fill(b.ring, FINE, N, N, (i, j) => {
+            const roof = kitaRoof(rings, (i + .5) * FINE - ox, (j + .5) * FINE - oz);
+            r![j * N + i] = Math.max(r![j * N + i], roof);
+          }, .01, ox, oz);
+          continue;
+        }
+      }
       if (isNomura(b)) {
         nomuraTops(b, (ring, height) => fill(ring, FINE, N, N, put(height), 0.01, ox, oz));
         continue;
