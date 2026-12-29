@@ -608,6 +608,13 @@ In v3.6.0 the production build splits each family with repeated geometry into on
 variants (`frontend/build/train-files.ts`). The 25 source GLBs are still the inputs. A line gets all its original
 binary data back before glTF decoding. The build writes the common files alongside the lines in `models/trains/`.
 
+Remodelled 2026-12-28…30 from solved photographs (the photographs are only measured and looked at, never stored; what was measured, the errors
+left and how to check again: `tools/blender/fitdata/{e233,e235,keikyu,jr-face,tobu-early-face,tobu-face,l0,roofs}/README.md`): the cabs of all
+commuter trains have real panes with a desk, bulkhead and door behind them, coolers with pierced sheets, gangways and jumper cables, the 80000's and
+90000's faces of 20.47 m cars, the L0's nose and front bogie. 157,000–216,000 triangles and 3.2–4.0 MB a train (the E5 / H5 unchanged). After a
+change of a cab: `TrainInfo.lamps` in `vehicle/trains.ts` follows the model (`trainLamps.test.ts` measures it), and the lines that run in Shinjuku
+are baked again (`bun tools/traffic-trains.ts`, 90 s).
+
 Night windows share `textures/train-interior.webp` (512 × 1024, 37,446 bytes). Run
 `python3 tools/blender/train_interior.py` at the root with Pillow and NumPy. The script draws original commuter and
 high-speed wall panels, seats, handrails and straps, with no photo input. The two seating plans are representative.

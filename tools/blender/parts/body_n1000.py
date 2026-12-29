@@ -14,6 +14,7 @@ Frame: the game's car frame of train_kit (x left, y up, z forward, metres). A ca
 import json
 import math
 import os
+import zlib
 
 import bmesh
 import bpy
@@ -599,7 +600,8 @@ def _synth_body_normal(name, img, mr, min_seam_roughness=0.):
         seam *= np.clip((rough - min_seam_roughness) / .055, 0., 1.)
     hm -= 0.0014 * seam
     # 3. Horizontal brushed stainless grain (for bare stainless steel zones) + subtle paint micro-grain
-    rng = np.random.default_rng(abs(hash(name)) % (2 ** 31))
+    # (hash() changes with every start of Python: each build had another grain)
+    rng = np.random.default_rng(zlib.crc32(name.encode()))
     streak = rng.random((h, max(16, w // 16)), np.float32)
     # upsample horizontally so streaks run smoothly along the car length
     streak = np.repeat(streak, max(1, w // streak.shape[1] + 1), axis=1)[:, :w]
