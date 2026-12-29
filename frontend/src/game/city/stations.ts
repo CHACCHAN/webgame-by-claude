@@ -3,6 +3,7 @@
 // among what the pack brings along (`PROP`). Read by the page's workers, the traffic's and the people's alike, so that what
 // stands there is no secret to any of them. DOM-free. `squares.ts` builds it.
 import { GAP, GLYPH, LEVEL, PER, PROP, RUN, SHEET, TILE, USE, type Building, type Prop, type Sheet, type Tile } from './format';
+import { openArcade } from './omoidePlan';
 
 export interface Station {
   /** its board in the signs' pictures (`signs.ts` `squareUv`) */
@@ -146,6 +147,7 @@ function bars(s: Sheet, X: number, Z: number, [x0, z0, x1, z1, hidden]: (typeof 
 
 /** the pack's sheet with what was set by hand among its props */
 export function withStations(s: Sheet): Sheet {
+  openArcade(s);
   const X = s.i * SHEET, Z = s.j * SHEET;
   for (const [t, p, x, z, a] of SET) {
     const i = Math.floor((x - X) / TILE), j = Math.floor((z - Z) / TILE), tile = i >= 0 && j >= 0 && i < PER && j < PER ? s.tiles[j * PER + i] : null;

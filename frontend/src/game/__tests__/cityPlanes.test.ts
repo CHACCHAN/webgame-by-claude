@@ -8,6 +8,9 @@ import { landmarksOf } from '../city/landmarks';
 import { Walls, lookFor } from '../city/houses';
 import { guardWest, westBlock } from '../city/guardWest';
 import { screenFrame } from '../city/visionScreenFrame';
+import { addArcade } from '../city/omoide';
+import { arcadeOf } from '../city/omoidePlan';
+import { withStations } from '../city/stations';
 import { MARK } from '../city/paving';
 
 const PACK = `${process.cwd()}/public/city/shinjuku`;
@@ -141,5 +144,30 @@ describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never
       }
     }
     expect(checked).toBe(24);
+  });
+
+  it('separates the coloured panels and lettering at the entrances to 思い出横丁', () => {
+    const sheet = withStations(decodeSheet(gunzipSync(readFileSync(`${PACK}/-2_1.bin`))));
+    for (const k of [4,8]) for (const plain of [true,false]) {
+      const a = arcadeOf(sheet.tiles[k]!)!, solids = new Solids(plain), low = new Solids(plain);
+      const walls = new Walls();
+      addArcade({ solids, low, walls, stops: [], glows: [], names: new Map() },a,() => k === 4 ? 33 : 36);
+      const by = new Map<number,Face[]>();
+      for (const mesh of [solids.buffers(),low.buffers()]) {
+        const q = mesh.attributes.look.array;
+        const colour = (o: number) => q[o] + 256 * q[o+1] + 65536 * q[o+2] + 16777216 * q[o+3];
+        for (let o = 0; o < q.length; o += 4) if (!by.has(colour(o))) by.set(colour(o), []);
+        for (const [id,group] of by) group.push(...faces(mesh,'look',(_,o) => colour(o) === id));
+      }
+      // Single-colour lettering can join itself. Check it against every
+      // other colour and against the housings, frame and little fittings.
+      const seen = faces(walls.buffers());
+      let area = 0;
+      for (const group of by.values()) {
+        area += shared(group,seen,0.005);
+        seen.push(...group);
+      }
+      expect(area, 'tile ' + k).toBeLessThan(0.001);
+    }
   });
 });
