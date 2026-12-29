@@ -4,6 +4,8 @@ import type { HouseOut } from './houses';
 import { STUFF, paint, type V3 } from './mesh';
 import { alleyLights, lamps, pubFronts } from './yanagiLights';
 import { littleShops } from './yanagiShops';
+import { bendServices } from './tsunohazuKitchen';
+import { bankFittings, platformEdge } from './tsunohazuWall';
 import { entrances, streetFace } from './yanagiSigns';
 import type { Yanagi } from './yanagiPlan';
 
@@ -70,6 +72,7 @@ function bank(out: HouseOut, plan: Yanagi, ground: Height | null) {
     out.stops.push(f.ax,f.az,f.bx,f.bz,Math.min(a[1],b[1]),f.L>1?h+0.96:h);
     if (f.L < 1) continue;
     sockets = lamps(out,f,ground,sockets);
+    if (plan.railSide) bankFittings(low,f,ground,j,!!plan.above);
     const n = Math.round(f.L/2.6);
     for (let k=0; k<n; k++) {
       const u = (k+0.04)*f.L/n, lo = a[1]+(b[1]-a[1])*k/n;
@@ -86,12 +89,14 @@ export function addYanagi(out: HouseOut, site: Yanagi, ground: Height | null) {
   if (ground) {
     entrances(out,!!site.above);
     littleShops(out,!!site.above);
+    if (site.railSide && !site.above) platformEdge(out);
   }
   if (site.above) {
     passage(out,!!ground);
     if (ground) {
       pubFronts(out);
       alleyLights(out);
+      if (site.railSide) bendServices(out);
     }
   }
 }

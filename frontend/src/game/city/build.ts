@@ -15,6 +15,7 @@ import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt
 import { Walls, addBuilding, lookFor, type HouseOut } from './houses';
 import { yanagiAt } from './yanagiPlan';
 import { addYanagi } from './yanagi';
+import { levelApron, pavedBank, paveVerge } from './tsunohazuPlan';
 import { arcadeOf } from './omoidePlan';
 import { addArcade } from './omoide';
 import { kerbPaint, laneColours } from './laneColours';
@@ -136,13 +137,15 @@ function outlines(sheet: Sheet, k: number): number[][] {
 export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, relieved = false, near?: { roads: Roads | null }): NearTile | null {
   const { tile: told, h } = tileOf(sheet, k);
   if (!told) return null;
-  const tile: Tile = { ...told, borders: straightened(told.borders) };
+  const tile: Tile = { ...told, borders: straightened(told.borders) }, lanes = yanagiAt(told);
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
+  if (lanes?.railSide && !lanes.above) levelApron(m);
   const g = groundMesh(m, h, false, corner, paint, near?.roads ? looksBy(near.roads, corner[0], corner[1]) : undefined), { kinds, raise } = rasterOf(m, h), trodden = tread(kinds, RASTER, STEPS, tile);
+  if (lanes?.railSide) paveVerge(g,!!lanes.above);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
   digs(layer, tile.borders, seed, tile.glyphs);
   covers(layer, tile, seed), layWays(layer, tile);
@@ -178,7 +181,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
 
   const spots = strewn ? new Spots() : undefined, relief = relieved ? new Parts(corner[0], corner[1]) : undefined, hooks: number[] = [], ties: number[] = [];
   const out: HouseOut = { relief, hooks, ties, roof: roofsRound(sheet, k, lit.tops), walls, solids: new Solids(plain), low: street.low, stops: [], glows: [], names: new Map(), corner: [corner[0], corner[1]], street, spots, drape: (P, lift) => layer.drape(P, lift), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
-  const arcade = arcadeOf(told), lanes = yanagiAt(told);
+  const arcade = arcadeOf(told);
   for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), land);
   if (arcade) addArcade(out, arcade, over);
   if (lanes) addYanagi(out,lanes,over);
@@ -225,7 +228,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (planted) {
     // (a park's way is no yard: beside it stand shrubs, on it none)
     const walked = !trodden ? kindAt : (x: number, z: number) => { const k = kindAt(x, z); return k >= 0 && trodden[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] ? KIND.island : k; };
-    const place = { h, houses: tile.buildings, kindAt: walked, y: over, corner, spots, posts: street.posts, mound };
+    const kind = lanes?.railSide ? pavedBank(!!lanes.above,walked) : walked;
+    const place = { h, houses: tile.buildings, kindAt: kind, y: over, corner, spots, posts: street.posts, mound };
     bankShrubs(place, things), parkShrubs(place, things);
   }
   if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low), atRoots({ kindAt, y: over, corner }, trees, street.low);
@@ -400,6 +404,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     if (!tile) continue;
     const m = triangulate(tile, h, AFAR), out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
     const arcade = arcadeOf(tile), lanes = yanagiAt(tile);
+    if (lanes?.railSide && !lanes.above) levelApron(m);
     for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
     if (arcade) addArcade(out, arcade, null);
     if (lanes) addYanagi(out,lanes,null);
@@ -411,7 +416,9 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
       addStructures(out, { m, at: above }, floors, tile.parts, undefined, true), addPartsFar(out.solids, tile.parts), addPortals(out, frontsOf(tile.parts), roofUnder(above), true);
     }
     addRailwayFar(out.solids, tile.parts);
-    parts.push({ ground: groundMesh(m, h, true), out, k });
+    const g = groundMesh(m, h, true);
+    if (lanes?.railSide) paveVerge(g,!!lanes.above);
+    parts.push({ ground: g, out, k });
     for (const f of floors) parts.push({ ground: f.g, out: { ...out, walls: new Walls(), solids: new Solids() }, k, dark: f.floor.t === FLOOR.tunnel });
     // (as high as a pavement stands: from afar nobody sees which ground it is)
     const over = (x: number, z: number) => h.at(x * 100, z * 100) / 100 + 0.12;

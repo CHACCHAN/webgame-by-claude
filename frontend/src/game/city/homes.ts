@@ -159,7 +159,7 @@ export function planHome(b: Building, l: Look, planes: Plane[], faces: Face[], l
 }
 
 /** a condenser before the wall, its fan to the street; `hung`: on a bracket, which hides its feet's sides (what no eye reaches is not built: there are hundreds to a tile) */
-function condenser(s: Solids, f: Plane, u: number, y: number, o: number, hung = false) {
+export function condenser(s: Solids, f: Plane, u: number, y: number, o: number, hung = false) {
   f.box(s, u - 0.39, u + 0.39, y + 0.06, y + 0.62, o, o + 0.28, IVORY);
   const k = s.count, r = 0.235;
   for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
