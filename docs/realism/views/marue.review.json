@@ -20,11 +20,17 @@
     "along": ["新宿通りを西へ、銀行を過ぎて店舗の前へ"],
     "station": ["駅側から東へ進入する"],
     "south": ["明治通りの北側から交差点を見る"],
-    "bank": ["明治通りで銀行の円弧へ近づく"]
+    "bank": ["明治通りで銀行の円弧へ近づく"],
+    "street": ["車道寄りから見た白い壁の全体","marue-3"],
+    "panel": ["交差点上方から見た外壁の照明","marue-3"],
+    "high": ["大きな入口を東寄りから望む","marue-3"],
+    "walk": ["歩道から見た東口の柱と店先"],
+    "cash": ["銀行窓口の引き戸と庇","marue-0"],
+    "westdoor": ["歩道から見上げた駅側入口"]
   },
   "sheets": {
     "marue-bank": ["dawn-bankfit","night-westfit","dawn-bankshop","night-side"],
-    "marue-wall": ["dawn-wallfit","night-stars","night-glass","dawn-entrance"],
+    "marue-wall": ["dawn-street","night-panel","dawn-walk","night-high"],
     "marue-road": ["night-first","night-toWest","night-at","night-along"]
   }
 }

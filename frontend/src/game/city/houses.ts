@@ -22,6 +22,7 @@ import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
 import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
 import { addDepartment, departmentSide, departmentStands, isDepartment } from './department';
 import { addHut, hutOf } from './huts';
+import { addMarue, marueLot } from './marue';
 import { addCornerStore, isCornerStore } from './oiwake';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
@@ -414,6 +415,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
   const lot = yasukuniLot(out.corner, b), department = isDepartment(out.corner, b), cornerStore = isCornerStore(out.corner, b);
+  const southwest = marueLot(out.corner, b);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -427,7 +429,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       continue;
     }
     shops[i] = true;
-    const shop: FrontOut = (department && departmentSide(i)) || (cornerStore && i < 3) ? reserve(out) : out;
+    const shop: FrontOut = (department && departmentSide(i)) || (cornerStore && i < 3) || southwest?.faces.includes(i) ? reserve(out) : out;
     const main: FrontOut = out;
     if (shop !== out) shop.fronts = main.fronts;
     streetFront(shop, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
@@ -453,7 +455,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (near) buried(planes, faces, near);
   // (what a side wall shows over the neighbour's roof, seen along the avenue)
   if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
-    if (lot?.faces.includes(i) || (department && departmentSide(i)) || (cornerStore && i < 3)) continue;
+    if (lot?.faces.includes(i) || (department && departmentSide(i)) || (cornerStore && i < 3) || southwest?.faces.includes(i)) continue;
     const w = b.walls[i];
     if (!shops[i] && w.gap >= 5 && (faces[i].front === FRONT.blank || faces[i].front === FRONT.store)) {
       const o = out.walls.count;
@@ -477,6 +479,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (near) addYasukuni(out, lot.front, planes);
     else distantSigns(out, lot.front, P);
   }
+  if (southwest) addMarue(out, southwest, P, zero, near !== null);
   if (cornerStore) addCornerStore(out, P, zero, near !== null);
   if (department) {
     addDepartment(out, P, zero, near !== null);
@@ -515,7 +518,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   // through the added glass and advertising panels.
   // At the chamfered exchange the same side list also reserves the
   // paving by a service door. Leave it and mount the glass farther out.
-  const covered = cornerStore ? [0, 1, 2] : lot && lot.front !== 'exchange' ? lot.faces : null;
+  const covered = southwest ? southwest.faces : cornerStore ? [0, 1, 2] : lot && lot.front !== 'exchange' ? lot.faces : null;
   if (covered && !plan) for (let i = sides.length - 1; i >= 0; i--) {
     if (covered.some((j) => sides[i].w === b.walls[j])) sides.splice(i, 1);
   }
@@ -620,7 +623,7 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       }
       if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
       // (a big house's upper part without windows carries boards towards the square before it)
-      if (near && beside !== undefined && level && !face.storeys && !l.high && L > 14 && y[i] - beside > 5.5 && b.walls[f].gap >= 5) crown(isDepartment(out.corner, b) ? reserve(out) : out, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), l, b.walls[f], y[i] - zero, undefined, beside - zero + 0.5);
+      if (near && beside !== undefined && level && !face.storeys && !l.high && L > 14 && y[i] - beside > 5.5 && b.walls[f].gap >= 5) crown(isDepartment(out.corner, b) || marueLot(out.corner, b) ? reserve(out) : out, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), l, b.walls[f], y[i] - zero, undefined, beside - zero + 0.5);
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
     if (near && out.relief && level && wide > 40 && b.build !== 3) {
