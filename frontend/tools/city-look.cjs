@@ -9,7 +9,8 @@
 // nearest faces with their mesh, distance, place, and a wall's `face` and `grid`).
 // CLOCK=1798099792 fixes the street traffic clock, as in perf-pair.cjs.
 // A view can override CLOCK with `clock` in seconds. `watch` lists walker IDs to locate in that frame.
-// Both require CLOCK. A submitted walker can still be hidden behind a wall or another person.
+// Both require CLOCK. With `framed` every watched walker must be drawn with the chest inside the frame.
+// Still check the picture for occlusion by a wall or another person.
 // SWIFTSHADER=1 runs Chromium via WebGL 2 and waits for all requested tiles instead of idling for 120 frames. No GPU timings.
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
 const { chromium, executablePath } = require('./browser.cjs');
@@ -83,6 +84,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       if (opt.clock !== undefined && (clock === null || !Number.isFinite(opt.clock))) throw Error('Per-view clock needs seconds and CLOCK');
       if (opt.watch !== undefined && (clock === null || !Array.isArray(opt.watch) || !opt.watch.every(Number.isSafeInteger)))
         throw Error('watch needs walker IDs and CLOCK');
+      if (opt.framed && !opt.watch?.length) throw Error('framed needs walker IDs in watch');
       const started = Date.now();
       const info = await page.evaluate(async ([f, a, o, cost, swift, tick]) => {
         const hold = tick !== null;
@@ -188,6 +190,11 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       }, [from, at, opt, COST, software, opt.clock ?? clock]);
       if (software && (info.hour !== tod || info.detail !== ['low', 'medium', 'high', 'ultra'].indexOf(settings.quality)))
         throw Error('Incorrect town preset or hour');
+      if (opt.framed) for (const id of opt.watch) {
+        const w = info.watched.find(w => w.id === id);
+        if (!w?.drawn || !(w.there > 0.5 && Math.abs(w.ndc[0]) < 1 && Math.abs(w.ndc[1]) < 1 && Math.abs(w.ndc[2]) <= 1))
+          throw Error(`${tod}/${label}: walker ${id} missed the frame ${JSON.stringify(w)}`);
+      }
       const file = path.join(OUT, `${tod}-${label}.jpg`);
       const jpeg = await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
       if (opt.fov !== undefined) {
