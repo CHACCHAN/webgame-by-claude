@@ -7,6 +7,7 @@ import { gunzipSync } from 'node:zlib';
 import { buildNear } from '../../src/game/city/build';
 import { decodeRoads, decodeSheet, type CityIndex } from '../../src/game/city/format';
 import { landmarksOf } from '../../src/game/city/landmarks';
+import { asked } from '../../src/game/city/shops';
 import { boardsOf } from '../../src/game/city/signs';
 import { withStations } from '../../src/game/city/stations';
 import { LAMP } from '../../src/game/city/street';
@@ -26,9 +27,12 @@ const results: Report[] = [];
 // 4 to the west, 13 at the east station entrance. Both must be unchanged.
 for (const k of [4, 5, 6, 13]) for (const finer of [false, true]) {
   const source = sheet.tiles[k]!;
+  const names: number[][] = [];
+  asked.by = (x, z, kind) => names.push([x, z, kind]);
   const tile = buildNear(sheet, k, (i) => life[i] ?? 0.28,
     { tops: null, key: [0, 1, 0], depths: false, finer }, boards, true, true, finer, finer ? { roads } : undefined)!;
-  const stable = createHash('sha256');
+  asked.by = null;
+  const stable = createHash('sha256').update(JSON.stringify(names));
   for (const key of ['kinds', 'raise', 'stops', 'posts', 'feet', 'things', 'gates', 'towns', 'nearness', 'loose'] as const) {
     const stream = tile[key];
     if (stream) stable.update(key).update(stream);
@@ -59,8 +63,8 @@ for (const k of [4, 5, 6, 13]) for (const finer of [false, true]) {
 console.log(JSON.stringify(results, null, 2));
 if (process.argv[2]) {
   const before: typeof results = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-  for (const [i, { k, finer, fixed }] of results.entries()) {
+  for (const [i, { k, finer, fixed, lamps }] of results.entries()) {
     const ref = before[i];
-    deepStrictEqual({ k, finer, fixed }, { k: ref.k, finer: ref.finer, fixed: ref.fixed });
+    deepStrictEqual({ k, finer, fixed, lamps }, { k: ref.k, finer: ref.finer, fixed: ref.fixed, lamps: ref.lamps });
   }
 }
