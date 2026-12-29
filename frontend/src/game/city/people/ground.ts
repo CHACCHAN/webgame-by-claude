@@ -10,6 +10,7 @@ import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
 import { omeBodies, omePavement } from '../omePlan';
+import { yanagiAt } from '../yanagiPlan';
 import { arcadeOf, columnAt } from '../omoidePlan';
 import { stationBodies } from '../stations';
 import { RING } from '../signRingPlan';
@@ -173,6 +174,11 @@ export class Ground {
     }
     for (const { t, X, Z } of tiles) {
       Ground.paint(t, this.kinds, N, X / CELL, Z / CELL);
+      const yanagi = yanagiAt(t);
+      if (yanagi) for (let i = 1; i < yanagi.bank.length; i++) {
+        const [a,b] = yanagi.bank[i-1], [c,d] = yanagi.bank[i];
+        this.put(BODY.fence, a + 1024 + X, b - yanagi.z0 + Z, c + 1024 + X, d - yanagi.z0 + Z, 0.09);
+      }
       const arcade = arcadeOf(t);
       if (arcade) for (const post of arcade.columns) {
         const [u, v] = columnAt(post), x = u + 1024 + X, z = v - arcade.z0 + Z;

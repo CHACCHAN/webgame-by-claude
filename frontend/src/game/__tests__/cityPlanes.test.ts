@@ -8,6 +8,8 @@ import { landmarksOf } from '../city/landmarks';
 import { Walls, lookFor } from '../city/houses';
 import { guardWest, westBlock, westEdge } from '../city/guardWest';
 import { screenFrame } from '../city/visionScreenFrame';
+import { addYanagi } from '../city/yanagi';
+import { yanagiAt } from '../city/yanagiPlan';
 import { addArcade } from '../city/omoide';
 import { Plane } from '../city/shops';
 import { firstCounter } from '../city/omoideShops';
@@ -148,13 +150,15 @@ describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never
     expect(checked).toBe(24);
   });
 
-  it('separates the coloured panels and lettering at the entrances to 思い出横丁', () => {
+  it('separates the coloured panels and lettering at the entrances to 思い出横丁 and 柳通り', () => {
     const sheet = withStations(decodeSheet(gunzipSync(readFileSync(`${PACK}/-2_1.bin`))));
     for (const k of [4,8]) for (const plain of [true,false]) {
       const a = arcadeOf(sheet.tiles[k]!)!, solids = new Solids(plain), low = new Solids(plain);
       const walls = new Walls();
       const out = { solids, low, walls, stops: [], glows: [], names: new Map() };
-      addArcade(out,a,() => k === 4 ? 33 : 36);
+      const ground = () => k === 4 ? 33 : 36;
+      addArcade(out,a,ground);
+      addYanagi(out,yanagiAt(sheet.tiles[k]!)!,ground);
       if (k === 4) {
         const b = sheet.tiles[k]!.buildings[3], h = lookFor(b,0.3).ground;
         for (const i of [0,4] as const) {

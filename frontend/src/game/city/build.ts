@@ -14,6 +14,8 @@ import { shineOf } from './lampLevel';
 import { lampDepths, lampSights, roofsRound, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, lookFor, type HouseOut } from './houses';
+import { yanagiAt } from './yanagiPlan';
+import { addYanagi } from './yanagi';
 import { arcadeOf } from './omoidePlan';
 import { addArcade } from './omoide';
 import { kerbPaint, laneColours } from './laneColours';
@@ -187,9 +189,10 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
 
   const spots = strewn ? new Spots() : undefined, relief = relieved ? new Parts(corner[0], corner[1]) : undefined, hooks: number[] = [], ties: number[] = [];
   const out: HouseOut = { relief, hooks, ties, roof: roofsRound(sheet, k, lit.tops), walls, solids: new Solids(plain), low: street.low, stops: [], glows: [], names: new Map(), corner: [corner[0], corner[1]], street, spots, drape: (P, lift) => layer.drape(P, lift), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
-  const arcade = arcadeOf(told);
-  for (const b of tile.buildings) if (b !== arcade?.house) addBuilding(out, b, h, life(b.town), land);
+  const arcade = arcadeOf(told), lanes = yanagiAt(told);
+  for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), land);
   if (arcade) addArcade(out, arcade, over);
+  if (lanes) addYanagi(out,lanes,over);
   // (the lamps that hang over a bridge or in a tunnel)
   const aloft: number[] = [], hung = (from: number) => {
     for (let l = from / LAMP; l < street.lamps.length / LAMP; l++) aloft.push(l);
@@ -419,9 +422,10 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     const tile = omePavement(told, x, z);
     const m = triangulate(tile, h, AFAR), out: HouseOut = { corner: [x, z], walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
     if (tile.borders !== told.borders) gradeGallery(m, true);
-    const arcade = arcadeOf(tile);
-    for (const b of tile.buildings) if (b !== arcade?.house) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    const arcade = arcadeOf(tile), lanes = yanagiAt(tile);
+    for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
     if (arcade) addArcade(out, arcade, null);
+    if (lanes) addYanagi(out,lanes,null);
     const floors = storeys(tile, [0, 0], 0, AFAR);
     const kinds = floors.length ? rasterOf(m, h).kinds : null, cell = (v: number) => Math.min(RASTER - 1, Math.max(0, Math.floor((v * RASTER) / TILE)));
     const kind = (x: number, z: number) => (kinds ? kinds[cell(z) * RASTER + cell(x)] & 127 : -1);

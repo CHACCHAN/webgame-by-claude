@@ -1,0 +1,105 @@
+{
+  "title": "新宿　柳通りと横丁を結ぶ小路",
+  "before": "c5d1d6d8",
+  "views": "yanagi.json",
+  "names": {
+    "rail": [
+      "柳通りの擁壁・提灯列",
+      "yanagi"
+    ],
+    "approach": [
+      "大ガード側からの坂"
+    ],
+    "diner": [
+      "庇の手前から駅へ",
+      "yanagi"
+    ],
+    "up": [
+      "線路脇から大ガードへ"
+    ],
+    "station": [
+      "柳通りの南半分"
+    ],
+    "last": [
+      "駅の方向から柳通りへ"
+    ],
+    "passage": [
+      "高架側から見た小路",
+      "passage"
+    ],
+    "link": [
+      "横丁を東西に結ぶ入口",
+      "link"
+    ],
+    "bend": [
+      "仲通りとの合流点",
+      "inner"
+    ],
+    "knot": [
+      "曲がり角から南へ",
+      "inner"
+    ],
+    "return": [
+      "仲通りから北へ",
+      "inner"
+    ],
+    "south": [
+      "駅側の入口",
+      "west20"
+    ],
+    "southlane": [
+      "商店から駅側の入口へ"
+    ],
+    "end": [
+      "柳通りを駅側へ抜けたところ",
+      "west20"
+    ],
+    "ticket": [
+      "駅側の角から北東へ"
+    ],
+    "rim": [
+      "線路側の擁壁を上から"
+    ],
+    "west": [
+      "入口の内側へ",
+      "link"
+    ],
+    "east": [
+      "柳通りから近づく",
+      "passage"
+    ],
+    "directory": [
+      "駅側の案内板",
+      "west20"
+    ],
+    "alley": [
+      "渡り廊下の下から西の出口へ"
+    ],
+    "guide": [
+      "表通りの店番案内",
+      "link"
+    ],
+    "notice": [
+      "柳通りの小路の入口",
+      "passage"
+    ],
+    "festoons": [
+      "路肩の吊り灯の列",
+      "yanagi"
+    ],
+    "service": [
+      "電気箱と軒先の下",
+      "rail"
+    ]
+  },
+  "sheets": {
+    "yanagi": [
+      "dawn-festoons",
+      "night-up",
+      "dawn-guide",
+      "night-notice",
+      "dawn-alley",
+      "night-south"
+    ]
+  }
+}
