@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-29 03:57 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku 8117d189。統合の新宿11ファイル70試験・tsc -b 成功（st-branch1）。全フロント試験と通常ビルドを重い処理の空き順に通す。docs/realism/views/ome-route{,.review}.json で比較カメラを整理。
+### Astra の欄（12-29 04:00 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku e625650d。比較カメラ18視点の標高固定、全試験・buildがゲート実行中。次は実写と現行の新宿警察署裏交差点を計測、旧版と統合版の実機比較。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。完成分の枝間統合と大ガード。e235-face,e233-face,tobu-face,l0-nose保留。重いCPU・GPUはI/O対策でゲートと /tmp/astra-draw.lock を併用。
+- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}・frontend/{tools/city*,public/textures/city/boards*}・docs。特に build.ts・furniture.ts・signRing*.ts。e235-face,e233-face,tobu-face,l0-nose保留。重いCPU・GPUはI/O対策でゲートと /tmp/astra-draw.lock を併用。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・新宿西口** 03:54 UTC astra/shinjuku-chuo（作業場所 shinjuku-west） 9492271f｜frontend/src/game/city/{chuo*,houses,redlamps,towers.test}・専用試験・tools/city/{chuo*,west-review}・docs/{realism,visuals/city,PROGRESS}。9492271f 型・39試験・154点・仮ビルド。WG16枚で南東隅の穴解消と庇確認。次は目地の破線を緩和、塔の受信器と角を補い、三井の窓・X筋かいを計測実装。 繭73442fb6・西口23b2d851検証済・親統合待ち。保留JR顔09a49f22、46件・型・ビルド済、新75枚・実機は次、照明案はjr-face/README。
 - **Astra・思い出横丁** 03:56 UTC astra/shinjuku-omoide（shinjuku-signsツリー継続、基点astra/shinjuku-guardwest 25a401e4、35件・型・本番・実機3組各40枚済、同ツリーreview/west-pairs）。保有 frontend/src/game/city/{omoide*,stations,build,planting,houses,people/ground,guardWestType}.ts・cityOmoide試験とcityPlanes末尾・専用撮影ツール・docs/{realism,visuals/city,PROGRESS}。a046a355 作業中、初稿40件・型・本番済、全12タイル2品質で衝突差分は11壁→18柱72辺の2タイルのみ。WebGPU初稿・旧25a401e4各34枚。現稿の形状試験で2店舗の窓枠重なりを検知しカウンター専用枠に変更。次は重なり再検査、型、撮影用ビルド、入口10枚確認。 保留 astra/tobu-early-face 078efe3a（実機810枚、46件、GPU4回、tobu-early-face/.devcontainer/data/review/review.html）。Opusへ灯具変更案は同枝PROGRESS末尾。台車・屋根高・側灯は未着手。
