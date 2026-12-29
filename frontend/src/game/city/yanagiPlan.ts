@@ -44,8 +44,10 @@ export interface Yanagi {
   above?: readonly Building[];
 }
 
-const plan = new WeakMap<Tile,Yanagi>();
-export const yanagiAt = (t: Tile) => plan.get(t);
+// Repaving the gallery below the tracks makes a shallow copy of the tile.
+// The building array remains the survey's own in all three consumers.
+const plan = new WeakMap<Tile['buildings'],Yanagi>();
+export const yanagiAt = (t: Tile) => plan.get(t.buildings);
 
 export function openYanagi(s: Sheet) {
   if (s.i !== -2 || s.j !== 1) return;
@@ -65,6 +67,6 @@ export function openYanagi(s: Sheet) {
   // only 0.32–0.48 m to the opposite doorway.
   const above = [a.buildings[11],a.buildings[21]];
   for (const lot of above) lot.build = 3;
-  plan.set(a,{ z0:640, bank:north, above });
-  plan.set(b,{ z0:768, bank:south });
+  plan.set(a.buildings,{ z0:640, bank:north, above });
+  plan.set(b.buildings,{ z0:768, bank:south });
 }

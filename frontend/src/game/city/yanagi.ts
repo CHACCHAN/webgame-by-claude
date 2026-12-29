@@ -2,7 +2,8 @@
 // the line out of Shinjuku. Work in tile coordinates, as addBuilding.
 import type { HouseOut } from './houses';
 import { STUFF, paint, type V3 } from './mesh';
-import { Plane } from './shops';
+import { lamps, pubFronts } from './yanagiLights';
+import { entrances, streetFace } from './yanagiSigns';
 import type { Yanagi } from './yanagiPlan';
 
 const RC = paint('#c4b9ae',STUFF.concrete), SHADE = paint('#afa49d',STUFF.concrete);
@@ -12,10 +13,6 @@ const COVER = paint('#826857',STUFF.siding), EAVE = paint('#3c302a',STUFF.wood);
 const STRIP = paint('#ffebc2',STUFF.tube);
 
 type Height = (x: number,z: number) => number;
-
-export function streetFace(ax: number, az: number, bx: number, bz: number, zero = 0) {
-  return new Plane(bx,bz,ax,az,zero,Math.hypot(bx-ax,bz-az));
-}
 
 function passage(out: HouseOut, near: boolean) {
   // A projecting first floor on the north side. A steel lintel and
@@ -48,6 +45,7 @@ function bank(out: HouseOut, plan: Yanagi, ground: Height | null) {
   const p = (i: number,h: number,d = 0): V3 => [pts[i][0]+1024+d,h,pts[i][1]-z0-d*0.22];
   const y = (i: number) => ground ? ground(pts[i][0]+1024,pts[i][1]-z0) : 32;
   const h = 37.64;
+  let sockets: V3[] = [];
   for (let j = 1; j < pts.length; j++) {
     const i = j-1;
     const a = p(i,y(i)-0.5), b = p(j,y(j)-0.5);
@@ -70,6 +68,7 @@ function bank(out: HouseOut, plan: Yanagi, ground: Height | null) {
     if (!ground) continue;
     out.stops.push(f.ax,f.az,f.bx,f.bz,Math.min(a[1],b[1]),f.L>1?h+0.96:h);
     if (f.L < 1) continue;
+    sockets = lamps(out,f,ground,sockets);
     const n = Math.round(f.L/2.6);
     for (let k=0; k<n; k++) {
       const u = (k+0.04)*f.L/n, lo = a[1]+(b[1]-a[1])*k/n;
@@ -83,5 +82,9 @@ function bank(out: HouseOut, plan: Yanagi, ground: Height | null) {
 
 export function addYanagi(out: HouseOut, site: Yanagi, ground: Height | null) {
   bank(out,site,ground);
-  if (site.above) passage(out,!!ground);
+  if (ground) entrances(out,!!site.above);
+  if (site.above) {
+    passage(out,!!ground);
+    if (ground) pubFronts(out);
+  }
 }

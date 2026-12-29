@@ -32,6 +32,12 @@ describe('the way across 思い出横丁 and the railway side of 柳通り', () 
     });
     expect(changed).toEqual(['4/11','4/21']);
     expect(yanagiAt(after.tiles[4]!)!.above).toEqual([11,21].map(i => after.tiles[4]!.buildings[i]));
+    for (const k of tiles) {
+      const tile = after.tiles[k]!;
+      const paved = {...tile, props:tile.props.slice(), borders:tile.borders.slice()};
+      expect(yanagiAt(paved)).toBe(yanagiAt(tile));
+      expect(yanagiAt({...paved, buildings:tile.buildings.slice()})).toBeUndefined();
+    }
     const alter: ((s:Sheet)=>void)[] = [
       s => s.i++, s => s.j--, s => s.tiles[4]=null, s => s.tiles[8]=null,
       s => west(s).build--, s => west(s).base++, s => west(s).height--, s => west(s).town++,
@@ -107,11 +113,29 @@ describe('the way across 思い出横丁 and the railway side of 柳通り', () 
       open++;
     }
     expect(traffic).toBe(0);
-    expect(open).toBeGreaterThan(10);
+    expect(open).toBe(17);
     const gap=(g:Ground)=>Math.min(...Array.from({length:101},(_,i)=>
       g.clear(-956.70+3.53*i/100-g.x0,765.71-0.51*i/100-g.z0)));
     expect(gap(a)).toBeLessThan(0);
     expect(gap(b)).toBeGreaterThan(0.70);
+    // Follow the dogleg at the corner of 仲通り. A straight chord
+    // between the two entrances crosses a shop on the south side.
+    const route = (g:Ground, points:number[][]) => {
+      let r = Infinity;
+      for (let j=1; j<points.length; j++) {
+        const [x,z] = points[j-1], [u,v] = points[j], n = Math.ceil(Math.hypot(x-u,z-v)*20);
+        for (let i=0; i<=n; i++) r = Math.min(r,g.clear(x+(u-x)*i/n-g.x0,z+(v-z)*i/n-g.z0));
+      }
+      return r;
+    };
+    const link = [[-963.5,765.3],[-957.5,765.76],[-952.4,765.07],[-950.16,765.11],[-948.7,764.34],
+      [-945.9,763.78],[-944.7,762.65],[-939.55,761.54],[-935.8,762.2]];
+    expect(route(a,link)).toBeLessThan(-0.42);
+    expect(route(b,link)).toBeGreaterThan(0.38);
+    for (const grid of [a,b]) {
+      expect(route(grid,[[-950.2,765.2],[-943.3,815.2]])).toBeGreaterThan(0.74);
+      expect(route(grid,[[-942.6,728.7],[-935.8,762.2],[-925.7,811.2]])).toBeGreaterThan(1.19);
+    }
     for (const k of tiles) {
       const site=yanagiAt(after.tiles[k]!)!;
       for (let j=1; j<site.bank.length; j++) {

@@ -5,7 +5,7 @@ import type { HouseOut } from './houses';
 import { STUFF, paint } from './mesh';
 import { Plane, glow } from './shops';
 
-const SIGNS: Record<string, number[][]> = {
+export const SIGNS: Record<string, number[][]> = {
   思: [[1.8,5.2, 1.8,1.1, 8.2,1.1, 8.2,5.2, 1.8,5.2], [5,1.1, 5,5.2], [2,3.15, 8,3.15],
     [2,6.4, 1.1,8.9], [3.5,6.2, 3.5,8.6, 4,9, 7,9, 7.3,7.9], [4.8,6, 6,7.45], [8,6.1, 9.3,8.4]],
   い: [[1.5,1.8, 1.6,5.5, 2.1,7.2, 3.2,8.1, 4.6,6.3], [6.3,2, 7.9,3.5, 8.6,5.4, 8.8,7]],
