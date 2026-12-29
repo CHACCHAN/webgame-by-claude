@@ -2,7 +2,7 @@
 // the old generic office put lit windows across both ventilation shafts.
 import type { Building } from './format';
 import type { HouseOut, pack565 } from './houses';
-import { NOMURA, nomuraRoofs, type Joint } from './nomuraPlan';
+import { NOMURA, nomuraLightHeight, nomuraRoofs, type Joint } from './nomuraPlan';
 import { addNomuraRoof, C, edge } from './nomuraRoof';
 import { elevation } from './nomuraSkin';
 import type { Plane } from './shops';
@@ -52,7 +52,7 @@ function bevel(a: Assembly, f: Plane) {
   for (const u of [.055, f.L - .055])
     slab(a.out, f, u - .038, u + .038, 34.72, eaves, C.shade, .018);
   for (let k = 1; k <= 4; k++) {
-    const y = 38.8 + 40.64 * k;
+    const y = nomuraLightHeight(k);
     f.box(s, m - .158, m + .158, y - .275, y - .062, -.03, .22, C.slot, 59);
     if (a.near) f.box(s, m - .072, m + .072, y - .425, y - .275, -.03, .142, C.shade, 43);
   }

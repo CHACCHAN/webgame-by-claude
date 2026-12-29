@@ -57,17 +57,28 @@ function section(pieces: Buffers[], f: Plane, y: number) {
   };
 }
 
-function roofArea(mesh: Buffers) {
+function roofSurface(mesh: Buffers) {
   const p = mesh.attributes.position.array, index = mesh.index;
   const levels = new Set(roofs.flatMap(r => [Math.fround(r.floor), Math.fround(r.top)]));
+  const triangles: number[][] = [];
   let area = 0;
   for (let i = 0; i < index.length; i += 3) {
     const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3, height = p[a + 1];
     if (!levels.has(height) || p[b + 1] !== height || p[c + 1] !== height) continue;
     const cross = (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[c + 2] - p[a + 2]) * (p[b] - p[a]);
-    if (cross > 0) area += cross * .5;
+    if (cross <= 0) continue;
+    area += cross * .5;
+    triangles.push([a, b, c]);
   }
-  return area;
+  const heightAt = (x: number, z: number) => {
+    const side = (a: number, b: number) =>
+      (p[b + 2] - p[a + 2]) * (x - p[a]) - (p[b] - p[a]) * (z - p[a + 2]);
+    let h = 0;
+    for (const [a, b, c] of triangles)
+      if (Math.min(side(a, b), side(b, c), side(c, a)) >= -1e-6) h = Math.max(h, p[a + 1]);
+    return h;
+  };
+  return { area, heightAt };
 }
 
 describe('Shinjuku Nomura Building', () => {
@@ -85,6 +96,11 @@ describe('Shinjuku Nomura Building', () => {
       const changed = structuredClone(building);
       changed.roofs[index].ring[2]--;
       expect(isNomura(changed)).toBe(false);
+    }
+    for (const i of [0, 3, 8, 15, 19, 20, 24]) {
+      const moved = structuredClone(building);
+      moved.roofs[i].ring[i === 19 ? 6 : 4]++;
+      expect(isNomura(moved)).toBe(false);
     }
   });
 
@@ -137,7 +153,13 @@ describe('Shinjuku Nomura Building', () => {
     it('covers the full footprint with upward roof faces ' + label, () => {
       const ground = area2(building.ring) / 20000;
       expect(ground).toBeCloseTo(1941.5108, 3);
-      expect(Math.abs(roofArea(solids) - ground)).toBeLessThan(.02);
+      const surface = roofSurface(solids);
+      expect(Math.abs(surface.area - ground)).toBeLessThan(.02);
+      const n = SHEET / FINE, grid = rasterOf(sheet);
+      fill(building.ring, FINE, n, n, (x, z) => {
+        const top = surface.heightAt(x * FINE + 1 - 128, z * FINE + 1 - 256);
+        if (top !== grid[x + z * n]) throw Error('roof and shade disagree at ' + x + ',' + z);
+      }, .01, 128, 256);
     });
 
     it('keeps 34 columns on the sides and 6 per end wing ' + label, () => {

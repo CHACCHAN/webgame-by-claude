@@ -16,14 +16,29 @@ const ROOFS: [number, number, number[]][] = [
   [25, 2181, [8299, -1457, 9686, -966, 8348, 2814, 6961, 2323]],
 ];
 
+export type Joint = [number, number]; // cm in tile -11, 6
+const NW: Joint = [8238, -1585], SW: Joint = [6833, 2384], SE: Joint = [8409, 2941], NE: Joint = [9813, -1027];
+const NL: Joint = [8459, -1506], NR: Joint = [9563, -1116], SL: Joint = [7065, 2466], SR: Joint = [8172, 2858];
+const END: Joint[] = [[8650, -2048], [9761, -1676], [7990, 3365]];
+// A new survey that moves a junction needs its plate outlines checked.
+const TIES: [number, number, number, Joint][] = [
+  [19, 3, 2186, NW], [3, 3, 2186, SW], [3, 2, 2186, SE], [24, 2, 2186, NE],
+  [20, 3, 2119, NL], [8, 2, 2119, NR], [15, 2, 1890, SL], [15, 3, 1890, SR],
+  [20, 2, 2119, END[0]], [8, 3, 2119, END[1]], [0, 2, 2119, END[2]],
+];
+
 export function isNomura(b: Building) {
   if (b.height !== 1428 || b.base !== 301 || b.storeys !== 50 || b.use !== USE.office || b.build !== 2 ||
       b.town !== 47 || b.walls.length !== 16 || b.roofs.length !== 30 || b.ring.length !== RING.length ||
+      b.roofs[4].y[0] !== 2119 || b.roofs[12].y[0] !== 1890 ||
       !RING.every((v, i) => b.ring[i] === v)) return false;
   return ROOFS.every(([i, h, p]) => {
     const { y, ring } = b.roofs[i];
     return y.length === 1 && y[0] === h && ring.length === p.length && p.every((v, k) => ring[k] === v);
-  }) && b.roofs[3].y[0] === 2186 && b.roofs[4].y[0] === 2119 && b.roofs[12].y[0] === 1890;
+  }) && TIES.every(([i, k, h, [x, z]]) => {
+    const { y, ring } = b.roofs[i];
+    return y.length === 1 && y[0] === h && ring[k * 2] === x && ring[k * 2 + 1] === z;
+  });
 }
 
 export const NOMURA = {
@@ -31,7 +46,6 @@ export const NOMURA = {
   core: 219.1, eaves: 242, plant: 248.7,
 };
 
-export type Joint = [number, number]; // cm in tile -11, 6
 const corner = (p: number[], i: number): Joint => [p[2 * i], p[2 * i + 1]];
 
 function foot(a: Joint, b: Joint, x: number, z: number): Joint {
@@ -45,9 +59,7 @@ function foot(a: Joint, b: Joint, x: number, z: number): Joint {
  */
 export function nomuraRoofs(b: Building) {
   const v = Array.from({ length: 16 }, (_, i) => corner(b.ring, i));
-  const nw: Joint = [8238, -1585], sw: Joint = [6833, 2384], se: Joint = [8409, 2941], ne: Joint = [9813, -1027];
-  const nl: Joint = [8459, -1506], nr: Joint = [9563, -1116], sl: Joint = [7065, 2466], sr: Joint = [8172, 2858];
-  const a = foot(v[6], v[7], 8650, -2048), c = foot(v[10], v[11], 9761, -1676), d = foot(v[14], v[15], 7990, 3365);
+  const a = foot(v[6], v[7], ...END[0]), c = foot(v[10], v[11], ...END[1]), d = foot(v[14], v[15], ...END[2]);
   const half: Joint = [(v[1][0] + v[2][0]) / 2, (v[1][1] + v[2][1]) / 2];
   // A repeated inner index closes a triangular piece at a chamfer.
   function roof(j: number, top: number, outline: Joint[], inside: number[]) {
@@ -56,11 +68,11 @@ export function nomuraRoofs(b: Building) {
   }
   const { eaves, core, plant } = NOMURA;
   return [
-    roof(0, eaves, [v[2], v[3], v[4], v[5], v[6], a, nl, nw, sw, sl], [5, 6, 7, 8, 9, 0, 1, 2, 3, 4]),
-    roof(1, eaves, [c, v[11], v[12], v[13], v[14], d, sr, se, ne, nr], [3, 4, 5, 6, 6, 7, 8, 0, 1, 2]),
-    roof(2, core, [v[2], sl, sr, d, v[15], v[0], v[1], half], [5, 6, 7, 0, 1, 2, 3, 4]),
-    roof(3, core, [a, v[7], v[8], v[9], v[10], c, nr, nl], [0, 1, 2, 3, 4, 5, 6, 7]),
-    roof(4, plant, [nw, nl, nr, ne, se, sr, sl, sw], [0, 0, 1, 1, 2, 2, 3, 3]),
+    roof(0, eaves, [v[2], v[3], v[4], v[5], v[6], a, NL, NW, SW, SL], [5, 6, 7, 8, 9, 0, 1, 2, 3, 4]),
+    roof(1, eaves, [c, v[11], v[12], v[13], v[14], d, SR, SE, NE, NR], [3, 4, 5, 6, 6, 7, 8, 0, 1, 2]),
+    roof(2, core, [v[2], SL, SR, d, v[15], v[0], v[1], half], [5, 6, 7, 0, 1, 2, 3, 4]),
+    roof(3, core, [a, v[7], v[8], v[9], v[10], c, NR, NL], [0, 1, 2, 3, 4, 5, 6, 7]),
+    roof(4, plant, [NW, NL, NR, NE, SE, SR, SL, SW], [0, 0, 1, 1, 2, 2, 3, 3]),
   ];
 }
 
@@ -86,6 +98,9 @@ export function nomuraTops(b: Building, draw: (ring: number[], height: number) =
   }
 }
 
+// Four intermediate levels, one fifth of the wing height apart.
+export const nomuraLightHeight = (k: number) => 38.8 + (NOMURA.eaves - 38.8) * k / 5;
+
 /** The beacons by the wings are on the chamfers, not 7.9 m in the
  * air at the height of the plant room. Both sides of NM04 show them.
  */
@@ -96,10 +111,9 @@ export function nomuraLamps(b: Building, out: number[], dx: number, dz: number) 
     const x = dx + (a[0] + c[0]) / 200, z = dz + (a[1] + c[1]) / 200;
     const s = Math.hypot(c[0] - a[0], c[1] - a[1]);
     for (let k = 1; k <= 4; k++) {
-      out.push(x + .13 * (c[1] - a[1]) / s, 38.8 + 40.64 * k, z - .13 * (c[0] - a[0]) / s, -1);
+      out.push(x + .13 * (c[1] - a[1]) / s, nomuraLightHeight(k), z - .13 * (c[0] - a[0]) / s, -1);
     }
     out.push(x, eaves + .24, z, when);
   }
-  const { outline } = nomuraRoofs(b)[4];
-  for (const i of [0, 3, 4, 7]) out.push(dx + outline[i][0] * .01, plant + .24, dz + outline[i][1] * .01, when);
+  for (const [x, z] of [NW, NE, SE, SW]) out.push(dx + x * .01, plant + .24, dz + z * .01, when);
 }

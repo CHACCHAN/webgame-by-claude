@@ -50,7 +50,7 @@ function arcade(a: Assembly, f: Plane, bays: number, seed: number) {
   f.box(s, 0, L, head, LOBBY, rear, -.035, C.stone, 56);
   for (let i = 0; i <= spans; i++) {
     const x = i * w, l = Math.max(0, x - .36), r = Math.min(L, x + .36);
-    f.box(s, l, r, PLINTH + .075, LOBBY, rear - .005, 0, C.stone, 59);
+    f.box(s, l, r, PLINTH + .075, LOBBY, rear - .005, 0, C.stone, 27);
     if (!a.near) continue;
     f.box(s, l, r, PLINTH + .09, LOBBY, 0, .025, C.shadow, 11);
     for (const y of [sill + 1.25, sill + 2.48, head + .19]) {
@@ -116,10 +116,12 @@ export function elevation(a: Assembly, f: Plane, bays: number, seed: number) {
   for (let i = 0; i <= bays; i++) {
     const x = i * w, half = .14 * w;
     const l = Math.max(0, x - half), r = Math.min(L, x + half);
-    f.box(s, l, r, LOBBY, eaves, GLASS - .012, -.043, C.panel, 11);
+    // The 43 mm step of the aluminium cap is below a pixel on a
+    // distant sheet. Retain its outside plane in one continuous post.
+    f.box(s, l, r, LOBBY, eaves, GLASS - .012, a.near ? -.043 : 0, C.panel, 11);
+    if (!a.near) continue;
     const left = Math.max(0, x - .102), right = Math.min(L, x + .102);
     f.box(s, left, right, LOBBY, eaves, -.043, 0, C.sash, 11);
-    if (!a.near) continue;
     slab(a.out, f, Math.max(0, x - .026), Math.min(L, x + .026), LOBBY, eaves, C.seam, .018);
     // NM01 and NM05 show dark seats on every second rib near the crown.
     if (i % 2) for (const y of [227.86, 232.05]) {
