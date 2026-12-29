@@ -1,32 +1,21 @@
 // A place of Shinjuku from above with its people: the kinds of ground, walls, posts, rails, parked cars, the strips people
 // walk along, the crossings with their signal, and everybody at a second of the shared clock.
-//   npx tsx tools/city/people-map.ts <out.png> <x> <z> [width m = 120] [px a metre = 8] [second = 1000] [night|rain|dawn] [ways,links,doors,trace]
+//   bun tools/city/people-map.ts <out.png> <x> <z> [width m = 120] [px a metre = 8] [second = 1000] [night|rain|dawn] [ways,links,doors,trace]
 // `ways`: the strips; `links`: crossings and mouths; `doors`: where people come from and where they stand; `trace`: where everybody walks in the next 12 s.
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { deflateSync, gunzipSync, crc32 } from 'node:zlib';
-import { KIND, LEVEL, PER, PROP, RUN, SHEET, TILE, decodeRoads, decodeSheet, fill, type CityIndex, type Sheet } from '../../src/game/city/format';
+import { writeFileSync } from 'node:fs';
+import { deflateSync, crc32 } from 'node:zlib';
+import { KIND, LEVEL, PER, PROP, RUN, SHEET, TILE, fill } from '../../src/game/city/format';
 import { walk } from '../../src/game/city/signals';
 import { BODY, heading } from '../../src/game/city/people/ground';
-import { Places } from '../../src/game/city/people/places';
-import { Cast } from '../../src/game/city/people/schedule';
+import { omePavement } from '../../src/game/city/omePlan';
 import { FIELD, FIELDS, MODE, TICKS } from '../../src/game/city/people/told';
 import { LINK, SORT } from '../../src/game/city/people/ways';
-import { LevelCrossings, levelCrossings } from '../../src/game/city/traffic/crossings';
-import { railways } from '../../src/game/city/traffic/rails';
-import { RELEASED } from '../../src/game/release';
+import { surveyPeople } from './people-survey';
 
 const [out, X, Z, W = '120', S = '8', SECOND = '1000', HOUR = 'night', WHAT = ''] = process.argv.slice(2);
 if (!out || !X || !Z) throw new Error('people-map.ts <out.png> <x> <z> [width] [px/m] [second] [hour] [what]');
-const pack = new URL('../../public/city/shinjuku/', import.meta.url).pathname, w = +W, s = +S, x0 = +X - w / 2, z0 = +Z - w / 2, n = Math.round(w * s), what = new Set(WHAT.split(','));
-const sheets = new Map<string, Sheet | null>();
-const sheet = (i: number, j: number) => {
-  const f = `${i}_${j}`;
-  if (!sheets.has(f)) sheets.set(f, existsSync(`${pack}${f}.bin`) ? decodeSheet(gunzipSync(readFileSync(`${pack}${f}.bin`))) : null);
-  return sheets.get(f)!;
-};
-const roads = decodeRoads(gunzipSync(readFileSync(`${pack}roads.bin`))), index = JSON.parse(readFileSync(`${pack}index.json`, 'utf8')) as CityIndex;
-// (with the private line, at whose crossings they wait)
-const cast = new Cast(roads, new Places(index, roads), sheet, RELEASED.cityline ? new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines))) : null);
+const w = +W, s = +S, x0 = +X - w / 2, z0 = +Z - w / 2, n = Math.round(w * s), what = new Set(WHAT.split(','));
+const { roads, sheet, cast } = surveyPeople();
 
 type RGB = readonly [number, number, number];
 const img = new Uint8Array(3 * n * n).fill(34);
@@ -53,8 +42,9 @@ const each = (size: number, f: (i: number, j: number) => void) => {
 const mod = (a: number, b: number) => ((a % b) + b) % b;
 // the ground, tile by tile
 each(TILE, (i, j) => {
-  const t = sheet(Math.floor(i / PER), Math.floor(j / PER))?.tiles[mod(j, PER) * PER + mod(i, PER)], ox = i * TILE, oz = j * TILE;
-  if (!t) return;
+  const told = sheet(Math.floor(i / PER), Math.floor(j / PER))?.tiles[mod(j, PER) * PER + mod(i, PER)], ox = i * TILE, oz = j * TILE;
+  if (!told) return;
+  const t = omePavement(told, ox, oz);
   for (let r = Math.max(0, Math.floor((oz - z0) * s)); r < Math.min(n, (oz + TILE - z0) * s); r++) {
     const z = 100 * ((r + 0.5) / s + z0 - oz), row: [number, number, number][] = [];
     for (const b of t.borders) for (let p = b.pts, m = p.length / 2, k = 0; k < (b.closed ? m : m - 1); k++) {
