@@ -75,7 +75,8 @@ describe('四谷区民センター and the eastern tunnel fork', () => {
   it('leaves the hall aperture open and places the eleven thresholds behind their surveyed edges', () => {
     for (const near of [false, true]) {
       const next = model(near, false), mat = new THREE.MeshBasicMaterial();
-      const meshes = [next.solids, next.walls].map((part) => new THREE.Mesh(geometryOf(part.buffers(), new THREE.Vector3()), mat));
+      const meshes = [next.solids, next.walls, next.low].filter((part) => part.count)
+        .map((part) => new THREE.Mesh(geometryOf(part.buffers(), new THREE.Vector3()), mat));
       const at = (f: Plane, u: number, y: number, d: number) => new THREE.Vector3(...f.p(u, y, d));
       const depth = (a: THREE.Vector3, b: THREE.Vector3) =>
         new THREE.Raycaster(a, b.clone().sub(a).normalize()).intersectObjects(meshes)[0]?.distance ?? Infinity;
@@ -83,6 +84,20 @@ describe('四谷区民センター and the eastern tunnel fork', () => {
         for (const y of [35.2, 44.61, 28.22, 39.18, 51.7]) {
           const x = at(side(7), 20.3, y, 1), z = at(side(11), 54, y, 1);
           for (const q of [depth(x, z), depth(z, x)]) expect(q >= x.distanceTo(z), String(y)).toEqual(y === 35.2 || y === 44.61);
+        }
+        // Looking down the centre of the parking ramp reaches the
+        // closed grille. Looking down its left edge meets the bend.
+        const ramp = side(9), end = side(10);
+        const along = (u: number) => depth(at(ramp, u, 1.94, 1), at(ramp, u, 1.94, -6));
+        expect(along(8.54)).toBeCloseTo(near ? 5.24 : 5.28, 3);
+        expect(along(7)).toBeGreaterThan(4);
+        expect(along(7)).toBeLessThan(4.7);
+        // The tube under every landing is visible from the fork. The
+        // lowest sits below the supporting beam of the ground floor.
+        if (near) for (let i = 0; i < 24; i++) {
+          const y = i ? 6.23 + i * (59.4 - 6.23) / 24 - .09 : 5.85;
+          const d = depth(at(end, 2.74, y, 1), at(end, 2.74, y, -2));
+          expect(d, String(i)).toBeCloseTo(i === 0 ? 1.89 : i % 2 ? 1.6 : 1.302, 3);
         }
         const west = side(1), top = at(west, 5.72, 64, -4);
         expect(depth(top, at(west, 5.72, 5, -4))).toBeCloseTo(64 - 59.4, 3);

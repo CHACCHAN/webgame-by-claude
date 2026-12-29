@@ -62,7 +62,7 @@ interface Scene {
   radius: number;
   views: string;
   cameras: [string, number, number][];
-  checkTiles?: (tiles: Near[]) => void;
+  checkTiles?: (tiles: Near[], ground: (x: number, z: number) => number) => void;
 }
 
 const round = (v: number) => Math.round(v * 1000) / 1000;
@@ -192,7 +192,7 @@ export async function checkLandmark(scene: Scene) {
           length, true, undefined, groups(GROUP_CAR, mask))?.timeOfImpact ?? Infinity;
       const ceiling = Math.max(...doors.map(({ f, sill }) => f.zero + sill)) + 3;
       const ground = (x: number, z: number) => ceiling - cast(x, z, ceiling, 0, -1, 0, 10, GROUP_GROUND);
-      scene.checkTiles?.(tiles);
+      scene.checkTiles?.(tiles, ground);
       const closed = new Closed((x, z) => tiles.find((t) => x >= t.x && z >= t.z && x < t.x + 128 && z < t.z + 128) ?? null, ground);
       let error = 0, samples = 0, hits = 0;
       for (const { sides } of walls) for (const f of sides) {

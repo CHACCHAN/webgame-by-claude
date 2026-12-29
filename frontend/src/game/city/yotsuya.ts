@@ -9,7 +9,7 @@ import { Plane, glow } from './shops';
 import { HALL } from './signs';
 import { YOTSUYA, type YotsuyaDoor } from './yotsuyaLot';
 
-const panel = paint('#ccccc8', STUFF.paint), seam = paint('#878888', STUFF.metal);
+const panel = paint('#ccccc8', STUFF.metal), seam = paint('#878888', STUFF.metal);
 const pearl = paint('#d7d7d3', STUFF.metal), rail = paint('#a8a9a6', STUFF.galv);
 const truss = paint('#474b4b', STUFF.metal), coal = paint('#252a2e', STUFF.paint);
 const vent = paint('#626464', STUFF.metal), brass = paint('#71634e', STUFF.metal);
@@ -17,6 +17,7 @@ const stone = paint('#b0afa7', STUFF.concrete), grey = paint('#92928e', STUFF.co
 const tile = paint('#b3b0a9', STUFF.tile), rubber = paint('#757775', STUFF.membrane);
 const smoke = paint('#30414b', STUFF.glass), low = paint('#475d66', STUFF.glass);
 const lamp = paint('#d7e4ec', STUFF.tube), olive = paint('#555c36', STUFF.paint);
+const reflected = paint('#34424c', STUFF.board), litCeiling = paint('#566372', STUFF.board);
 const H = 59.4, footing = -1.2;
 const bulbs = (out: HouseOut) => out.street?.tall ?? out.solids;
 
@@ -30,12 +31,12 @@ function clad(s: Solids, f: Plane, a: number, b: number, y: number, h: number, n
   if (!near) return;
   for (let k = 1; k < 54; k++) {
     const q = H * k / 54;
-    if (q > y && q < h) face(s, f, a, b, q - .012, q + .012, seam, .017);
+    if (q > y && q < h) face(s, f, a, b, q - .019, q + .019, seam, .032);
   }
   const n = Math.round((b - a) / 4.6);
   for (let k = 1; k < n; k++) {
     const q = a + (b - a) * k / n;
-    face(s, f, q - .011, q + .011, y, h, seam, .014);
+    face(s, f, q - .017, q + .017, y, h, seam, .026);
   }
 }
 
@@ -87,7 +88,8 @@ function door(o: HouseOut, f: Plane, p: YotsuyaDoor, a: number, b: number, h: nu
     reveal(s, f, a, b, y, h, d, stone);
   }
   if (!near) return face(s, f, a, b, y, h, low, d);
-  const seed = Math.round(900 + 27 * u + 113 * f.L), use = office ? HALL.entry : HALL.stair;
+  const seed = Math.round(900 + 27 * u + 113 * f.L);
+  const use = p === YOTSUYA.westSide ? HALL.garden : p === YOTSUYA.garage ? HALL.stone : office ? HALL.entry : HALL.stair;
   const light = office ? .72 : .22;
   o.walls.pane(f.p(a, y, d), f.p(b, y, d), f.p(b, h, d), f.p(a, h, d), [0, 0, b - a, h - y],
     b - a, h - y, seed, use, PANE.hall, light, [u - a, w, 0]);
@@ -103,7 +105,6 @@ function door(o: HouseOut, f: Plane, p: YotsuyaDoor, a: number, b: number, h: nu
   }
   f.box(bulbs(o), u - w * .43, u + w * .43, h - .053, h - .016, d * .52 - .057, d * .52, lamp, 40);
 }
-
 
 // Two tall blades flank the north windows. The middle of the upper
 // storeys is open to the park through to the broad southern wall.
@@ -177,7 +178,31 @@ function west(o: HouseOut, sides: Plane[], near: boolean) {
     for (let i = 1; i < 14; i++) face(s, hall, i - .018, i + .018, 5.29, roof, rail, -2.4);
     for (const y of [5.33, 8.85]) {
       hall.box(s, 8.51, hall.L, y - .48, y, -2.47, -1.23, stone, 59);
-      hall.box(s, 8.51, hall.L, y, y + 1.16, -1.38, -1.3, rail, 27);
+      hall.box(s, 8.51, hall.L, y, y + .25, -1.38, -1.3, rail, 27);
+      hall.box(s, 8.51, hall.L, y + 1.09, y + 1.16, -1.38, -1.3, rail, 59);
+      for (let i = 0; i < 16; i++) {
+        const u = 8.55 + .34 * i;
+        face(s, hall, u - .019, u + .019, y + .25, y + 1.09, rail, -1.34);
+      }
+      hall.box(bulbs(o), 9.47, 12.29, y - .57, y - .49, -1.78, -1.67, lamp, 40);
+      for (const u of [8.59, 11.21, 13.44]) hall.box(s, u - .085, u + .085, y - .7, y - .48, -2.49, -1.24, truss, 43);
+    }
+    // Recessed directory case, letter boxes and contrasting stone at
+    // the foot of the stairs. Keep them clear of the two sliding doors.
+    hall.box(s, 7.68, 13.19, 2.19, 2.41, -2.47, -2.31, seam);
+    hall.box(s, 8.24, 9.94, 2.89, 4.44, -2.49, -2.31, truss);
+    for (const u of [8.33, 9.11]) {
+      face(s, hall, u, u + .72, 2.98, 4.35, pearl, -2.29);
+      face(s, hall, u, u + .72, 4.18, 4.35, low, -2.27);
+      for (let j = 0; j < 4; j++) {
+        const y = 3.24 + .22 * j;
+        face(s, hall, u + .08, u + .47 + .05 * (j % 3), y, y + .036, vent, -2.26);
+      }
+    }
+    hall.box(s, 10.48, 12.69, 2.19, 3.45, -2.51, -2.07, rail);
+    for (let i = 0; i < 4; i++) {
+      const u = 10.57 + .52 * i;
+      face(s, hall, u, u + .42, 3.23, 3.29, truss, -2.05);
     }
     hall.box(s, 0, .55, 2.19, 4.01, -.55, -.12, grey, 27);
     face(s, hall, .05, .5, 2.59, 3.91, brass, -.106);
@@ -194,6 +219,8 @@ function west(o: HouseOut, sides: Plane[], near: boolean) {
   face(s, f, 23.63, f.L, roof, H, coal, -2.8);
   f.box(s, 5.37, 14.73, 35.15, 42.72, -2.81, .78, panel, 59);
   f.box(s, 14.73, 23.71, 35.15, 42.72, -2.81, .29, pearl, 59);
+  if (near) for (const u of [8.49, 11.61, 17.75, 20.75])
+    face(s, f, u - .025, u + .025, 35.15, 42.72, seam, u < 14 ? .81 : .32);
   for (const u of [5.38, 14.68, 23.72, 33.38, f.L - .23]) f.box(s, u - .16, u + .16, roof, H, -1.98, -.48, truss, 15);
   for (let i = 0; i < 12; i++) {
     const y = roof + i * 4.14, h = Math.min(H, y + 1.91);
@@ -299,8 +326,8 @@ function south(o: HouseOut, f: Plane, near: boolean) {
 
 // Two return flights per storey. On the two lowest flights a driver
 // can see individual treads between the landing and the next screen.
-function flight(s: Solids, f: Plane, a: number, b: number, y: number, h: number, d: number, steps: boolean) {
-  const sign = Math.sign(b - a);
+function flight(o: HouseOut, f: Plane, a: number, b: number, y: number, h: number, d: number, steps: boolean) {
+  const s = o.solids, sign = Math.sign(b - a);
   const p = (u: number, z: number, side: number) => f.p(u, z, d + sign * side);
   const n = steps ? 12 : 1;
   for (let k = 0; k < n; k++) {
@@ -310,7 +337,7 @@ function flight(s: Solids, f: Plane, a: number, b: number, y: number, h: number,
     s.quad(p(u, q, .64), p(v, hi, .64), p(v, hi, -.64), p(u, q, -.64), rail);
     if (steps) s.quad(p(u, lo, -.64), p(u, lo, .64), p(u, hi, .64), p(u, hi, -.64), truss);
   }
-  s.quad(p(a, y - .09, -.64), p(b, h - .09, -.64), p(b, h - .09, .64), p(a, y - .09, .64), vent);
+  bulbs(o).quad(p(a, y - .09, -.64), p(b, h - .09, -.64), p(b, h - .09, .64), p(a, y - .09, .64), reflected);
   for (const side of [-.64, .64]) {
     bar(s, p(a, y, side), p(b, h, side), .115, .115, 4, truss);
     bar(s, p(a, y + 1, side), p(b, h + 1, side), .039, .039, 4, rail);
@@ -321,44 +348,118 @@ function flight(s: Solids, f: Plane, a: number, b: number, y: number, h: number,
   }
 }
 
-// A suggested turn into the service garage. The survey remains a
-// building edge there, so show the closed grille at the bend.
+// The ramp curves to the right beneath the bottom flight. Keep the
+// bend inside the surveyed wall. A closed grille ends the view at
+// its far jamb. Its public edge remains a vehicle stop.
 function garage(o: HouseOut, f: Plane, near: boolean) {
-  const s = o.solids;
-  face(s, f, 0, 4.36, footing, 6.23, grey);
-  door(o, f, YOTSUYA.stair, 4.36, 6.58, 3.18, near);
-  door(o, f, YOTSUYA.garage, 9.41, 12.25, 3.18, near);
-  face(s, f, 12.25, f.L, footing, 3.18, stone);
-  face(s, f, 6.58, 9.41, footing, .575, grey);
-  reveal(s, f, 6.58, 9.41, .575, 3.49, -2.83, grey);
-  face(s, f, 6.58, 9.41, .575, 3.49, coal, -2.83);
-  face(s, f, 4.36, 6.58, 3.18, 6.23, grey);
-  face(s, f, 9.41, f.L, 3.18, 6.23, grey);
-  face(s, f, 6.58, 9.41, 3.49, 6.23, grey);
-  if (!near) return;
-  for (let i = 0; i < 15; i++) {
-    const y = .68 + i * .185;
-    f.box(o.low, 6.58, 9.41, y, y + .112, -2.81, -2.78, vent, 56);
+  const s = o.solids, a = 6.09, b = 10.38, y = .576, h = 3.57, d = -4.28;
+  door(o, f, YOTSUYA.stair, 4.12, a, h, near);
+  door(o, f, YOTSUYA.garage, b, 12.54, h, near);
+  face(s, f, 12.54, f.L, footing, h, stone);
+  face(s, f, a, b, footing, y, grey);
+  // Leave the first metre straight so the bend clears the two
+  // recessed doors. The lane marks follow the same cross-sections.
+  const p = (u: number, q: number, t: number) => f.p(u + Math.max(0, t - .25) ** 2 * 2.7, q, t * d);
+  const n = near ? 7 : 2;
+  for (let j = 0; j < n; j++) {
+    const t = j / n, v = (j + 1) / n;
+    s.quad(p(a, y, t), p(a, y, v), p(a, h, v), p(a, h, t), grey);
+    s.quad(p(b, y, v), p(b, y, t), p(b, h, t), p(b, h, v), stone);
+    s.quad(p(a, y, t), p(b, y, t), p(b, y, v), p(a, y, v), tile);
+    if (!near) continue;
+    for (const u of [a + .48, b - .48]) {
+      const q = y + .016;
+      o.low.quad(p(u - .044, q, t), p(u + .044, q, t), p(u + .044, q, v), p(u - .044, q, v), panel);
+    }
+    o.low.quad(p(a + .04, y, t), p(a + .04, y, v), p(a + .04, y + .23, v), p(a + .04, y + .23, t), truss);
   }
-  f.box(s, 6.44, 9.55, 3.36, 3.73, -1.24, .04, truss, 59);
-  f.box(bulbs(o), 6.88, 9.11, 3.28, 3.34, -.95, -.87, lamp, 40);
-  for (const u of [6.87, 9.12]) f.box(o.low, u - .045, u + .045, .582, .594, -2.79, 0, panel, 16);
-  // Marker on a plinth, shielded by a rail. Omit the inscription.
-  f.box(s, 2.43, 4.13, footing, .63, -.14, .05, stone);
-  f.box(s, 2.75, 3.87, .63, 3.82, -.08, .02, brass);
-  s.tri(f.p(2.75, 3.82, .02), f.p(3.87, 3.82, .02), f.p(3.27, 4.13, .02), brass);
-  for (const u of [2.48, 4.08]) f.box(o.low, u - .025, u + .025, .63, 1.26, .065, .108, rail);
-  f.box(o.low, 2.45, 4.11, 1.24, 1.29, .065, .108, rail, 63);
+  s.quad(p(a, y, 1), p(b, y, 1), p(b, h, 1), p(a, h, 1), coal);
+  f.box(s, 4.12, f.L, h, h + .17, d, 0, grey, 43);
+  face(s, f, 4.12, f.L, h, 6.23, grey, d);
+  reveal(s, f, 4.12, f.L, h + .17, 6.23, d, grey);
+  if (!near) return;
+  for (let i = 0; i < 14; i++) {
+    const z = .68 + i * .195;
+    face(o.low, f, a + 1.54, b + 1.49, z, z + .14, vent, d + .04);
+  }
+  f.box(s, a + 1.49, b + 1.53, 3.28, h, d + .01, d + .53, truss, 59);
+  f.box(bulbs(o), a + .98, b - .98, h - .1, h - .03, -1.02, -.91, lamp, 40);
+  f.box(bulbs(o), a + 1.73, b - .23, h - .1, h - .03, -3.24, -3.13, lamp, 40);
+  glow(o.glows, f, 8.26, 1.15, h - .1, -.91, [.75, .91, 1], 1.34);
+  f.box(s, a, a + .48, 2.91, h, -2.11, -2.04, truss, 15);
+  f.box(s, a + .2, a + 1.18, 2.79, 3.04, -2.05, -1.97, paint('#d4ac52', STUFF.paint));
+  f.box(s, a + .2, a + .55, 3.06, 3.53, -2.05, -1.98, truss);
+  face(bulbs(o), f, a + .31, a + .44, 3.28, 3.41, paint('#76d8c5', STUFF.tube), -1.959);
+  for (const u of [a, b]) f.box(s, u - .083, u + .083, y, h, -1.18, -.046, stone, 11);
+  flight(o, f, 4.7, 10.65, h + .17, 6.38, -1.82, false);
+  f.box(s, 10.65, 12.51, 6.14, 6.38, -2.57, -.44, truss, 63);
+  for (const u of [4.63, 7.77, 11.21])
+    f.box(s, u - .1, u + .1, 5.88, 6.23, d, -.15, truss, 43);
+}
+
+// The service gate and the long stone marker stand between the
+// ramp and the planted east corner. No inscription or borrowed art.
+function marker(o: HouseOut, f: Plane, near: boolean) {
+  const s = o.solids, d = -1.58;
+  face(s, f, 0, 4.12, footing, 1.03, stone);
+  face(s, f, 0, 4.12, 1.03, 6.23, grey, d);
+  reveal(s, f, 0, 4.12, 1.03, 6.23, d, grey);
+  if (!near) return;
+  for (const u of [.45, 3.59]) bar(s, f.p(u, 1.03, -.87), f.p(u, 6.23, -.87), .16, .16, 8, truss);
+  f.box(s, .44, 3.91, 1.03, 2.87, -1.37, -1.21, panel);
+  for (let i = 0; i < 10; i++) {
+    const u = .44 + .38 * i;
+    face(o.low, f, u, u + .027, 1.03, 3.41, rail, -1.17);
+  }
+  f.box(s, 2.02, 4.08, footing, 1.09, -.66, .05, tile);
+  f.box(s, 2.26, 3.69, 1.09, 4.48, -.62, -.11, grey);
+  s.quad(f.p(2.26, 4.48, -.11), f.p(3.69, 4.48, -.11), f.p(3.47, 5.17, -.16), f.p(2.59, 4.91, -.16), grey);
+  face(s, f, 2.58, 3.38, 3.46, 4.37, seam, -.093);
+  face(s, f, 2.62, 3.34, 3.5, 4.33, grey, -.077);
+  for (const u of [2.11, 3.99]) f.box(o.low, u - .025, u + .025, 1.09, 1.71, .055, .098, rail, 11);
+  f.box(o.low, 2.08, 4.02, 1.69, 1.74, .055, .098, rail);
+  f.box(s, .04, 1.98, 1.03, 1.58, -.59, .049, olive);
+  for (const u of [.41, 1.44]) f.box(o.low, u - .035, u + .035, 1.58, 2.48, -.5, -.43, rail, 11);
+  f.box(s, .15, 1.69, 1.87, 2.86, -.43, -.35, rail);
+  face(s, f, .19, 1.65, 1.91, 2.82, coal, -.333);
+  for (const u of [.38, .67, .92, 1.11, 1.31])
+    face(o.low, f, u, u + .045, 2.05 + u * .24, 2.71, brass, -.316);
+}
+
+function stairBase(o: HouseOut, f: Plane, near: boolean) {
+  const s = o.solids, l = .1, r = f.L - .13;
+  face(s, f, 0, f.L, footing, .94, stone);
+  face(s, f, 0, l, .94, 6.23, truss);
+  face(s, f, r, f.L, .94, 6.23, truss);
+  reveal(s, f, l, r, .94, 6.23, -1.35, stone);
+  face(s, f, l, r, .94, 6.23, truss, -1.35);
+  if (!near) return;
+  for (const u of [.32, 2.31, 4.25]) bar(s, f.p(u, .94, -.64), f.p(u, 6.23, -.64), .16, .16, 8, truss);
+  f.box(s, .23, 4.41, 5.94, 6.23, -1.25, -.24, truss, 59);
+  f.box(bulbs(o), 1.37, 3.26, 5.81, 5.9, -1.02, -.89, lamp, 40);
+  glow(o.glows, f, 2.32, .92, 5.86, -.89, [.76, .87, 1], .99);
+  for (let i = 0; i < 4; i++) {
+    const u = .15 + i * 1.08;
+    f.box(s, u, u + 1.06, .94, 1.63 + .42 * (i % 3), -.55, .034, olive, 27);
+  }
+  for (const u of [.57, 2.55]) {
+    face(bulbs(o), f, u, u + 1.46, 1.32, 5.84, reflected, -1.33);
+    for (let j = 0; j < 4; j++) {
+      const y = 1.91 + .95 * j;
+      face(s, f, u, u + 1.46, y, y + .081, truss, -1.21);
+    }
+  }
 }
 
 function east(o: HouseOut, sides: Plane[], near: boolean) {
   const s = o.solids, a = sides[9], end = sides[10], b = sides[11];
   garage(o, a, near);
-  face(s, end, 0, end.L, footing, 6.23, vent);
+  marker(o, a, near);
+  stairBase(o, end, near);
   face(s, b, 76.81, b.L, footing, 6.23, grey);
   const x = b.x(76.81), z = b.z(76.81);
   const inner = new Plane(a.ax, a.az, x, z, a.zero, Math.hypot(a.ax - x, a.az - z));
-  face(s, inner, 0, inner.L, 6.23, H, grey);
+  face(bulbs(o), inner, 0, inner.L, 6.23, H, reflected);
   const rise = (H - 6.23) / 12;
   for (const [f, l, r, left] of [[a, 0, a.L, true], [b, 76.81, b.L, false]] as const) {
     const start = left ? l + 3.03 : l, stop = left ? r : r - 3.03;
@@ -391,15 +492,21 @@ function east(o: HouseOut, sides: Plane[], near: boolean) {
       continue;
     }
     // End landings and the open vertical steel cage visible head-on.
-    end.box(s, 0, end.L, y, y + .26, -2.71, .038, truss, 63);
-    end.box(s, .59, end.L - .41, mid, mid + .22, -1.57, -.26, truss, 63);
+    // The cool underside and the tube below each landing can be
+    // seen through the bracing, even from the head of the fork.
+    for (const [l, r, q, h, d, v] of [[0, end.L - .11, y, .26, -2.71, .038], [.59, end.L - .41, mid, .22, -1.57, -.26]]) {
+      end.box(s, l, r, q, q + h, d, v, truss, 31);
+      end.box(bulbs(o), l, r, q, q + h, d, v, litCeiling, 32);
+      if (j || q === mid) end.box(bulbs(o), 1.38, 3.25, q - .14, q - .05, v - .49, v - .34, lamp, 40);
+    }
     for (const q of [y, mid]) {
       bar(s, end.p(0, q + .21, -.15), end.p(end.L, q + 1.96, -.15), .057, .057, 4, rail);
       end.box(s, 0, end.L, q + 1.05, q + 1.12, -.17, -.077, rail, 60);
     }
-    a.box(s, 9.26, 12.51, mid, mid + .26, -4, -.34, truss, 63);
-    flight(s, a, 2.49, 9.28, y + .26, mid + .26, -1.72, j === 0);
-    flight(s, a, 9.28, 2.49, mid + .26, Math.min(H - 1.16, y + rise + .26), -3.17, j === 0);
+    a.box(s, 9.26, 12.51, mid, mid + .26, -4, -.34, truss, 31);
+    a.box(bulbs(o), 9.26, 12.51, mid, mid + .26, -4, -.34, litCeiling, 32);
+    flight(o, a, 2.49, 9.28, y + .26, mid + .26, -1.72, j === 0);
+    flight(o, a, 9.28, 2.49, mid + .26, Math.min(H - 1.16, y + rise + .26), -3.17, j === 0);
   }
   if (near) for (let i = 0; i < 4; i++) {
     const u = 3.62 + 2.62 * i;

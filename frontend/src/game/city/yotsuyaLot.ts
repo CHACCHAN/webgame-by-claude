@@ -25,8 +25,8 @@ export const YOTSUYA = {
   northSide: { wall: 7, u: 21.92, width: 2.55, sill: 1.062, depth: .79 },
   service: { wall: 7, u: 31.32, width: 1.92, sill: 1.23, depth: .14 },
   goods: { wall: 7, u: 38.43, width: 2.5, sill: 1.388, depth: .26 },
-  garage: { wall: 9, u: 10.83, width: 2.15, sill: .579, depth: .48 },
-  stair: { wall: 9, u: 5.47, width: 1.86, sill: .54, depth: .22 },
+  garage: { wall: 9, u: 11.46, width: 1.74, sill: .579, depth: .98 },
+  stair: { wall: 9, u: 5.1, width: 1.58, sill: .54, depth: .85 },
 } as const;
 
 export type YotsuyaDoor = typeof YOTSUYA[keyof typeof YOTSUYA];
