@@ -4,6 +4,7 @@ import {
   Fn, abs, attribute, cameraProjectionMatrix, clamp, float, floor, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious, positionWorld,
   screenSize, smoothstep, step, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { BLOCK_METRES, BLOCK_TILE, blockAt, blockTile } from './blockWall';
 import { naturePhotos, photoConcrete } from './naturePhotos';
 import { retroreflective } from './retroreflect';
 import { layerTexture, type LayerName } from './surfaceTextures';
@@ -27,11 +28,11 @@ import { wetness } from './weather';
  */
 export type ConcreteKind = 'cast' | 'formed' | 'shotcrete' | 'block';
 
-const LAYER: Record<ConcreteKind, { c: LayerName; n: LayerName; tile: number; tint: [number, number, number]; rough: number; bump: number }> = {
+const LAYER: Record<ConcreteKind, { c: LayerName; n: LayerName; tile: number | readonly [number, number]; tint: [number, number, number]; rough: number; bump: number }> = {
   cast: { c: 'concrete_c', n: 'concrete_n', tile: 2.4, tint: [0.4, 0.4, 0.39], rough: 0.86, bump: 0.7 },
   formed: { c: 'concrete_c', n: 'concrete_n', tile: 2.4, tint: [0.36, 0.36, 0.35], rough: 0.82, bump: 0.6 },
   shotcrete: { c: 'shotcrete_c', n: 'shotcrete_n', tile: 3, tint: [0.52, 0.51, 0.5], rough: 0.95, bump: 1.4 },
-  block: { c: 'blockwall_c', n: 'blockwall_n', tile: 2, tint: [0.57, 0.575, 0.54], rough: 0.9, bump: 1.2 },
+  block: { c: 'blockwall_c', n: 'blockwall_n', tile: BLOCK_METRES, tint: [0.57, 0.575, 0.54], rough: 0.9, bump: 1.2 },
 };
 
 /** the mean colour (linear) of the photographed concretes: what weathered concrete has out of doors */
@@ -47,10 +48,18 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   const at = (opts.uvScale ? uv().mul(opts.uvScale) : uv()) as unknown as Vec2;
   const wet = wetness as unknown as Float;
   const macro = layerTexture('macro');
-  const tile = at.div(L.tile) as Vec2;
+  // (a wall of blocks: each place takes one of the picture's 48 by its number, with a tone of its own, or the same stones come back
+  // every two metres. The derivatives are the wall's, or the seam between two blocks would take the coarsest mip)
+  const own = kind === 'block' ? (texture(macro, blockAt(at).id.mul(vec2(0.1549, 0.3717)).add(0.013)).level(float(0)) as unknown as Vec4) : null;
+  const metres = typeof L.tile === 'number' ? float(L.tile) : vec2(...L.tile);
+  const tile = (own ? blockTile(at, floor(fract(own.xy.mul(37)).mul(vec2(BLOCK_TILE.across, BLOCK_TILE.courses))) as unknown as Vec2) : at.div(metres)) as Vec2;
+  const read = (name: LayerName): Vec4 => {
+    const t = texture(layerTexture(name), tile) as unknown as Vec4 & { grad(x: unknown, y: unknown): Vec4 };
+    return own ? t.grad(at.dFdx().div(metres), at.dFdy().div(metres)) : t;
+  };
   // (quality ultra: from a photograph of such concrete, laid without a repeat, brought to the same tone)
   const photo = naturePhotos() && kind !== 'block' ? photoConcrete(at, kind === 'shotcrete' ? 'sprayed' : 'cast', L.bump) : null;
-  const c = photo ? (vec4(photo.colour, photo.height) as unknown as Vec4) : (texture(layerTexture(L.c), tile) as unknown as Vec4);
+  const c = photo ? (vec4(photo.colour, photo.height) as unknown as Vec4) : read(L.c);
   let col = (photo ? photo.colour.div(photo.mean).mul(vec3(...PHOTO_TONE[kind])) : c.rgb.mul(vec3(...L.tint))) as unknown as Vec3;
   let rough: Float = float(L.rough);
   // slow change along the wall: pours of different days, patches that stay damp
@@ -61,6 +70,7 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   const streak = smoothstep(0.52, 0.8, run.g.mul(0.7).add(slow.b.mul(0.3))) as Float;
   col = col.mul(mix(float(1), float(0.62), streak.mul(kind === 'cast' ? 0.5 : 1))) as unknown as Vec3;
 
+  if (own) col = col.mul(fract(own.b.mul(23)).mul(0.36).add(0.8)) as unknown as Vec3;
   if (kind === 'formed') {
     // formwork: a panel joint every 1.8 m × 0.9 m, a tie hole at the panels' quarter points
     const g = at.div(vec2(1.8, 0.9)) as Vec2;
@@ -90,7 +100,7 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   rough = rough.mul(float(1).sub(wet.mul(damp.mul(0.31).add(0.31)))) as Float;
   mat.colorNode = vec4(col, 1);
   mat.roughnessNode = clamp(rough, 0.05, 1);
-  mat.normalNode = photo ? normalMap(photo.normal) : normalMap(texture(layerTexture(L.n), tile), vec2(L.bump, L.bump));
+  mat.normalNode = photo ? normalMap(photo.normal) : normalMap(read(L.n), vec2(L.bump, L.bump));
   return mat;
 }
 
