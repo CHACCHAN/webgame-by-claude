@@ -127,7 +127,7 @@ const small = [
 
 const milk = paint('#d9d8c4', STUFF.board), gold = paint('#e7c596', STUFF.board);
 const snow = paint('#b1c5da', STUFF.board), flame = paint('#d99467', STUFF.board);
-const crease = paint('#a49f9b', STUFF.plaster), edge = paint('#737e81', STUFF.metal);
+const crease = paint('#b2b3ad', STUFF.plaster), edge = paint('#737e81', STUFF.metal);
 const castWall = paint('#e7e6df', STUFF.concrete);
 const returnShade = paint('#737677', STUFF.paint);
 const sign = paint('#636568', STUFF.metal);
@@ -155,10 +155,10 @@ function cladding(s: Solids, f: Plane, a: number, b: number, lo: number, hi: num
   // A shallow, regular joint reads better on the approach than
   // breaking the skin up into hundreds of boxes.
   for (let x = 4.41; x < b - .01; x += 4.43) {
-    if (x >= a + .01) flat(s, f, x - .013, x + .013, lo, hi, .305, crease);
+    if (x >= a + .01) flat(s, f, x - .019, x + .019, lo, hi, .304, crease);
   }
   for (let y = 5.02; y < hi - .01; y += 4.74) {
-    if (y >= lo + .01) flat(s, f, a, b, y - .016, y + .016, .304, crease);
+    if (y >= lo + .01) flat(s, f, a, b, y - .019, y + .019, .309, crease);
   }
 }
 
@@ -228,6 +228,16 @@ function addStore(o: HouseOut, f: Plane, near: boolean) {
   entrances(o, f);
 }
 
+// Office lights span a tenancy, usually several panes at once. Each row
+// is a floor from 3F to 9F, each place a pane, from the street's left.
+// c and w indicate cooler or warmer strips. On the short return
+// the glass catches the reflections of the lamps in the street.
+const workrooms = [
+  ['...ww....cc.......', 'cccccccc....wwwwww', '.www..............', '..................',
+    '.......ccc.....ww.', '..................', '.cccc......www....'],
+  ['....ww.....', 'cccc...www.', '.........ww', '...........', '..cccc.....', '...........', '......www..'],
+];
+
 // Alternating wide posts and narrow mullions. A few cooled, oblique
 // strips of ceiling lights can be seen through the longer lit offices.
 function office(o: HouseOut, f: Plane, a: number, b: number, side: number) {
@@ -241,20 +251,19 @@ function office(o: HouseOut, f: Plane, a: number, b: number, side: number) {
       const half = post ? .052 : .021;
       flat(s, f, x - half, x + half, lo, hi, .396, post ? alloy : zinc);
       if (j === n) continue;
-      if ((floor === 8 && j % 3 !== 0) || (floor + 3 * j + side) % 13 === 0) {
-        flat(s, f, x + .069, x + pitch - .069, lo + .14, hi - .05, .354, blinds);
-      } else if (floor >= 3 && (floor === 4 || floor % 2 === 1 && (j + floor) % 3 === 0)) {
+      const ceilingLight = workrooms[side]?.[floor - 3]?.[j];
+      if (ceilingLight === 'w' || ceilingLight === 'c') {
         const c = floor === 5 || floor === 3 ? dim : ceiling;
         // A ceiling inside lit rooms, behind the mullions. Preserve
         // a dark band under the sill and gaps on the way to the corners.
-        const y = hi - .365 - .11 * ((floor + j + side) % 3);
-        if (pitch > .8) {
-          const light = (floor + j) % 3 === 0 ? cool : warm;
-          flat(lit(o), f, x + .047, x + pitch - .047, lo + .426, hi - .07, .368, light);
-          flat(s, f, x + .068, x + pitch - .09, lo + .482, lo + .575, .389, blinds);
-        }
+        const y = hi - .362 - .108 * ((floor + side) % 3);
+        const light = ceilingLight === 'c' ? cool : warm;
+        flat(lit(o), f, x + .042, x + pitch - .042, lo + .426, hi - .07, .368, light);
+        flat(s, f, x + .068, x + pitch - .09, lo + .482, lo + .575, .389, blinds);
         lit(o).quad(f.p(x + .14, y - .146, .392), f.p(x + .74, y + .046, .392),
           f.p(x + .74, y + .118, .392), f.p(x + .14, y - .074, .392), c);
+      } else if ((floor === 8 && j % 3 !== 0) || (floor + 3 * j + side) % 13 === 0) {
+        flat(s, f, x + .069, x + pitch - .069, lo + .14, hi - .05, .354, blinds);
       }
     }
     if (floor === 2) {
@@ -310,7 +319,7 @@ function counter(o: HouseOut, f: Plane, a: number, b: number, side: number) {
         flat(s, f, x - .034, x + .034, .59, 3.053, .181, zinc);
       }
       flat(s, f, start, end, 1.03, 1.586, .189, zinc);
-      f.box(s, start, end, 2.046, 2.171, .113, .204, alloy, 59);
+      f.box(s, start, end, 2.174, 2.36, .113, .204, alloy, 59);
       // Notice cases set into the frosted strip, clear of the handles.
       if (side === 1) for (let j = 0; j < n; j++) {
         const x = start + (end - start) * (j + .5) / n;
@@ -401,7 +410,7 @@ const sill = (floor: number) => floor === 2 ? 4.28 : 8.19 + 3.304 * (floor - 3);
 const height = (floor: number) => floor === 2 ? 2.47 : 1.766;
 const middleGlass = paint('#414c55', STUFF.glass);
 const fascia = paint('#aeb6bf', STUFF.paint);
-const cool = paint('#1e2931', STUFF.board), warm = paint('#262828', STUFF.board);
+const cool = paint('#1f2528', STUFF.board), warm = paint('#262522', STUFF.board);
 const ceiling = paint('#c9d1c9', STUFF.board);
 const dim = paint('#716e64', STUFF.board);
 const blinds = paint('#4d5962', STUFF.metal);
