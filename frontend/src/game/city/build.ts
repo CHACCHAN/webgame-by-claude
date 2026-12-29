@@ -152,7 +152,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   if (near) bands(layer, tile.borders, g.seams);
   tactile(layer, tile, kindAt);
-  paintRoad(layer, omePaint(sheet, k, tile));
+  const markings = omePaint(sheet, k, tile, layer);
+  paintRoad(layer, markings);
   if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);
   const floors = storeys(tile, corner, seed), lies = new Floors(floors), fronts = frontsOf(tile.parts), daylight = daylightOf(fronts);
 

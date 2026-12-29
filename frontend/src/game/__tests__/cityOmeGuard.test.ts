@@ -350,13 +350,32 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     const seams: Set<string>[] = [], painted: [number, number, number, number, number, number][] = [];
     for (const k of [PER, PER + 1]) {
       const x = x0 + (k - PER) * TILE, { tile, h } = tileOf(sheet, k);
-      const t = omePavement(tile!, x, z0), road = omePaint(sheet, k, t);
-      const fresh = road.lines.filter((q) => !t.lines.includes(q));
-      expect(t.lines.filter((q) => !road.lines.includes(q))).toHaveLength(k === PER ? 5 : 1);
-      expect(fresh.length).toBeGreaterThan(k === PER ? 12 : 4);
+      const t = omePavement(tile!, x, z0);
       const town = { ...t, borders: straightened(t.borders) };
       const m = triangulate(town, h, letDown(town));
       const l = new Layer(m, () => [0, 1, 0]), at = new Set<string>();
+      // Re-surveying even just the far end must restore both original tiles.
+      const other = structuredClone(sheet);
+      other.tiles[PER + 1]!.lines = [];
+      expect(omePaint(other, k, t, l)).toBe(t);
+      expect(omePaint({ ...sheet, i: -1 }, k, t, l)).toBe(t);
+      expect(l.pos).toHaveLength(0);
+      const road = omePaint(sheet, k, t, l), fresh = road.lines.filter((q) => !t.lines.includes(q));
+      expect(t.lines.filter((q) => !road.lines.includes(q))).toHaveLength(k === PER ? 5 : 1);
+      expect(fresh).toHaveLength(k === PER ? 7 : 2);
+      // Both arms must reach their common mitre. At the axis of
+      // each strip (u = 0) look for a horizontal edge shared by a
+      // triangle to the north and one to the south.
+      const tips = new Map<string, Set<number>>();
+      for (let i = 0; i < l.index.length; i += 3) for (let j = 0; j < 3; j++) {
+        const a = l.index[i + j], b = l.index[i + (j + 1) % 3], c = l.index[i + (j + 2) % 3];
+        const z = l.pos[3 * a + 2];
+        if (Math.abs(l.pos[3 * b + 2] - z) > 1e-7 || l.at[2 * a] * l.at[2 * b] > 0) continue;
+        const key = z.toFixed(5);
+        if (!tips.has(key)) tips.set(key, new Set());
+        tips.get(key)!.add(Math.sign(l.pos[3 * c + 2] - z));
+      }
+      expect([...tips.values()].filter((v) => v.has(-1) && v.has(1))).toHaveLength(k === PER ? 8 : 4);
       paintRoad(l, { lines: fresh, bars: [], glyphs: [] });
       const X = (i: number) => x + l.pos[3 * i], Z = (i: number) => z0 + l.pos[3 * i + 2];
       for (let i = 0; i < l.index.length; i += 3) {
@@ -372,12 +391,6 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     }
     expect(seams[0].size).toBeGreaterThanOrEqual(4);
     expect(seams[0]).toEqual(seams[1]);
-    // Re-surveying even just the far end must restore both original tiles.
-    const other = structuredClone(sheet);
-    other.tiles[PER + 1]!.lines = [];
-    const t = other.tiles[PER]!;
-    expect(omePaint(other, PER, t)).toBe(t);
-    expect(omePaint({ ...sheet, i: -1 }, PER, t)).toBe(t);
 
     // The paint mesh includes two extra cm on either side for the
     // shader. Check that too. The dividing walls are tapered capsules.

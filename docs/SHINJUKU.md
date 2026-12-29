@@ -155,8 +155,9 @@ vertical clearance on the lane paths and the swept outline of a bus. For a new s
 the two ends and below](realism/views/ome-guard.json) with `tools/city-look.cjs`.
 
 At the three exposed ends, `omeLanes.ts` carries the white lines around the bearings. The tapers and
-chevrons are estimates fitted to the traffic paths. Only `paintRoad` sees them. The traffic solver keeps the
-survey lines and the wheel surface stays put. A change to either set of endpoint ties restores both tiles to the
+chevrons are estimates fitted to the traffic paths. Only the paint layer sees them. Cut both arms of each
+chevron 5 cm inside the edges and mitre them at the tip. The traffic solver keeps the survey lines and
+the wheel surface stays put. A change to either set of endpoint ties restores both tiles to the
 survey. Test both sides of the tile edge using the [marking cameras](realism/views/ome-lanes.json).
 The test checks the actual triangles, including the shader's 2 cm allowance on each side, against the bearing
 profiles and a bus turning into and out of the crossing.
