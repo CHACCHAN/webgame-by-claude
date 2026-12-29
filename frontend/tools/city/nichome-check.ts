@@ -24,10 +24,11 @@ import { AT, KINDS, PUT } from '../../src/game/city/things/kinds';
 import { lifeOf } from '../../src/game/city/towns';
 import stops from '../../src/game/city/traffic/busStops.json';
 import { LevelCrossings, cut, levelCrossings } from '../../src/game/city/traffic/crossings';
-import { CLOSED, NIGHT } from '../../src/game/city/traffic/fleet';
+import { CLOSED, FLEET, NIGHT } from '../../src/game/city/traffic/fleet';
 import { rank } from '../../src/game/city/traffic/parking';
 import { weave } from '../../src/game/city/traffic/paths';
 import { railways } from '../../src/game/city/traffic/rails';
+import { routes } from '../../src/game/city/traffic/timetable';
 import { Marks, Tracks } from '../../src/game/city/traffic/tracks';
 import { RELEASED } from '../../src/game/release';
 import { Track } from '../../src/game/track/Track';
@@ -110,6 +111,59 @@ const walk = new Ground(-1, 2, sheet, new Streets(roads));
   }
   console.log({ turn, originMM: round(origin * 1000), aimMM: round(aim * 1000) });
   ok(origin < .008 && aim < .012);
+
+  // Enclose the projections below 4 m (awnings, piers, lamp
+  // fittings) in a capsule along each survey edge. Project each
+  // vehicle onto the axes of its own rectangle and the normal of
+  // that edge. A positive separation is a lower bound at this pose.
+  const reaches: Record<string, number[]> = { chamfer: [.68, .84], narrow: [0, .56], office: [.18, 0, 0, 0, 0, 0, .41] };
+  const edges = walls.flatMap(({ kind, sides }) => sides.map((f, i) => ({
+    f, x: f.x(f.L / 2), z: f.z(f.L / 2), reach: reaches[kind][i] ?? 0, name: kind + i,
+  })));
+  const vehicles = FLEET.map((kind) => ({
+    kind, on: kind.heavy ? routes(web, kind.heavy) : null,
+    right: Infinity, normal: Infinity, closest: Infinity, at: '', edge: -1,
+  }));
+  const used = new Set<number>();
+  const local = web.runs.map((r) => r.pieces.some(({ street }) => {
+    const { line, level } = network.streets[street];
+    if (level !== 0) return false;
+    for (let k = 0; k < line.length; k += 2) if (Math.hypot(line[k] / 10 - gx, line[k + 1] / 10 - gz) < 125) return true;
+    return false;
+  }));
+  for (let e = 0; e < web.n; e++) {
+    if (e < web.lanes ? !local[web.runOf[e]] : !local[web.runOf[web.from[e]]] && !local[web.runOf[web.to[e]]]) continue;
+    const n = Math.max(1, Math.ceil(web.length[e] / .04));
+    for (let k = 0; k <= n; k++) {
+      const [x, z, dx, dz] = tracks.pose(e, web.length[e] * k / n, 0, [0, 0, 0, 1]);
+      if (e !== turn && (Math.hypot(x - gx, z - gz) > 61 || margin(x, z) > 14)) continue;
+      used.add(e);
+      for (const { f, x: cx, z: cz, reach, name } of edges) {
+        const u = x - cx, v = z - cz;
+        const c = Math.abs(f.rx * dx + f.rz * dz), s = Math.abs(f.nx * dx + f.nz * dz);
+        const end = Math.abs(u * dx + v * dz) - c * f.L / 2;
+        const flank = Math.abs(u * dz - v * dx) - s * f.L / 2;
+        const normal = Math.abs(u * f.nx + v * f.nz);
+        for (const body of vehicles) {
+          const l = body.kind.length / 2, w = body.kind.width / 2;
+          const gap = Math.max(end - l, flank - w, normal - l * s - w * c) - reach;
+          if (e === turn) body.right = Math.min(body.right, gap);
+          if (!body.on || body.on[e]) body.normal = Math.min(body.normal, gap);
+          if (gap < body.closest) {
+            body.closest = gap;
+            body.at = name;
+            body.edge = e;
+          }
+        }
+      }
+    }
+  }
+  console.log('surface routes', used.size);
+  for (const v of vehicles) {
+    const e = v.edge, where = e < web.lanes ? streets(e) : [streets(web.from[e]), streets(web.to[e])];
+    console.log(v.kind.id, 'turn', round(v.right), 'normal', round(v.normal), 'forced', round(v.closest), v.at, e, where);
+    ok(Number.isFinite(v.normal) && Number.isFinite(v.right) && v.closest > .1);
+  }
 }
 
 await initRapier();
