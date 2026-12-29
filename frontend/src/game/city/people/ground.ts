@@ -10,6 +10,7 @@ import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
 import { omeBodies, omePavement } from '../omePlan';
+import { arcadeOf, columnAt } from '../omoidePlan';
 import { stationBodies } from '../stations';
 import { RING } from '../signRingPlan';
 
@@ -169,7 +170,14 @@ export class Ground {
       const ti = i * PER - RIM + p, tj = j * PER - RIM + q, s = sheet(Math.floor(ti / PER), Math.floor(tj / PER)), t = s?.tiles[mod(tj, PER) * PER + mod(ti, PER)];
       if (t) tiles.push({ t: omePavement(t, ti * TILE, tj * TILE), X: p * TILE, Z: q * TILE });
     }
-    for (const { t, X, Z } of tiles) this.paint(t, X / CELL, Z / CELL);
+    for (const { t, X, Z } of tiles) {
+      this.paint(t, X / CELL, Z / CELL);
+      const arcade = arcadeOf(t);
+      if (arcade) for (const post of arcade.columns) {
+        const [u, v] = columnAt(post), x = u + 1024 + X, z = v - arcade.z0 + Z;
+        this.put(BODY.post, x, z, x, z, 0.15);
+      }
+    }
     // (houses reach over the border of the tile they are filed in, some by a tile's length: those round the window count too)
     for (let q = -1; q <= n; q++) for (let p = -1; p <= n; p++) {
       const ti = i * PER - RIM + p, tj = j * PER - RIM + q, X = p * TILE, Z = q * TILE, out = p < 0 || q < 0 || p === n || q === n;

@@ -22,12 +22,12 @@ const GLYPHS: Record<string, number[][]> = {
   F: [[2,9, 2,1.2, 8.2,1.2], [2.4,5, 7,5]],
 };
 
-export function letters(s: Solids, f: Plane, name: string, left: number, right: number, low: number, high: number, d: number, c: Paint) {
+export function letters(s: Solids, f: Plane, name: string, left: number, right: number, low: number, high: number, d: number, c: Paint, alphabet = GLYPHS, width?: number) {
   const w = (right - left) / name.length / 10, h = (high - low) / 10;
   for (let k = 0; k < name.length; k++) {
-    const letter = name[k], r = letter === '堂' ? 0.49 : letter === '色' ? 0.56 : 0.75;
+    const letter = name[k], r = width ?? (letter === '堂' ? 0.49 : letter === '色' ? 0.56 : 0.75);
     const p = (x: number, y: number) => f.p(left + (10 * k + x) * w, high - y * h, d);
-    for (const line of GLYPHS[letter]) for (let j = 2; j < line.length; j += 2) {
+    for (const line of alphabet[letter]) for (let j = 2; j < line.length; j += 2) {
       const ax = line[j-2], ay = line[j-1], bx = line[j], by = line[j+1];
       const unit = r / Math.hypot(bx - ax, by - ay), u = (bx - ax) * unit, v = (by - ay) * unit;
       // Down in the lettering is up in texture space. Order the front

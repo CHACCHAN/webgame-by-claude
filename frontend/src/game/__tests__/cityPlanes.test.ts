@@ -6,8 +6,13 @@ import { PER, SHEET, TILE, decodeSheet } from '../city/format';
 import { STUFF, Solids, type Buffers } from '../city/mesh';
 import { landmarksOf } from '../city/landmarks';
 import { Walls, lookFor } from '../city/houses';
-import { guardWest, westBlock } from '../city/guardWest';
+import { guardWest, westBlock, westEdge } from '../city/guardWest';
 import { screenFrame } from '../city/visionScreenFrame';
+import { addArcade } from '../city/omoide';
+import { Plane } from '../city/shops';
+import { firstCounter } from '../city/omoideShops';
+import { arcadeOf } from '../city/omoidePlan';
+import { withStations } from '../city/stations';
 import { MARK } from '../city/paving';
 
 const PACK = `${process.cwd()}/public/city/shinjuku`;
@@ -141,5 +146,44 @@ describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never
       }
     }
     expect(checked).toBe(24);
+  });
+
+  it('separates the coloured panels and lettering at the entrances to 思い出横丁', () => {
+    const sheet = withStations(decodeSheet(gunzipSync(readFileSync(`${PACK}/-2_1.bin`))));
+    for (const k of [4,8]) for (const plain of [true,false]) {
+      const a = arcadeOf(sheet.tiles[k]!)!, solids = new Solids(plain), low = new Solids(plain);
+      const walls = new Walls();
+      const out = { solids, low, walls, stops: [], glows: [], names: new Map() };
+      addArcade(out,a,() => k === 4 ? 33 : 36);
+      if (k === 4) {
+        const b = sheet.tiles[k]!.buildings[3], h = lookFor(b,0.3).ground;
+        for (const i of [0,4] as const) {
+          const f = westEdge(b.ring.map(v => v/100),i);
+          firstCounter(out,new Plane(f.ax,f.az,f.bx,f.bz,b.base/10,f.L),i,h,-1.2);
+        }
+      }
+      const by = new Map<number,Face[]>();
+      for (const mesh of [solids.buffers(),low.buffers()]) {
+        const q = mesh.attributes.look.array;
+        const colour = (o: number) => q[o] + 256 * q[o+1] + 65536 * q[o+2] + 16777216 * q[o+3];
+        for (let o = 0; o < q.length; o += 4) if (!by.has(colour(o))) by.set(colour(o), []);
+        for (const [id,group] of by) group.push(...faces(mesh,'look',(_,o) => colour(o) === id));
+      }
+      // Single-colour lettering can join itself. Check it against every
+      // other colour and against the housings, frame and little fittings.
+      const seen = faces(walls.buffers());
+      let area = 0;
+      const marks: string[] = [];
+      for (const [id,group] of by) {
+        const overlap = shared(group,seen,0.005);
+        if (overlap > 0.00001) {
+          const hit = group.find(f => shared([f],seen,0.005) > 0.000001);
+          marks.push(id.toString(16) + ' at ' + hit?.v.slice(0,3).map(q => q.toFixed(3)) + ' area ' + overlap.toFixed(5));
+        }
+        area += overlap;
+        seen.push(...group);
+      }
+      expect(area, 'tile ' + k + ' ' + marks.join(', ')).toBeLessThan(0.001);
+    }
   });
 });

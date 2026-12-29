@@ -1,0 +1,79 @@
+{
+  "title": "新宿　大ガード西から思い出横丁へ",
+  "before": "25a401e4",
+  "views": "omoide.json",
+  "names": {
+    "north": [
+      "北側の横断歩道",
+      "north-1"
+    ],
+    "cross": [
+      "大ガード西交差点からの見通し",
+      "north-1"
+    ],
+    "gate": [
+      "アーケードの下の北口",
+      "north-2"
+    ],
+    "entry": [
+      "仲通りへの入口",
+      "north-2"
+    ],
+    "threshold": [
+      "門の下から路地へ",
+      "north-2"
+    ],
+    "lane": [
+      "二列の黄提灯とカウンター",
+      "north-3"
+    ],
+    "roof": [
+      "アーケードの折れ曲がり",
+      "north-1"
+    ],
+    "front": [
+      "新宿駅側の案内板",
+      "front"
+    ],
+    "walk": [
+      "表通りから大ガードへ"
+    ],
+    "east": [
+      "高架側から北口へ"
+    ],
+    "corner": [
+      "表通りを曲がる手前"
+    ],
+    "middle": [
+      "街区の境に沿って南へ"
+    ],
+    "reverse": [
+      "仲通りから吊り看板の裏へ",
+      "north-2"
+    ],
+    "south": [
+      "駅側から入ったところ",
+      "front"
+    ],
+    "route": [
+      "横に抜ける路地"
+    ],
+    "roofline": [
+      "屋根の折れと建物の接点",
+      "north-1"
+    ],
+    "driver": [
+      "西口へ南下する車から"
+    ]
+  },
+  "sheets": {
+    "omoide": [
+      "dawn-cross",
+      "night-entry",
+      "dawn-gate",
+      "night-lane",
+      "dawn-walk",
+      "night-front"
+    ]
+  }
+}
