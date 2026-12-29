@@ -5,12 +5,13 @@ import { describe, expect, it } from 'vitest';
 import { buildNear, rasterOf, RASTER, STEPS } from '../city/build';
 import { geometryOf } from '../city/CityStream';
 import { decodeRoads, decodeSheet, KIND, LEVEL, PROP } from '../city/format';
-import { Heights, tileOf, triangulate } from '../city/ground';
+import { Heights, tileOf, triangulate, upAt } from '../city/ground';
 import { addGyoenGate } from '../city/gyoen';
 import { gateAt, gateCorners, gateParts, gyoenCentre, gyoenWays } from '../city/gyoenLot';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { Solids } from '../city/mesh';
-import { decodeParks, GREENS, tread, withParks } from '../city/parks';
+import { decodeParks, GREENS, layWays, tread, withParks } from '../city/parks';
+import { Layer } from '../city/paving';
 import { Closed } from '../city/people/closed';
 import { BODY, Ground, Streets } from '../city/people/ground';
 import { treesOf } from '../city/planting';
@@ -51,6 +52,8 @@ describe('新宿御苑, the Shinjuku Gate and visitor centre', () => {
       expect(own.names).toEqual(control.names);
       expect(own.stops).toHaveLength(near ? 14 * 6 : 0);
       expect(own.glows).toEqual([]);
+      expect(own.walls.fronts.length).toBe(near ? 6 * 12 : 0);
+      for (let k = 0; k < own.walls.fronts.length; k += 12) expect(own.walls.fronts[k + 9]).toBe(0);
       const g = geometryOf(own.solids.buffers(), new THREE.Vector3()), mat = new THREE.MeshBasicMaterial();
       try {
         const mesh = new THREE.Mesh(g, mat);
@@ -104,6 +107,43 @@ describe('新宿御苑, the Shinjuku Gate and visitor centre', () => {
       const corners = gateCorners(part).map(([x, z]) => [corner[0] - data.x0 + x, corner[1] - data.z0 + z]);
       for (const [i, a] of corners.entries()) expect(fences.has([...a, ...corners[(i + 1) % 4]].join())).toBe(true);
     }
+    // Use the walking worker's actual clearance calculation, not
+    // just the centres of the half-metre cells of the visual mask.
+    let room = Infinity;
+    for (const u of [-3.975, -1.4, 0, 1.4, 3.975]) for (let i = -24; i <= 24; i++) {
+      const [x, z] = gateAt(u, i / 8);
+      room = Math.min(room, data.clear(corner[0] + x - data.x0, corner[1] + z - data.z0));
+    }
+    expect(room).toBeGreaterThan(.37);
+  });
+
+  it('aligns the paving across the two tiles and drapes both 65 mm arcs on the clipped triangles', () => {
+    const sh = current(), directions = new Set<string>(), offsets = new Set<number>();
+    for (const k of [5, 6]) {
+      const { tile, h } = tileOf(sh, k);
+      let count = 0;
+      layWays({ lay: (_p: number[], uv: number[], _kind: number, _mark: number, _shade: number, lift: number) => {
+        if (lift < .8) return;
+        offsets.add(lift);
+        directions.add(uv.join());
+        count++;
+      } } as never, tile!);
+      expect(count).toBeGreaterThan(3);
+      if (k !== 6) continue;
+      const o = model(), layer = new Layer(triangulate(tile!, h), (x, z) => upAt(h, x, z));
+      o.drape = (p, lift) => layer.drape(p, lift);
+      addGyoenGate(o, tile!, () => 36, true);
+      const { attributes, index } = o.low.buffers(), pos = attributes.position.array;
+      let area = 0;
+      for (let i = 0; i < index.length; i += 3) {
+        const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3;
+        const up = (pos[b + 2] - pos[a + 2]) * (pos[c] - pos[a]) - (pos[b] - pos[a]) * (pos[c + 2] - pos[a + 2]);
+        area += up / 2;
+      }
+      expect(area).toBeCloseTo(Math.PI * 2.175 * .065, 2);
+    }
+    expect(directions.size).toBe(1);
+    expect(offsets.size).toBe(2);
   });
 
   it('paves only the lawns, preserving every road cell, height and mapped tree', () => {

@@ -13,6 +13,8 @@ export interface Way {
   kind: number;
   wide: number;
   pts: number[];
+  /** Runtime only. Intersecting strips on a single court share the same joints. */
+  paving?: { angle: number; row: number; lift: number };
 }
 export interface Parks {
   /** in the town (cm from its middle) */
@@ -49,7 +51,7 @@ export function withParks(sheet: Sheet, parks: Parks | null): Sheet {
     if (i < 0 || j < 0 || i >= PER || j >= PER) continue;
     sheet.tiles[j * PER + i]?.props.push({ t: t ? PROP.piece : PROP.lamp, x: x - X - i * S, z: z - Z - j * S, a, p: t ? 5 : 3, level: LEVEL.ground });
   }
-  for (const { kind, wide, pts } of gyoenWays(sheet, parks.ways)) {
+  for (const { kind, wide, pts, paving } of gyoenWays(sheet, parks.ways)) {
     // (a long way comes into a tile piece by piece: only what passes there)
     const runs = new Map<number, number[][]>(), far = wide / 2 + BESIDE;
     for (let i = 2; i < pts.length; i += 2) {
@@ -63,7 +65,7 @@ export function withParks(sheet: Sheet, parks: Parks | null): Sheet {
     }
     for (const [k, list] of runs) {
       const tile = sheet.tiles[k];
-      if (tile) (tile.ways ??= []).push(...list.map((p) => ({ kind, wide, pts: p })));
+      if (tile) (tile.ways ??= []).push(...list.map((p) => paving ? { kind, wide, pts: p, paving } : { kind, wide, pts: p }));
     }
   }
   return sheet;
@@ -76,8 +78,10 @@ const LIFT: Record<number, number> = { [KIND.earth]: 0.42, [KIND.gravel]: 0.44, 
 
 /** Lays the tile's ways on its lawns and woods: straight pieces, and round where they meet. */
 export function layWays(l: Layer, tile: Tile) {
-  for (const { kind, wide, pts } of tile.ways ?? []) {
-    const n = pts.length / 2, r = wide / 2, lift = LIFT[kind] ?? 0.4, uv = [Math.atan2(pts[2] - pts[0], pts[3] - pts[1]), 0, 0, look(pts[0], pts[1]), 0, 0];
+  const ways: Way[] = tile.ways ?? [];
+  for (const { kind, wide, pts, paving } of ways) {
+    const n = pts.length / 2, r = wide / 2, lift = paving?.lift ?? LIFT[kind] ?? 0.4;
+    const uv = [paving?.angle ?? Math.atan2(pts[2] - pts[0], pts[3] - pts[1]), 0, 0, paving?.row ?? look(pts[0], pts[1]), 0, 0];
     for (let i = 1; i < n; i++) {
       const ax = pts[2 * i - 2], az = pts[2 * i - 1], bx = pts[2 * i], bz = pts[2 * i + 1], L = Math.hypot(bx - ax, bz - az) || 1, nx = ((bz - az) / L) * r, nz = (-(bx - ax) / L) * r;
       l.lay([ax - nx, az - nz, bx - nx, bz - nz, bx + nx, bz + nz, ax + nx, az + nz], uv, GREENS, MARK.none, WAY_LEVEL, lift, kind);

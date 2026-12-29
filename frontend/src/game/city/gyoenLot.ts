@@ -45,9 +45,10 @@ export function gateCorners({ u, d, width, depth }: Part) {
 // The forecourt is paved from the avenue to the gate and across to the
 // information centre. Let the existing park tools clip it to the lawns,
 // split at the tile boundary, place trees around it and mark the raster.
+const granite = { angle: Math.atan2(dx, dz), row: 7.5 / 8 };
 const apron: Way[] = [
-  { kind: KIND.tiled, wide: 1440, pts: [-25132, 124588, -24690, 125955] },
-  { kind: KIND.tiled, wide: 1180, pts: [-25132, 124588, -22298, 125998] },
+  { kind: KIND.tiled, wide: 1440, pts: [-25470, 123467, -25132, 124588, -24690, 125955], paving: { ...granite, lift: .86 } },
+  { kind: KIND.tiled, wide: 1360, pts: [-25132, 124588, -22298, 125998], paving: { ...granite, lift: .93 } },
 ];
 export function gyoenWays(sheet: Sheet, ways: Way[]) {
   const tile = sheet.tiles[6];

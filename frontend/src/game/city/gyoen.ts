@@ -1,10 +1,12 @@
 // 新宿御苑, 新宿門 and the information centre. Measured from the public
 // works plans and the two views in docs/realism/gyoen. No new textures.
 import type { Tile } from './format';
+import { frontRoom, PANE } from './glazing';
 import { gateAt, gateCorners, gateParts } from './gyoenLot';
 import type { HouseOut } from './houses';
 import { STUFF, ears, paint, type Paint, type Solids } from './mesh';
 import { Plane } from './shops';
+import { HALL } from './signs';
 
 const granite = paint('#acaba7', STUFF.stone), cap = paint('#cecdca', STUFF.stone);
 const plinth = paint('#827e78', STUFF.stone), joint = paint('#55514b', STUFF.concrete);
@@ -12,14 +14,13 @@ const iron = paint('#302d29', STUFF.metal), brass = paint('#947a50', STUFF.metal
 const plaster = paint('#ece9de', STUFF.plaster), trim = paint('#e6e6e1', STUFF.paint);
 const glass = paint('#293738', STUFF.glass), shade = paint('#444e52', STUFF.metal);
 const brick = paint('#ad765d', STUFF.brick), lead = paint('#84898a', STUFF.metal);
-const seam = paint('#649593', STUFF.seam), copper = paint('#538683', STUFF.metal);
+const seam = paint('#4b8187', STUFF.paint), copper = paint('#3a696c', STUFF.paint);
 
 function plane(ax: number, az: number, bx: number, bz: number, zero: number) {
   return new Plane(ax, az, bx, bz, zero, Math.hypot(ax - bx, az - bz));
 }
 
-// The long leaves and the two wicket gates have an open line of circles
-// under the top rails. Make the grille visible in both directions.
+// Overlapping arches under the top rails, visible from both sides.
 function grille(s: Solids, f: Plane, foot: number, top: number, leaf: boolean, near: boolean) {
   const n = Math.round(f.L / (leaf ? .165 : .145)), step = f.L / n;
   const rail = (y: number, h: number) => f.box(s, 0, f.L, y, y + h, -.043, .043, iron, 63);
@@ -30,13 +31,13 @@ function grille(s: Solids, f: Plane, foot: number, top: number, leaf: boolean, n
     const w = i === 0 || i === n ? .035 : .014;
     const x = w + (f.L - 2 * w) * i / n;
     f.box(s, x - w, x + w, foot + .065, top - .06, -w, w, iron, 15);
-    if (leaf && i < n) {
-      const p = (a: number, r: number) => f.p((i + .5) * step + r * Math.cos(a), top - .14 + r * Math.sin(a), 0);
-      const sides = s.sides(10);
+    if (i > 0 && i < n) {
+      const p = (a: number, r: number) => f.p(i * step + r * Math.cos(a), top - .217 + r * Math.sin(a), 0);
+      const sides = s.sides(7);
       for (let j = 0; j < sides; j++) {
-        const a = Math.PI * 2 * j / sides, b = Math.PI * 2 * (j + 1) / sides;
-        s.quad(p(a, .054), p(a, .072), p(b, .072), p(b, .054), iron);
-        s.quad(p(b, .054), p(b, .072), p(a, .072), p(a, .054), iron);
+        const a = Math.PI * j / sides, b = Math.PI * (j + 1) / sides, r = step - .016;
+        s.quad(p(a, r), p(a, step), p(b, step), p(b, r), iron);
+        s.quad(p(b, r), p(b, step), p(a, step), p(a, r), iron);
       }
     }
   }
@@ -46,6 +47,24 @@ function grille(s: Solids, f: Plane, foot: number, top: number, leaf: boolean, n
       f.box(s, .03, .45, y + .043, y + .092, -.047, .047, iron, 63);
     }
     f.box(s, f.L - .095, f.L, foot + .75, foot + 1.01, -.052, .052, iron, 63);
+  }
+}
+
+// The works plan shows two curved 65 mm guide rails (R2175). They
+// follow the paving triangles, including the slight crossfall under the gate.
+function guide(o: HouseOut, u: number) {
+  if (!o.drape) return;
+  const s = o.low, n = s.sides(24);
+  const at = (i: number, r: number) => {
+    const a = Math.PI * i / (2 * n);
+    return gateAt(u - Math.sign(u) * r * Math.cos(a), -.5 - r * Math.sin(a));
+  };
+  for (let i = 0; i < n; i++) {
+    const p = [at(i, 2.1425), at(i, 2.2075), at(i + 1, 2.2075), at(i + 1, 2.1425)];
+    if (u < 0) p.reverse();
+    const { pos, nor, index } = o.drape(p.flat().map((v) => v * 100), 1.55), base = s.count;
+    for (let j = 0; j < pos.length; j += 3) s.vertex(pos[j], pos[j + 1], pos[j + 2], nor[j], nor[j + 1], nor[j + 2], lead);
+    for (let j = 0; j < index.length; j += 3) s.index.push3(base + index[j], base + index[j + 1], base + index[j + 2]);
   }
 }
 
@@ -60,6 +79,7 @@ export function addGyoenGate(o: HouseOut, tile: Tile, y: (x: number, z: number) 
     if (part.kind === 'leaf') {
       const f = plane(...gateAt(u, d - depth / 2), ...gateAt(u, d + depth / 2), zero);
       grille(s, f, .065, high, true, near);
+      if (near && depth > 2) guide(o, u);
       continue;
     }
     const f = plane(...gateAt(u + width / 2, d), ...gateAt(u - width / 2, d), zero);
@@ -69,7 +89,7 @@ export function addGyoenGate(o: HouseOut, tile: Tile, y: (x: number, z: number) 
       grille(s, f, .75, high, false, near);
       if (near) for (let i = 1; i < 5; i++) {
         const x = width * i / 5;
-        f.box(s, x - .007, x + .007, 0, .68, -.205, .205, joint, 12);
+        f.box(s, x - .007, x + .007, -.14, .68, -.22, .22, joint, 12);
       }
     } else {
       f.box(s, 0, 1, -.45, .24, -.5, .5, plinth);
@@ -77,12 +97,7 @@ export function addGyoenGate(o: HouseOut, tile: Tile, y: (x: number, z: number) 
       f.box(s, .015, .985, 2.51, 2.57, -.485, .485, plinth);
       f.box(s, -.04, 1.04, 2.57, high, -.54, .54, cap, 63);
       if (near) {
-        for (const h of [.26, 1.013, 1.765, 2.493]) f.box(s, .026, .974, h, h + .012, -.474, .474, joint, 15);
-        if (u === 2.85) {
-          f.box(s, .29, .71, .63, 2.28, .47, .486, iron);
-          f.box(s, .315, .685, .655, 2.255, .486, .49, brass);
-          f.box(s, .325, .675, .665, 2.245, .49, .494, iron);
-        }
+        for (const h of [.26, 1.013, 1.765, 2.493]) f.box(s, .017, .983, h, h + .012, -.483, .483, joint, 15);
       }
     }
   }
@@ -92,8 +107,16 @@ function flat(s: Solids, f: Plane, a: number, b: number, sill: number, head: num
   s.quad(f.p(a, sill, d), f.p(b, sill, d), f.p(b, head, d), f.p(a, head, d), c);
 }
 
-function windowBay(s: Solids, f: Plane, a: number, b: number, sill: number, head: number, bars: number, d = 0) {
-  flat(s, f, a, b, sill, head, d + .014, glass);
+function windowBay(s: Solids, f: Plane, a: number, b: number, sill: number, head: number, bars: number, d = 0,
+  room?: HouseOut, opening = 0) {
+  if (room) {
+    // Only daylight enters. The glazing can see the trees and the
+    // recessed garden hall but emits no light into the park.
+    const w = b - a, h = head - sill, seed = Math.round(f.ax * 17 + f.bz * 9 + 100 * a) & 4095, z = d + .024;
+    room.walls.pane(f.p(a, sill, z), f.p(b, sill, z), f.p(b, head, z), f.p(a, head, z),
+      [0, 0, w, h], w, h, seed, HALL.garden, PANE.hall, 0, [w / 2, opening, 0]);
+    frontRoom(room.walls, f, a, sill, z, w, h, seed, HALL.garden, 0, opening ? { u: (a + b) / 2, w: opening } : undefined);
+  } else flat(s, f, a, b, sill, head, d + .014, glass);
   for (let i = 0; i <= bars; i++) {
     const x = a + (b - a) * i / bars, w = i === 0 || i === bars ? .058 : .023;
     f.box(s, x - w, x + w, sill, head, d, d + .106, trim);
@@ -133,7 +156,11 @@ function upperStorey(s: Solids, f: Plane, near: boolean) {
     s.quad(h.p(0, lip, 0), h.p(h.L, lip, 0), h.p(h.L - run, ridge, -run), h.p(run, ridge, -run), seam);
     if (near) for (let j = 1; j < 9; j++) {
       const y = j * (ridge - lip) / 9, o = j * run / 9;
-      h.box(s, o, h.L - o, lip + y, lip + y + .027, -o - .06, -o + .012, copper, 24);
+      // Each fold follows the pitch. A horizontal box here cuts back
+      // into the panel under it and breaks the highlight into dashes.
+      const shift = .095, outer = lip + y + shift * (ridge - lip) / run + .011;
+      s.quad(h.p(o, lip + y + .016, -o), h.p(h.L - o, lip + y + .016, -o),
+        h.p(h.L - o - shift, outer, -o - shift), h.p(o + shift, outer, -o - shift), copper);
     }
     if (i === 1) continue;
     const count = i === 3 ? 1 : 5;
@@ -151,14 +178,15 @@ function upperStorey(s: Solids, f: Plane, near: boolean) {
 
 // The portico faces the forecourt: the larger arch sits in front of
 // the smaller dormer on the hip. The side canopy is cantilevered.
-function portico(s: Solids, f: Plane, near: boolean) {
+function portico(o: HouseOut, f: Plane, near: boolean) {
+  const s = o.solids;
   const x = f.L / 2;
   f.box(s, -.37, f.L + .37, 3.26, 3.48, -.23, 1.05, trim, 63);
   f.box(s, -.45, f.L + .45, 3.42, 3.53, -.27, 1.14, lead, 63);
   fan(s, f, x, 3.53, 1.83, .88, 1.25, near);
   if (!near) return;
   f.box(s, -.18, f.L + .18, 3.1, 3.26, -.06, .92, lead, 63);
-  windowBay(s, f, .17, f.L - .17, -.12, 3.05, 6);
+  windowBay(s, f, .17, f.L - .17, .36, 3.05, 6, 0, o, (f.L - .34) / 3);
   for (const offset of [-.57, .57]) {
     const u = x + offset;
     f.box(s, u - .5, u + .5, .77, .88, .109, .126, trim);
@@ -184,7 +212,7 @@ export function addCentre(o: HouseOut, ring: number[], zero: number, near: boole
     if (near) o.stops.push(f.ax, f.az, f.bx, f.bz, zero - 1.2, zero + 4.1);
     flat(s, f, 0, w, -1.2, 3.52, 0, i === 8 ? plaster : brick);
     flat(s, f, 0, w, 3.52, 4.1, 0, lead);
-    if (i === 8) portico(s, f, near);
+    if (i === 8) portico(o, f, near);
     if (!near) continue;
     f.box(s, 0, w, 3.88, 4.12, 0, .19, trim);
     f.box(s, 0, w, 3.53, 3.67, 0, .21, shade);
@@ -195,12 +223,12 @@ export function addCentre(o: HouseOut, ring: number[], zero: number, near: boole
       for (const [x, width, sill, bars] of [[7.3, 3.04, .53, 3], [13.53, 2.82, -.15, 4], [25.56, 5.38, .28, 8]]) {
         const a = x - width / 2, b = x + width / 2;
         f.box(s, a, b, sill, 3.03, 0, .195, trim);
-        windowBay(s, f, a + .06, b - .06, sill + .04, 2.95, bars, .197);
+        windowBay(s, f, a + .06, b - .06, sill + .04, 2.95, bars, .197, o, sill < 0 ? 1.35 : 0);
         f.box(s, a - .15, b + .15, 3.06, 3.19, 0, sill < 0 ? 1.7 : .49, trim);
       }
     }
     if (i === 6 || i === 10) {
-      windowBay(s, f, .15, w - .15, .42, 2.95, 6);
+      windowBay(s, f, .15, w - .15, .42, 2.95, 6, 0, o);
       f.box(s, -.06, w + .06, 3.06, 3.39, -.08, 2.56, trim, 63);
       f.box(s, -.13, w + .13, 3.36, 3.43, -.13, 2.64, lead, 63);
     }
