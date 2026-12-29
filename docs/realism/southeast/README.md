@@ -57,3 +57,30 @@ bun tools/city/southeast-walk.ts 240
 | 標識柱 | −0.74, 0.56 | −1.41, −0.14 | −0.80, 0.41 |
 
 写真からの推定位置では両方の柱の足がゲームの縁石にかかった。2本の軸の間隔を約32 cmに保ち、歩道上へ移した。石柱の斜めの天面と円盤には自作の「追分」の字を刻み、白い標識には両面とも日本語とローマ字で通りの名を記した。円盤の川と街道、橋と車は位置関係を読みやすくした略図で、歴史地図の復元には使えない。
+
+## 入口と歩道の確認
+
+旧版 `bd3b0805` と新版 `881ad64e` の両方で、新版と同じ `bun tools/city/department-check.ts --southeast` を実行。旧版の出力ファイルを新版の第2引数で渡した。4区画×2段階の路面、建物の衝突面、街路灯、屋号の順序、店頭小物、歩行経路などは一致した。3入口の幅は明治通りから順に2.20 m、1.60 m、1.64 m。戸の前1.2 m以内の小物を戸に平行に投影すると、最小の横の余白は0.893 m、0.284 m、0.368 m。
+
+| 南東の区画 | 三角形の数の変化 | 配列のバイト数の変化 |
+|---|---:|---:|
+| 近景・通常 | 107,199 → 106,554 | −160,876 |
+| 近景・詳細 | 138,074 → 138,043 | −125,788 |
+| 遠景・シート全体 | 10,157 → 10,609 | 未計測 |
+
+朝・夜・雨にそれぞれ固定時計から240秒間、円盤の周囲12 m以内で記録した歩行者は94・117・66人。肩を半径37 cmとみなし、0.5秒ごとの位置を結ぶ線分から石柱と標識柱の半径を引いた余裕は、最も小さいところでそれぞれ1.155 mと1.100 m。円盤の外縁は縁石から47.1 mm、点字ブロックから51.3 mm。2種類の配信歩道それぞれで中心と外周64点を検査し、設置に使った平面から地表までの差は円盤で最大0.74 mm、2本の柱で最大1.09 mm。通りの全時刻や車の歩道への進入は調べていない。
+
+## 同じカメラで比べる手順
+
+`frontend` から `API_PROXY=http://127.0.0.1:9` のプレビューを起動し、`R` に非公開の作業用フォルダーを指定。旧版で `phase=before`、新版で `phase=after` と `phase=gl2` として順に[24視点](../views/southeast.json)を撮る。
+
+```sh
+export W=1280 H=720 VIEWS=@../docs/realism/views/southeast.json
+export QUALITY=medium CLOCK=1798099792 TOD=night,dawn URL=http://127.0.0.1:4173/
+export QUERY=""
+if test "$phase" = gl2; then export QUERY="?webgl=1"; fi
+mkdir -p "$R/$phase"
+node tools/city-look.cjs "$R/$phase" | tee "$R/$phase.log" "$R/$phase/capture.log"
+```
+
+比較ページと図は `unset TOD ONLY` の後に `node tools/city/entrance-review.cjs "$R" --set=../docs/realism/views/southeast.review.json --sheets` を実行。画像上の明るさは `models` 内で `python3 -I tools/city/southeast-light.py "$R"` により確認できる。
