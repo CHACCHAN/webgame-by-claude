@@ -26,9 +26,12 @@ export type Gallery = [[Point, Point], [Point, Point, Point, Point]];
 export type Walk = { gallery?: Gallery; rails: Fence[]; side: 'north' | 'south'; from: Point; to: Point; start?: Point; end?: Point };
 const seam: Point = [X + TILE, 739.91];
 const joint: Foot = [X + TILE, 737.22, 31.81];
+// On the west forecourt the outside walk flares by 70 cm. Leave the
+// first 2.6 m clear of railing where the side street meets the kerb.
+// Continuing the fence right to the jamb cuts off the west crossing.
 const west: Walk[] = [
-  { side: 'north', start: [-904.44, 675.48], from: [-903.26, 682.22], to: [-941.85, 684.96], end: [-943.07, 678.99],
-    rails: [[[-941.63, 686.2, 32.23], [-931.18, 685.49, 31.86], [-917, 684.52, 31.59], [-903.51, 683.57, 31.54]]] },
+  { side: 'north', start: [-904.44, 675.48], from: [-903.26, 682.22], to: [-941.99, 684.26], end: [-943.07, 678.99],
+    rails: [[[-939.03, 686.02, 32.14], [-931.18, 685.49, 31.86], [-917, 684.52, 31.59], [-903.51, 683.57, 31.54]]] },
   { side: 'south', start: [-933.23, 732.68], from: [-933.55, 730.79], to: seam,
     rails: [[[-926.65, 730.25, 31.79], [-909.12, 734.64, 31.67], [-900.29, 736.37, 31.74]], [[-897.77, 736.88, 31.78], joint]] },
 ];
@@ -40,8 +43,8 @@ const east: Walk[] = [
 // The road-side jamb has to take the 85 cm deep exhibits behind
 // the enamel prints. Carry the two nearly parallel faces between
 // the skewed ends of the railway, leaving about 3 m clear.
-const innerWest: Point = [-942.05, 683.97], innerEast: Point = [-903.43, 681.23];
-const outerWest: Point = [-942.68, 680.86], outerEast: Point = [-903.95, 678.26];
+const innerWest: Point = [-942.19, 683.27], innerEast: Point = [-903.43, 681.23];
+const outerWest: Point = [-942.82, 680.16], outerEast: Point = [-903.95, 678.26];
 const gallery: Gallery = [[innerWest, innerEast], [west[0].start!, outerEast, outerWest, west[0].end!]];
 const opened: Walk[] = [{ ...west[0], start: innerEast, end: innerWest, gallery }, west[1]];
 

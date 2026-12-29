@@ -27,7 +27,7 @@ const sheet = () => decodeSheet(bytes('-2_1'));
 // wall at the east end to the existing pavement.
 function path(t: number) {
   const x = Math.min(-900, -944 + t);
-  return [x, 682.84 - (x + 941.85) * 2.74 / 38.59 + Math.max(0, t - 44)];
+  return [x, 682.14 - (x + 941.99) * 2.04 / 38.73 + Math.max(0, t - 44)];
 }
 
 describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿大ガード', () => {
