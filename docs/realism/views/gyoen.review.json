@@ -1,0 +1,35 @@
+{
+  "title": "新宿三丁目から新宿御苑へ",
+  "before": "e3452f39",
+  "views": "gyoen.json",
+  "names": {
+    "fromThree": ["新宿三丁目から新宿通りを東へ"],
+    "toGyoen": ["新宿通りから御苑通りへ進む"],
+    "atTwo": ["新宿二丁目の交差点に入る"],
+    "gyoen": ["御苑通りから甲州街道を見る", "gy-fng10"],
+    "gyoenClose": ["御苑通りと甲州街道の交差点", "gy-fng10"],
+    "gateWest": ["新宿門に向かって西へ"],
+    "gateLine": ["案内所前の西向き車線"],
+    "gateNear": ["新宿駅側へ抜ける"],
+    "rightOfGate": ["南から新宿門方向を見る"],
+    "tunnel": ["甲州街道を東へ"],
+    "side": ["新宿駅から御苑へ"],
+    "towards": ["御苑通りを南へ"],
+    "island": ["交差点の中央から南を向く", "gy-fng9"],
+    "towardPark": ["横断歩道から御苑の入口へ", "gy-fng10"],
+    "turnEast": ["歩道沿いに新宿門へ向かう", "gy-fng11"],
+    "plaza": ["門前の広場から新宿門を見る", "gy-fng12"],
+    "brick": ["園内側の煉瓦と半円窓", "gy-center"],
+    "arch": ["案内所正面の上下の半円窓", "gy-fng12"],
+    "entry": ["正門と左右の通用門", "gy-fng12"],
+    "roadside": ["歩道上から交差点の角へ", "gy-fng11"],
+    "behind": ["園内から門越しに外を見る"],
+    "bird": ["門前広場の上空から"],
+    "booth": ["交差点の南東を見る", "gy-fng10"],
+    "fromCar": ["御苑前の車線から案内所に近づく", "gy-fng11"]
+  },
+  "sheets": {
+    "gyoen-gate": ["dawn-plaza", "dawn-entry", "dawn-arch", "night-plaza"],
+    "gyoen-road": ["dawn-turnEast", "dawn-fromCar", "dawn-brick", "dawn-bird"]
+  }
+}
