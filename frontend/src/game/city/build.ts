@@ -37,6 +37,7 @@ import { addHoardings, addNoses, addStations, hoarded } from './squares';
 import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
 import { omePavement } from './omePlan';
+import { gradeGallery, inEastMouth } from './omePassage';
 import { addOmeGuard } from './omeGuard';
 import { Spots } from './things/spots';
 import { strew } from './things/strew';
@@ -139,6 +140,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const surveyed = omePavement(told, corner[0], corner[1]);
   const tile: Tile = { ...surveyed, borders: straightened(surveyed.borders) };
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
+  if (surveyed.borders !== told.borders) gradeGallery(m);
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
   const g = groundMesh(m, h, false, corner, paint, near?.roads ? looksBy(near.roads, corner[0], corner[1]) : undefined), { kinds, raise } = rasterOf(m, h), trodden = tread(kinds, RASTER, STEPS, tile);
@@ -164,8 +166,9 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const feet: number[] = [], put = (y: (x: number, z: number) => number) => {
     for (let i = feet.length; i < street.posts.length / 4; i++) feet.push(y(street.posts[4 * i], street.posts[4 * i + 1]));
   };
-  const trees = planted ? rooted(treesOf(sheet, k), lies, over, (x, z) => kindAt(x * 100, z * 100)) : [];
+  let trees = planted ? rooted(treesOf(sheet, k), lies, over, (x, z) => kindAt(x * 100, z * 100)) : [];
   // (two tiles by two: a quarter has its pits alike)
+  if (surveyed.borders !== told.borders) trees = trees.filter((t) => t.species !== TREE.shrub || !inEastMouth(t.x, t.z));
   if (planted) beds(layer, tile, trees, hash(Math.floor(corner[0] / (2 * TILE)), Math.floor(corner[1] / (2 * TILE)), 77) < 0.5, kindAt, over, street.low);
   treeRows(trees, over, things);
   for (const t of trees) street.posts.push(t.x, t.z, STREET_TREES[t.species].stem * t.scale * t.girth, t.species === TREE.shrub ? 0.5 : 2.5);
@@ -393,9 +396,12 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
   const parts: { ground: ReturnType<typeof groundMesh>; out: HouseOut; k: number; dark?: boolean }[] = [], things: number[] = [], reds: number[] = [];
   let low = Infinity, high = -Infinity;
   for (let k = 0; k < PER * PER; k++) {
-    const { tile, h } = tileOf(sheet, k);
-    if (!tile) continue;
+    const { tile: told, h } = tileOf(sheet, k);
+    if (!told) continue;
+    const x = sheet.i * SHEET + (k % PER) * TILE, z = sheet.j * SHEET + Math.floor(k / PER) * TILE;
+    const tile = omePavement(told, x, z);
     const m = triangulate(tile, h, AFAR), out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
+    if (tile.borders !== told.borders) gradeGallery(m, true);
     for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
     const floors = storeys(tile, [0, 0], 0, AFAR);
     const kinds = floors.length ? rasterOf(m, h).kinds : null, cell = (v: number) => Math.min(RASTER - 1, Math.max(0, Math.floor((v * RASTER) / TILE)));
@@ -403,7 +409,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     if (floors.length) {
       const above = (x: number, z: number) => (kind(x, z) === KIND.void ? null : h.at(x * 100, z * 100) / 100);
       addStructures(out, { m, at: above }, floors, tile.parts, undefined, true);
-      const parts = addOmeGuard(out, sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE, tile, floors, true);
+      const parts = addOmeGuard(out, x, z, tile, floors, true);
       addPartsFar(out.solids, parts), addPortals(out, frontsOf(tile.parts), roofUnder(above), true);
     }
     addRailwayFar(out.solids, tile.parts);

@@ -1,6 +1,7 @@
 // Footprints of the walls of 青梅街道ガード. Shared by the tile builder
 // and the pedestrian survey. Use town metres here, tile metres in the mesh.
-import { FLOOR, PROP, SIGN, TILE, type Tile } from './format';
+import { FLOOR, PROP, SIGN, TILE, TREE, type Tile } from './format';
+import { galleryBorders, inEastMouth, openGallery } from './omePassage';
 
 export const FOOT = 31.10, SEAT = 36.94;
 export const X = -8 * TILE, Z = 5 * TILE;
@@ -21,7 +22,8 @@ export const DIVIDERS: [End, End][] = [
 // the grade and the column through once.
 export type Foot = [x: number, z: number, y: number];
 export type Fence = Foot[];
-export type Walk = { rails: Fence[]; side: 'north' | 'south'; from: Point; to: Point; start?: Point; end?: Point };
+export type Gallery = [[Point, Point], [Point, Point, Point, Point]];
+export type Walk = { gallery?: Gallery; rails: Fence[]; side: 'north' | 'south'; from: Point; to: Point; start?: Point; end?: Point };
 const seam: Point = [X + TILE, 739.91];
 const joint: Foot = [X + TILE, 737.22, 31.81];
 const west: Walk[] = [
@@ -35,19 +37,34 @@ const east: Walk[] = [
     rails: [[joint, [-891.65, 738.08, 31.92]]] },
 ];
 
+// At the new passage, stop each corner of the abutment half a metre
+// behind the posted face. The next return rises from the other jamb.
+const innerWest: Point = [-941.96, 684.44], innerEast: Point = [-903.35, 681.70];
+const outerWest: Point = [-942.61, 681.24], outerEast: Point = [-903.91, 678.50];
+const gallery: Gallery = [[innerWest, innerEast], [west[0].start!, outerEast, outerWest, west[0].end!]];
+const opened: Walk[] = [{ ...west[0], start: innerEast, end: innerWest, gallery }, west[1]];
+
 export function omeWalks(x: number, z: number, tile: Tile) {
   if (z !== Z || (x !== X && x !== X + TILE)) return null;
   if (!tile.floors.some((f) => f.t === FLOOR.rail && f.id === 149)) return null;
-  return x === X ? west : east;
+  if (x !== X) return east;
+  return openGallery(tile.borders) ? opened : west;
 }
 
 /** The 60 post moves beside a fence bay (39 cm west, 32 cm towards the kerb) to leave the walk open.
  * Keep the unadjusted survey intact, including each prop's seed. */
-export function omePavement(tile: Tile, x: number, z: number): Tile {
+export function omePavement(tile: Tile, x: number, z: number, forPeople = false): Tile {
   if (x !== X || !omeWalks(x, z, tile)) return tile;
   const props = tile.props.map((p) =>
     p.t === PROP.sign && p.p === SIGN.limit60 && p.x === 9559 && p.z === 4487 ? { ...p, x: 9520, z: 4519 } : p);
-  return { ...tile, props };
+  const borders = galleryBorders(tile.borders);
+  // The artist's seed of a street prop is its ordinal. Leave the
+  // builder's array intact and prune the shrubs at planting time.
+  if (forPeople && borders !== tile.borders) {
+    const kept = props.filter((p) => !(p.t === PROP.tree && (p.p >> 3) === TREE.shrub && inEastMouth(p.x / 100, p.z / 100)));
+    return { ...tile, props: kept, borders };
+  }
+  return { ...tile, props, borders };
 }
 
 /** For the walker's survey. The tapered divider is a row of overlapping
@@ -56,7 +73,9 @@ export function omePavement(tile: Tile, x: number, z: number): Tile {
 export function omeBodies(x: number, z: number, tile: Tile, put: (ax: number, az: number, bx: number, bz: number, r: number, rail?: boolean) => void) {
   const paths = omeWalks(x, z, tile);
   if (!paths) return;
-  for (const { start, from, to, end, rails } of paths) {
+  for (const { start, from, to, end, rails, gallery: sides } of paths) {
+    for (const wall of sides ?? []) for (let k = 1; k < wall.length; k++)
+      put(...wall[k - 1], ...wall[k], 0.06);
     if (start) put(...start, ...from, 0.06);
     put(...from, ...to, 0.06);
     if (end) put(...to, ...end, 0.06);

@@ -1,0 +1,103 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import * as THREE from 'three';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { buildNear, RASTER, rasterOf } from '../city/build';
+import { CityPhysics } from '../city/CityPhysics';
+import { geometryOf, type CityStream, type Near } from '../city/CityStream';
+import { decodeRoads, decodeSheet, KIND, PER, TILE } from '../city/format';
+import { tileOf, triangulate } from '../city/ground';
+import { letDown } from '../city/kerbDrops';
+import { straightened } from '../city/kerbLines';
+import { gradeGallery, inEastMouth } from '../city/omePassage';
+import { omePavement } from '../city/omePlan';
+import { THING } from '../city/planting';
+import { Ground, Streets } from '../city/people/ground';
+import { SHINJUKU } from '../city/shinjuku';
+import { Track } from '../track/Track';
+import { initRapier } from '../vehicle/PhysicsWorld';
+
+const PACK = 'public/city/shinjuku', X = -8 * TILE, Z = 5 * TILE;
+const bytes = (name: string) => gunzipSync(readFileSync(`${PACK}/${name}.bin`));
+const sheet = () => decodeSheet(bytes('-2_1'));
+
+// Across the two approaches, along the passage and round the short
+// wall at the east end to the existing pavement.
+function path(t: number) {
+  const x = Math.min(-900, -944 + t);
+  return [x, 682.84 - (x + 941.85) * 2.74 / 38.59 + Math.max(0, t - 44)];
+}
+
+describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿大ガード', () => {
+  beforeAll(async () => { await initRapier(); });
+
+
+  it('leaves the street, pavement, adjacent tile and wheel smoothing intact', () => {
+    const s = sheet(), k = PER, { tile, h } = tileOf(s, k);
+    const t = tile!, raw = t.borders, kept = structuredClone(raw);
+    const passage = omePavement(t, X, Z);
+    expect(passage.borders).not.toBe(raw);
+    expect(raw).toEqual(kept);
+    expect(omePavement(t, X + TILE, Z)).toBe(t);
+    // A different tie to the sheet boundary must not open the wall.
+    const other = { ...t, borders: raw.filter((b) => !(b.pts[0] === 12800 && b.pts[1] === 4158)) };
+    expect(omePavement(other, X, Z).borders).toBe(other.borders);
+    for (const flat of [false, true]) {
+      const before = flat ? t : { ...t, borders: straightened(raw) };
+      const after = flat ? passage : { ...passage, borders: straightened(passage.borders) };
+      const mesh = (tile: typeof t) => triangulate(tile, h, flat ? { fine: 14, coarse: 30, flat } : letDown(tile));
+      const old = mesh(before), m = mesh(after);
+      gradeGallery(m, flat);
+      expect(m.lost).toBe(0);
+      if (flat) continue;
+      const a = rasterOf(old, h), b = rasterOf(m, h);
+      let changed = 0, cut = 0;
+      for (let i = 0; i < a.kinds.length; i++) {
+        if (a.kinds[i] === b.kinds[i] && a.raise[i] === b.raise[i]) continue;
+        const x = X + (i % RASTER + 0.5) * TILE / RASTER, z = Z + (Math.floor(i / RASTER) + 0.5) * TILE / RASTER;
+        if ((a.kinds[i] & 127) <= KIND.island || (b.kinds[i] & 127) <= KIND.island ||
+            x < -947 || x > -898 || z < 675 || z > 685) changed++;
+        if ((a.kinds[i] & 127) === KIND.void && (b.kinds[i] & 127) === KIND.tiled) cut++;
+      }
+      expect(changed).toBe(0);
+      expect(cut).toBeGreaterThan(500);
+    }
+  });
+
+  it('carries pedestrians through both mouths on the ground drawn under their feet', () => {
+    const s = sheet(), data = buildNear(s, PER, () => 0.3)!;
+    const city = new CityPhysics(new Track(SHINJUKU), { land: () => s.y } as unknown as CityStream);
+    city.add({ key: 't', x: X, z: Z, sheet: 's', k: PER, data } as unknown as Near);
+    const people = new Ground(-2, 1, (i, j) => i === -2 && j === 1 ? s : null, new Streets(decodeRoads(bytes('roads'))));
+    const land = new THREE.Mesh(geometryOf(data.ground, new THREE.Vector3()), new THREE.MeshBasicMaterial());
+    const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+    let clear = Infinity, rise = 0, gap = 0, holes = 0, previous = NaN, tiled = 0;
+    try {
+      for (let k = 0; k <= 235; k++) {
+        const [x, z] = path(k / 5);
+        const y = city.heightAt(x, z);
+        const a = x - people.x0, b = z - people.z0;
+        clear = Math.min(clear, people.clear(a, b));
+        if (city.kindAt(x, z) === KIND.tiled && people.kindAt(a, b) === KIND.tiled) tiled++;
+        ray.set(new THREE.Vector3(x - X, 35.65, z - Z), down);
+        const hit = ray.intersectObject(land)[0];
+        if (y === null || !hit) { holes++; continue; }
+        gap = Math.max(gap, Math.abs(hit.point.y - y));
+        if (Number.isFinite(previous)) rise = Math.max(rise, Math.abs(y - previous));
+        previous = y;
+      }
+      // A row of azaleas used to hang across the outlet.
+      for (let i = 0; i < data.things.length; i += THING)
+        expect(inEastMouth(data.things[i + 1], data.things[i + 3])).toBe(false);
+      expect(holes).toBe(0);
+      expect(tiled).toBeGreaterThan(210);
+      expect(rise).toBeLessThan(0.05);
+      expect(gap).toBeLessThan(0.035);
+      expect(clear).toBeGreaterThan(0.45);
+    } finally {
+      city.dispose();
+      land.geometry.dispose();
+      land.material.dispose();
+    }
+  }, 20000);
+});

@@ -166,7 +166,7 @@ export class Ground {
     const tiles: { t: Tile; X: number; Z: number }[] = [], n = SIDE / TILE;
     for (let q = 0; q < n; q++) for (let p = 0; p < n; p++) {
       const ti = i * PER - RIM + p, tj = j * PER - RIM + q, s = sheet(Math.floor(ti / PER), Math.floor(tj / PER)), t = s?.tiles[mod(tj, PER) * PER + mod(ti, PER)];
-      if (t) tiles.push({ t: omePavement(t, ti * TILE, tj * TILE), X: p * TILE, Z: q * TILE });
+      if (t) tiles.push({ t: omePavement(t, ti * TILE, tj * TILE, true), X: p * TILE, Z: q * TILE });
     }
     for (const { t, X, Z } of tiles) this.paint(t, X / CELL, Z / CELL);
     // (houses reach over the border of the tile they are filed in, some by a tile's length: those round the window count too)

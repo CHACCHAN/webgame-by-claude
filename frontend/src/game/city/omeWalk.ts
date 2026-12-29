@@ -12,7 +12,7 @@ const WHITE = paint('#d4d2c7', STUFF.paint), SOLE = paint('#948672', STUFF.concr
 const GREEN = paint('#39816a', STUFF.paint), CAST = paint('#a29c8e', STUFF.concrete);
 const LEDGE = paint('#616862', STUFF.concrete);
 
-export function addOmeWalk(o: BridgeOut & { glows: number[]; spots?: Spots }, x0: number, { side, start, from, to, end, rails }: Walk, far: boolean) {
+export function addOmeWalk(o: BridgeOut & { glows: number[]; spots?: Spots }, x0: number, { side, start, from, to, end, rails, gallery }: Walk, far: boolean) {
   const at = (p: Point, h: number): V3 => [p[0] - x0, h, p[1] - Z];
   const face = (a: Point, b: Point, lo: number, hi: number, c: Paint) =>
     o.solids.quad(at(a, lo), at(a, hi), at(b, hi), at(b, lo), c);
@@ -21,6 +21,11 @@ export function addOmeWalk(o: BridgeOut & { glows: number[]; spots?: Spots }, x0
   };
   if (start) face(start, from, FOOT, SEAT, CAST), stop(start, from);
   if (end) face(to, end, FOOT, SEAT, CAST), stop(to, end);
+  for (const wall of gallery ?? []) for (let k = 1; k < wall.length; k++) {
+    const a = wall[k - 1], b = wall[k];
+    face(a, b, FOOT, SEAT, wall.length === 4 && k !== 2 ? CAST : WHITE);
+    stop(a, b);
+  }
   if (far) {
     face(from, to, FOOT, SEAT, WHITE);
     return;
@@ -34,7 +39,8 @@ export function addOmeWalk(o: BridgeOut & { glows: number[]; spots?: Spots }, x0
   const f = new Plane(from[0] - x0, from[1] - Z, to[0] - x0, to[1] - Z, 0, Math.hypot(from[0] - to[0], from[1] - to[1]));
   // The narrow pavement is the only way past the pictures. A delivery
   // trolley in front of them could take the entire strip.
-  o.spots?.keep(f, -0.25, f.L + 0.25, north ? 1.61 : 3.14, -0.08);
+  if (gallery) o.spots?.keep(f, -6.7, f.L + 2.9, 1.61, -4.53);
+  else o.spots?.keep(f, -0.25, f.L + 0.25, north ? 1.61 : 3.14, -0.08);
   exhibition(o.low, f, north);
   for (const row of rails) litRail(o, x0, row, north);
 }

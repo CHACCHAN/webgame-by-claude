@@ -10,7 +10,7 @@ import { floorAt, storeys } from '../city/floors';
 import { Walls } from '../city/houses';
 import { Solids, STUFF } from '../city/mesh';
 import { addOmeGuard } from '../city/omeGuard';
-import { omeWalks } from '../city/omePlan';
+import { omePavement, omeWalks } from '../city/omePlan';
 import { omePlateUv, type OmePlate } from '../city/signs';
 import type { StreetOut } from '../city/street';
 import { Ground, Streets } from '../city/people/ground';
@@ -25,7 +25,8 @@ const bytes = (name: string) => gunzipSync(readFileSync(`${PACK}/${name}.bin`));
 const packed = () => decodeSheet(bytes('-2_1'));
 const build = (far = false, tile = packed().tiles[PER]!, x = x0) => {
   const out = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [] as number[], glows: [] as number[] };
-  const parts = addOmeGuard(out, x, z0, tile, storeys(tile, [x, z0], 0), far);
+  const town = omePavement(tile, x, z0);
+  const parts = addOmeGuard(out, x, z0, town, storeys(town, [x, z0], 0), far);
   return { ...out, parts };
 };
 
