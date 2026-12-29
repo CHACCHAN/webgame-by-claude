@@ -132,6 +132,21 @@ def plaza_entry(west):
                           ('columns', [(1023, 1279), (1472, 1279)]),
                           ('doors', [(1082, 1248), (1417, 1248)])]:
         print(label, np.array([rim(uv, params) for uv in picks]))
+    # Midpoints between the two narrow dark strips framing a light band.
+    # The third and fourth columns are not constrained to be mirror images.
+    spokes = [[1294, 1111.5, 1244.5, 1377.5], [1328, 1107.5, 1243.5, 1381.5],
+              [1350, 1104, 1244, 1383.5], [1384, 1099.5, 1243, 1387.5],
+              [1431, 1094, 1242.5, 1391.5], [1474, 1087, 1242, 1399.5],
+              [1554, 1078, 1237.5, 1402.5], [1622, 1066, 1234.5, 1409],
+              [1678, 1059, 1234, 1419.5]]
+    points = np.array([[rim((u, v), params) for u in row] for v, *row in spokes])
+    angles = np.arctan2(points[:, :, 1], points[:, :, 0])
+    gap = np.degrees(.5 * (angles[:, 2] - angles[:, 0]))
+    print('TP02 paving pitch (deg) mean, stdev', gap.mean(), gap.std())
+    assert 5.35 < gap.mean() < 5.6 and gap.std() < .09
+    for u, vs in [(1237, [1298, 1307, 1310, 1318, 1365, 1494, 1506, 1520, 1536]),
+                  (845, [1314, 1328, 1376, 1498, 1508, 1518, 1533])]:
+        print('TP02 band radii (m) at', u, np.array([np.linalg.norm(rim((u, v), params)) for v in vs]))
     # Allow for uncertainty of a plinth under the doors or a sloping apron.
     for h in (z - .25, z, z + .25):
         print('Centreline east at door feet, reference plane %+.2f m' % (h-z), point((1244, 1248), h)[0])

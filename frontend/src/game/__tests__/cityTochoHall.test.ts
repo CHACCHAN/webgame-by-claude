@@ -26,13 +26,14 @@ function model(near: boolean) {
 }
 
 /** Distance to the first triangle along a ray from the plaza. */
-function hit(parts: Buffers[], south: number, h: number) {
+function hit(parts: Buffers[], south: number, h: number, slope = 0) {
   let first = Infinity;
   for (const part of parts) {
     const p = part.attributes.position.array;
     const point = (i: number) => {
       const j = part.index[i] * 3, x = p[j] - centre.x, z = p[j + 2] - centre.z;
-      return { e: x * dx + z * dz, s: z * dx - x * dz - south, y: p[j + 1] - h };
+      const e = x * dx + z * dz;
+      return { e, s: z * dx - x * dz - south - slope * (e - 56.22), y: p[j + 1] - h };
     };
     for (let i = 0; i < part.index.length; i += 3) {
       const a = point(i), b = point(i + 1), c = point(i + 2);
@@ -85,6 +86,15 @@ describe('the entrance below the assembly chamber', () => {
         expect(hit(parts, sign * 12.3, 35.83)).toBeCloseTo(60.6, 1);
         expect(hit(parts, sign * 4.18, 37.42)).toBeCloseTo(65.9, 1);
         expect(hit(parts, sign * 1.02, 68.42)).toBeCloseTo(52.63, 1);
+      }
+    }
+  });
+  it('closes the two returns seen obliquely above the stair side walls', () => {
+    for (const near of [false, true]) {
+      const parts = model(near);
+      for (const y of [49.8, 52.32, 57.55, 62.71]) {
+        expect(hit(parts, -14.96, y, -.8)).toBeCloseTo(56.22, 1);
+        expect(hit(parts, 14.92, y, .8)).toBeCloseTo(56.22, 1);
       }
     }
   });

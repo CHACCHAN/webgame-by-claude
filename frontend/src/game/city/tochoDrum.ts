@@ -59,6 +59,13 @@ export function drum(a: Assembly) {
 export function gallery(a: Assembly) {
   const { out, near } = a, s = out.solids;
   const half = Math.asin(14.96 / PLAZA.radius);
+  // The two surveyed jambs are about 66 cm closer to the plaza
+  // than the end of the curve. Close the reveals above the stairs.
+  const end = PLAZA.radius * Math.cos(half);
+  for (const f of [a.line(55.86, -14.96, end, -14.96), a.line(end, 14.96, 55.92, 14.89)]) {
+    slab(out, f, 0, f.L, 49.32, 64.12, K.wall);
+    courses(a, f, 49.32, 64.12, 10, .017);
+  }
   for (let i = -3; i < 3; i++) {
     const point = (k: number) => {
       const angle = k * half / 3;

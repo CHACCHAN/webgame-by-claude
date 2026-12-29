@@ -3,6 +3,8 @@
 import { RELEASED } from '../release';
 import { bands, looksBy } from './bands';
 import { addBanks } from './banks';
+import { addFlowerBed, flowerBed } from './tochoBeds';
+import { plazaPaving } from './tochoPaving';
 import { addWestRotary, westPaving, westShelter } from './westRotary';
 import { FLOOR, KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Roads, type Run, type Sheet, type Tile, type Tops } from './format';
 import { addParts, addPartsFar, joints } from './bridges';
@@ -193,8 +195,12 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   for (const [i, r] of tile.runs.entries()) {
     const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
-    for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, seed ^ (i * 104729));
-    if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, seed ^ (i * 104729), things);
+    const runSeed = seed ^ (i * 104729);
+    if (flowerBed(r, corner)) addFlowerBed(street, r, on, runSeed);
+    else {
+      for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, runSeed);
+      if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, runSeed, things);
+    }
     put(on);
   }
   addHoardings(street, tile.borders, over, out.stops, tile.borders.some(hoarded) ? outlines(sheet, k) : []), addNoses(street, tile.borders, over), addStations(street, corner, TILE, over, out.stops), addCarParks(street, corner, TILE, over), addNotices(street, tile.borders, over, (x, z) => new Dice(seed ^ (Math.round(x) * 7919 + Math.round(z) * 104729))), put(over);
@@ -230,6 +236,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
   out.well?.(ground.buffers);
+  plazaPaving(ground.buffers, corner, g.kind.length);
   const position = ground.buffers.attributes.position.array;
   for (let i = 1; i < position.length; i += 3) (low = Math.min(low, position[i])), (high = Math.max(high, position[i]));
   for (const p of [out.walls.pos, out.solids.pos, street.tall.pos]) for (let i = 1; i < p.n; i += 3) (low = Math.min(low, p.a[i])), (high = Math.max(high, p.a[i]));
@@ -430,10 +437,16 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     attributes.tile = { array: tile, size: 4, normalized: true };
     return { attributes, index: small(index, n) };
   };
-  const ground = merge(({ ground: g, dark }) => {
+  const ground = merge(({ ground: g, dark, k }) => {
     const n = g.kind.length, area = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) (area[4 * i] = g.kind[i]), (area[4 * i + 3] = dark ? 255 : 0);
-    return { attributes: { position: { array: g.position, size: 3 }, normal: { array: g.normal, size: 3 }, area: { array: area, size: 4, normalized: true } }, index: g.index };
+    const b: Buffers = { attributes: { position: { array: g.position, size: 3 }, normal: { array: g.normal, size: 3 }, area: { array: area, size: 4, normalized: true } }, index: g.index };
+    if (dark === undefined) {
+      const [x, z] = shift(k);
+      plazaPaving(b, [sheet.i * SHEET + x, sheet.j * SHEET + z], n);
+      if (b.drawIndex) b.index = b.drawIndex;
+    }
+    return b;
   });
   return { ground, walls: merge((p) => p.out.walls.buffers()), solids: merge((p) => p.out.solids.buffers()), things: Float32Array.from(things), reds: Float32Array.from(reds), tiles: sheet.tiles.reduce((m, t, k) => (t ? m | (1 << k) : m), 0), low, high };
 }

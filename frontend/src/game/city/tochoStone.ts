@@ -13,7 +13,7 @@ export const STONE = {
   wall: paint('#b4aea5', STUFF.concrete),
   joint: paint('#776f66', STUFF.concrete),
   lintel: paint('#a79c8e', STUFF.concrete),
-  bronze: paint('#544e49', STUFF.metal),
+  bronze: paint('#574e49', STUFF.stone),
   shade: paint('#544f49', STUFF.concrete),
   rim: paint('#babfc2', STUFF.metal),
   light: paint('#cbcbca', STUFF.paint),

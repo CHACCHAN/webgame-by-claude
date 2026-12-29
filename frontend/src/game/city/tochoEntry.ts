@@ -34,6 +34,13 @@ export function enter(a: Assembly) {
         a.p(65.9, flank + 1.66, hi), a.p(65.9, flank - 1.66, hi), stair);
       continue;
     }
+    for (const f of [a.line(56.65, pier - .83, 56.65, pier + .83),
+        a.line(65.9, pier - .83, 56.65, pier - .83), a.line(56.65, pier + .83, 65.9, pier + .83)]) {
+      for (let i = 1; i < 13; i++) {
+        const y = soffit - i * 1.04;
+        slab(out, f, 0, f.L, y, y + .042, STONE.joint, .027);
+      }
+    }
     for (let i = 0; i < 20; i++) {
       const lo = 36.14 + i * (hi - 36.14) / 20;
       a.block(60.6 + i * .265, flank - 1.66, 60.865 + i * .265, flank + 1.66,
