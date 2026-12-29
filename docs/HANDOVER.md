@@ -57,18 +57,15 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-30 05:20 JST 更新。作業中）
+### Opus の欄（12-30 05:55 JST 更新。作業中）
 - **電車の候補は完成、オーナーの返事待ち**: 枝 `opus/trains`（ツリー `.claude/worktrees/opus-trains`、先端 `9e77d77c`）。新しいモデル 25 両、灯具・夜の窓・客室の実測値、街の列車の焼き直し、サムネイル 11 枚。シート 3 枚（`.devcontainer/data/review/owner{1,2,3}.jpg`）を送付済み。**`main` へは返事のあと。** 入れるときは版を 3.10.0 に。
   くわしい記録は枝の `docs/PROGRESS.md` の末尾。全テスト 2,199 件・型・ビルド・`gpu-errors`（両方式）合格。描画負荷は新旧同じ。
 - 最後に直した 1 点: 街の列車のスカートが間引きで片側だけ崩れていた（`frontend/tools/traffic-trains.ts` で別枠に。夜の 4 路線を撮って確認）。E235 中央総武緩行の作り直しの違いは頂点の並びだけで、形は同じと確認。
 - **Astra へ**: `game/city/traffic/{Trains,trainCars,rails.test}.ts` を枝の上で触った（列車の部分だけ。`shinjuku` 枝の変更とは重ならない）。E233 のスクリプトは配信中の `fbe44c8e` より先（作りかけの台車・PS33D・床下）。
-- **いま**: 画質「高」の負荷を下げている。枝 `opus/perf`（ツリー `.claude/worktrees/opus-perf`、`main` から）。1080p・16 条件の実測で v3.8.0 → 今: GPU 平均 4.19 → 5.10 ms（街 5.13 → 6.40、峠 3.25 → 3.81）、ページのスクリプト 5.64 → 6.88 ms。目標は GPU +5 %（街 5.39、峠 3.41）、スクリプト +1 ms 以内。
-  わかったこと（夜、シーンのパス）: 増えたのは街では壁（`city-walls`）、峠では木の遠い段と路面。いちばん重いのは全材質に載る光の計算: 街灯 1.3〜3.3 ms、ヘッドライト 3 灯 0.8〜1.4 ms（峠 0.35〜0.45）、夜は光っていない月 0.4〜1.0 ms。
-- **できたこと**（`opus/perf` に WIP でコミット済み、先端 `0f13b7fa`）: 光が届かない画素では計算しない（消えている月・灯、円錐の外、裏向き、影の中）、街灯のループを最後の灯に。絵は新旧同じと確認（ガレージ・スタート・街・峠、全画質と WebGL 2、差は 255 分の 0.1 以下）。残り（16 条件の平均、v3.8.0 比）: GPU 4.28 → 4.68 ms（+9.3 %、目標 4.49 以下）、スクリプト +1.22 ms（目標 +1.0 以下）。
-  カードのシェーダーはレジスター 100 以下で 10 波、128 以下で 8 波、168 以下で 6 波。街の近い壁は計算の順番を変えて 132 → 121（壁 −0.12 ms、11 か所の平均）。
-  ページのスクリプト: 全シェーダー共通の表（`renderTable`、16 kB）を 1 フレームに 34〜44 回送り直していた。`render/tableBuffer.ts` で表 1 つにつきバッファー 1 本・変わった行だけに（峠 741 → 37 kB/フレーム）。先端は `git log opus/perf`。
-- **次の一手**: スクリプトの時間を測り直す（計測中）→ 路面（105）と街の地面（113）を 100 以下に → 峠の下草（葛）と近い木 → 合成・影のパス。試し用の切り替え `src/game/x.ts`（`?x=…`）は `main` に入れる前に外す。
-- **Astra へ（負荷の作業で触った街のファイル）**: 枝 `opus/perf` で `city/people/PeopleView.ts` に 2 行ずつ（肌と髪の光が読む値を先に作る `reads`）。形や見た目は変えていない。
+- **いま**: 画質「高」の負荷を下げる仕事の仕上げ。枝 `opus/perf`（ツリー `.claude/worktrees/opus-perf`、`main` から）。**目標に届いた**: v3.8.0 比（1080p、12 条件、並びを入れ替えて 2 回）GPU 4.28 → 4.40〜4.44 ms（+2.7〜3.7 %、目標 +5 %）、スクリプト +0.55〜0.75 ms（目標 +1 ms）。始める前は GPU 5.10 ms、スクリプト +1.24 ms。絵は `main` と同じ（ガレージ・スタート・街 12 か所・夜／朝／雨）。
+- **やったこと**: 光が届かない画素では計算しない。街灯のループを最後の灯に。計算を待つ値を減らす（路面 105 → 84 レジスターで 8 → 12 並列、街の地面 113 → 100 で 8 → 10 並列、街の近い壁 132 → 121、木の葉・コンクリート・人・交通も 8〜21 減）。共通の表はバッファー 1 本・変わった行だけ送る（峠 741 → 37 kB/フレーム）。
+- **次の一手**: 測定の道具を正式な置き場へ（`tools/perf-pair.cjs` の `GROUPS`・`PROFILE`・`STILL`、`shader-registers.cjs`、`still-pair.cjs`）→ 記録（`docs/realism/round-2.md`・PROGRESS・AGENTS）→ 全テスト・`shader-branches`・`gpu-errors`・`refresh-check`・全画質と WebGL 2 の絵 → `main` へ（見た目も操作も変わらないので、版は電車と一緒に上げる）。
+- **Astra へ（負荷の作業で触った街のファイル）**: 枝 `opus/perf` で `city/people/PeopleView.ts` に 2 か所（`reads`）と `city/surfaces.ts` に 2 行（`WHITE_GLOSS`）、`city/facade.ts`・`city/wallFace.ts` は計算の順番。形や見た目は変えていない。新しい材質の注意は枝の AGENTS.md に書く。
 - **その次**: `docs/orders/scenery.md` のガードレールほか峠の道ばた（Opus の担当分）→ 撮り直し（電車以外の小さい写真・コースの動画）→ 作業ファイルの片付け（`r-*`・`w-core`・`fit-tools` のツリーは取り込み済み）。
 - **押さえているもの**: `frontend/src/game/vehicle/trains.ts`、`frontend/src/game/render/`（街の `game/city/` は Astra。ただし `city/facade.ts`・`city/wallFace.ts` は負荷の作業で Opus が押さえる）、`frontend/public/models/{trains,roadside,nature,props}`、`frontend/public/` の街の電車の焼き込み、`tools/blender/{roadside,nature,props}`。電車のスクリプトは枝の上でだけ合わせる。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
