@@ -14,7 +14,7 @@ import { nearLight, nextNear } from './nearLight';
 import { developed } from './tone';
 import { graded } from './grade';
 import { beamCones, updateVolume, volume, volumetricLights } from './volumetricLights';
-import { beforeDrawing, prepareBindings, compileAtPassDepth, compileHeldScene, countBuffers, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds } from './threeFixes';
+import { beforeDrawing, prepareBindings, compileAtPassDepth, compileHeldScene, countBuffers, fixInterleavedDispose, keepShaders, shareShadowShaders, steadyAsyncBuilds, withoutMetal } from './threeFixes';
 import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompile';
 import { ErrorBurst, wholeAdapter } from './backendChoice';
 import { gpuRoom, limitsFor, roomOf } from './gpuRoom';
@@ -231,6 +231,7 @@ export class RenderHost {
       shareShadowShaders(renderer);
       steadyAsyncBuilds();
       countBuffers();
+      withoutMetal();
       // (`game.renderer.ownRefresh.on = false`: three.js' own way, for a pair)
       Object.assign(renderer, { ownRefresh: refreshOwn(renderer) });
       const host = new RenderHost(renderer, canvas, options);

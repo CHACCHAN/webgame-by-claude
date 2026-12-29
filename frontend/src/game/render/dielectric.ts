@@ -9,6 +9,9 @@ import type { Vec3 } from './tslNoise';
 // and scale the direct reflection once, after all the lights. The diffuse
 // term and indirect light already use the weighted specularColor / F90.
 // Recheck with tools/light-checks.cjs when upgrading three.
+/** A dielectric's gloss has no colour (`specularColorNode`): one number for every light instead of three. One node for all: a shader's key names it. */
+export const WHITE_GLOSS = vec3(1);
+
 function weightDirectReflection<T extends PhysicalLightingModel>(model: T) {
   const start = model.start;
   model.start = function (builder) {
@@ -22,11 +25,13 @@ function weightDirectReflection<T extends PhysicalLightingModel>(model: T) {
 
 export class SoilMaterial extends MeshPhysicalNodeMaterial {
   static override get type() { return 'SoilMaterial'; }
+  override specularColorNode: Node | null = WHITE_GLOSS;
   override setupLightingModel() { return weightDirectReflection(super.setupLightingModel()); }
 }
 
 export class LeafMaterial extends MeshSSSNodeMaterial {
   static override get type() { return 'LeafMaterial'; }
+  override specularColorNode: Node | null = WHITE_GLOSS;
   override setupLightingModel() { return weightDirectReflection(super.setupLightingModel()); }
 }
 

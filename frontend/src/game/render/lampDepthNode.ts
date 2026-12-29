@@ -21,8 +21,9 @@ export function lampOcclusion(light: LampField, to: N, d: N, id: N) {
   const bias: N = d.mul(0.017).add(0.12);
   const penumbra: N = bias.mul(1.75);
   const tap = (x: number, y: number) => {
-    const value: N = (textureLoad(light.atlas.texture, at.add(ivec2(x, y))) as N).element(channel);
-    return smoothstep(bias, penumbra, d.sub(value.mul(LAMP_REACH)));
+    // (each picked out as it is read: four times four numbers waiting for it were the fullest place of the road's shader)
+    const value: N = (textureLoad(light.atlas.texture, at.add(ivec2(x, y))) as N).element(channel).toVar();
+    return smoothstep(bias, penumbra, d.sub(value.mul(LAMP_REACH))).toVar();
   };
   const mask = mix(mix(tap(0, 0), tap(1, 0), f.x), mix(tap(0, 1), tap(1, 1), f.x), f.y);
   return mask.mul(smoothstep(0.2, 1, to.y));
