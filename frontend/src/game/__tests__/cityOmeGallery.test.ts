@@ -16,6 +16,7 @@ import { fitOmeLamp, omePavement, omeWalks } from '../city/omePlan';
 import { THING } from '../city/planting';
 import { Ground, Streets } from '../city/people/ground';
 import { withStations } from '../city/stations';
+import { AT, KINDS, PUT } from '../city/things/kinds';
 import { SHINJUKU } from '../city/shinjuku';
 import { Track } from '../track/Track';
 import { initRapier } from '../vehicle/PhysicsWorld';
@@ -185,6 +186,20 @@ describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿
       fitOmeLamp(s);
       fitOmeLamp(s);
       expect(tile.props).toEqual(missing === 'nothing' ? expected : before);
+    }
+  });
+
+  it('keeps the full tread around the east return clear of parked bicycles and stands', () => {
+    const items = buildNear(withStations(sheet()), PER, () => .3, undefined, undefined, true, true)!.loose!;
+    expect(items.length).toBeGreaterThan(0);
+    for (let i = 0; i < items.length; i += PUT) {
+      // Follow the edge from the end of the rail to the subway stairs.
+      // Include the overhang at either end of a parked bicycle.
+      const a = items[i + AT.turn], s = Math.sin(a), c = Math.cos(a), scale = items[i + AT.scale] / 2;
+      const [w, , l] = KINDS[items[i + AT.kind]].size;
+      const dx = scale * (Math.abs(w * c) + Math.abs(l * s)), dz = scale * (Math.abs(w * s) + Math.abs(l * c));
+      const x = X + items[i + AT.x], z = Z + items[i + AT.z];
+      if (x + dx > -903.25 && x - dx < -896.1) expect(z + dz < 681.89 || z - dz > 683.16, `item at ${x}, ${z}`).toBe(true);
     }
   });
 

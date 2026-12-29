@@ -41,7 +41,9 @@ export function addOmeWalk(o: BridgeOut & { glows: number[]; spots?: Spots }, x0
   const f = new Plane(from[0] - x0, from[1] - Z, to[0] - x0, to[1] - Z, 0, Math.hypot(from[0] - to[0], from[1] - to[1]));
   // The narrow pavement is the only way past the pictures. A delivery
   // trolley in front of them could take the entire strip.
-  if (gallery) o.spots?.keep(f, -6.7, f.L + 2.9, 1.61, -4.53);
+  // Continue to the tile edge at the subway entrance. A parked
+  // bicycle by the end of the bank would block the outside turn.
+  if (gallery) o.spots?.keep(f, -6.7, f.L + 7.4, 1.61, -4.53);
   else o.spots?.keep(f, -0.25, f.L + 0.25, north ? 1.61 : 3.14, -0.08);
   exhibition(o.low, f, north);
   for (const row of rails) litRail(o, x0, row, north);
