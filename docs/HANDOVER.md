@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-29 03:47 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku ba8142f4。矢羽12組を外枠の傾きで切り揃え、単体と型通過。実機WGで朝夜確認後、同枝へ繭73442fb6・南口7dc6680e・大型映像d79a8dd9・靖国通り5e05f065・大ガード西25a401e4を順に統合・再検査。mainには引継書のみ。
+### Astra の欄（12-29 03:50 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku d9748d3eの白線WG16枚確認、5497cb96で西口と繭を統合。南口7dc6680eの進捗記録を統合中。次は東口の大型映像・靖国通り・大ガード西の順で同枝に集約。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。完成分の枝間統合と大ガード。e235-face,e233-face,tobu-face,l0-nose保留。重いCPU・GPUはI/O対策でゲートと /tmp/astra-draw.lock を併用。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
@@ -86,7 +86,7 @@ docker compose ps -a
 - **L0** astra/l0-nose（7c735aba、形a8918953）。777,012 B（1.483倍）、118,820三角形、15材質。電車46試験・ビルド・実機25組×4条件・後退・再生・gpu-errors 3+1合格。docs/visuals/trains/11-l0-nose.jpg と私用 .devcontainer/data/review/review.html 95組。配信の輪郭RMS相当はc07下端0.67・肩0.40、c12下端6.61・c09頬4.38 cm。旧マスクIoU悪化、c12暗い角最大16.37 cm相当、c04帯先端30 px残る。
 - **E235** astra/e235-face（f4dac9f6、配信d476ba19）。3編成530,280三角形・11,233,560 B、最大1.329・1.296倍。写真8枚の上角1.56、裾1.58、スカート1.11、側面後縁2.72cm相当。電車46試験・ビルド、実機84組×4条件・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/12-e235-face.jpg と私用 .devcontainer/data/review/review.html 310組。B31の機器は推定。
 - **E233** astra/e233-face（41f39270、配信fbe44c8e）。4編成730,182三角形、15,232,164 B、30材質以内。電車46試験とビルド、前面19,519,688・側面11,179,680本で抜け0。検証201点RMS2.64、p07アーム19.06cm相当。実機128組×4条件・後退・再生・gpu-errors 3+1全0。docs/visuals/trains/13-e233-face.jpg と手元 .devcontainer/data/review/review.html 449組。朝の運転室が明るい。
-- **新宿** astra/shinjuku 20e34555（4門）→ca181c6f（大ガード）。実機中各視点、物理8経路×新旧で接触0。未統合の映像d79a8dd9・西口23b2d851＋繭73442fb6・南口7dc6680e・広告2枝。
+- **新宿** astra/shinjuku ba8142f4。大ガード展示はWG／GL各32枚、灯具・計15作品、白線4203姿勢、沿道8経路。03:37〜のI/O待ち対策で重いCPU・GPUは /tmp/astra-draw.lock とゲート、変更なしpublic再コピーの省略は中間のみ。
 - **次の一手・新宿** 前回実機比較（491a1d0e）の画像は門のずれを含む。大ガードと3枝の後で、WebGPU・WebGL 2・旧版・走行・負荷・実写との比較を撮り直す。版・採否と公開は保留。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
