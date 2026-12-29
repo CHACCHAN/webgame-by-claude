@@ -16,7 +16,7 @@ const TIN = paint('#b2aaa1',STUFF.metal), ANGLE = paint('#3a3638',STUFF.worn);
 const WHITE = paint('#ffe7c9',STUFF.board), BULB = paint('#ffc970',STUFF.tube);
 const SUN = paint('#edac22',STUFF.board), PLUM = paint('#381450',STUFF.board);
 const TANGERINE = paint('#d95b14',STUFF.board);
-const DIRECTIONS: Record<string,number[][]> = {
+export const DIRECTIONS: Record<string,number[][]> = {
   ...SIGNS,
   街: [[2.4,0.4, 0.45,2.7],[2.45,2.9, 0.45,5.7],[1.65,4.3, 1.65,9.5],[3,1.8, 6.1,1.8],
     [2.7,3.6, 6.35,3.6],[4.5,0.5, 4.5,3.6],[4.5,4.6, 4.5,8.25],[3,5.8, 6,5.8],

@@ -160,9 +160,11 @@ describe('the railway edge between 柳通り and 角筈ガード',()=>{
         for (const u of [1.697,2.209]) near(f.p(u,35.09737,0.081),0.001);
         for (const u of [2.332,3.775]) near(f.p(u,35.13818,0.087),0.001);
       } else {
-        const f=streetFace(106.99,65.26,107.29,70.37);
+        // The fourth post is on the returning face, as seen below
+        // the projecting brow in the open-passage fit.
         for (let i=1;i<=4;i++) {
-          const u=0.292+0.921*i, h=36.19+0.01*u/f.L+1.727-0.075*i;
+          const f=i<4 ? streetFace(106.99,65.26,107.29,70.37) : streetFace(107.29,70.37,106.73,71.80);
+          const u=i<4 ? .03+1.54*i : .58, h=35.03+.061*(73.6-f.z(u))+2.16-.03*i;
           near(f.p(u-0.017,h,0.085),0.001);
           near(f.p(u+0.017,h,0.085),0.001);
         }

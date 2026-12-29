@@ -84,12 +84,12 @@ function bank(out: HouseOut, plan: Yanagi, ground: Height | null) {
   }
 }
 
-export function addYanagi(out: HouseOut, site: Yanagi, ground: Height | null) {
+export function addYanagi(out: HouseOut, site: Yanagi, ground: Height | null, passageOpen = false) {
   bank(out,site,ground);
   if (ground) {
     entrances(out,!!site.above);
     littleShops(out,!!site.above);
-    if (site.railSide && !site.above) platformEdge(out);
+    if (site.railSide && !site.above) platformEdge(out, passageOpen);
   }
   if (site.above) {
     passage(out,!!ground);

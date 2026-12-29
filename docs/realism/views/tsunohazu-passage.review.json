@@ -1,0 +1,29 @@
+{
+  "title": "新宿　角筈ガードで線路の下を東西に歩く",
+  "before": "fa7dccb2",
+  "views": "tsunohazu-passage.json",
+  "names": {
+    "steel": ["柳通り側の柵と擁壁・旧視点", "guard-2025"],
+    "brow": ["西の坂から眺める柵の折れと張出し", "guard-2025", "approach"],
+    "descent": ["商業棟と線路の間を下る", "approach"],
+    "corner": ["西口から東口へ曲がる", "approach", "fascia"],
+    "west": ["西側の入口", "approach", "fascia"],
+    "jamb": ["角筈ガードの銘板と引込管", "fascia"],
+    "eastward": ["壁絵に沿って東口へ", "inside"],
+    "murals": ["旧街道と点検口", "inside", "east18"],
+    "seam": ["区画の継ぎ目を越えて", "inside"],
+    "westward": ["東側から西口を望む", "east18"],
+    "exit": ["東側の上り坂", "east17"],
+    "east": ["東側の入口", "east17"],
+    "plaza": ["東側の側壁と植込み", "east17"],
+    "oldroad": ["旧青梅街道の道標と東側の案内柵", "east17"],
+    "tracks": ["線路の高さから"],
+    "deck": ["通路の上を通る線路"]
+  },
+  "sheets": {
+    "tsunohazu-passage": [
+      "dawn-descent", "dawn-brow", "night-corner", "dawn-west",
+      "night-eastward", "dawn-east", "night-oldroad"
+    ]
+  }
+}

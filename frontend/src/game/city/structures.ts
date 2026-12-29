@@ -7,6 +7,7 @@ import { Floors, isDeck, type Storey } from './floors';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { omeRibs } from './omeSteel';
+import { TSUNO_RAIL } from './tsunohazuPassage';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
 import { bar } from './street';
 import { southDeck } from './southPaving';
@@ -165,6 +166,7 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
   const parapet = (top: number, h: number): Section => [[0, top], [0, top + h], [-BROAD, top + h], [-BROAD, top - 0.05]];
   for (const s of list) {
     const { t, id } = s.floor, { m } = s, others = (_: number, n: number) => n !== id;
+    if (t === FLOOR.rail && id === TSUNO_RAIL) continue;
     if (t === FLOOR.tunnel) {
       const top = (p: number) => roof(m.x[p] / 100, m.z[p] / 100, m.y[p] / 100);
       ceiling(out, m, top, far ? () => DARK : (p) => lining(light(m.x[p] / 100, m.z[p] / 100), top(p) - m.y[p] / 100, true));

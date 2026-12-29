@@ -50,7 +50,7 @@ describe.runIf(existsSync(pack + 'index.json'))('the approaches to the walks und
   it('joins the gallery between its two walls to the town at both ends, clear of traffic', () => {
     for (const w of [east, west]) {
       const { ground: g } = w;
-      expect(g.passages).toHaveLength(1);
+      expect(g.passages).toHaveLength(w === east ? 2 : 1);
       // Locate the open strip by its midpoint in the actual tiled passage.
       const q = w.x.findIndex((x, k) => !w.gap(k) && Math.abs(x + g.x0 + 923) < 0.6 && Math.abs(w.z[k] + g.z0 - 680.72) < 0.25);
       expect(q).toBeGreaterThanOrEqual(0);
@@ -107,11 +107,17 @@ describe.runIf(existsSync(pack + 'index.json'))('the approaches to the walks und
 
   it('retains the kerb survey and drops both connections if the passage is obstructed', () => {
     const g = new Ground(-2, 1, sheet, streets);
-    const p = g.passages.pop()!;
+    // The same survey now has a second passage under 角筈ガード.
+    // Compare just the gallery with the kerbs, as before.
+    const p = g.passages.find(a => a.z[0] + g.z0 < 700)!;
+    g.passages.length = 0;
+    g.passages.push(p);
+    const open = new Ways(g, streets);
+    g.passages.length = 0;
     const kerbs = new Ways(g, streets);
-    expect(east.twins).toBe(kerbs.twins);
-    expect(east.links.slice(0, -2)).toEqual(kerbs.links);
-    expect(east.n).toBeGreaterThan(kerbs.n);
+    expect(open.twins).toBe(kerbs.twins);
+    expect(open.links.slice(0, -2)).toEqual(kerbs.links);
+    expect(open.n).toBeGreaterThan(kerbs.n);
     // An obstruction at the east mouth. No changes to the original
     // survey, just the cells at the end of the new set of waypoints.
     g.passages.push(p);

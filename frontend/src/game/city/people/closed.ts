@@ -4,12 +4,14 @@
  * somebody first asks; it goes with the tile.
  */
 import { TILE } from '../format';
+import { floorAt, type FloorCells } from '../floors';
+import { TSUNO_RAIL } from '../tsunohazuPassage';
 
 /** what is asked of a tile (`NearTile`): walls (x0, z0, x1, z1, y0, y1), posts (x, z, radius, height), from the tile's corner */
 export interface Stands {
   x: number;
   z: number;
-  data: { stops: Float32Array; posts: Float32Array };
+  data: { stops: Float32Array; posts: Float32Array; feet?: Float32Array; floors?: FloorCells[] };
 }
 /** cells a side; m half a person is wide, before a wall and beside a post */
 const N = 256, CELL = TILE / N, SHOULDER = 0.24;
@@ -31,7 +33,7 @@ export class Closed {
     return r[Math.min(N - 1, Math.floor((z - t.z) / CELL)) * N + Math.min(N - 1, Math.floor((x - t.x) / CELL))] !== 0;
   };
 
-  private draw({ x: ox, z: oz, data: { stops, posts } }: Stands): Uint8Array {
+  private draw({ x: ox, z: oz, data: { stops, posts, feet, floors } }: Stands): Uint8Array {
     const r = new Uint8Array(N * N), dot = (x: number, z: number) => {
       const i = Math.floor(x / CELL), j = Math.floor(z / CELL);
       if (i >= 0 && j >= 0 && i < N && j < N) r[j * N + i] = 1;
@@ -49,11 +51,23 @@ export class Closed {
       if (y !== null && (stops[i + 4] > y + HEAD || stops[i + 5] < y + STEP)) continue;
       line(stops[i], stops[i + 1], stops[i + 2], stops[i + 3], SHOULDER);
     }
+    // The mast at the seam of the two tiles stands on the ballast
+    // above 角筈ガード. Its cylinder stops vehicles there, but the
+    // raster used by walkers on the pavement sees its shadow only.
+    const deck = floors?.find(f => f.id === TSUNO_RAIL);
+    const overhead = (i: number) => {
+      if (!deck || !feet) return false;
+      const x = posts[i], z = posts[i + 1];
+      if (floorAt(deck, x, z) === null) return false;
+      const y = this.land(ox + x, oz + z);
+      return y !== null && feet[i / 4] > y + HEAD;
+    };
     for (let i = 0; i < posts.length; i += 4) {
+      if (deck && overhead(i)) continue;
       const x = posts[i], z = posts[i + 1], w = posts[i + 2] + SHOULDER;
       for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [0.7, 0.7], [-0.7, 0.7], [0.7, -0.7], [-0.7, -0.7]]) dot(x + a * w, z + b * w);
       // (what stands in a row this close is one rail)
-      if (i + 7 < posts.length && Math.abs(posts[i + 6] - posts[i + 2]) < 0.01) {
+      if (i + 7 < posts.length && Math.abs(posts[i + 6] - posts[i + 2]) < 0.01 && !(deck && overhead(i + 4))) {
         const dx = posts[i + 4] - x, dz = posts[i + 5] - z;
         if (dx * dx + dz * dz < RAIL * RAIL) line(x, z, posts[i + 4], posts[i + 5], SHOULDER);
       }

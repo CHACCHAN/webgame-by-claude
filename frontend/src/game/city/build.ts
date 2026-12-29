@@ -20,6 +20,8 @@ import { Walls, addBuilding, lookFor, type HouseOut } from './houses';
 import { yanagiAt } from './yanagiPlan';
 import { addYanagi } from './yanagi';
 import { levelApron, pavedBank, paveVerge } from './tsunohazuPlan';
+import { clearRamp, gradeTsunohazu, hasPassage, paveTsunohazu } from './tsunohazuPassage';
+import { addTsunohazu } from './tsunohazuUnderpass';
 import { arcadeOf } from './omoidePlan';
 import { addArcade } from './omoide';
 import { kerbPaint, laneColours } from './laneColours';
@@ -157,12 +159,16 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
   if (lanes?.railSide && !lanes.above) levelApron(m);
+  const passage = hasPassage(tile);
+  if (passage) gradeTsunohazu(m, k === 8);
   const g = groundMesh(m, h, false, corner, paint, near?.roads ? looksBy(near.roads, corner[0], corner[1]) : undefined), { kinds, raise } = rasterOf(m, h), trodden = tread(kinds, RASTER, STEPS, tile);
   if (lanes?.railSide) paveVerge(g,!!lanes.above);
+  if (passage) paveTsunohazu(g, k === 8);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
   digs(layer, tile.borders, seed, tile.glyphs);
   covers(layer, tile, seed), layWays(layer, tile);
   kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
+  if (passage && k === 8) clearRamp(layer);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   if (near) bands(layer, tile.borders, g.seams);
   tactile(layer, tile, kindAt);
@@ -200,7 +206,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const arcade = arcadeOf(told);
   for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), land);
   if (arcade) addArcade(out, arcade, over);
-  if (lanes) addYanagi(out,lanes,over);
+  if (lanes) addYanagi(out,lanes,over,passage);
   // (the lamps that hang over a bridge or in a tunnel)
   const aloft: number[] = [], hung = (from: number) => {
     for (let l = from / LAMP; l < street.lamps.length / LAMP; l++) aloft.push(l);
@@ -236,16 +242,17 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);
   const bridgeParts = addOmeGuard(out, corner[0], corner[1], tile, floors);
   const lamps = street.lamps.length;
-  addParts(out, street, bridgeParts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at), addBanks(out, m, lies, tile.buildings);
+  addParts(out, street, bridgeParts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at, floors), addBanks(out, m, lies, tile.buildings);
   const halls = addLights(street, tile.parts, roof, (x, z, y) => {
     for (const v of lies.at(x, z, (t) => t === FLOOR.tunnel)) if (Math.abs(v - y) < 1) return v;
     return y;
   });
+  const roofs = roofsOf(tile.parts, roof);
+  if (passage) addTsunohazu(out, k === 8, halls, roofs);
   hung(lamps);
   const under = feetOf(street.lamps, LAMP, aloft, lies);
   for (const [l, hall] of halls) under.get(l)!.hall = hall;
   walled(tile.borders, out.stops, lies);
-  const roofs = roofsOf(tile.parts, roof);
   if (out.covers) roofs.push(...out.covers);
   addWestRotary(out, corner, tile.borders, fronts, tile.props, roofs);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
@@ -448,6 +455,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     if (tile.borders !== told.borders) gradeGallery(m, true);
     const arcade = arcadeOf(tile), lanes = yanagiAt(tile);
     if (lanes?.railSide && !lanes.above) levelApron(m);
+    if (hasPassage(tile)) gradeTsunohazu(m, k === 8);
     for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
     if (arcade) addArcade(out, arcade, null);
     if (lanes) addYanagi(out,lanes,null);
@@ -458,6 +466,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
       const above = (x: number, z: number) => (kind(x, z) === KIND.void ? null : h.at(x * 100, z * 100) / 100);
       addStructures(out, { m, at: above }, floors, tile.parts, undefined, true);
       const parts = addOmeGuard(out, x, z, tile, floors, true);
+      if (hasPassage(tile)) addTsunohazu(out, k === 8);
       addPartsFar(out.solids, parts), addPortals(out, frontsOf(tile.parts), roofUnder(above), true);
     }
     addRailwayFar(out.solids, tile.parts);
