@@ -31,13 +31,22 @@ CITY_SRC=<dir, ~5 GB> npx tsx tools/city/fetch.ts                       # downlo
 CITY_SRC=<same> CITY_WORK=<dir, ~3 GB> npx tsx tools/city/run.ts        # all steps, ~3 min
 CITY_SRC=… CITY_WORK=… npx tsx tools/city/run.ts levels pack            # from one step to another
 CITY_WORK=… npx tsx tools/city/check.ts                                 # nothing on the road, no paint beside it
-npx tsx tools/city/ride.ts [--level=1]                                  # one wheel along every lane: holes, steps, walls in the way
+bun --smol tools/city/ride.ts --progress [--level=1]                    # support, steps and bodies along the street and both outer lanes
 npx tsx tools/city/drive.ts r34,e231 --km=2                             # drives through it without a screen
 npx tsx tools/city/drive.ts r34 --structures --kmh=100                  # over every bridge and through every underpass
 ```
 
-`ride.ts` and `drive.ts --structures` start eight processes of ~0.55 GB each: `--workers=5` where others work on the same
-machine, and one of them at a time (`CITY_WORKERS=5` does the same for the step `tiles`).
+Run the long jobs through the CPU gate. `ride.ts` defaults to a single worker and retains only the wheel rasters,
+floor data and collision bodies. `drive.ts --structures` defaults to eight. Set `--workers` to match available memory,
+up to four at the gate (`CITY_WORKERS` for the step `tiles`). In the centre the full meshes of 60 near tiles alone
+can occupy over a gigabyte per worker.
+
+The street check uses the worker's stations, park paths and landmarks. `--raw` skips those three additions when
+comparing the packed survey. `--near=-1633,1253,40` selects whole streets that pass within 40 m of the point.
+Use `--out=/tmp/ride.json` to keep every hit. A body such as `-4_2_7/68` is on sheet `-4_2`, tile 7, at wall 68
+(six numbers per wall) or post 68 (four numbers per post), counted from zero in the near tile.
+Samples every 50 cm on the centreline and the two outer strips can include a kerb, a median or the closed end
+of a street. Check an apparent obstruction against actual traffic lanes and the view from a car before altering it.
 
 `CITY_SRC` holds `citygml_2025.zip`, `gml/`, `codelists/` and `osm/{b_roads,b_misc,bound,sights}.json`. Steps, in order
 (`run.ts` runs those of one row side by side; each writes its own messages to `CITY_WORK/log/<step>.txt`):
