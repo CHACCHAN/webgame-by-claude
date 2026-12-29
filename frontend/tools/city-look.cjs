@@ -10,7 +10,8 @@
 // CLOCK=1798099792 fixes the street traffic clock, as in perf-pair.cjs.
 // A view can override CLOCK with `clock` in seconds. `watch` lists walker IDs to locate in that frame.
 // Both require CLOCK. With `framed` every watched walker must be drawn with the chest inside the frame.
-// Still check the picture for occlusion by a wall or another person.
+// With `watchCars` the selected traffic IDs report their positions and headings (rad).
+// Still check the picture for occlusion by a wall, another vehicle or a person.
 // SWIFTSHADER=1 runs Chromium via WebGL 2 and waits for all requested tiles instead of idling for 120 frames. No GPU timings.
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
 const { chromium, executablePath } = require('./browser.cjs');
@@ -84,7 +85,9 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       if (opt.clock !== undefined && (clock === null || !Number.isFinite(opt.clock))) throw Error('Per-view clock needs seconds and CLOCK');
       if (opt.watch !== undefined && (clock === null || !Array.isArray(opt.watch) || !opt.watch.every(Number.isSafeInteger)))
         throw Error('watch needs walker IDs and CLOCK');
-      if (opt.framed && !opt.watch?.length) throw Error('framed needs walker IDs in watch');
+      if (opt.watchCars !== undefined && (clock === null || !Array.isArray(opt.watchCars) || !opt.watchCars.every(Number.isSafeInteger)))
+        throw Error('watchCars needs vehicle IDs and CLOCK');
+      if (opt.framed && !opt.watch?.length && !opt.watchCars?.length) throw Error('framed needs walker or vehicle IDs');
       const started = Date.now();
       const info = await page.evaluate(async ([f, a, o, cost, swift, tick]) => {
         const hold = tick !== null;
@@ -168,10 +171,16 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           out.clock = life.now;
           out.cars = life.traffic?.shown.length ?? 0;
           out.walkers = people?.walkers.shown.filter((w) => w.there > 0.5).length ?? 0;
+          const xyz = v => [v.x, v.y, v.z].map(n => +n.toFixed(3));
+          if (o.watchCars) {
+            out.watchedCars = life.traffic.shown.filter(c => o.watchCars.includes(c.id)).map(c => {
+              const centre = new V(c.x, c.y + c.build.height / 2, c.z).project(g.camera);
+              return { id: c.id, vehicle: c.kind.id, position: xyz(c), heading: +c.heading.toFixed(5), ndc: xyz(centre) };
+            });
+          }
           if (o.watch) {
             out.watched = people.walkers.shown.filter(w => o.watch.includes(w.id)).map(w => {
               const chest = new V(w.x, w.y + 1, w.z).project(g.camera);
-              const xyz = v => [v.x, v.y, v.z].map(n => +n.toFixed(3));
               return { id: w.id, position: xyz(w), speed: +w.speed.toFixed(3), there: +w.there.toFixed(2),
                 drawn: w.drawnAt === people.view.frame, ndc: xyz(chest) };
             });
@@ -190,7 +199,12 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       }, [from, at, opt, COST, software, opt.clock ?? clock]);
       if (software && (info.hour !== tod || info.detail !== ['low', 'medium', 'high', 'ultra'].indexOf(settings.quality)))
         throw Error('Incorrect town preset or hour');
-      if (opt.framed) for (const id of opt.watch) {
+      if (opt.framed) for (const id of opt.watchCars ?? []) {
+        const car = info.watchedCars.find(c => c.id === id);
+        if (!car || !car.ndc.every(n => Math.abs(n) <= 1))
+          throw Error(`${tod}/${label}: vehicle ${id} missed the frame ${JSON.stringify(car)}`);
+      }
+      if (opt.framed) for (const id of opt.watch ?? []) {
         const w = info.watched.find(w => w.id === id);
         if (!w?.drawn || !(w.there > 0.5 && Math.abs(w.ndc[0]) < 1 && Math.abs(w.ndc[1]) < 1 && Math.abs(w.ndc[2]) <= 1))
           throw Error(`${tod}/${label}: walker ${id} missed the frame ${JSON.stringify(w)}`);
