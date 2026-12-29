@@ -1,6 +1,7 @@
 // The third-floor passage between the two government buildings crosses
 // Fureai-dori. In the current survey the two flanking canopies are
 // elevated, but the passage itself closes both carriageways at grade.
+import { keepTreeClearance } from './treeCanopy';
 import { LEVEL, PROP, USE, type Building, type Sheet } from './format';
 
 const RING = [2371, 7371, 3278, 11978, 2531, 12133, 1611, 7521];
@@ -20,6 +21,7 @@ export function raiseTochoLink(s: Sheet) {
   if (b?.build === 2 && b.use === USE.public && b.storeys === 7 &&
       b.base === 412 && b.height === 186 && b.roofs.length === 3 &&
       b.ring.length === RING.length && RING.every((v, i) => b.ring[i] === v)) {
+    keepTreeClearance(b);
     b.build = 3;
     // The road lights at the two western corners keep their feet and
     // heights. Turn their arms along the kerb to clear the curved wall.

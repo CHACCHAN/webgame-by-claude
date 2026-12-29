@@ -6,6 +6,7 @@ import { decodeRoads, decodeSheet, KIND, TILE, PROP, type Building, type Sheet }
 import { Ground, Streets, BUILT } from '../city/people/ground';
 import { withStations } from '../city/stations';
 import { addTochoDeck } from '../city/tochoDeck';
+import { crownWall, keepTreeClearance } from '../city/treeCanopy';
 import { Solids } from '../city/mesh';
 import { isTochoDeck, raiseTochoLink } from '../city/tochoLink';
 
@@ -20,7 +21,10 @@ describe('the covered walkway between the two government buildings', () => {
     expect(link(s).build).toBe(2);
     raiseTochoLink(s);
     raiseTochoLink(s);
+    const oldRing = link(before).ring.slice();
+    keepTreeClearance(link(before));
     link(before).build = 3;
+    expect(crownWall(structuredClone(link(s)))).toEqual(oldRing);
     expect(s.tiles.map(t => t?.buildings)).toEqual(before.tiles.map(t => t?.buildings));
     expect(link(full())).toEqual(link(s));
   });
@@ -78,10 +82,12 @@ describe('the covered walkway between the two government buildings', () => {
     const s = full();
     const tile = (sheet: Sheet) => buildNear(sheet, 7, () => 0.4)!;
     const current = tile(s);
-    link(s).build = 2;
-    const previous = tile(s);
+    const previous = tile(file());
+    expect(current.posts.length).toBe(previous.posts.length);
     expect(current.stops.length).toBe(previous.stops.length - 4 * 6);
     const bytes = (v: ArrayBufferView) => Buffer.from(v.buffer, v.byteOffset, v.byteLength);
+    expect(bytes(current.posts).equals(bytes(previous.posts))).toBe(true);
+    expect(bytes(current.feet).equals(bytes(previous.feet))).toBe(true);
     expect(bytes(current.kinds).equals(bytes(previous.kinds))).toBe(true);
     expect(bytes(current.raise).equals(bytes(previous.raise))).toBe(true);
     expect(current.points).toBe(previous.points);
