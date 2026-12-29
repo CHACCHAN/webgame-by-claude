@@ -71,10 +71,38 @@ function center(near: boolean, mesh: Surface) {
   return [...vents, ...slits, ...frames].map(([u, v, z]) => [u, v, z - offset]);
 }
 
+// Project the structural plane of the east end. Read the X hubs where
+// the fan of triangles meets, and the upper/lower edges of each crossbeam.
+function mitsui(near: boolean, mesh: Surface) {
+  const { hardware } = elevation(mesh, near, 8, 3);
+  const joints = new Map<string, { point: V3; uses: number }>();
+  for (const p of hardware) {
+    if (p[2] <= 0.6) continue;
+    const key = p.map(v => v.toFixed(3)).join(',');
+    const cell = joints.get(key) ?? { point: p, uses: 0 };
+    cell.uses++;
+    joints.set(key, cell);
+  }
+  const hubs = [...joints.values()].filter(c => c.uses === 16).map(c => c.point);
+  assert.equal(hubs.length, 8);
+  const girders = [-1, 1].map(side => {
+    const edges = [...joints.values()].map(c => c.point)
+      .filter(([x, , z]) => side * x > 8 && side * x < 10 && z > 0.70 && z < 0.72)
+      .sort((a, b) => b[1] - a[1]);
+    assert.equal(edges.length, 18);
+    return Array.from({ length: 9 }, (_, k) => middle(edges[2 * k], edges[2 * k + 1]));
+  });
+  return { hubs: hubs.sort((a, b) => b[1] - a[1]), girders };
+}
+
 const far = buildFar(sheet, () => 0.4);
 const visits = {
   near: center(true, buildNear(sheet, 13, () => 0.4)!),
   far: center(false, far),
+  braces: {
+    near: mitsui(true, buildNear(sheet, 8, () => 0.4)!),
+    far: mitsui(false, far),
+  },
 };
 writeFileSync(process.argv[2], JSON.stringify(visits));
-console.log('West windows and vents per view:', visits.near.length);
+console.log('West windows and vents per view:', visits.near.length, 'east braces:', visits.braces.near.hubs.length);

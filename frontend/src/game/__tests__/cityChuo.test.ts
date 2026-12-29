@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildFar, buildNear } from '../city/build';
 import { CENTER, addChuoWall, centerLevel, chuoTower } from '../city/chuo';
+import { MITSUI, mitsuiLevel } from '../city/chuoMitsui';
 import { addPavilionEaves, isChuoPavilion } from '../city/chuoPavilion';
 import { addMasts, mastsOf, redLamps } from '../city/redlamps';
 import { decodeSheet, PER, TILE, type Building, type Sheet } from '../city/format';
@@ -57,9 +58,10 @@ function windowCorners(walls: Buffers, dx = 0, dz = 0) {
 }
 
 describe.skipIf(!existsSync(dir + '/index.json'))('the towers by Higashi-dori', () => {
-  let sheet: Sheet, center: Building;
+  let sheet: Sheet, center: Building, mitsui: Building;
   beforeAll(() => {
     sheet = read('-3_1.bin');
+    mitsui = sheet.tiles[8]!.buildings.find(b => chuoTower(b) === 'mitsui')!;
     center = sheet.tiles[13]!.buildings.find(b => chuoTower(b) === 'center')!;
   });
 
@@ -72,7 +74,7 @@ describe.skipIf(!existsSync(dir + '/index.json'))('the towers by Higashi-dori', 
         if (which) found.push(name + '/' + i + '/' + which);
       }
     }
-    expect(found).toEqual(['-3_1.bin/9/pavilion', '-3_1.bin/13/center']);
+    expect(found).toEqual(['-3_1.bin/8/mitsui', '-3_1.bin/9/pavilion', '-3_1.bin/13/center']);
     expect(chuoTower({ ...center, ring: center.ring.slice(2) })).toBeNull();
     expect(chuoTower({ ...center, roofs: [] })).toBeNull();
   });
@@ -123,7 +125,7 @@ describe.skipIf(!existsSync(dir + '/index.json'))('the towers by Higashi-dori', 
     const { position } = s.buffers().attributes;
     for (const m of towers) {
       expect(m.y0).toBeCloseTo(39.8 + 212.4);
-      const i = signals.indexOf(m.x);
+      const i = signals.indexOf(m.x + (m === towers[0] ? -1.49 : 1.49));
       expect(i).toBeGreaterThanOrEqual(0);
       expect(signals[i + 1]).toBeCloseTo(39.8 + 233.85 + 0.3, 4);
       expect(signals[i + 2]).toBeCloseTo(m.z);
@@ -137,6 +139,51 @@ describe.skipIf(!existsSync(dir + '/index.json'))('the towers by Higashi-dori', 
       expect(low).toBeCloseTo(m.y0, 3);
       expect(high).toBeCloseTo(39.8 + 241.2, 3);
     }
+  });
+
+  it.each([true, false])('has 38 glazed bays and eight exposed X frames on the ends (near=%s)', near => {
+    expect(mitsuiLevel(54)).toBeCloseTo(204.96);
+    for (let i = 0; i < 4; i++) {
+      const { walls, solids, f } = elevation(mitsui, i, near);
+      const wall = measure(walls, f), steel = measure(solids, f);
+      expect(wall.projection).toBeLessThan(0.001);
+      expect(steel.projection).toBeLessThan(0.751);
+      expect(Math.max(wall.atGround, steel.atGround)).toBeLessThan(0.001);
+      const pos = solids.attributes.position.array, joins = new Map<number, number>();
+      for (let j = 0; j < pos.length; j += 3) {
+        const x = pos[j] - f.bx, z = pos[j + 2] - f.bz;
+        if (Math.abs(f.nx * x + f.nz * z - MITSUI.face) > 0.0001) continue;
+        if (Math.abs(f.rx * x + f.rz * z - f.L / 2) > 0.0001) continue;
+        const y = Math.round((pos[j + 1] - f.zero) * 100);
+        joins.set(y, (joins.get(y) ?? 0) + 1);
+      }
+      // Exactly one fan at each junction. No stacked faces where the
+      // two diagonals of the same cross meet.
+      const centres = [...joins.entries()].filter(([, count]) => count === 16).map(([y]) => y);
+      const levels = Array.from({ length: 8 }, (_, k) => Math.round(mitsuiLevel(7 + k * 6) * 100));
+      expect(centres).toEqual(i % 2 === 0 ? [] : levels);
+      const { face, grid } = walls.attributes;
+      let windows = 0;
+      for (let j = 0; j < face.array.length; j += 16) {
+        const floors = face.array[j + 3] & 127;
+        if (floors === 1) continue;
+        expect(grid.array[j + 3]).toBe(pack565('#202430'));
+        windows += (face.array[j + 2] & 511) * floors;
+      }
+      expect(windows).toBe(i % 2 === 0 ? 38 * 54 : 16 * 54 + 13 * 4);
+    }
+  });
+
+  it('places the single red beacon above the white roof enclosure', () => {
+    const [mast] = mastsOf(mitsui), out: number[] = [], s = new Solids();
+    addMasts(s, mitsui);
+    redLamps(mitsui, out);
+    const p = s.buffers().attributes.position.array;
+    let highest = -Infinity;
+    for (let i = 1; i < p.length; i += 3) highest = Math.max(highest, p[i]);
+    expect(highest).toBeCloseTo(mast.y1, 3);
+    expect(out.slice(-4, -1)).toEqual([mast.x, mast.y1 + 0.3, mast.z]);
+    expect(mast.y0 - mitsui.base / 10 - MITSUI.roof).toBeCloseTo(13.58);
   });
 
   it('fills the southeast chamfer between survey roof pieces', () => {

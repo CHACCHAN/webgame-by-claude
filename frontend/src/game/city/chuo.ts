@@ -1,6 +1,7 @@
 // Two surveyed elevations on either side of Higashi-dori. Only the
 // perimeter surfaces are replaced here. Roof steps, signs, street
 // fronts, ground and collision still come from the same survey.
+import { addMitsuiWall } from './chuoMitsui';
 import type { Building } from './format';
 import type { Face, HouseOut, pack565 } from './houses';
 import type { Plane } from './shops';
@@ -10,6 +11,8 @@ import { paint, STUFF } from './mesh';
 
 const center = [12018, -284, 12540, 3747, 12411, 3912, 6308, 4755, 6117, 4606, 5540, 623, 5702, 387, 11801, -460];
 
+const mitsui = [11128, 14390, 5303, 15530, 4428, 11060, 10254, 9920];
+
 function surveyed(b: Building, ring: number[], height: number) {
   // Side numbers and shop cut-outs assume these edges, in this order.
   return b.ring.length === ring.length && b.ring.every((v, i) => v === ring[i]) &&
@@ -18,10 +21,11 @@ function surveyed(b: Building, ring: number[], height: number) {
 
 export function chuoTower(b: Building) {
   if (b.base === 398 && b.height === 1869 && b.storeys === 54 && b.roofs.length === 8 && surveyed(b, center, 2155)) return 'center';
+  if (b.base === 393 && b.height === 2039 && b.storeys === 55 && b.roofs.length === 5 && surveyed(b, mitsui, 2049)) return 'mitsui';
   return null;
 }
 
-interface Side {
+export interface Side {
   out: HouseOut;
   f: Plane;
   side: number;
@@ -53,7 +57,7 @@ const shade = paint('#483d39', STUFF.metal);
 const cap = paint('#887d73', STUFF.concrete);
 const shaft = paint('#252328', STUFF.metal);
 const stone = paint('#7a7169', STUFF.concrete);
-const grout = paint('#463d3c', STUFF.concrete);
+const grout = paint('#72655e', STUFF.concrete);
 const metal = paint('#29262a', STUFF.metal);
 
 export function centerLevel(row: number) {
@@ -132,7 +136,7 @@ function centerWall(s: Side) {
   }
   const n = short ? 12 : 19, margin = (f.L - n * bay) / 2;
   const pc: Face = { front: FRONT.office, seed, bays: 1, storeys: 0, ground: pitch, storey: pitch, has: 0,
-    colour: code('#93857c'), clad: CLAD.slab, gap: 7, age: 2 };
+    colour: code('#8c8077'), clad: CLAD.slab, gap: 7, age: 2 };
   strip(s, 0, margin, first, top, pc, 0, fold);
   strip(s, f.L - margin, f.L, first, top, pc, fold, 0);
   // The outer arrises project over the lobby. A triangular soffit at
@@ -150,7 +154,7 @@ function centerWall(s: Side) {
     pc.seed = seed + i;
     // Butt joints down the arrises. Split the skin at the seal so there
     // is never a second surface in the same plane, even in a distant tile.
-    const seal = 0.025, depth = fold * (1 - 2 * seal / bay);
+    const seal = 0.045, depth = fold * (1 - 2 * seal / bay);
     const a0 = f.p(a + seal, first, depth), b0 = f.p(b - seal, first, depth);
     const a1 = f.p(a + seal, top, depth), b1 = f.p(b - seal, top, depth);
     solids.quad(p, a0, a1, l, grout);
@@ -184,4 +188,5 @@ function centerWall(s: Side) {
 
 export function addChuoWall(kind: NonNullable<ReturnType<typeof chuoTower>>, s: Side) {
   if (kind === 'center') centerWall(s);
+  else addMitsuiWall(s);
 }

@@ -14,6 +14,50 @@ export function centerMasts(b: Building): Mast[] {
   return [{ x: 68.2, z: 21.1, y0, y1 }, { x: 112, z: 15, y0, y1 }];
 }
 
+const axis = 58.25 / Math.hypot(58.25, 11.4), tilt = -11.4 / Math.hypot(58.25, 11.4);
+const at = (u: number, v: number): [number, number] =>
+  [77.83 + axis * u - tilt * v, 127.25 + tilt * u + axis * v];
+const screen = 218.98;
+const enamel = paint('#dedfdd', STUFF.paint), panel = paint('#b2b7b9', STUFF.metal);
+
+export function mitsuiMasts(b: Building): Mast[] {
+  const [x, z] = at(-18.5, 6.4), base = b.base / 10;
+  return [{ x, z, y0: base + screen, y1: base + screen + 2.65 }];
+}
+
+/** The white enclosure of the roof-mounted tuned mass dampers. */
+export function addMitsuiRoof(s: Solids, b: Building) {
+  const e = b.base / 10, top = e + screen, [x, z] = at(0, 0);
+  s.box(x, z, e + 203.8, top, 39.6, 15, axis, tilt, enamel);
+  for (const k of [-1, 1]) {
+    for (let j = 1; j <= 4; j++) {
+      const [x0, z0] = at(0, 7.53 * k), y = top - j * 2.8;
+      s.box(x0, z0, y - 0.055, y + 0.055, 39.6, 0.07, axis, tilt, panel, k === 1 ? 56 : 52);
+    }
+    for (let j = -2; j <= 2; j++) {
+      const [x0, z0] = at(j * 6.6, 7.52 * k);
+      s.box(x0, z0, e + 204, top, 0.09, 0.045, axis, tilt, panel, k === 1 ? 11 : 7);
+    }
+  }
+  for (const m of mitsuiMasts(b)) {
+    s.tube(m.x, m.z, m.y0, m.y1 - 1.2, 0.24, 0.18, 5, white, false);
+    s.tube(m.x, m.z, m.y1 - 1.2, m.y1, 0.18, 0.12, 5, red);
+  }
+}
+
+// A vertical round antenna face, with a shallow conical rear housing.
+function receiver(s: Solids, x: number, y: number, z: number, a: number) {
+  const u = Math.cos(a), v = Math.sin(a), n = s.sides(8);
+  const p = (i: number): V3 => {
+    const b = 2 * Math.PI * i / n;
+    return [x + 1.55 * u + v * 0.52 * Math.cos(b), y + 0.52 * Math.sin(b), z + 1.55 * v - u * 0.52 * Math.cos(b)];
+  };
+  for (let i = 0; i < n; i++) {
+    s.tri(p(i), p(i + 1), [x + 1.55 * u, y, z + 1.55 * v], white);
+    s.tri(p(i + 1), p(i), [x + 0.42 * u, y, z + 0.42 * v], steel);
+  }
+}
+
 export function addCenterRoof(s: Solids, b: Building) {
   const e = b.base / 10;
   // Lift overruns and their dark ventilation grilles.
@@ -36,11 +80,26 @@ export function addCenterRoof(s: Solids, b: Building) {
       if (i < 2) continue;
       const r = 2.25 - i * 0.1;
       s.tube(x, z, hi, hi + 0.23, r, r, 10, colour);
+      if (i !== 4) for (let side = 0; side < 3; side++) {
+        const a = 2 * Math.PI * side / 3 + i * 0.4;
+        receiver(s, x, hi + 1.2, z, a);
+        const u = Math.cos(a), v = Math.sin(a);
+        // Cross stays inside the footprint of both platforms.
+        const at = (d: number, high: number): V3 => [x + u - v * d, hi + high, z + v + u * d];
+        for (const dir of [1, -1]) {
+          const lo = -dir * 0.88, up = -lo;
+          const p = at(lo - 0.085, 0.21), q = at(lo + 0.085, 0.21), r1 = at(up + 0.085, 3.78), t = at(up - 0.085, 3.78);
+          s.quad(p, q, r1, t, colour);
+          s.quad(p, t, r1, q, colour);
+        }
+      }
       // Circular landings viewed from below.
       const p = (a: number): V3 => [x + r * Math.cos(a), hi, z + r * Math.sin(a)];
       const n = s.sides(10), step = 2 * Math.PI / n;
       for (let j = 0; j < n; j++) s.tri([x, hi, z], p(j * step), p((j + 1) * step), colour);
     }
+    receiver(s, x, y1 + 1.7, z, 0.4);
+    receiver(s, x, y1 + 1.7, z, Math.PI + 0.4);
     for (let i = 0; i < 3; i++) {
       const a = Math.PI * (i * 2 / 3 + 0.21), u = Math.cos(a), v = Math.sin(a);
       const at = y1 + 0.23;
