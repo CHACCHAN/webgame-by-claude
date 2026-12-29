@@ -8,7 +8,7 @@ type Control = { X: number; Y: number; Z: number; u: number; v: number };
 type Wall = { bx: number; bz: number; nx: number; nz: number; rx: number; rz: number; zero: number };
 
 export function photoPose(label: string, w: number, h: number, controls: Control[], seed: number[],
-  eye: number, views: View[], maxDrift: number) {
+  eye: number, views: View[], maxDrift: number, clear?: (x: number, z: number) => boolean) {
   const rad = Math.PI / 180;
   function project({ X, Z, Y }: typeof controls[number], [x, z, yaw, pitch, f]: number[]) {
     const a = yaw * rad, b = pitch * rad, d = Math.sin(a) * (X - x) + Math.cos(a) * (Z - z);
@@ -27,7 +27,7 @@ export function photoPose(label: string, w: number, h: number, controls: Control
   // Fit metres, yaw, pitch and the focal length together.
   function fit(marks = controls) {
     const scale = [2, 2, 2, 2, 30];
-    const loss = (p: number[]) => rms(p, marks);
+    const loss = (p: number[]) => clear && !clear(p[0], p[1]) ? Infinity : rms(p, marks);
     const simplex = [seed, ...scale.map((_, i) => seed.map((v, j) => i === j ? v + scale[i] : v))];
     for (let k = 0; k < 480; k++) {
       simplex.sort((a, b) => loss(a) - loss(b));
