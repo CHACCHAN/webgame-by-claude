@@ -1,22 +1,16 @@
 // Southeast of 新宿三丁目. The pleated silver screen wraps both
 // bends. A stone surround and dark display glazing meet it halfway up.
 // Survey, camera fits and cuts below: docs/realism/southeast.
-import type { Building } from './format';
 import { frontRoom, PANE } from './glazing';
 import type { HouseOut } from './houses';
 import { paint, STUFF, type Paint, type Solids } from './mesh';
 import { Plane, glow } from './shops';
 import { HALL, SHOP } from './signs';
+import { southeastEdges } from './southeastLot';
 import { addSoutheastMarker } from './southeastMarker';
 import { raisedLabel } from './yasukuni';
 
-const faces = [1, 2, 3];
-export function southeastFaces(corner: HouseOut['corner'], b: Building): readonly number[] | undefined {
-  const p = b.ring;
-  if (corner?.[0] === -512 && corner[1] === 1024 && b.base === 362 && b.height === 316 &&
-    p.length === 22 && p[2] === 3604 && p[3] === 2935 && p[4] === 4475 && p[5] === 1346 &&
-    p[6] === 5945 && p[7] === 941 && p[8] === 7351 && p[9] === 1745) return faces;
-}
+export { southeastFaces } from './southeastLot';
 
 const flat = (s: Solids, f: Plane, a: number, b: number, lo: number, hi: number, d: number, c: Paint) =>
   s.quad(f.p(a, lo, d), f.p(b, lo, d), f.p(b, hi, d), f.p(a, hi, d), c);
@@ -336,7 +330,7 @@ function retail(o: HouseOut, f: Plane, i: number, turn: Bend) {
 }
 
 export function addSoutheast(o: HouseOut, ring: readonly number[], base: number, near: boolean) {
-  const planes = faces.map((i) => {
+  const planes = southeastEdges.map((i) => {
     const [ax, az, bx, bz] = ring.slice(i * 2, i * 2 + 4);
     return new Plane(ax, az, bx, bz, base, Math.hypot(ax - bx, az - bz));
   });

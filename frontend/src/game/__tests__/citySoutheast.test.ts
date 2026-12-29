@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import { buildNear } from '../city/build';
 import { geometryOf } from '../city/CityStream';
 import { KIND, decodeSheet } from '../city/format';
 import { Heights } from '../city/ground';
@@ -9,6 +10,7 @@ import { Walls, addBuilding, type HouseOut } from '../city/houses';
 import { addSoutheast, southeastFaces } from '../city/southeast';
 import { Solids, Wires } from '../city/mesh';
 import { Relief } from '../city/relief/parts';
+import { Closed } from '../city/people/closed';
 import { GLOW, Plane } from '../city/shops';
 import { HALL, SHOP } from '../city/signs';
 
@@ -74,6 +76,22 @@ describe.skipIf(!existsSync(path))('追分 and the southeast facade of 新宿三
     expect(o.names).toEqual(before.names);
     expect(o.street!.lamps).toEqual(before.street!.lamps);
     expect(o.street!.posts).toEqual(before.street!.posts);
+  });
+
+  it('reserves the two raised marker footprints but keeps the walkable inlay clear', () => {
+    const sh = decodeSheet(gunzipSync(readFileSync(path)));
+    for (const finer of [false, true]) {
+      const data = buildNear(sh, 0, () => .63, { tops: null, key: [0, 1, 0], depths: false, finer })!;
+      const t = { x: corner[0], z: corner[1], data };
+      const blocked = new Closed(() => t, () => 36.77);
+      expect(data.posts.length).toBe(4 * data.feet.length);
+      expect(data.posts.slice(-8)).toEqual(Float32Array.of(50.424, 3.014, .078, .717, 50.125, 3.13, .063, 2.699));
+      expect(data.feet.at(-2)).toBeCloseTo(36.778, 3);
+      expect(data.feet.at(-1)).toBeCloseTo(36.780, 3);
+      expect(blocked.at(t.x + 50.424, t.z + 3.014)).toBe(true);
+      expect(blocked.at(t.x + 50.125, t.z + 3.13)).toBe(true);
+      expect(blocked.at(t.x + 51, t.z + 3.326)).toBe(false);
+    }
   });
 
   it('meets the adjoining folded screens and metal bands on the bisectors of both corners', () => {

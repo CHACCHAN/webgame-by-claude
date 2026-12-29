@@ -75,10 +75,21 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
       names: hash(JSON.stringify(requests)),
       decks: hash(JSON.stringify([near.solid, near.points, near.floors, near.roofs])),
     };
+    // Only the two measured uprights are new. Compare the whole old
+    // prefix in order and check the extra records, including their Y.
+    // This file runs on both source trees, even on the one without the marker.
+    const marker = southeast && name === '-1_2' && k === 0;
+    const tail = marker && near.posts.at(-8) === Math.fround(50.424);
+    if (marker && (tail || previous)) {
+      const points = [[50.424, 3.014, .078, .717], [50.125, 3.13, .063, 2.699]];
+      deepStrictEqual(near.posts.slice(-8), Float32Array.from(points.flat()));
+      deepStrictEqual(near.feet.slice(-2), Float32Array.from(points.map(([x, z]) =>
+        36.76975 - .0099 * (x - 51) - .00842 * (z - 3.326))));
+    }
     for (const key of ['kinds', 'raise', 'stops', 'posts', 'feet', 'things', 'gates', 'towns',
       'nearness', 'lamps'] as const) {
       const a = near[key];
-      if (a) fixed[key] = hash(a);
+      if (a) fixed[key] = hash(tail && (key === 'posts' || key === 'feet') ? a.subarray(0, key === 'posts' ? -8 : -2) : a);
     }
     const department = !shops && name === '-1_1' && k === 12;
     const main = southeast ? name === '-1_2' : southwest ? name !== '-1_1' : department;
