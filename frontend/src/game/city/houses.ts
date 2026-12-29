@@ -18,6 +18,7 @@ import { buried, dress, homely, machineAt, planHome, vending, type Land, type Si
 import { addMasts } from './redlamps';
 import { isCocoon } from './cocoonShape';
 import { addCocoon } from './cocoon';
+import { addChuoWall, chuoTower } from './chuo';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
@@ -543,6 +544,11 @@ export function wallTops(b: Building, P: number[], len: number[], zero: number, 
 /** surveyed roof pieces: each an upright block; its walls only where the piece beside it is lower or there is none */
 function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look, shops: boolean[], sides: Side[], masts: Side['mast'][]) {
   const n = P.length / 2, area = Math.abs(area2(P)) / 2, key = (x: number, z: number) => Math.round(x) * 20011 + Math.round(z);
+  const chuo = l.high ? chuoTower(b) : null;
+  if (chuo) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, len[i]);
+    addChuoWall(chuo, { out, f, side: i, start: starts[i] - zero, near, code: pack565 });
+  }
   const edges = new Map<string, number>();
   const heightAt = (r: { ring: number[]; y: number[] }, i: number) => zero + (r.y.length > 1 ? r.y[i] : r.y[0]) / 10;
   for (const r of b.roofs) for (let i = 0, m = r.ring.length / 2; i < m; i++) {
@@ -586,6 +592,7 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
       // (a big house's upper part without windows carries boards towards the square before it)
       if (near && beside !== undefined && level && !face.storeys && !l.high && L > 14 && y[i] - beside > 5.5 && b.walls[f].gap >= 5) crown(out, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), l, b.walls[f], y[i] - zero, undefined, beside - zero + 0.5);
+      if (chuo && beside === undefined) continue;
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
     if (near && out.relief && level && wide > 40 && b.build !== 3) {
