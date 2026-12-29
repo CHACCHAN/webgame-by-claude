@@ -1,4 +1,4 @@
-// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo] [--views] [--webgl] [--sheets]
+// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho] [--views] [--webgl] [--sheets]
 // Logs live beside review/{before,after,gl2,ref}. Only the game goes on the sheets.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,6 +22,7 @@ const west = {
   ],
 };
 const { views, base, title: heading, stem, folder, names, sheets: plates } =
+  process.argv.includes('--tocho') ? require('./tocho-review.cjs') :
   process.argv.includes('--chuo') ? require('./chuo-review.cjs') :
   process.argv.includes('--cocoon') ? require('./cocoon-review.cjs') : west;
 const short = label => label.slice(stem.length + 1);
@@ -46,7 +47,7 @@ function index(side) {
     for (const line of fs.readFileSync(path.join(root, log), 'utf8').split('\n')) {
       const start = /^the town stands after .* s (webgpu|webgl2)$/.exec(line);
       if (start) backend = start[1];
-      const match = /^(night|dawn|rain) ((?:west|cocoon|chuo)-[a-z0-9]+) (\{.*\})$/.exec(line);
+      const match = /^(night|dawn|rain) ((?:west|cocoon|chuo|tocho)-[a-z0-9]+) (\{.*\})$/.exec(line);
       if (!match) continue;
       const m = JSON.parse(match[3]);
       found.set(match[1] + '-' + match[2] + '-' + m.sha256, { ...m, backend });
