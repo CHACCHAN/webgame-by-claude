@@ -95,7 +95,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. The tile lit from the left, from above and from the front in Blender beside the photographs: reads as broken cast stone in all three. 2. Laid 3 x 3, no seam and no block that catches the eye. 3. Pictures at Kirifuri's finish (flat light), Oboro s 300, 1500 and 2100, at ultra and high, before and after beside a photograph. 4. The normal map's shape and the light ridges in the colour coincide when laid over each other. 5. At 60 m the wall is calm, without glitter.
 - **Seen from**: 3 to 15 m on the hill side; 400 to 900 px wide and up to 480 px high in the frames named; stretches of 22 to 70 m, up to 5.2 m high (slopeWorks.ts), on the touge courses. A similar lattice wall stands beside Shinjuku's Koen-dori (drawn by other code).
 - **Weight**: second
-- **State**: Nobody changes it now. Branch real/walls gave each block its own tone, moss, joints and photographed grain (merged in real/all). No open branch touches surface-textures.cjs or weatheredConcrete.ts against real/all (checked). Start from real/all.
+- **State**: DONE by Opus on 12-30 on the branch opus/walls (docs/PROGRESS.md, last section). The laying itself was wrong: such a wall is a herring-bone of 400 x 250 mm blocks (the catalogue's own drawing), not a lattice of squares. The tile is now 48 blocks, 2.206 x 2.320 m, made by tools/textures/block_wall.py; the numbers in this order's contract no longer hold. Waits for the owner's word before it goes into main.
 
 ### vending-machine
 

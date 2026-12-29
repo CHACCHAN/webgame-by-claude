@@ -94,9 +94,9 @@ wide, brought to which mean colour). All sources CC0 1.0.
 | `creeper` | Poly Haven [Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01), Rob Tuytel | planted ground, banks |
 | `covers`, `masks` | own, drawn by `node tools/surfaces/floors-own.cjs` (no source images) | iron covers with invented patterns, gutter grates; cracks, chewing gum, stains, wear, fallen leaves |
 
-Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (32 split-faced concrete blocks laid on the
-diagonal; the weather on the walls, their weep holes and joints are drawn by `render/weatheredConcrete.ts`, before and
-after in [the courses' sheet](visuals/courses/look-1.jpg)), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
+Our own, drawn in code (no source images): `blockwall_c/n` (`tools/textures/block_wall.py`: 48 concrete blocks with a rough
+face of 400 × 250 mm, laid as a herring-bone after a makers' drawing; how they lie: `render/blockWall.ts`; the weather on the walls, their weep holes and joints are drawn by `render/weatheredConcrete.ts`, before and
+after in [the courses' sheet](visuals/courses/look-1.jpg)); by the same tool as the photo sets `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
 `roadmarks` (the same in wider cells: quality low's roads, the town's streets),
 `terrain/macro.webp` (slow noises), `terrain/wiremesh.webp` (the rockfall fence's net).
 Edwards at quality ultra has two of its own, worked out from numbers alone (no source images; fetched for that course

@@ -584,7 +584,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   the road must carry it), `render/weather.ts` `wetness` (set in `Game.applyTimeOfDay`). Costs ~1–1.8 ms of GPU time
   a frame (scene pass, 1080p–4K); the layer textures are 512 px (medium, 2.6 MB) or 1024 px (high / ultra, 9.5 MB),
   loaded before the title: `ACG=<dir of ambientCG zips> node tools/surface-textures.cjs [photo|own|all]` →
-  `public/textures/terrain/{512,1024}`.
+  `public/textures/terrain/{512,1024}`. (The wall of concrete blocks: `python3 tools/textures/block_wall.py`
+  in `models`; its laying is written twice, there and in `render/blockWall.ts`, and a vitest compares them.)
   Roadside (`render/roadside.ts`, materials in `render/structureMaterials.ts`): positions are `out` (metres outward
   from the barrier line = width/2 + 0.6) and `h` (metres above the road there); a profile is a polyline of (out, h)
   with its visible side on the left of the drawing direction; (right, up, fwd) is left-handed, so a module's
