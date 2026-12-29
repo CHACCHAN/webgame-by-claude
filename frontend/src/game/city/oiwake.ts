@@ -13,8 +13,8 @@ import { raisedLabel } from './yasukuni';
 const panel = paint('#c7c4c1', STUFF.paint), zinc = paint('#8c9094', STUFF.metal);
 const groove = paint('#414045', STUFF.paint), trim = paint('#5d5c61', STUFF.metal);
 const iron = paint('#211d21', STUFF.metal), brass = paint('#af8641', STUFF.metal);
-const red = paint('#df0914', STUFF.board), core = paint('#ff6933', STUFF.board);
-const cool = paint('#466062', STUFF.board), grey = paint('#262b2b', STUFF.glass);
+const red = paint('#ee0411', STUFF.board), core = paint('#ff926a', STUFF.tube);
+const cool = paint('#547072', STUFF.board), grey = paint('#262b2b', STUFF.glass);
 const plaster = paint('#e4e2da', STUFF.paint), nickel = paint('#6c6b70', STUFF.metal);
 
 const lit = (o: HouseOut) => o.street?.tall ?? o.solids;
@@ -40,9 +40,10 @@ export function isCornerStore(corner: HouseOut['corner'], b: Building) {
 // eaves, as the box is seen also from the tall building opposite.
 function vault(s: Solids, f: Plane, near: boolean) {
   const w = f.L, count = near ? 16 : 8;
+  const curve = (u: number) => .82 - Math.max(0, .98 - u, u - w + .65) * .42;
   const skin = (u: number, j: number, lift = 0) => {
     const t = Math.PI * j / count;
-    const rise = .82 - Math.max(0, .98 - u, u - w + .65) * .42;
+    const rise = curve(u);
     return f.p(u, 5.5 - rise + (rise + lift) * Math.sin(t), -1.16 + (1.24 + lift) * Math.cos(t));
   };
   const end = (x: number, dx: number, high: number) => f.p(x, high, dx);
@@ -62,11 +63,28 @@ function vault(s: Solids, f: Plane, near: boolean) {
   const joints = [0, .98, 2.04, w - .65, w];
   for (let j = 1; j < joints.length; j++) {
     const a = joints[j - 1], b = joints[j];
-    for (let i = 0; i < count; i++) {
-      s.quad(skin(a, i), skin(b, i), skin(b, i + 1), skin(a, i + 1), plaster);
+    // Carry the highlight smoothly over the vault. Across each bay the
+    // rise changes linearly, so its derivative gives the sideways tilt.
+    const slope = (curve(b) - curve(a)) / (b - a), first = s.count;
+    for (let i = 0; i <= count; i++) {
+      const t = i * Math.PI / count, ny = 1.24 * Math.sin(t), lean = ny * slope * (1 - Math.sin(t));
+      for (const u of [a, b]) {
+        const out = curve(u) * Math.cos(t), mag = Math.hypot(lean, ny, out);
+        s.vertex(...skin(u, i), (f.rx * lean + f.nx * out) / mag, ny / mag,
+          (f.rz * lean + f.nz * out) / mag, plaster);
+      }
+      if (i) {
+        const k = first + 2 * i;
+        s.index.push3(k - 2, k - 1, k + 1);
+        s.index.push3(k - 2, k + 1, k);
+      }
     }
-    s.quad(end(a, 0, 4.48), end(b, 0, 4.48), skin(b, 0), skin(a, 0), trim);
-    s.quad(end(b, -2.32, 4.48), end(a, -2.32, 4.48), skin(a, count), skin(b, count), trim);
+    s.quad(end(a, 0, 4.48), end(b, 0, 4.48), skin(b, 0), skin(a, 0), panel);
+    s.quad(end(b, -2.32, 4.48), end(a, -2.32, 4.48), skin(a, count), skin(b, count), panel);
+    if (near) {
+      s.quad(f.p(a, 5.454 - curve(a), .094), f.p(b, 5.454 - curve(b), .094),
+        skin(b, 0, .014), skin(a, 0, .014), trim);
+    }
   }
   if (!near) return;
   for (const x of joints) for (let i = 0; i < count; i++) {
@@ -83,23 +101,35 @@ function porthole(o: HouseOut, f: Plane) {
     s.quad(p(i, .337, .042), p(i + 1, .337, .042), p(i + 1, .337, .114), p(i, .337, .114), trim);
     s.quad(p(i, .337, .114), p(i + 1, .337, .114), p(i + 1, .292, .142), p(i, .292, .142), nickel);
     s.quad(p(i, .292, .142), p(i + 1, .292, .142), p(i + 1, .274, .098), p(i, .274, .098), iron);
-    lit(o).tri(f.p(u, y, .098), p(i, .274, .098), p(i + 1, .274, .098), i < 12 ? grey : cool);
   }
+  // The room only reflects in the lower arc of the glass. The top
+  // looks into the dark loft over the counter.
+  const glass = lit(o), first = glass.count;
+  const shade = paint('#172127', STUFF.board), olive = paint('#41442e', STUFF.board);
+  const light = paint('#999c72', STUFF.board), sill = paint('#536259', STUFF.board);
+  glass.vertex(...f.p(u, y, .098), f.nx, 0, f.nz, olive);
+  for (let i = 0; i <= 24; i++) {
+    const rise = Math.sin(i * Math.PI / 12);
+    const hue = rise > .13 ? shade : rise > -.39 ? olive : rise > -.88 ? light : sill;
+    glass.vertex(...p(i, .274, .098), f.nx, 0, f.nz, hue);
+    if (i) glass.index.push3(first, first + i, first + i + 1);
+  }
+  flat(glass, f, 1.916, 2.249, 3.839, 3.881, .117, paint('#c9c9b4', STUFF.board));
 }
 
 // Two short metal letters, drawn stroke by stroke at this scale.
 function inscription(s: Solids, f: Plane) {
   const ink = (u: number, paths: number[][]) => {
     for (const [x, y, a, b] of paths) {
-      const scale = .031, dx = a - x, dy = b - y, width = .015 / Math.hypot(dx, dy);
+      const scale = .023, dx = a - x, dy = b - y, width = .012 / Math.hypot(dx, dy);
       const p = (i: number, j: number, t: number) => f.p(u + i * scale - t * dy * width,
-        2.67 + j * scale + t * dx * width, .119);
+        2.727 + j * scale + t * dx * width, .119);
       s.quad(p(x, y, -1), p(a, b, -1), p(a, b, 1), p(x, y, 1), iron);
     }
   };
-  ink(1.69, [[4, 10, 5, 8], [0, 8, 10, 8], [3.8, 7, .4, 4.6], [6.2, 7, 9.7, 4.6],
+  ink(1.735, [[4, 10, 5, 8], [0, 8, 10, 8], [3.8, 7, .4, 4.6], [6.2, 7, 9.7, 4.6],
     [2.4, 5.4, 5.6, 2], [5, 2.5, 10, .1], [7.5, 5.4, 4.6, 2.2], [5, 2.5, .2, .1]]);
-  ink(2.17, [[.8, 9, 9, 10], [2, 8.6, 3, 7.2], [7.1, 7, 8.6, 8.7], [0, 7, 10, 7],
+  ink(2.211, [[.8, 9, 9, 10], [2, 8.6, 3, 7.2], [7.1, 7, 8.6, 8.7], [0, 7, 10, 7],
     [5, 9.3, 5, 4.6], [4.5, 6.7, .1, 4.4], [5.5, 6.7, 9.9, 4.4],
     [1.6, 4.6, 1.6, 0], [1.6, 4.1, 8.4, 4.1], [8.4, 4.6, 8.4, 0], [1.6, .4, 8.4, .4],
     [1.6, 2.3, 8.4, 2.3], [5, .4, 5, 4.1]]);
@@ -116,9 +146,18 @@ export function addPoliceBox(o: HouseOut, P: readonly number[], len: readonly nu
   f.box(s, 0, w, -.72, 4.48, -2.32, 0, panel, 15);
   vault(s, f, near);
   for (const x of [.53, 3.46]) {
-    f.box(s, x - .087, x + .087, 2.83, 3.27, .038, .123, zinc);
-    f.box(lit(o), x - .069, x + .069, 2.87, 3.23, .111, .232, red);
-    if (near) flat(lit(o), f, x - .026, x + .026, 2.903, 3.197, .261, core);
+    f.box(s, x - .087, x + .087, 2.86, 3.26, .009, .123, zinc);
+    const lens = lit(o);
+    f.box(lens, x - .069, x + .069, 2.876, 3.244, .111, .2, red);
+    if (near) {
+      lens.tube(f.x(x, .192), f.z(x, .192), zero + 2.88, zero + 3.24, .068, .068, 14, red);
+      // Round ends to the hot strip behind the pressed glass.
+      const p = (i: number, a: number, b: number) => {
+        const t = i * Math.PI / 6;
+        return f.p(x + a * Math.cos(t), 3.06 + b * Math.sin(t), .265);
+      };
+      for (let i = 0; i < 12; i++) lens.tri(f.p(x, 3.06, .265), p(i, .035, .142), p(i + 1, .035, .142), core);
+    }
   }
   if (!near) {
     flat(s, f, .41, 3.59, .84, 2.15, .05, grey);
@@ -180,12 +219,13 @@ function pane(o: HouseOut, f: Plane, a: number, b: number, y0: number, y1: numbe
   glow(o.glows, f, u, w / 2, y0 + h / 2, d + .044, rgb, .244 * w * h * light, h / 2, 1.19 * light, 0);
 }
 
-const china = paint('#dbd8d1', STUFF.paint), stone = paint('#c6beb0', STUFF.stone);
+const china = paint('#eeece6', STUFF.paint), stone = paint('#c6beb0', STUFF.stone);
 const dyed = paint('#684c39', STUFF.metal), bronze = paint('#8a6c51', STUFF.metal);
-const vein = paint('#a6a39e', STUFF.paint), ink = paint('#292228', STUFF.paint);
-const unlit = paint('#151621', STUFF.board), dining = paint('#473724', STUFF.board);
-const linen = paint('#9c784d', STUFF.board), honey = paint('#644a2c', STUFF.board);
-const candle = paint('#e9be80', STUFF.board), wire = paint('#393336', STUFF.metal);
+const vein = paint('#c2bfb8', STUFF.paint), ink = paint('#292228', STUFF.paint);
+const unlit = paint('#0f0f12', STUFF.glass), dining = paint('#3d3224', STUFF.board);
+const linen = paint('#a68f60', STUFF.board), honey = paint('#795f40', STUFF.board);
+const gilt = paint('#695631', STUFF.board), foil = paint('#907b50', STUFF.board);
+const candle = paint('#f7f2e8', STUFF.board), wire = paint('#393336', STUFF.metal);
 
 function band(s: Solids, f: Plane, a: number, b: number, y: number) {
   f.box(s, a, b, y - .15, y + .15, .079, .179, nickel, 56);
@@ -198,11 +238,13 @@ function strip(o: HouseOut, f: Plane, a: number, b: number, y0: number, y1: numb
   const s = o.solids, n = Math.max(2, Math.round((b - a) / 1.72)), w = (b - a) / n;
   f.box(s, a, b, y0, y1, .075, .148, iron);
   for (let i = 0; i < n; i++) {
-    const x = a + i * w, y = (i + seed) % 6;
-    flat(lit(o), f, x + .049, x + w - .048, y0 + .08, y1 - .08, .177, y === 1 || y === 4 ? dining : unlit);
-    if (y === 1 || y === 4) {
+    const x = a + i * w, y = (i * 3 + seed * 7 + i * seed) % 13;
+    flat(lit(o), f, x + .049, x + w - .048, y0 + .08, y1 - .08, .177, y === 1 || y === 4 || y === 9 ? dining : unlit);
+    if (y === 1 || y === 4 || y === 9) {
       flat(lit(o), f, x + .09, x + w - .09, y1 - .32, y1 - .15, .204, honey);
       flat(lit(o), f, x + .31, x + .56, y1 - .246, y1 - .15, .233, linen);
+      flat(s, f, x + .1, x + w - .1, y0 + .11, y0 + .386, .211, ink);
+      flat(s, f, x + w * .52, x + w * .54, y0 + .17, y1 - .11, .225, zinc);
     }
   }
   for (const y of [y0, y1]) f.box(s, a, b, y - .069, y + .061, .091, .229, trim, 56);
@@ -213,7 +255,7 @@ function strip(o: HouseOut, f: Plane, a: number, b: number, y0: number, y1: numb
 function cladding(o: HouseOut, f: Plane, side: number, near: boolean) {
   const s = o.solids, w = f.L;
   const a = side === 2 ? 0 : -.088, b = side === 0 ? w : w + .088;
-  f.box(s, a, b, -1.2, 35.37, -.41, .092, china, 31);
+  f.box(s, a, b, -1.2, 34.84, -.41, .092, china, 31);
   const lines = [12.53, 16.63, 20.46, 24.36, 28.1, 32.56];
   if (!near) {
     for (const y of lines) flat(s, f, a, b, y - .13, y + .13, .136, trim);
@@ -231,11 +273,11 @@ function cladding(o: HouseOut, f: Plane, side: number, near: boolean) {
     const n = Math.max(1, Math.round((hi - lo) / 1.57));
     for (let j = 0; j < n; j++) {
       const y = lo + (hi - lo) * j / n, y1 = lo + (hi - lo) * (j + 1) / n;
-      if (j) flat(s, f, a, b, y - .013, y + .013, .119, vein);
+      if (j) flat(s, f, a, b, y - .019, y + .019, .136, vein);
       for (let x = pitch * ((j + i) % 3 + 1) / 3; x < w - .1; x += pitch) {
         if (side === 1 && x > 2 && x < 11.32 && y >= 16.63 && y1 <= 28.1) continue;
         if (side === 0 && x > 5.79 && x < 14.58 && y >= 16.63 && y1 <= 28.1) continue;
-        flat(s, f, x - .013, x + .013, y, y1, .119, vein);
+        flat(s, f, x - .019, x + .019, y + .019, y1 - .019, .136, vein);
       }
     }
   }
@@ -249,9 +291,9 @@ function cladding(o: HouseOut, f: Plane, side: number, near: boolean) {
       if (side === 2) strip(o, f, w - 3.41, w - .63, lo + .52, hi - .99, i + 3);
     }
   } else {
-    raisedLabel(o, f, 'VALMIE', w * .73, 4.23, 33.57, .578, .178, ink);
+    raisedLabel(o, f, 'GLEAM', w * .77, 3.76, 33.14, .754, .167, ink, .36, .71);
   }
-  f.box(s, a, b, 35.33, 35.45, -.74, .19, panel, 59);
+  f.box(s, a, b, 34.81, 34.91, -.74, .19, panel, 59);
 }
 
 // The panels carry the shop's own collection. Four corner colours on
@@ -266,13 +308,14 @@ function shade(s: Solids, f: Plane, left: number, right: number, lo: number, hi:
   s.index.push3(i, i + 2, i + 3);
 }
 
-const card = paint('#735d53', STUFF.board), silk = paint('#927e6d', STUFF.board);
+const card = paint('#806e65', STUFF.board), silk = paint('#978473', STUFF.board);
 const sky = paint('#677186', STUFF.board), night = paint('#323147', STUFF.board);
-const hide = paint('#762527', STUFF.board), berry = paint('#a8312d', STUFF.board);
+const hide = paint('#681823', STUFF.board), berry = paint('#9e3135', STUFF.board);
 const seam = paint('#40191c', STUFF.board), garnet = paint('#3c1719', STUFF.board);
 const pale = paint('#c99457', STUFF.board), dark = paint('#2f2026', STUFF.board);
-const labelInk = paint('#251a20', STUFF.board), reflected = paint('#633d23', STUFF.board);
-const powder = paint('#b59274', STUFF.board), hem = paint('#654633', STUFF.board);
+const labelInk = paint('#251a20', STUFF.board), reflected = paint('#8c7145', STUFF.board);
+const powder = paint('#ae8a64', STUFF.board), hem = paint('#654633', STUFF.board);
+const shine = paint('#dcb787', STUFF.board), redLight = paint('#c25c51', STUFF.board);
 
 function silkPrint(o: HouseOut, f: Plane, corner: boolean, near: boolean) {
   const a = corner ? 1.81 : 5.63, b = corner ? 11.4 : 14.78, x = (a + b) / 2;
@@ -285,13 +328,24 @@ function silkPrint(o: HouseOut, f: Plane, corner: boolean, near: boolean) {
   // lighting on the two panels. The fillet and turnlock have their own
   // height. Its handle follows the rise of the upper edge.
   const p = (u: number, y: number, d: number) => f.p(x + u, 19.88 + y + u * (corner ? .165 : -.257), .37 + d);
-  const face = corner ? hide : powder, edge = corner ? garnet : hem;
+  const face = corner ? hide : powder, edge = corner ? garnet : hem, lip = corner ? berry : pale;
+  const highlight = corner ? redLight : shine;
+  const fold = (a: number, b: number, lo: number, hi: number, d: number, bottom: Paint, top: Paint) => {
+    const k = s.count;
+    for (const [u, y] of [[-a, lo], [a, lo], [b, hi], [-b, hi]]) {
+      s.vertex(...p(u, y, d), f.nx, 0, f.nz, y === hi ? top : bottom);
+    }
+    s.index.push3(k, k + 1, k + 2);
+    s.index.push3(k, k + 2, k + 3);
+  };
   s.quad(p(-3.4, -.5, 0), p(3.6, -.35, 0), p(2.58, 3.74, 0), p(-2.9, 3.78, 0), corner ? hem : night);
-  s.quad(p(-3, 0, .034), p(3, 0, .034), p(2.42, 3.59, .034), p(-2.45, 3.59, .034), face);
+  fold(3, 2.79, 0, 1.31, .034, lip, face);
+  fold(2.79, 2.44, 1.31, 3.59, .034, face, edge);
   s.quad(p(-3.04, -.09, .07), p(3.02, -.09, .07), p(2.99, .18, .07), p(-2.99, .18, .07), edge);
   const q = (u: number, y: number) => p(u, y, .105);
-  s.quad(q(-2.69, 2.07), q(2.72, 2.07), q(2.5, 3.75), q(-2.5, 3.75), corner ? berry : pale);
-  s.tri(q(-2.69, 2.07), q(0, 1.6), q(2.72, 2.07), corner ? berry : pale);
+  fold(2.69, 2.52, 2.07, 3.6, .105, lip, highlight);
+  fold(2.52, 2.5, 3.6, 3.75, .105, highlight, lip);
+  s.tri(q(-2.69, 2.07), q(0, 1.6), q(2.69, 2.07), lip);
   const count = near ? 24 : 12;
   for (let i = 0; i < count; i++) {
     const at = (j: number, r: number, d: number) => {
@@ -305,14 +359,26 @@ function silkPrint(o: HouseOut, f: Plane, corner: boolean, near: boolean) {
   for (const side of [-1, 1]) {
     const a = side * 1.74;
     s.quad(p(a - .21, 3.14, .15), p(a + .21, 3.14, .15), p(a + .22, 3.92, .15), p(a - .22, 3.92, .15), pale);
+    // Light on the piping around the gusset and the seam at the flap.
     const u = 2.69 * side;
+    const line = (a: number, b: number, lo: number, hi: number, tint: Paint) => {
+      s.quad(p(a * side - .036, lo, .128), p(a * side + .036, lo, .128),
+        p(b * side + .036, hi, .128), p(b * side - .036, hi, .128), tint);
+    };
+    line(2.87, 2.58, .26, 2.09, side === 1 ? lip : edge);
+    line(2.55, 2.39, 2.17, 3.62, side === 1 ? highlight : face);
+    for (let j = 0; j < 7; j++) {
+      const a = side * (.68 + j * .26), y = 1.72 + Math.abs(a) * .17;
+      s.quad(p(a - .083, y, .158), p(a + .083, y, .158),
+        p(a + .083, y + .035, .158), p(a - .083, y + .035, .158), highlight);
+    }
     if (side > 0) s.quad(p(0, 1.43, .15), p(u, 1.9, .15), p(u, 2.05, .15), p(0, 1.59, .15), seam);
     else s.quad(p(u, 1.9, .15), p(0, 1.43, .15), p(0, 1.59, .15), p(u, 2.05, .15), seam);
   }
-  for (const [dx, dy, d, c] of [[.61, .38, .17, dark], [.48, .31, .21, pale], [.2, .127, .24, reflected]] as const) {
+  for (const [dx, dy, d, c] of [[.61, .38, .17, dark], [.48, .31, .21, pale], [.371, .209, .24, shine], [.199, .127, .265, hem]] as const) {
     s.quad(p(-dx, 1.72 - dy, d), p(dx, 1.72 - dy, d), p(dx, 1.72 + dy, d), p(-dx, 1.72 + dy, d), c);
   }
-  raisedLabel(o, f, 'VALMIE', x + .87, 5.27, lo + .71, .64, .347, labelInk);
+  if (corner) raisedLabel(o, f, 'VALMIE', x + 1.78, 3.59, lo + .686, .691, .347, labelInk, .21, .72);
   for (let i = 0; i < 5; i++) {
     const u = a + (b - a) * (i + .5) / 5;
     f.box(o.solids, u - .06, u + .06, 28.31, 28.43, .18, .9, wire);
@@ -351,14 +417,14 @@ function shop(o: HouseOut, f: Plane, side: number, near: boolean) {
       f.box(s, u - .027, u + .027, 1.17, 2.09, .141, .348, brass);
     }
     shade(lit(o), f, start, end, 4.93, 8.106, .156, j % 2 ? honey : reflected, linen);
-    const fins = Math.ceil(w / .155);
+    const fins = Math.ceil(w / .137);
     for (let i = 1; i < fins; i++) {
       const x = start + i * w / fins;
-      flat(s, f, x - .023, x + .023, 4.93, 8.106, .203, bronze);
+      shade(lit(o), f, x - .019, x + .019, 4.93, 8.106, .203, gilt, foil);
     }
     flat(lit(o), f, l + .54, l + 1.08, 7.75, 7.86, .179, candle);
-    if (door || (side === 0 && j === 3)) {
-      raisedLabel(o, f, 'VALMIE', (l + r) / 2, 2.99, 4.43, .339, .315, candle);
+    if ((side === 1 && j === 0) || (side === 0 && j === 2)) {
+      raisedLabel(o, f, 'VALMIE', (l + r) / 2, 2.37, 4.43, .367, .315, candle, .26, .85);
     }
   }
   for (let j = 0; j <= n; j++) {
@@ -366,7 +432,7 @@ function shop(o: HouseOut, f: Plane, side: number, near: boolean) {
     f.box(s, u - .122, u + .122, -.46, 3.995, .061, .27, bronze);
     f.box(s, u - .053, u + .053, 4.878, 8.1, .091, .23, wire);
   }
-  if (side !== 2) raisedLabel(o, f, 'VALMIE', a + (b - a) * .31, 5.36, 8.804, .56, .294, ink);
+  if (side === 1) raisedLabel(o, f, 'VALMIE', 3.784, 4.19, 8.804, .654, .294, ink, .29, .8);
 }
 
 // The lift and the narrow panel of tenants at each end are in the

@@ -8,6 +8,7 @@ import { Heights } from '../city/ground';
 import { Walls, addBuilding, type HouseOut } from '../city/houses';
 import { STUFF, Solids, Wires } from '../city/mesh';
 import { addCornerStore, isCornerStore, isPoliceBox } from '../city/oiwake';
+import { PART, PUT, Relief } from '../city/relief/parts';
 import { GLOW, Plane } from '../city/shops';
 import { HALL, SHOP } from '../city/signs';
 
@@ -15,14 +16,15 @@ const pack = 'public/city/shinjuku/-1_1.bin';
 const sheet = () => decodeSheet(gunzipSync(readFileSync(pack)));
 const corner = [-512, 896] as const;
 
-function make(i: 0 | 6, near = true, original = false) {
+function make(i: 0 | 6, near = true, original = false, complete = false) {
   const sh = sheet(), b = sh.tiles[12]!.buildings[i], P = b.ring.map((v) => v / 100);
   const walls = new Walls(), solids = new Solids(), low = new Solids(), tall = new Solids(), wires = new Wires();
   const o: HouseOut = {
     walls, solids, low, glows: [], stops: [], names: new Map(), corner: original ? undefined : corner,
     street: near ? { tall, low, wires, faces: walls, boards: { guides: [], plates: [] }, lamps: [], posts: [] } : undefined,
   };
-  if (i === 6) {
+  if (i === 6 || complete) {
+    if (complete) o.relief = new Relief();
     addBuilding(o, b, new Heights(sh, 0, 3), .63, near ? { kind: () => KIND.pavement, y: () => 36.59 } : null);
   } else addCornerStore(o, P, b.base / 10, near);
   const planes = b.walls.map((_, i) => {
@@ -153,6 +155,27 @@ describe.skipIf(!existsSync(pack))('追分交番 and the folded corner of the sh
     }
   });
 
+  it('keeps the procedural air conditioners off the glazing and the two posters', () => {
+    function coolers(original: boolean) {
+      const { planes, o } = make(0, true, original, true);
+      const parts = o.relief!.finish().relief;
+      const position = new Float32Array(parts.buffer);
+      let count = 0;
+      for (let i = 0; i < parts.length; i += PUT) {
+        const kind = parts[i + 3] & 255;
+        if (kind !== PART.ac && kind !== PART.ac2) continue;
+        const x = position[i], z = position[i + 2];
+        if (planes.slice(0, 3).some((f) => {
+          const u = (x - f.bx) * f.rx + (z - f.bz) * f.rz;
+          return u >= 0 && u <= f.L && Math.abs((x - f.bx) * f.nx + (z - f.bz) * f.nz) < .6;
+        })) count++;
+      }
+      return count;
+    }
+    expect(coolers(true)).toBeGreaterThan(0);
+    expect(coolers(false)).toBe(0);
+  });
+
   it('omits all rooms and small lettering at a distance and stays in the shared buffers', () => {
     for (const near of [true, false]) {
       let triangles = 0;
@@ -165,6 +188,7 @@ describe.skipIf(!existsSync(pack))('追分交番 and the folded corner of the sh
         for (const q of [walls, solids, low, tall]) {
           const b = q.buffers(), p = b.attributes.position.array;
           expect(p.every(Number.isFinite)).toBe(true);
+          expect(p.every((v, j) => j % 3 !== 1 || (v > 34.9 && v < (i === 0 ? 71.12 : 42.04)))).toBe(true);
           expect(b.index.every((k) => 3 * k < p.length)).toBe(true);
           triangles += b.index.length / 3;
         }

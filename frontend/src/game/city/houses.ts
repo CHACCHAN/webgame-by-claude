@@ -515,8 +515,9 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   // through the added glass and advertising panels.
   // At the chamfered exchange the same side list also reserves the
   // paving by a service door. Leave it and mount the glass farther out.
-  if (lot && lot.front !== 'exchange' && !plan) for (let i = sides.length - 1; i >= 0; i--) {
-    if (lot.faces.some((j) => sides[i].w === b.walls[j])) sides.splice(i, 1);
+  const covered = cornerStore ? [0, 1, 2] : lot && lot.front !== 'exchange' ? lot.faces : null;
+  if (covered && !plan) for (let i = sides.length - 1; i >= 0; i--) {
+    if (covered.some((j) => sides[i].w === b.walls[j])) sides.splice(i, 1);
   }
   if (!over && relief) {
     relieve({ ...out, relief, hooks: out.hooks ?? [], ties: out.ties ?? [] }, b, l, sides, plan, near, pitches.length ? { eave: -0.15, long: (f) => pitches.some((g) => {

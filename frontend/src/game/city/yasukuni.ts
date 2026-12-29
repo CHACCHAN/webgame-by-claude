@@ -106,14 +106,14 @@ const words: Record<string, Letter> = {
 // Also used by the shop at the 追分 police box.
 export { label as raisedLabel };
 function label(o: HouseOut, f: Plane, text: string, centre: number, width: number, mid: number, height: number,
-  depth: number, colour: Paint) {
-  const bay = width / text.length, wire = Math.min(height * .097, bay * .095) * (text === '質' ? .4 : 1);
+  depth: number, colour: Paint, depthScale = 1, weight = 1) {
+  const bay = width / text.length, wire = Math.min(height * .097, bay * .095) * (text === '質' ? .4 : weight);
   for (let i = 0; i < text.length; i++) {
     const x0 = centre + bay * (i - text.length / 2);
     const letter = words[text[i]];
     for (const [j, path] of letter.entries()) {
       const w = path.length === 4 && Math.abs(path[1] - path[3]) < 15 && Math.abs(path[0] - path[2]) < 10 ? wire * .56 : wire;
-      const rise = depth + .175 + .025 * j;
+      const rise = depth + depthScale * (.175 + .025 * j);
       for (let k = 2; k < path.length; k += 2) {
         const x = x0 + bay * path[k - 2] / 100, y = mid + height * (path[k - 1] - 50) / 100;
         const dx = (path[k] - path[k - 2]) * bay / 100, dy = (path[k + 1] - path[k - 1]) * height / 100;
