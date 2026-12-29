@@ -78,6 +78,44 @@ def smooth(base, dark, lichen, moss='#55633a'):
     return height, colour
 
 
+def lichened(base, dark, lichen, moss='#4d5834', metres=2.0, girth=1.3, hoary=0.5):
+    """
+    the thin grey bark of beech, hornbeam and maple as it is on photographs of old woods: rain runs down it in dark streaks, crusts of
+    lichen a finger to a hand wide lie on it in crowds with firm edges, more on some sides than on others, dark bands and short
+    lenticels go round it. `metres` along the stem and `girth` round it are what the picture covers: every grain has its true size.
+    `hoary`: how much of it the lichen has.
+    """
+
+    def grain(rng, shape, around, along):
+        # (millimetres round the stem and along it)
+        return _blobs(rng, shape[0], shape[1], around / 1000 / girth * shape[0], along / 1000 / metres * shape[1])
+
+    def height(rng, h, w):
+        fine = grain(rng, (h, w), 5, 4)
+        fold = grain(rng, (h, w), 60, 9)
+        lent = _dashes(rng, h, w, int(90 * girth * metres), (0.008 / girth * h, 0.022 / girth * h), (1.0, 1.7))
+        return np.clip(0.55 + fold * 0.05 + fine * 0.035 + lent * 0.16, 0, 1)
+
+    def colour(rng, hgt):
+        b, d, li, m = srgb(base), srgb(dark), srgb(lichen), srgb(moss)
+        s = hgt.shape
+        run = grain(rng, s, 28, 260) * 0.6 + grain(rng, s, 90, 420) * 0.6
+        band = np.clip(grain(rng, s, 170, 22) - 1.3, 0, 1)
+        c = _mix(b, d, np.clip(run * 0.42 + 0.4 + band * 0.45, 0, 1)[..., None])
+        # the crusts: where many are, the big ones have grown together
+        crowd = grain(rng, s, 130, 200) * 0.75 + grain(rng, s, 1000, 900) * 0.4
+        edge = 1.5 - 1.1 * hoary - 0.55 * crowd
+        big, small = grain(rng, s, 20, 17), grain(rng, s, 8, 7)
+        crust = np.maximum(np.clip((big * 0.8 + small * 0.45 - edge) * 4, 0, 1), np.clip((small - edge - 0.7) * 3, 0, 1) * 0.8)
+        tone = 0.82 + 0.13 * grain(rng, s, 40, 40) + 0.05 * grain(rng, s, 4, 4)
+        c = _mix(c, li * np.clip(tone, 0.5, 1.15)[..., None], (crust * 0.8)[..., None])
+        green = np.clip((grain(rng, s, 80, 160) + small * 0.3 - 0.9) * 1.5, 0, 1)
+        c = _mix(c, m, (green * 0.36)[..., None])
+        return c * (0.8 + 0.35 * np.clip(hgt, 0, 1))[..., None]
+
+    return height, colour
+
+
 def birch(white='#d6d2c6', black='#1c1917', cream='#b9ae98'):
     """white paper bark with dark lenticels across the trunk and black, cracked patches"""
 

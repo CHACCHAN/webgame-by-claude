@@ -17,7 +17,7 @@ import numpy as np  # noqa: E402
 
 import nature_kit as K  # noqa: E402
 import timber  # noqa: E402
-from barks import smooth  # noqa: E402
+from barks import lichened  # noqa: E402
 from twigs import Twig, bunch, srgb  # noqa: E402
 
 GREEN, LIGHT, WOOD = srgb('#35561c'), srgb('#5a7f2c'), srgb('#4a4136')
@@ -86,7 +86,7 @@ RECIPE = {
     'canopy': dict(cell=0.24, soft=0.5, fill=0.36), 'inner_dark': 0.2, 'volume_normal': 0.72,
 }
 
-BARK = smooth('#6d6759', '#494439', '#a19e8c')
+BARK = lichened('#6b665b', '#3d3930', '#a3a296', metres=1.0, girth=0.6, hoary=0.42)
 
 SPECIES = dict(id='zoki', seed=57, variants=4, recipe=RECIPE, twigs={'twig0': twig(15, 0.6, 0.18, 0.026), 'twig1': twig(10, 0.6, 0.16, 0.028)}, twig_ao=0.07, alpha_gain=1.25,
                bark_height=BARK[0], bark_colour=BARK[1], bark_relief=1.3, impostor=(192, 224))
