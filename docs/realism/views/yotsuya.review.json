@@ -28,7 +28,7 @@
   },
   "sheets": {
     "yotsuya": ["dawn-signal","dawn-divide","dawn-slip","night-divide"],
-    "yotsuya-front": ["dawn-fork","dawn-west","dawn-north","night-blade"],
+    "yotsuya-front": ["dawn-fork","dawn-west","dawn-street","night-blade"],
     "yotsuya-detail": ["dawn-entrance","night-garage","dawn-back","night-atrium"]
   }
 }
