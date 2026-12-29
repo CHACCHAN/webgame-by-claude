@@ -7,7 +7,7 @@ import { geometryOf } from '../city/CityStream';
 import { decodeRoads, decodeSheet, KIND, LEVEL, PROP } from '../city/format';
 import { Heights, tileOf, triangulate, upAt } from '../city/ground';
 import { addGyoenGate } from '../city/gyoen';
-import { gateAt, gateCorners, gateParts, gyoenCentre, gyoenWays } from '../city/gyoenLot';
+import { gateAt, gateCorners, gateParts, gyoenCentre, gyoenRuns, gyoenWays } from '../city/gyoenLot';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { Solids } from '../city/mesh';
 import { decodeParks, GREENS, layWays, tread, withParks } from '../city/parks';
@@ -79,10 +79,27 @@ describe('新宿御苑, the Shinjuku Gate and visitor centre', () => {
     const control = model();
     addGyoenGate(control, lot, ground, true);
     expect(control.stops).toHaveLength(10 * 4 * 6);
+    // All pieces, including the hinge tubes, must use the local altitude.
+    const pos = control.solids.buffers().attributes.position.array;
+    let bottom = Infinity;
+    for (let k = 1; k < pos.length; k += 3) bottom = Math.min(bottom, pos[k]);
+    expect(bottom).toBeCloseTo(ground(ox, oz) - .45, 4);
+    const geometry = geometryOf(control.solids.buffers(), new THREE.Vector3()), material = new THREE.MeshBasicMaterial();
+    try {
+      const mesh = new THREE.Mesh(geometry, material);
+      for (const u of [-8, -5.1, -2.85, 2.85, 5.1, 8]) for (const side of [-1, 1]) {
+        const [x, z] = gateAt(u, side), [cx, cz] = gateAt(u, 0);
+        const ray = new THREE.Raycaster(new THREE.Vector3(x, ground(ox, oz) + .53, z), new THREE.Vector3(cx - x, 0, cz - z).normalize(), 0, 1);
+        expect(ray.intersectObject(mesh)[0]?.distance).toBeCloseTo(Math.abs(u) === 8 ? .8 : .53, 2);
+      }
+    } finally {
+      geometry.dispose(), material.dispose();
+    }
     for (const part of gate) {
       expect(Math.abs(part.u) - part.width / 2).toBeGreaterThan(way.wide / 200);
       for (const [x, z] of gateCorners(part)) {
-        expect(Math.abs(ground(x, z) - ground(ox, oz))).toBeLessThan(.045);
+        // Only the west return reaches the rising ground at the old wall.
+        expect(Math.abs(ground(x, z) - ground(ox, oz))).toBeLessThan(part.kind === 'wing' && x < .3 ? .07 : .045);
         expect(x).toBeGreaterThan(0);
         expect(z).toBeLessThan(128);
       }
@@ -96,6 +113,25 @@ describe('新宿御苑, the Shinjuku Gate and visitor centre', () => {
     for (let i = -8; i <= 8; i++) for (const u of [-1.38, 0, 1.38]) {
       const [x, z] = gateAt(u, i / 2);
       expect(blocked.at(t.x + x, t.z + z)).toBe(false);
+    }
+  });
+
+  it('meets the old wall on the west and both walking systems recognise the east hedge', () => {
+    const sh = current(), lot = sh.tiles[6]!, others = sh.tiles[5]!;
+    expect(gyoenRuns(-384, 1152, others)).toBe(others.runs);
+    const runs = gyoenRuns(...corner, lot);
+    expect(runs).toHaveLength(lot.runs.length + 1);
+    const wall = lot.runs.find((r) => r.pts.at(-2) === 0 && r.pts.at(-1) === 11551)!;
+    const wing = gateParts(...corner, lot)!.find((p) => p.kind === 'wing' && p.u > 0)!;
+    expect(Math.min(...gateCorners(wing).map(([x, z]) => Math.hypot(x, z - wall.pts.at(-1)! / 100)))).toBeLessThan(.13);
+    const walk = new Ground(-1, 2, (i, j) => i === -1 && j === 2 ? sh : null, new Streets(decodeRoads(read('roads'))));
+    const data = buildNear(sh, 6, () => .3, undefined, undefined, true, true)!;
+    const t = { x: corner[0], z: corner[1], data }, closed = new Closed(() => t, () => 36);
+    const hedge = runs.at(-1)!.pts;
+    for (let i = 2; i < hedge.length; i += 2) {
+      const x = t.x + (hedge[i - 2] + hedge[i]) / 200, z = t.z + (hedge[i - 1] + hedge[i + 1]) / 200;
+      expect(walk.clear(x - walk.x0, z - walk.z0)).toBeLessThan(-.29);
+      expect(closed.at(x, z)).toBe(true);
     }
   });
 
@@ -124,10 +160,14 @@ describe('新宿御苑, the Shinjuku Gate and visitor centre', () => {
       let count = 0;
       layWays({ lay: (_p: number[], uv: number[], _kind: number, _mark: number, _shade: number, lift: number) => {
         if (lift < .8) return;
+        expect(Math.floor(uv[3] * 4)).toBe(0);
         offsets.add(lift);
         directions.add(uv.join());
         count++;
       } } as never, tile!);
+      layWays({ lay: (_p: number[], uv: number[], _kind: number, _mark: number, _shade: number, lift: number) => {
+        if (lift >= .8) expect(Math.floor(uv[3] * 8)).toBe(7);
+      } } as never, tile!, true);
       expect(count).toBeGreaterThan(3);
       if (k !== 6) continue;
       const o = model(), layer = new Layer(triangulate(tile!, h), (x, z) => upAt(h, x, z));

@@ -7,7 +7,7 @@
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, USE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
 import { CLOSED } from '../traffic/fleet';
 import { oiwakePosts } from '../southeastLot';
-import { gateCorners, gateParts } from '../gyoenLot';
+import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
@@ -301,7 +301,7 @@ export class Ground {
   }
   /** What stands on a tile. */
   private stand(t: Tile, X: number, Z: number, signs: number[], stops: number[], bars: number[]) {
-    for (const r of t.runs) {
+    for (const r of gyoenRuns(this.x0 + X, this.z0 + Z, t)) {
       if (r.level !== LEVEL.ground || r.t === RUN.wires) continue;
       const hedge = r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2), wide = r.t === RUN.hedge ? Math.max(0.4, r.p / 10 - 0.1) / 2 + 0.05 : hedge ? 0.3 : r.t === RUN.guard ? 0.06 : 0.09;
       for (let i = 0; i + 3 < r.pts.length; i += 2) this.put(r.t === RUN.guard ? BODY.rail : r.t === RUN.hedge ? BODY.hedge : BODY.fence, X + r.pts[i] / 100, Z + r.pts[i + 1] / 100, X + r.pts[i + 2] / 100, Z + r.pts[i + 3] / 100, wide);

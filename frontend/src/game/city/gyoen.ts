@@ -9,12 +9,12 @@ import { Plane } from './shops';
 import { HALL } from './signs';
 
 const granite = paint('#acaba7', STUFF.stone), cap = paint('#cecdca', STUFF.stone);
-const plinth = paint('#827e78', STUFF.stone), joint = paint('#55514b', STUFF.concrete);
+const plinth = paint('#827e78', STUFF.stone), joint = paint('#77736e', STUFF.concrete);
 const iron = paint('#302d29', STUFF.metal), brass = paint('#947a50', STUFF.metal);
 const plaster = paint('#ece9de', STUFF.plaster), trim = paint('#e6e6e1', STUFF.paint);
 const glass = paint('#293738', STUFF.glass), shade = paint('#444e52', STUFF.metal);
 const brick = paint('#ad765d', STUFF.brick), lead = paint('#84898a', STUFF.metal);
-const seam = paint('#4b8187', STUFF.paint), copper = paint('#3a696c', STUFF.paint);
+const seam = paint('#52898e', STUFF.membrane), copper = paint('#457376', STUFF.membrane);
 
 function plane(ax: number, az: number, bx: number, bz: number, zero: number) {
   return new Plane(ax, az, bx, bz, zero, Math.hypot(ax - bx, az - bz));
@@ -43,10 +43,16 @@ function grille(s: Solids, f: Plane, foot: number, top: number, leaf: boolean, n
   }
   if (leaf) {
     for (const y of [foot + .16, top - .38]) {
-      s.tube(f.x(.045), f.z(.045), y, y + .14, .057, .057, 8, brass);
+      const base = f.zero + y;
+      s.tube(f.x(.045), f.z(.045), base, base + .14, .057, .057, 8, brass);
       f.box(s, .03, .45, y + .043, y + .092, -.047, .047, iron, 63);
     }
     f.box(s, f.L - .095, f.L, foot + .75, foot + 1.01, -.052, .052, iron, 63);
+    // Folded against the pier, each long leaf rides on its curved rail.
+    if (f.L > 2) {
+      f.box(s, 2.12, 2.23, .022, .075, -.032, .032, iron, 63);
+      f.box(s, 2.1, 2.25, .07, .168, -.049, .049, shade, 63);
+    }
   }
 }
 
@@ -84,20 +90,21 @@ export function addGyoenGate(o: HouseOut, tile: Tile, y: (x: number, z: number) 
     }
     const f = plane(...gateAt(u + width / 2, d), ...gateAt(u - width / 2, d), zero);
     if (part.kind === 'wing') {
-      f.box(s, 0, width, -.45, .68, -.2, .2, granite);
-      f.box(s, 0, width, .68, .75, -.23, .23, cap);
+      f.box(s, 0, width, -.45, .68, -.2, .2, granite, 15);
+      f.box(s, 0, width, .68, .75, -.23, .23, cap, 63);
       grille(s, f, .75, high, false, near);
-      if (near) for (let i = 1; i < 5; i++) {
-        const x = width * i / 5;
-        f.box(s, x - .007, x + .007, -.14, .68, -.22, .22, joint, 12);
+      const blocks = Math.round(width / .96);
+      if (near) for (let i = 1; i < blocks; i++) {
+        const x = width * i / blocks;
+        f.box(s, x - .011, x + .011, -.14, .68, -.21, .21, joint, 12);
       }
     } else {
-      f.box(s, 0, 1, -.45, .24, -.5, .5, plinth);
-      f.box(s, .03, .97, .24, 2.51, -.47, .47, granite);
-      f.box(s, .015, .985, 2.51, 2.57, -.485, .485, plinth);
+      f.box(s, 0, 1, -.45, .24, -.5, .5, plinth, 31);
+      f.box(s, .03, .97, .24, 2.51, -.47, .47, granite, 15);
+      f.box(s, .015, .985, 2.51, 2.57, -.485, .485, plinth, 47);
       f.box(s, -.04, 1.04, 2.57, high, -.54, .54, cap, 63);
       if (near) {
-        for (const h of [.26, 1.013, 1.765, 2.493]) f.box(s, .017, .983, h, h + .012, -.483, .483, joint, 15);
+        for (const h of [.26, 1.013, 1.765, 2.48]) f.box(s, .019, .981, h, h + .023, -.481, .481, joint, 15);
       }
     }
   }

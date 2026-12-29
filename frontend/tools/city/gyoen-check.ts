@@ -51,6 +51,52 @@ const margin = (x: number, z: number) => {
   return d;
 };
 const round = (v: number) => Math.round(v * 1000) / 1000;
+const sheets = new Map<string, Sheet | null>();
+const sheet = (i: number, j: number) => {
+  const key = i + '_' + j;
+  if (!sheets.has(key)) sheets.set(key, existsSync(path(key)) ? decodeSheet(read(key)) : null);
+  return sheets.get(key)!;
+};
+const walk = new Ground(-1, 2, sheet, new Streets(roads));
+
+// From a step beyond the kerb take the mapped path into the park,
+// then start again and take the paved branch up to the glass doors.
+// Use three tracks at walking width all the way through each bend.
+function approach(closed: Closed, ground: (x: number, z: number) => number) {
+  const ways = sh.tiles[6]!.ways!;
+  const path = ways.find((w) => w.wide === 460 && w.pts[0] === 622 && w.pts[1] === 8249)!;
+  const branch = ways.find((w) => w.wide === 1360 && w.pts[0] === 468 && w.pts[1] === 9388)!;
+  const ring = sh.tiles[6]!.buildings[6].ring;
+  const toDoor = Math.hypot(branch.pts[2] - (ring[16] + ring[18]) / 2, branch.pts[3] - (ring[17] + ring[19]) / 2);
+  ok(toDoor > 95 && toDoor < 105);
+  const entrance = path.pts.slice(0, 14);
+  ok(entrance[12] === 1499 && entrance[13] === 11952);
+  // The first 1.52 m of the mapped line include part of the carriageway.
+  entrance[0] = 602;
+  entrance[1] = 8400;
+  for (const [name, points] of [['gate', entrance], ['centre', [...entrance.slice(0, 2), ...branch.pts]]] as const) {
+    let sampled = 0, jump = 0, room = Infinity, length = 0;
+    for (let i = 2; i < points.length; i += 2) {
+      const [a, b, c, d] = points.slice(i - 2, i + 2).map((cm) => cm / 100);
+      const dx = c - a, dz = d - b, L = Math.hypot(dx, dz), n = Math.ceil(L / .05);
+      length += L;
+      for (const u of [-.75, 0, .75]) {
+        let last = 0;
+        for (let j = 0; j <= n; j++) {
+          const x = a + dx * j / n + u * dz / L, z = b + dz * j / n - u * dx / L;
+          const y = ground(x, z), xx = X + x - walk.x0, zz = Z + z - walk.z0;
+          ok(Number.isFinite(y) && !walk.inUse(xx, zz) && !closed.at(X + x, Z + z), name + ' ' + [x, z, y]);
+          room = Math.min(room, walk.clear(xx, zz) - .37);
+          if (j > 0) jump = Math.max(jump, Math.abs(y - last));
+          last = y;
+          sampled++;
+        }
+      }
+    }
+    console.log('approach', name, { m: round(length), sampled, shoulder: round(room), stepMM: round(jump * 1000) });
+    ok(room > .05 && jump < .16);
+  }
+}
 await initRapier();
 for (const finer of [false, true]) {
   const physics = new CityPhysics(new Track(SHINJUKU), { land: () => sh.y } as unknown as CityStream);
@@ -67,8 +113,13 @@ for (const finer of [false, true]) {
     const ground = (x: number, z: number) => 39 - cast(x, z, 39, 0, -1, 0, 6, GROUP_GROUND);
     const h = ground(gx, gz);
     const closed = new Closed(() => t, () => h);
+    approach(closed, ground);
+    // The west return abuts the mapped block wall. Both of the wall's
+    // first two 0.50 m collision cylinders overlap the end of this wing.
+    const joint = (x: number, z: number, r: number) =>
+      r === .5 && x >= 0 && x < .5 && Math.abs(z - 115.51 - x * 1.39 / .69) < .03;
     // Real triangles are sampled rather than the lattice or the map.
-    let terrain = 0, error = 0, count = 0;
+    let terrain = 0, error = 0, count = 0, abuts = 0;
     for (const part of gate) {
       const corners = gateCorners(part);
       for (const [i, [x, z]] of corners.entries()) {
@@ -79,11 +130,17 @@ for (const finer of [false, true]) {
         // Back-to-back edges of adjoining parts need no space between them.
         if (margin(u + nx * .08, v + nz * .08) < .07) continue;
         const d = cast(u + nx * .08, v + nz * .08, h + .8, -nx, 0, -nz, .12, GROUP_WALL);
+        if (part.kind === 'wing' && u < .12) {
+          // The ray towards this end starts inside the adjoining wall.
+          ok(d === 0 && Math.hypot(u, v - 115.51) < .42);
+          abuts++;
+          continue;
+        }
         error = Math.max(error, Math.abs(d - .08));
         count++;
       }
     }
-    ok(count >= 24 && terrain < .14 && error < .001, JSON.stringify({ count, terrain, error }));
+    ok(abuts === 1 && count === 33 && terrain < .07 && error < .001, JSON.stringify({ count, terrain, error }));
     // Walk and ray-test the centre opening and both wickets from both
     // sides. The left and right edges of the park path itself stay free.
     for (const u of [-4.1, -3.76, -2.3, -1.4, 0, 1.4, 2.3, 3.76, 4.1]) {
@@ -101,15 +158,20 @@ for (const finer of [false, true]) {
         else pass++;
       }
     }
-    let loose = Infinity, props = Infinity;
+    let loose = Infinity, props = Infinity, joined = 0;
     const stuff = data.loose ?? [];
     for (let i = 0; i < stuff.length; i += PUT) {
       const [width, , depth] = KINDS[stuff[i + AT.kind]].size;
       loose = Math.min(loose, margin(stuff[i + AT.x], stuff[i + AT.z]) - Math.hypot(width, depth) * stuff[i + AT.scale] / 2);
     }
     for (let i = 0; i < data.posts.length; i += 4) {
-      props = Math.min(props, margin(data.posts[i], data.posts[i + 1]) - data.posts[i + 2]);
+      const x = data.posts[i], z = data.posts[i + 1], r = data.posts[i + 2], gap = margin(x, z) - r;
+      if (joint(x, z, r)) {
+        ok(gap < 0);
+        joined++;
+      } else props = Math.min(props, gap);
     }
+    ok(joined === 2);
     console.log({ finer, m: round(h), terrainMM: round(1000 * terrain), hits: count, errorMM: round(1000 * error),
       centre: pass + '/147', wickets: wickets + '/98', loose: round(loose), props: round(props) });
     // The half-metre raster is conservative within the 1.25 m wickets.
@@ -122,15 +184,8 @@ for (const finer of [false, true]) {
 
 // Keep the schedule's own source sheets. Do not send its people down
 // the path by hand. Measure who actually gets near the gate and how far.
-const sheets = new Map<string, Sheet | null>();
-const sheet = (i: number, j: number) => {
-  const key = i + '_' + j;
-  if (!sheets.has(key)) sheets.set(key, existsSync(path(key)) ? decodeSheet(read(key)) : null);
-  return sheets.get(key)!;
-};
 const cast = new Cast(roads, new Places(index, roads), sheet,
   RELEASED.cityline ? new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines))) : null);
-const walk = new Ground(-1, 2, sheet, new Streets(roads));
 for (const u of [-3.975, -1.4, 0, 1.4, 3.975]) {
   let clearance = Infinity;
   for (let i = -60; i <= 60; i++) {

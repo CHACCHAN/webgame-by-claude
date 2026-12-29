@@ -40,6 +40,7 @@ import { Spots } from './things/spots';
 import { strew } from './things/strew';
 import { markerLevel, oiwakePosts } from './southeastLot';
 import { addGyoenGate } from './gyoen';
+import { gyoenRuns } from './gyoenLot';
 import { lightFacts, type LightFacts } from './transport';
 import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
@@ -143,7 +144,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const g = groundMesh(m, h, false, corner, paint, near?.roads ? looksBy(near.roads, corner[0], corner[1]) : undefined), { kinds, raise } = rasterOf(m, h), trodden = tread(kinds, RASTER, STEPS, tile);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
   digs(layer, tile.borders, seed, tile.glyphs);
-  covers(layer, tile, seed), layWays(layer, tile);
+  covers(layer, tile, seed), layWays(layer, tile, !!near);
   kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   if (near) bands(layer, tile.borders, g.seams);
@@ -191,7 +192,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive), put(() => y);
     if (p.level !== LEVEL.ground) hung(lamps);
   }
-  for (const [i, r] of tile.runs.entries()) {
+  for (const [i, r] of gyoenRuns(corner[0], corner[1], tile).entries()) {
     const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
     for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, seed ^ (i * 104729));
     if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, seed ^ (i * 104729), things);

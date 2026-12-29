@@ -1,6 +1,6 @@
 // 新宿御苑 新宿門. Shared by the people, the collision surfaces and the mesh.
 // Local metres in the visitor centre's tile. See docs/realism/gyoen.
-import { KIND, type Building, type Sheet, type Tile } from './format';
+import { KIND, LEVEL, RUN, type Building, type Run, type Sheet, type Tile } from './format';
 import type { Way } from './parks';
 
 const footprint = [6581, 11688, 6433, 11951, 7062, 12306, 6232, 13776, 3244, 12090,
@@ -31,7 +31,9 @@ for (const side of [-1, 1]) {
   for (const [offset, depth] of [[2.42, 2.3], [4.53, 1.2]]) {
     gate.push({ kind: 'leaf', u: side * offset, d: -depth / 2 - .5, width: .1, depth, high: 2.05 });
   }
-  gate.push({ kind: 'wing', u: side * 8, d: 0, width: 4.8, depth: .42, high: 2.4 });
+  // Meet the surveyed wall to the west at the tile edge (0,115.51).
+  const width = side < 0 ? 4.8 : 6.06;
+  gate.push({ kind: 'wing', u: side * (5.6 + width / 2), d: 0, width, depth: .42, high: 2.4 });
 }
 export function gateParts(x: number, z: number, tile: Tile) {
   if (gyoenTile(x, z, tile)) return gate;
@@ -42,13 +44,25 @@ export function gateCorners({ u, d, width, depth }: Part) {
   return [gateAt(a, c), gateAt(b, c), gateAt(b, e), gateAt(a, e)];
 }
 
+// The clipped hedge folds back in front of the centre. Use a normal
+// hedge run, so the bushes, collision posts and the walking worker agree.
+const hedge: Run = {
+  t: RUN.fence, p: 2, level: LEVEL.ground,
+  pts: [1521, 10696, 1932, 10491, 2169, 10557, 2533, 10920],
+};
+export function gyoenRuns(x: number, z: number, tile: Tile) {
+  return gyoenTile(x, z, tile) ? [...tile.runs, hedge] : tile.runs;
+}
+
 // The forecourt is paved from the avenue to the gate and across to the
 // information centre. Let the existing park tools clip it to the lawns,
 // split at the tile boundary, place trees around it and mark the raster.
-const granite = { angle: Math.atan2(dx, dz), row: 7.5 / 8 };
+// The small granite setts in the photographed floor table share a row
+// with red brick on the plain floor. Use the plain grey slabs there.
+const granite = { angle: Math.atan2(dx, dz), row: 7.5 / 8, plain: .5 / 8 };
 const apron: Way[] = [
   { kind: KIND.tiled, wide: 1440, pts: [-25470, 123467, -25132, 124588, -24690, 125955], paving: { ...granite, lift: .86 } },
-  { kind: KIND.tiled, wide: 1360, pts: [-25132, 124588, -22298, 125998], paving: { ...granite, lift: .93 } },
+  { kind: KIND.tiled, wide: 1360, pts: [-25132, 124588, -22480, 126060], paving: { ...granite, lift: .93 } },
 ];
 export function gyoenWays(sheet: Sheet, ways: Way[]) {
   const tile = sheet.tiles[6];
