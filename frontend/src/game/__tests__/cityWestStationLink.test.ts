@@ -5,10 +5,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildFar, buildNear } from '../city/build';
 import { geometryOf } from '../city/CityStream';
 import { decodeSheet, PROP, TREE } from '../city/format';
-import type { Buffers } from '../city/mesh';
+import { tileOf } from '../city/ground';
+import { Walls } from '../city/houses';
+import { FINE, GLOW_STEP, MARGIN, WIDE, tileLight } from '../city/light';
+import { Solids, type Buffers } from '../city/mesh';
 import { STREET_TREES, THING } from '../city/planting';
 import { withStations } from '../city/stations';
-import { LINK_SOFFIT, westLink } from '../city/westStationLink';
+import { GLOW } from '../city/shops';
+import { addWestLink, LINK_SOFFIT, westLink } from '../city/westStationLink';
 import { westStoreDoors } from '../city/westStoreApproach';
 import { storeFace } from '../city/westStorePlan';
 
@@ -132,6 +136,22 @@ describe('the walk between the two Shinjuku west station buildings', () => {
       for(const eye of [new Vector3(-973.435,40.01,1003.137),new Vector3(-968.931,39.93,1001.54)]) {
         expect(sight(near,eye,front)).toHaveLength(0);
       }
+    }
+  });
+
+  it('carries a little light to the foot of the hoarding and the eastern jamb', () => {
+    for(const close of [false,true]) {
+      const glows: number[] = [];
+      addWestLink({solids:new Solids(),low:new Solids(),walls:new Walls(),glows,stops:[],names:new Map(),corner},
+        block.ring.map(v=>v/100),37.5,close);
+      expect(glows).toHaveLength(close ? 3*GLOW : 0);
+      if (!close) continue;
+      const { glow } = tileLight(main,12,tileOf(main,12).h,glows,null,[0,1,0]);
+      const at = (x: number,z: number) =>
+        glow[3*((MARGIN+Math.floor(z/FINE))*WIDE+MARGIN+Math.floor(x/FINE))]*GLOW_STEP;
+      expect(at(51,99)).toBeGreaterThan(.01);
+      expect(at(53,107)).toBeGreaterThan(0);
+      expect(at(85,93)).toBe(0);
     }
   });
 

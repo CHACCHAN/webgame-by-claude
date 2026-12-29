@@ -4,7 +4,7 @@
 import type { Building } from './format';
 import type { HouseOut } from './houses';
 import { paint, STUFF } from './mesh';
-import { Plane } from './shops';
+import { glow, Plane } from './shops';
 import { isWestStation, westExitNotice } from './westStation';
 
 const LOW = [5340,10690,5135,10788,5299,9828,5561,9871,5371,10958];
@@ -52,6 +52,11 @@ export function addWestLink(out: HouseOut, p: number[], zero: number, near: bool
   back.box(s,0,back.L,4.24,4.29,.056,.071,FASCIA);
   const lamps = out.street?.tall ?? s;
   westExitNotice(s,back,1.208,-1,lamps);
+  // Spill from the lit faces on the paving. Each row of six strips
+  // shares a single entry in the tile's existing light field.
+  glow(out.glows,back,1.208,.928,2.4,.108,[1,.971,.873],.441,.374,.317);
+  const rows = [-2.198,-.593];
+  for(const d of rows) glow(out.glows,edge,3.325,3.137,y-.079,d,[1,.929,.797],.465,.09,.43);
 
   // Stop short of the station sign and its own luminous ceiling.
   // Service joints cross the whole soffit between the strip lights.
@@ -60,7 +65,7 @@ export function addWestLink(out: HouseOut, p: number[], zero: number, near: bool
     const u = .067+i*1.082;
     edge.box(s,u,u+.034,y-.053,y,-2.623,-.044,GUTTER,47);
     if (i===6) break;
-    for(const d of [-2.198,-.593]) {
+    for(const d of rows) {
       edge.box(s,u+.074,u+1.04,y-.071,y,d-.12,d+.12,FASCIA,47);
       edge.box(lamps,u+.122,u+.989,y-.079,y-.068,d-.089,d+.089,LIGHT,32);
     }
