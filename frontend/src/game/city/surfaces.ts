@@ -490,6 +490,9 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   mat.colorNode = vec4(col.mul(float(1).sub(wet.mul(0.25))), 1);
   mat.roughnessNode = clamp(rough.mul(float(1).sub(wet.mul(soaks))), 0.06, 1);
   mat.metalnessNode = metalness;
+  // The few distant rooftop signs use coloured geometry. As in the
+  // street mesh, only the illuminated faces follow the sign level.
+  if (!near) mat.emissiveNode = paint.mul(is(STUFF.board)).mul(FACADE.sign as N);
   if (signals) {
     // what shines: the street lamps' lenses, lit boards, the signals' lamps (their colour numbers are not a colour)
     // (a lamp's numbers carry the place on it as well: `furniture.ts` `lens`)

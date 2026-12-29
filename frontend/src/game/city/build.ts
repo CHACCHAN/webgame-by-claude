@@ -410,7 +410,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     if (!told) continue;
     const x = sheet.i * SHEET + (k % PER) * TILE, z = sheet.j * SHEET + Math.floor(k / PER) * TILE;
     const tile = omePavement(told, x, z);
-    const m = triangulate(tile, h, AFAR), out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
+    const m = triangulate(tile, h, AFAR), out: HouseOut = { corner: [x, z], walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
     if (tile.borders !== told.borders) gradeGallery(m, true);
     for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
     const floors = storeys(tile, [0, 0], 0, AFAR);
