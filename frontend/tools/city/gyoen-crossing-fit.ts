@@ -58,7 +58,7 @@ const measured = {
   eave: (left.y + right.y) / 2, crown: hit(425, 185, 0, .42).y, over: (right.u - left.u - span) / 2,
   band: hit(340, 474).y, head: hit(342, 282).y, bar: hit(340, 382).y, sill: hit(340, 447).y,
   first: windows[0][0], pitch: (windows[3][0] - windows[0][0]) / 3, wide: mean(([a, b]) => b - a),
-  shutter: hit(351, 516).y, span: hit(540, 516).u - hit(351, 516).u,
+  shutter: hit(351, 516).y, entry: hit(351, 516).u, span: hit(540, 516).u - hit(351, 516).u,
   boardLow: hit(598, 643, 2).y, boardHigh: hit(497, 568, 2).y, cap: hit(471, 520, 2).y,
 };
 console.log({ windows, measured });

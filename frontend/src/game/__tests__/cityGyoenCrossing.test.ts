@@ -6,13 +6,14 @@ import { buildNear } from '../city/build';
 import { geometryOf } from '../city/CityStream';
 import { decodeRoads, decodeSheet, KIND, type Building } from '../city/format';
 import { Heights } from '../city/ground';
-import { crossingFront, gyoenCrossing } from '../city/gyoenCrossing';
 import * as crossing from '../city/gyoenCrossing';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { Solids } from '../city/mesh';
 import { decodeParks, withParks } from '../city/parks';
 import { Plane } from '../city/shops';
+import { AT, PUT, THING } from '../city/things/kinds';
 
+const { crossingFront, gyoenCrossing } = crossing;
 const sh = decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-1_2.bin')));
 const tile = sh.tiles[5]!, heights = new Heights(sh, 1, 1);
 const corner = [-384, 1152] as const, hall = tile.buildings[2], cabin = tile.buildings[10];
@@ -71,7 +72,7 @@ describe('御苑通り, pair on the southeast corner', () => {
     }
   });
 
-  it('leaves the streamed roads, walls, lamps, plantings and movable objects byte-for-byte intact', () => {
+  it('clears only the two scooters across the rolling door and keeps the rest of the street byte for byte', () => {
     const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
     const roads = decodeRoads(read('roads')), parks = decodeParks(read('parks'));
     const build = (finer: boolean) => buildNear(withParks(decodeSheet(read('-1_2')), parks), 5, () => .3,
@@ -82,7 +83,19 @@ describe('御苑通り, pair on the southeast corner', () => {
       try {
         const old = build(finer);
         expect(next.solids.index.length).not.toEqual(old.solids.index.length);
-        for (const field of ['stops', 'posts', 'feet', 'kinds', 'raise', 'loose', 'lamps', 'things', 'fronts'] as const) {
+        const loose = old.loose!, kept: number[] = [];
+        for (let i = 0; i < loose.length; i += PUT) {
+          const dx = loose[i + AT.x] - 74.2, dz = loose[i + AT.z] - 79.19;
+          const u = -(5.92 * dx + 2.53 * dz) / 6.438, d = (2.53 * dx - 5.92 * dz) / 6.438;
+          if (loose[i + AT.kind] === THING.scooter && u > 1.9 && u < 4.7 && d > 0 && d < 1.4) continue;
+          kept.push(...loose.subarray(i, i + PUT));
+        }
+        expect(loose.length - kept.length).toBe(2 * PUT);
+        expect(next.loose!.length).toBe(kept.length);
+        const moved = next.loose!;
+        expect(Buffer.compare(Buffer.from(moved.buffer, moved.byteOffset, moved.byteLength),
+          Buffer.from(Float32Array.from(kept).buffer))).toBe(0);
+        for (const field of ['stops', 'posts', 'feet', 'kinds', 'raise', 'lamps', 'things', 'fronts'] as const) {
           const left = old[field]!, right = next[field]!;
           expect(Buffer.compare(Buffer.from(left.buffer, left.byteOffset, left.byteLength),
             Buffer.from(right.buffer, right.byteOffset, right.byteLength)), field).toBe(0);

@@ -2,7 +2,7 @@
 // the survey and the two fronts in the photographs are known. See
 // tools/city/gyoen-crossing-fit.ts and docs/realism/gyoen-crossing.
 import { USE, type Building } from './format';
-import type { HouseOut } from './houses';
+import type { HouseOut, Look } from './houses';
 import { STUFF, paint, type Paint, type Solids } from './mesh';
 import { Plane } from './shops';
 
@@ -21,7 +21,7 @@ export function gyoenCrossing(corner: readonly number[] | undefined, b: Building
 // edge of the sheet, 43 cm beyond the surveyed side of the building.
 export const crossingFront = {
   eave: 6.78, crown: 7.8, over: .43, band: 3.49, head: 6.39, bar: 4.88, sill: 3.90,
-  first: 1.83, pitch: .77, wide: .56, shutter: 2.86, span: 2.8,
+  first: 1.83, pitch: .77, wide: .56, shutter: 2.86, entry: 1.9, span: 2.8,
   boardLow: .98, boardHigh: 2.04, cap: 2.71,
 } as const;
 
@@ -110,8 +110,8 @@ function rollDoor(s: Solids, f: Plane, a: number, near: boolean) {
 }
 
 function facade(s: Solids, f: Plane, near: boolean) {
-  const { head, sill, first, pitch, wide, shutter, band } = crossingFront;
-  const left = 1.76, right = 4.76, entry = 1.9;
+  const { head, sill, first, pitch, wide, shutter, band, entry } = crossingFront;
+  const left = 1.76, right = 4.76;
   for (const [a, b] of [[0, left], [right, f.L]]) {
     wall(s, f, a, b, -1.2, .79, stone);
     wall(s, f, a, b, .79, head, brick);
@@ -193,13 +193,20 @@ function cabin(s: Solids, sides: Plane[], near: boolean) {
   side.box(s, .109, 2.214, 2.083, 2.146, 0, .16, enamel);
 }
 
-export function addGyoenCrossing(out: HouseOut, kind: 'hall' | 'kiosk', P: number[], zero: number, height: number, near: boolean) {
+export function addGyoenCrossing(out: HouseOut, kind: 'hall' | 'kiosk', P: number[], b: Building, l: Look, near: boolean) {
+  const zero = b.base / 10, height = b.height / 10;
   const sides = [0, 2, 4, 6].map((i) => {
     const j = (i + 2) % 8, ax = P[i], az = P[i + 1], bx = P[j], bz = P[j + 1];
     if (near) out.stops.push(ax, az, bx, bz, zero - 1.2, zero + height);
     return new Plane(ax, az, bx, bz, zero, Math.hypot(ax - bx, az - bz));
   });
-  if (kind === 'hall') twoStoreys(out.solids, sides, near);
-  else cabin(out.solids, sides, near);
-  return sides;
+  if (kind === 'kiosk') return cabin(out.solids, sides, near);
+  twoStoreys(out.solids, sides, near);
+  // The hall takes its original place in the street's scatter order.
+  // Only keep the two scooters off the rolling door's apron.
+  if (near && out.spots) {
+    const { entry, span } = crossingFront;
+    out.spots.houses.push({ b, l, planes: sides, shops: sides.map(() => false), plan: null });
+    out.spots.keep(sides[1], entry, entry + span, 1.4);
+  }
 }
