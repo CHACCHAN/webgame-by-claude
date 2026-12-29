@@ -323,8 +323,9 @@ class BeamLightNode extends SpotLightNode {
     let where: N = max(max(open.x, open.y), open.z).greaterThan(0).and(self.cutoffDistanceNode.lessThanEqual(0).or(far.lessThan(self.cutoffDistanceNode)));
     // (past the pattern there is light all round ahead at quality ultra: `BEAM.spill`)
     if (!beamDetail.sides) where = where.and(to.dot(lightTargetDirection(light)).greaterThan(self.coneCosNode.mul(far)));
-    // (a rough ground sends some back a few degrees past its own horizon: `beamBackNode`)
-    if (oneSided(model) && !retroOf(material) && !(beamDetail.sides && material.userData.foliage)) where = where.and((normalView as N).dot(to).greaterThan(beamBackOf(material) ? far.mul(-0.09) : beamDetail.sides ? far.mul(-0.18) : 0));
+    // (a rough ground sends some back a few degrees past its own horizon: `beamBackNode`; the light all round reaches further, to
+    // N·L = -0.15 / 0.85, on every ground)
+    if (oneSided(model) && !retroOf(material) && !(beamDetail.sides && material.userData.foliage)) where = where.and((normalView as N).dot(to).greaterThan(beamDetail.sides ? far.mul(-0.18) : beamBackOf(material) ? far.mul(-0.09) : 0));
     whereLit(builder, where, () => this.shine(builder));
     return undefined as never;
   }
