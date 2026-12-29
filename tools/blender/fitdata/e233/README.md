@@ -4,6 +4,10 @@
 [出典・ライセンスと元画像寸法](ref/list.json)。画像はツリーの `.devcontainer/data/review/ref/` だけに置く。
 写真と切抜きは撮影位置の推定・数値の測定・見比べに使い、ゲームや Git には入れない。
 
+**配信 GLB とスクリプトの版（12-30）**　`frontend/public/models/trains/e233*.glb` は検査まで済んだ `fbe44c8e` の形。
+その後の `19d0c55f`〜`5f15f787` は台車（DT71A・TR255）、PS33D パンタグラフ、床下、窓の押さえの作りかけで、
+接触の検査とゲームでの確認が残っている。今のスクリプトから作り直すと、その途中の形になる。
+
 ## 基準寸法と仮定
 
 - [0番台の車両資料](https://www.itreni.net/jnrkeishikipage/ec/ece233/jrece233_0.html)、
