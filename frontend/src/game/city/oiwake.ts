@@ -107,14 +107,15 @@ function porthole(o: HouseOut, f: Plane) {
   const glass = lit(o), first = glass.count;
   const shade = paint('#172127', STUFF.board), olive = paint('#41442e', STUFF.board);
   const light = paint('#999c72', STUFF.board), sill = paint('#536259', STUFF.board);
-  glass.vertex(...f.p(u, y, .098), f.nx, 0, f.nz, olive);
-  for (let i = 0; i <= 24; i++) {
-    const rise = Math.sin(i * Math.PI / 12);
-    const hue = rise > .13 ? shade : rise > -.39 ? olive : rise > -.88 ? light : sill;
-    glass.vertex(...p(i, .274, .098), f.nx, 0, f.nz, hue);
-    if (i) glass.index.push3(first, first + i, first + i + 1);
+  for (let i = 0; i <= 12; i++) {
+    const hue = i <= 1 ? sill : i <= 3 ? light : i <= 6 ? olive : shade;
+    glass.vertex(...p(18 - i, .274, .098), f.nx, 0, f.nz, hue);
+    glass.vertex(...p(18 + i, .274, .098), f.nx, 0, f.nz, hue);
+    const k = first + 2 * i;
+    if (i > 1) glass.index.push3(k - 2, k - 1, k + 1);
+    if (i > 0 && i < 12) glass.index.push3(k - 2, k + 1, k);
   }
-  flat(glass, f, 1.916, 2.249, 3.839, 3.881, .117, paint('#c9c9b4', STUFF.board));
+  flat(glass, f, 1.916, 2.249, 3.839, 3.868, .117, paint('#c9c9b4', STUFF.board));
 }
 
 // Two short metal letters, drawn stroke by stroke at this scale.
@@ -224,7 +225,7 @@ const dyed = paint('#684c39', STUFF.metal), bronze = paint('#8a6c51', STUFF.meta
 const vein = paint('#c2bfb8', STUFF.paint), ink = paint('#292228', STUFF.paint);
 const unlit = paint('#0f0f12', STUFF.glass), dining = paint('#3d3224', STUFF.board);
 const linen = paint('#a68f60', STUFF.board), honey = paint('#795f40', STUFF.board);
-const gilt = paint('#695631', STUFF.board), foil = paint('#907b50', STUFF.board);
+const gilt = paint('#76603d', STUFF.board), foil = paint('#988051', STUFF.board);
 const candle = paint('#f7f2e8', STUFF.board), wire = paint('#393336', STUFF.metal);
 
 function band(s: Solids, f: Plane, a: number, b: number, y: number) {
@@ -387,6 +388,24 @@ function silkPrint(o: HouseOut, f: Plane, corner: boolean, near: boolean) {
   }
 }
 
+// The ribs catch the light across their width. Share the long edges
+// and shade across the folds instead of overlaying thin, opaque slats.
+// Overlaid edges formed a strong moiré when driving up to the corner.
+function flutedGlass(s: Solids, f: Plane, a: number, b: number, bay: number) {
+  const count = 2 * Math.round((b - a) / .143), first = s.count;
+  for (let i = 0; i <= count; i++) {
+    const u = a + i * (b - a) / count, valley = i % 2 === 0;
+    const x = f.x(u, valley ? .156 : .176), z = f.z(u, valley ? .156 : .176);
+    s.vertex(x, f.zero + 4.93, z, f.nx, 0, f.nz, valley ? gilt : bay % 2 ? honey : reflected);
+    s.vertex(x, f.zero + 8.106, z, f.nx, 0, f.nz, valley ? foil : linen);
+    if (i) {
+      const k = first + i * 2;
+      s.index.push3(k - 2, k, k + 1);
+      s.index.push3(k - 2, k + 1, k - 1);
+    }
+  }
+}
+
 // A glass floor with fine vertical fins, a dark bronze lintel, then a
 // white band with the name of the shop in raised metal. The front of
 // the lower room is on a different plane from the glass above it.
@@ -416,13 +435,8 @@ function shop(o: HouseOut, f: Plane, side: number, near: boolean) {
     if (door) for (const u of [(l + r) / 2 - .12, (l + r) / 2 + .12]) {
       f.box(s, u - .027, u + .027, 1.17, 2.09, .141, .348, brass);
     }
-    shade(lit(o), f, start, end, 4.93, 8.106, .156, j % 2 ? honey : reflected, linen);
-    const fins = Math.ceil(w / .137);
-    for (let i = 1; i < fins; i++) {
-      const x = start + i * w / fins;
-      shade(lit(o), f, x - .019, x + .019, 4.93, 8.106, .203, gilt, foil);
-    }
-    flat(lit(o), f, l + .54, l + 1.08, 7.75, 7.86, .179, candle);
+    flutedGlass(lit(o), f, start, end, j);
+    flat(lit(o), f, l + .54, l + 1.08, 7.75, 7.86, .221, candle);
     if ((side === 1 && j === 0) || (side === 0 && j === 2)) {
       raisedLabel(o, f, 'VALMIE', (l + r) / 2, 2.37, 4.43, .367, .315, candle, .26, .85);
     }

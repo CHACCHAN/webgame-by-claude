@@ -155,6 +155,24 @@ describe.skipIf(!existsSync(pack))('追分交番 and the folded corner of the sh
     }
   });
 
+  it('keeps the ribs on one continuous lit surface, bearing on both lintels', () => {
+    const { planes, tall } = make(0), f = planes[1];
+    checkRays([tall], (cast) => {
+      const dir = new THREE.Vector3(-f.nx, 0, -f.nz);
+      let low = Infinity, high = -Infinity;
+      for (let i = 0; i < 79; i++) {
+        const u = (i + .37) * f.L / 79;
+        const d = (y: number) => 2 - cast(new THREE.Vector3(...f.p(u, y, 2)), dir);
+        expect(d(4.948)).toBeCloseTo(d(8.07), 4);
+        low = Math.min(low, d(6.2));
+        high = Math.max(high, d(6.2));
+      }
+      expect(low).toBeGreaterThan(.155);
+      expect(high).toBeLessThan(.177);
+      expect(high - low).toBeGreaterThan(.018);
+    });
+  });
+
   it('keeps the procedural air conditioners off the glazing and the two posters', () => {
     function coolers(original: boolean) {
       const { planes, o } = make(0, true, original, true);
