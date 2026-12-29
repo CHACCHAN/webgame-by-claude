@@ -138,7 +138,7 @@ export class Timetable {
   private readonly hind: Int32Array;
   private readonly first: Int32Array;
   private readonly last: Int32Array;
-  // who left a way last, and that one's odometer where the way began
+  // who left a lane or way last, and the odometer at its beginning
   private readonly gone: Int32Array;
   private readonly goneOdo: Float64Array;
   /** m of a lane that are taken once everybody stands who is on it or has a way granted that leads there; and what there is */
@@ -523,6 +523,15 @@ export class Timetable {
       const a = fore[c];
       let lead = false, who = a;
       if (a >= 0) (lead = true), (u = Math.min(u, safe(s[a] - len[a] - sc - stand, vc, v[a], BRAKE)));
+      else {
+        // The leader's nose has passed the joint but the back of a bus
+        // can still stand in this lane, even when its end is beyond H.
+        const q = this.gone[e];
+        if (q >= 0 && q !== c && el[q] >= 0) {
+          const tail = this.odo[q] - this.goneOdo[e] - len[q];
+          if (tail < length[e]) (who = q), (u = Math.min(u, safe(tail - sc - stand, vc, v[q], BRAKE)));
+        }
+      }
       if (e < lanes) for (let g = guest[e]; g >= 0; g = guestNext[g]) if (g !== c && s[g] > sc && el[g] < lanes && web.runOf[el[g]] === web.runOf[e]) u = Math.min(u, safe(s[g] - len[g] - sc - stand, vc, v[g], BRAKE));
       // (it is itself still half in the lane it leaves: the one ahead there)
       if (guestOf[c] >= 0 && e < lanes && web.runOf[guestOf[c]] === web.runOf[e]) {
@@ -874,6 +883,7 @@ export class Timetable {
             break;
           }
           this.leave(c), this.away(c);
+          (gone[e] = c), (goneOdo[e] = begun);
           load[from] -= len[c] + SPACE;
           this.enter(c, (e = w), q);
           turned[c]++;

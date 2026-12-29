@@ -4,7 +4,7 @@ import { GROUP_CAR, GROUP_PROXY, RAPIER, groups, initRapier } from '../../vehicl
 import { HOLD, ROAD } from '../format';
 import { light } from '../signals';
 import { FLEET, fleetOf, TOWN } from './fleet';
-import { TURN, like, weave, lanesOf, type Web } from './paths';
+import { SLOTS, TURN, like, weave, lanesOf, type Web } from './paths';
 import { FIELDS, Schedule, wanted, type Second } from './schedule';
 import { testTown } from './testTown';
 import { EPOCH, TRAIL, Timetable, type Fleet } from './timetable';
@@ -22,7 +22,7 @@ const flat: Ground = { surface: () => 0, heightAt: () => 0, kindAt: () => 0 };
 const E = 1482000;
 
 /** the state's insides, for the test */
-type Inside = { [K in keyof Timetable]: Timetable[K] } & { fore: Int32Array; last: Int32Array; clear: Uint8Array };
+type Inside = { [K in keyof Timetable]: Timetable[K] } & { fore: Int32Array; first: Int32Array; last: Int32Array; clear: Uint8Array };
 
 /** Drives a timetable and counts what must never happen. */
 function watch(web: Web, controllers: typeof roads.controllers, T: Inside, steps: number) {
@@ -297,6 +297,29 @@ describe('trucks and buses', () => {
     const T = new Timetable(web, roads.controllers, big, 3, E, 3) as unknown as Inside, bad = watch(web, roads.controllers, T, 900);
     expect([bad.overlap, bad.red, bad.stops]).toEqual([0, 0, 0]);
     expect(bad.passed).toBeGreaterThan(300);
+  });
+  it('keeps a gap to the back of a bus whose nose is already in the junction', () => {
+    // The first car in a lane and the last on the way that it enters
+    // are in different queues. Count the same tail across that joint.
+    for (const seed of [4, 11]) {
+      const T = new Timetable(web, roads.controllers, big, seed, E, 3) as unknown as Inside;
+      let stops = 0, gap = Infinity;
+      for (let i = 0; i < 900; i++) {
+        T.step();
+        for (let e = 0; e < web.lanes; e++) {
+          const c = T.first[e];
+          if (c < 0) continue;
+          const m = T.move(c), w = m < 0 ? -1 : web.moves.way[m * SLOTS + web.slotOf[e]];
+          if (w < 0) continue;
+          const q = T.last[w];
+          if (q < 0 || T.len[q] < 8 || T.s[q] > 4 || T.v[q] > .5) continue;
+          stops++;
+          gap = Math.min(gap, web.length[e] - T.s[c] + T.s[q] - T.len[q]);
+        }
+      }
+      expect(stops).toBeGreaterThan(0);
+      expect(gap).toBeGreaterThan(1.6);
+    }
   });
   it('gather speed more slowly than a car', () => {
     // (each kind alone in the town: the best it does in the first ten seconds from rest)
