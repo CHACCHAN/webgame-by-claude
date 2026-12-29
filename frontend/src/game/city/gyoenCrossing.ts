@@ -74,7 +74,7 @@ function barrel(s: Solids, front: Plane, back: Plane, near: boolean) {
   for (const u of [-over, front.L + over]) {
     const [d, e] = u < 0 ? [rear, end] : [end, rear];
     s.quad(front.p(u, eave - skin, d), front.p(u, eave - skin, e), front.p(u, eave, e), front.p(u, eave, d), bronze);
-    if (near) front.box(s, u - .04, u + .04, eave - .32, eave - .21, rear, end, bronze, 63);
+    if (near) front.box(s, u - .04, u + .04, eave - .34, eave - .21, rear - .035, end + .035, bronze, 63);
   }
 }
 
@@ -83,10 +83,10 @@ function window(s: Solids, f: Plane, a: number, near: boolean) {
   const b = a + wide;
   if (!near) return wall(s, f, a, b, sill, head, dark);
   // Thin returns, bronze frames and two distinct panes in the reveal.
-  wall(s, f, a, b, sill, bar, blind, -.103);
-  wall(s, f, a, b, bar, head, dark, -.103);
-  f.box(s, a, a + .065, sill, head, -.11, .027, black, 9);
-  f.box(s, b - .065, b, sill, head, -.11, .027, black, 10);
+  wall(s, f, a + .065, b - .065, sill + .077, bar - .064, blind, -.103);
+  wall(s, f, a + .065, b - .065, bar + .064, head - .07, dark, -.103);
+  f.box(s, a, a + .065, sill, head, -.11, .027, black);
+  f.box(s, b - .065, b, sill, head, -.11, .027, black);
   for (const [y, h] of [[sill, sill + .077], [bar - .064, bar + .064], [head - .07, head]]) {
     f.box(s, a + .065, b - .065, y, h, -.11, .027, black, 56);
   }
@@ -97,15 +97,15 @@ function rollDoor(s: Solids, f: Plane, a: number, near: boolean) {
   const { span, shutter } = crossingFront, b = a + span;
   if (!near) return wall(s, f, a, b, -1.2, shutter, red);
   // Shallow rolled slats meet at the same points. No painted insignia.
-  const n = 32, base = .13, run = (shutter - base) / n;
+  const n = 32, base = .13, run = (shutter - base) / n, left = a + .056, right = b - .056;
   for (let i = 0; i < n; i++) {
     const y = base + i * run, turn = y + .82 * run;
-    s.quad(f.p(a, y, -.082), f.p(b, y, -.082), f.p(b, turn, -.063), f.p(a, turn, -.063), red);
-    s.quad(f.p(a, turn, -.063), f.p(b, turn, -.063), f.p(b, y + run, -.082), f.p(a, y + run, -.082), fold);
+    s.quad(f.p(left, y, -.082), f.p(right, y, -.082), f.p(right, turn, -.063), f.p(left, turn, -.063), red);
+    s.quad(f.p(left, turn, -.063), f.p(right, turn, -.063), f.p(right, y + run, -.082), f.p(left, y + run, -.082), fold);
   }
-  f.box(s, a, b, -1.2, base, -.10, -.04, bronze, 24);
-  f.box(s, a, a + .056, -1.2, shutter, -.11, .006, stone, 9);
-  f.box(s, b - .056, b, -1.2, shutter, -.11, .006, stone, 10);
+  f.box(s, left, right, -1.2, base, -.10, -.04, bronze, 24);
+  f.box(s, a, left, -1.2, shutter, -.11, .006, stone, 11);
+  f.box(s, right, b, -1.2, shutter, -.11, .006, stone, 11);
   f.box(s, a - .085, b + .085, shutter - .05, shutter + .026, -.11, .106, bronze);
 }
 
@@ -135,6 +135,17 @@ function facade(s: Solids, f: Plane, near: boolean) {
   }
 }
 
+// Mitre the projecting belt on the bisector of each surveyed corner.
+// A box per wall would duplicate both horizontal faces at all four ends.
+function belt(s: Solids, f: Plane, before: Plane, after: Plane, y: number) {
+  const d = .045, h = y + .205;
+  const offset = (g: Plane) => d * (f.rx * g.nx + f.rz * g.nz) / (1 + f.nx * g.nx + f.nz * g.nz);
+  const a = offset(after), b = f.L + offset(before);
+  wall(s, f, a, b, y, h, bronze, d);
+  s.quad(f.p(a, h, d), f.p(b, h, d), f.p(f.L, h, 0), f.p(0, h, 0), bronze);
+  s.quad(f.p(0, y, 0), f.p(f.L, y, 0), f.p(b, y, d), f.p(a, y, d), bronze);
+}
+
 function twoStoreys(s: Solids, sides: Plane[], near: boolean) {
   const { head, band } = crossingFront;
   for (const [i, f] of sides.entries()) {
@@ -144,7 +155,7 @@ function twoStoreys(s: Solids, sides: Plane[], near: boolean) {
       wall(s, f, 0, f.L, .79, i === 3 ? head : 6.77, brick);
       if (near) f.box(s, 0, f.L, .79, .87, 0, .024, bronze);
     }
-    f.box(s, -.034, f.L + .034, band, band + .205, -.01, .045, bronze);
+    belt(s, f, sides[(i + 3) % 4], sides[(i + 1) % 4], band);
     if (near && (i === 0 || i === 2)) {
       // Catch the eaves at both sides. Downpipes stay against the walls.
       const u = i === 0 ? f.L - .21 : .21;
@@ -158,14 +169,14 @@ function twoStoreys(s: Solids, sides: Plane[], near: boolean) {
 
 function noticeCase(s: Solids, f: Plane, near: boolean) {
   const { boardLow: y, boardHigh: h } = crossingFront, l = .33, r = 1.71;
-  f.box(s, l, r, y, h, 0, .068, black);
+  f.box(s, l, r, y, h, 0, .068, black, near ? 43 : 59);
   wall(s, f, l + .092, r - .092, y + .109, h - .155, paper, .076);
   if (!near) return;
   for (const a of [l + .012, r - .061]) {
     f.box(s, a, a + .049, -1.2, y, 0, .063, bronze, 11);
-    f.box(s, a, a + .049, y, h, .061, .111, bronze);
+    f.box(s, a, a + .049, y, h - .081, .068, .111, bronze, 11);
   }
-  f.box(s, l - .018, r + .018, h - .081, h, .06, .147, black);
+  f.box(s, l - .018, r + .018, h - .081, h, 0, .147, black);
   f.box(s, l + .042, r - .042, y + .077, y + .108, .06, .114, bronze);
   f.box(s, r - .079, r - .043, y + .4, y + .5, .104, .129, steel);
 }
@@ -187,7 +198,7 @@ function cabin(s: Solids, sides: Plane[], near: boolean) {
   side.box(s, .12, 2.21, .163, 2.09, 0, .037, bronze);
   for (const u of [.18, 1.18]) {
     side.box(s, u, u + .954, .2, 2.034, .03, .061, steel);
-    side.box(s, u, u + .954, 1.976, 2.034, .058, .079, zinc);
+    side.box(s, u, u + .954, 1.976, 2.043, .058, .079, zinc);
   }
   side.box(s, 1.063, 1.11, .87, 1.04, .06, .104, black);
   side.box(s, .109, 2.214, 2.083, 2.146, 0, .16, enamel);

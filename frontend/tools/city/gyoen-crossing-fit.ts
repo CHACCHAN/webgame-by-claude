@@ -4,10 +4,15 @@
 import { ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { decodeSheet } from '../../src/game/city/format';
+import * as THREE from 'three';
+import { geometryOf } from '../../src/game/city/CityStream';
+import { decodeSheet, KIND } from '../../src/game/city/format';
+import { Heights } from '../../src/game/city/ground';
 import { crossingFront, gyoenCrossing } from '../../src/game/city/gyoenCrossing';
+import { addBuilding, Walls, type HouseOut } from '../../src/game/city/houses';
+import { STUFF, Solids } from '../../src/game/city/mesh';
 
-const tile = decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-1_2.bin'))).tiles[5]!;
+const sheet = decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-1_2.bin'))), tile = sheet.tiles[5]!;
 const corner = [-384, 1152] as const;
 const hall = tile.buildings.find((b) => gyoenCrossing(corner, b) === 'hall')!;
 const cabin = tile.buildings.find((b) => gyoenCrossing(corner, b) === 'kiosk')!;
@@ -71,3 +76,58 @@ const aim = [x - 60 * Math.sin(yaw), eye - 60 * Math.tan(pitch), z + 60 * Math.c
 const fov = Math.atan(4896 * 9 / 16 / (2 * f)) * 360 / Math.PI;
 ok(Math.abs(fov - view[3].fov) < .001);
 for (const [i, value] of [x, eye, z, ...aim].entries()) ok(Math.abs(value - +view[i < 3 ? 1 : 2][i % 3]) < .001);
+
+// Reproject the assembled meshes from the control view. Measure through
+// the glazing and roof only, independent of other traffic and tree cover.
+const h = new Heights(sheet, 1, 1);
+const models = [hall, cabin].map((b) => {
+  const out: HouseOut = { corner, solids: new Solids(true), low: new Solids(true),
+    walls: new Walls(), glows: [], names: new Map(), stops: [] };
+  addBuilding(out, b, h, .3, { kind: () => KIND.tiled, y: (x, z) => h.at(x * 100, z * 100) / 100 });
+  const buf = out.solids.buffers();
+  return { mesh: new THREE.Mesh(geometryOf(buf, new THREE.Vector3()), new THREE.MeshBasicMaterial()), look: buf.attributes.look.array };
+});
+const camera = new THREE.PerspectiveCamera(fov, 16 / 9, .1, 200);
+camera.position.set(x - corner[0], eye, z - corner[1]);
+camera.lookAt(aim[0] - corner[0], aim[1], aim[2] - corner[1]);
+camera.updateMatrixWorld();
+const caster = new THREE.Raycaster(), meshes = models.map((p) => p.mesh);
+function surface(col: number, row: number) {
+  caster.setFromCamera(new THREE.Vector2((col - cx) / 2448, (cy - row) / 1377), camera);
+  const hit = caster.intersectObjects(meshes)[0];
+  if (!hit) return -1;
+  const i = hit.object === models[0].mesh ? 0 : 1;
+  return i * 100 + models[i].look[hit.face!.a * 4 + 3];
+}
+const spans = (row: number, l: number, r: number, kind: number) => {
+  const pairs: number[][] = [];
+  for (let u = l; u <= r; u++) {
+    if (surface(u, row) !== kind) continue;
+    const last = pairs.at(-1);
+    if (last && last[1] === u - 1) last[1] = u;
+    else pairs.push([u, u]);
+  }
+  return pairs;
+};
+try {
+  const panes = [345, 415].map((row) => spans(row, 300, 570, STUFF.glass));
+  for (const [i, ranges] of panes.entries()) {
+    ok(ranges.length === 4, 'unexpected slivers through the window frames');
+    for (const [j, [a, b]] of ranges.entries()) {
+      ok(b - a > 21 && b - a < 30 && Math.abs((a + b) / 2 - (362 + i + 52 * j)) < 5);
+    }
+  }
+  // Reading the silhouette between the corners used in the fit. Omit
+  // the trees, pole and left neighbour's roof crossing over the eave.
+  const roof = [[205, 239], [241, 222], [275, 209], [310, 197], [365, 189], [401, 187],
+    [535, 199], [562, 206], [590, 213], [618, 225], [642, 236]];
+  const residuals = roof.map(([col, observed]) => {
+    let row = observed - 20;
+    while (row <= observed + 20 && surface(col, row) < 0) row++;
+    return row - observed;
+  });
+  console.log({ panes, roofResidualPixels: residuals });
+  ok(residuals.every((p) => Math.abs(p) <= 5));
+} finally {
+  for (const { mesh } of models) mesh.geometry.dispose(), mesh.material.dispose();
+}
