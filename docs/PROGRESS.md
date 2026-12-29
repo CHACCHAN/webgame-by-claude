@@ -6062,3 +6062,8 @@ astra/shinjuku。東南口から三丁目に向かう側道14608で、歩道の�
 ## 2026-12-29　Astra　新宿作業枝への統合　tsunohazu-passage
 
 - astra/shinjuku-tsunohazu-passage 6f1d74b1。天井の雨除けの配列を１か所で作り、角筈・渡り廊下・西口広場の分を順に加える。統合時に重なった build.ts はこの配列を一つにし、双方の進捗を保持。東西通路の実タイル、東口の側道・柵、両ガードの歩行、横断歩道など15ファイル101件・型検査合格。撮影の追跡対象と統合後の交通量は次に確認する。
+
+## 2026-12-29　Astra　甲州街道の側道、両端の比較と横断歩道の再計算
+
+[旧版と新版4組](visuals/city/east-kerbs.jpg)、[測り方と実走手順](realism/east-kerbs.md)。5156793f の WebGPU中画質で朝夜、567dca45と同じ28組。横幅1366と390で手元の .devcontainer/data/review/integrated-east-kerbs/review.html を照合。新版WebGL 2も同じ時刻・視点で28枚。両方で取得失敗と交通・描画エラー0、WebGL 2は queueSerial の性能通知4件。撮影中の空きメモリ13,731 MiB以上、VRAM使用最大1,388 MiB。
+8fecdb23 で bun --smol tools/city/crosswalks.ts を再実行。信号つき1,405、閉鎖32、crosswalks.json と shut.json に差なし。直進の競合0、曲がった先の判定は5か所が残る。長い矩形で警告を出した10490は定速32例で衝突なし、実車体の最小余裕12.2 cm。11240は1,190秒の時刻表で41回中1回、タクシー3621が横向きで柵に約74 cm入った。隣の11241は干渉0だが車体角54.6度の乱れあり。続いてこの2車線の継ぎ目を検査する。
