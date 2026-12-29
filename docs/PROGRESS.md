@@ -6088,3 +6088,8 @@ astra/shinjuku。東南口から三丁目に向かう側道14608で、歩道の�
 
 - [新旧の6組](visuals/city/west-station.jpg)、[実景の時点・壁と灯火・測り方](realism/west-station.md)。通常ビルド34346e8a成功。WebGPU30景、WebGL 2夜朝雨27景。写真の11点は実機720pxの高さでRMS 4.70px、最大9.15px。街路・描画エラー0、GLの既知警告4。VRAM最高1,297MiB、空きメモリ最低14,148MiB。
 - 手元の `.devcontainer/data/review/west-station/review.html` は旧新30組と資料4点を幅1366・390pxで照合。高さ調整した7視点を旧版だけ抜き出した結果、カメラ・時計・人数は一致するが、`night-lift` は新版の車9台増。近景4組・遠景14組で区画数に差。12:48 UTCから全件同順で再確認予定。追加実装は不要。
+
+## 2026-12-29　Astra　西口から甲州街道までの測線
+
+- 京王百貨店の正面・角・西側と甲州街道の角が、配信ではひと続きの輪郭8辺・屋根34面。別枝 `astra/shinjuku-keio-department` を本館確認済みの7a666e5bから作った。[時点・資料・測り方](realism/keio-department.md)。7月の写真への10点のはめ合わせは高さ600pxでRMS 3.47px、最大6.80px。
+- 既存の5区画、周辺10街路×2車種各489mを測定。接触・落下・停止0。[固定した15視点](realism/views/keio-department.json)の見通しを確認。次は旧版の撮影と形状の組み立て。
