@@ -2,7 +2,8 @@
 
 In frontend run bun tools/city/kita-fit.ts --caps=/path/to/caps.json, then
 in fit run "$PY" tools/city/kita-roof.py /path/to/caps.json. Coordinates
-come from the game. Append any 1280 × 720 kita-head JPEGs to compare contrast. Only readings, no source images, are needed here.
+come from the game. Append 1280 × 720 kita-head or kita-west JPEGs to compare
+contrast. Only readings, no source photos, are needed here.
 """
 import json
 import runpy
@@ -88,34 +89,58 @@ def height_at(points, x):
     return min(hits)
 
 
-def contrast(caps, path):
-    """Look on opposite sides of the 50 measured edges in a kita-head
-    frame. Contrast includes background detail and the light of the scene.
-    """
+def frame_points(path, name, vectors, origin=None):
+    """Project relative directions or world points in one fixed game view."""
     from PIL import Image
     views = Path(__file__).resolve().parents[3] / 'docs/realism/views/kita.json'
-    eye, aim, options = next(v[1:] for v in json.loads(views.read_text()) if v[0] == 'kita-head')
+    eye, aim, options = next(v[1:] for v in json.loads(views.read_text()) if v[0] == name)
     eye = np.asarray(eye, float)
-    if np.linalg.norm(eye - caps['eye']) > .001:
+    rays = np.asarray(vectors, float)
+    if origin is None:
+        rays = rays - eye
+    elif np.linalg.norm(eye - origin) > .001:
         raise ValueError('Zoom must have the same eye as C05')
     forward = np.asarray(aim, float) - eye
     forward /= np.linalg.norm(forward)
     right = np.cross(forward, [0, 1, 0])
     right /= np.linalg.norm(right)
-    rays = np.asarray(caps['rays'])
     f = 360 / np.tan(np.deg2rad(options['fov']) / 2)
     points = rays @ np.stack([right, np.cross(forward, right)]).T
     points *= (f / (rays @ forward))[:, None]
     with Image.open(path) as frame:
-        if frame.size != (1280, 720) or not path.name.endswith('-kita-head.jpg'):
-            raise ValueError('Expected a 1280 × 720 kita-head frame')
+        if frame.size != (1280, 720) or not path.name.endswith('-' + name + '.jpg'):
+            raise ValueError(f'Expected a 1280 × 720 {name} frame')
         q = np.asarray(frame.convert('L'), float)
+    return q, points + [640, 360]
+
+
+def contrast(caps, path):
+    """Look on opposite sides of the 50 measured edges in a kita-head
+    frame. Contrast includes background detail and the light of the scene.
+    """
+    q, points = frame_points(path, 'kita-head', caps['rays'], caps['eye'])
     values = []
-    for x, y in np.rint(points + [640, 360]).astype(int):
+    for x, y in np.rint(points).astype(int):
         left = q[y-1:y+2, x-6:x-3].mean()
         right = q[y-1:y+2, x+4:x+7].mean()
         values.append(abs(left - right))
     print(path, len(values), 'edges, mean %.2f, median %.2f / 255' % (np.mean(values), np.median(values)))
+
+
+def joint(path):
+    """Look along the mid-course joint in the west end from the other pavement.
+    The 80 mm band spans elevations 41.71 through 41.79 m.
+    """
+    ends = [[-1374.138, 41.75, 807.878], [-1373.446, 41.75, 805.410]]
+    q, ((x1, y1), (x0, y0)) = frame_points(path, 'kita-west', ends)
+    xs = np.arange(round(x0) + 7, round(x1) - 6)
+    ys = np.rint(y0 + (xs - x0) * (y1 - y0) / (x1 - x0)).astype(int)
+    row = q[ys[:, None] + np.arange(-7, 8), xs[:, None]]
+    outside = np.median(row[:, [0, 1, 2, 12, 13, 14]], axis=1)
+    shade = outside - row[:, 4:11].min(axis=1)
+    delta = np.abs(np.diff(shade))
+    print(path, len(xs), 'columns, mean %.2f, adjacent mean %.2f, p95 %.2f / 255' %
+          (np.mean(shade), np.mean(delta), np.quantile(delta, .95)))
 
 
 def main(file, images):
@@ -129,7 +154,10 @@ def main(file, images):
             diff = np.array([height_at(q, u) - v for u, v in readings])
             print(source, name, 'roof', nomura['error'](diff), 'px')
     for path in images:
-        contrast(caps, Path(path))
+        if path.endswith('-kita-west.jpg'):
+            joint(Path(path))
+        else:
+            contrast(caps, Path(path))
 
 
 if __name__ == '__main__':
