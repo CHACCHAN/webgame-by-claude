@@ -1,7 +1,7 @@
-// Calibrate the approach on the east side of 角筈ガード. The six
+// Calibrate both approaches to 角筈ガード. The six
 // parameters, in the order expected by omoide-fit, are camera x,z,
 // bearing, inclination, focal length (in the 600 px high crop), eye y.
-// Only manually measured corners, in the 750 × 500 2022 photograph.
+// Hand-picked corners in two west views and a 750 × 500 east view.
 const { report } = require('./omoide-fit.cjs');
 const Y = 35.06147 + .092*(36.2-30.77);
 const marks = [
