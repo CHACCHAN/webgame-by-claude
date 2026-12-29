@@ -413,12 +413,26 @@ export function stemOf(g: THREE.BufferGeometry, height: number): StemRing[] {
   return rings;
 }
 
+/** what a clump's stems have in their flutter channel at most (`timber.py`: ASIDE, 3 of 255; a leaf has 38 and more) */
+export const WOOD_ASIDE = 0.05;
+/** the stems of a coppiced clump below `height`, as triangles: there is no one axis to them (`timber.py` marks them by that channel) */
+function clumpOf(g: THREE.BufferGeometry, height: number): number[] {
+  const pos = g.getAttribute('position'), veg = g.getAttribute('veg'), at = g.index, out: number[] = [];
+  if (!veg || !at) return out;
+  const wood = (i: number) => veg.getZ(i) > 0.004 && veg.getZ(i) < WOOD_ASIDE && veg.getY(i) + veg.getW(i) < 0.004;
+  for (let t = 0; t < at.count; t += 3) {
+    const v = [0, 1, 2].map((k) => at.getX(t + k));
+    if (v.every(wood) && Math.min(...v.map((i) => pos.getY(i))) < height) out.push(...v);
+  }
+  return out;
+}
+
 /**
  * A tree's shadow shape: rings around the trunk's axis, each as wide as the tree reaches at that height in that
  * direction (the stem a little less: the cards' corners are air). `veg.a` says where it is crown (the shadow material cuts
  * its holes there), the other channels as the wind wants them for a stiff part. Under the crown it is the stem itself (`model`, the finest
  * level there is: `stemOf`), its foot and all: by a low sun the shade of a stem lies on the road from its foot to where the crown's begins,
- * and it was a goblet twice as wide as the tree that threw it.
+ * and it was a goblet twice as wide as the tree that threw it. A coppiced clump has its own few stems there (`clumpOf`), not one post in their middle.
  */
 export function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame, model: THREE.BufferGeometry = src) {
   const BANDS = 9, SECTORS = 7, SIDES = 6;
@@ -472,7 +486,14 @@ export function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame, model: T
     }
   }
   for (let k = 0; k < SECTORS; k++) index.push(tip - SECTORS + k, tip, tip - SECTORS + ((k + 1) % SECTORS));
-  if (first) {
+  const clump = first ? clumpOf(src, middle(first)) : [];
+  if (clump.length) {
+    const seat = new Map<number, number>();
+    for (const i of clump) {
+      if (!seat.has(i)) seat.set(i, p.length / 3), p.push(pos.getX(i), pos.getY(i), pos.getZ(i)), veg.push(255, 0, 0, 0);
+      index.push(seat.get(i)!);
+    }
+  } else if (first) {
     const up = middle(first), rings = [stem[0].y, 0, 0.14, 0.4, up * 0.5, up].filter((y, i, all) => i === 0 || y > all[i - 1] + 0.05);
     rings.forEach((y, ring) => {
       const q = stemAt(y), from = tip + 1 + ring * SIDES;
