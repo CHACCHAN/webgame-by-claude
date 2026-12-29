@@ -3,6 +3,7 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear } from '../city/build';
 import { fitEastRoads } from '../city/eastRoads';
+import { floorAt, storeys } from '../city/floors';
 import { decodeRoads, decodeSheet, encodeRoads, encodeSheet, PART, readRoadSurvey } from '../city/format';
 import { fitHatsudai } from '../city/hatsudai';
 import { withStations } from '../city/stations';
@@ -63,7 +64,64 @@ describe.runIf(existsSync(pack + '/index.json'))('surface streets beside the ram
       expect(piece.p[0]).toBe(7);
       expect(piece.pts[1]).toBe(12511 - (k === 8 ? 12800 : 0));
     }
+    const upper = s.tiles[4]!.lines[11], lower = s.tiles[8]!.lines[2];
+    expect(upper.pts.slice(0, 2)).toEqual([9394, 12800]);
+    expect(lower.pts.slice(-2)).toEqual([9394, 0]);
+    const old = decodeSheet(bytes);
+    upper.pts = old.tiles[4]!.lines[11].pts;
+    lower.pts = old.tiles[8]!.lines[2].pts;
+    const fresh = decodeSheet(bytes);
+    fresh.tiles[4]!.lines[11].pts[2]++;
+    closeYamateRamp(fresh);
+    expect(fresh.tiles[8]!.lines[2].pts).toEqual(lower.pts);
     expect(earlier.equals(encodeSheet(s))).toBe(true);
+  });
+
+  it('keeps the strip outside the retaining wall free of deck heights', () => {
+    const sheet = withStations(decodeSheet(read('-4_4')));
+    const tile = sheet.tiles[8]!, raw = storeys(tile, [0, 0], 0);
+    const built = buildNear(sheet, 8, () => .3)!;
+    const floor = built.floors.find(c => c.id === 7)!;
+    // The extra cell beyond each edge keeps a wheel on the very
+    // edge supported, unless another car can drive alongside it.
+    let changed = 0, last = 0;
+    for (const current of built.floors) {
+      const before = raw.find(f => f.cells.id === current.id)!.cells;
+      for (let i = 0; i < before.y.length; i++) {
+        if (Object.is(before.y[i], current.y[i])) continue;
+        const z = (before.j0 + Math.floor(i / before.w) + .5) * .5;
+        const x = (before.i0 + i % before.w + .5) * .5;
+        expect(current.id).toBe(7);
+        expect(current.y[i]).toBeNaN();
+        expect(z).toBeLessThan(52);
+        const p = tile.floors.find(f => f.id === 7)!.borders[0].pts;
+        let j = 3;
+        while (p[j] < z * 100) j += 2;
+        const edge = p[j - 3] + (p[j - 1] - p[j - 3]) * (z * 100 - p[j - 2]) / (p[j] - p[j - 2]);
+        expect(x * 100).toBeLessThan(edge);
+        last = z;
+        changed++;
+      }
+    }
+    expect(changed).toBeGreaterThan(60);
+    // At z = 44 m the raised edge used to tip the passing taxi onto
+    // its left wheels. The joint with the ramp is further south.
+    expect(last).toBeGreaterThan(46);
+    const roads = decodeRoads(read('roads')), web = weave(roads, { closed: CLOSED, nights: NIGHT });
+    const marks = new Marks();
+    marks.add('-4_4', sheet);
+    const track = new Tracks(web, roads, marks);
+    const run = web.runs.find(r => r.pieces.some(p => p.street === 17793))!;
+    let samples = 0;
+    for (let s = 0; s < run.length; s += .05) {
+      const [x, z, dx, dz] = track.pose(run.first, s, 0, [0, 0, 0, 1]);
+      // The right wheel of the city bus faces the wall.
+      const X = x - dz * 1.075 + 2048, Z = z + dx * 1.075 - 2304;
+      if (Z < 0 || Z > 47) continue;
+      expect(floorAt(floor, X, Z)).toBeNull();
+      samples++;
+    }
+    expect(samples).toBeGreaterThan(650);
   });
 
   it('supports the west edge down to street level and leaves the turn to the north open', () => {

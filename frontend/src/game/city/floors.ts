@@ -5,6 +5,7 @@ import { FLOOR, KIND, LATTICE, LEVEL, NONE, SIDE_POINTS, TILE, type Floor, type 
 import { groundMesh, overCells, standing, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Layer, kerbs, paintRoad, tactile } from './paving';
 import { busLanes, southDeck } from './southPaving';
+import { yamateWall } from './yamateRamp';
 
 const CM = LATTICE * 100, N = SIDE_POINTS - 1;
 /** cells of a floor's raster along a tile's side: the ground's (`RASTER`) */
@@ -79,7 +80,7 @@ export interface Storey {
   cells: FloorCells;
 }
 
-function cellsOf(f: Floor, m: Mesh2, h: Relief): FloorCells {
+function cellsOf(f: Floor, m: Mesh2, h: Relief, west?: (z: number) => number): FloorCells {
   const y = new Float32Array(FINE * FINE).fill(NaN), box = [FINE, FINE, -1, -1];
   for (let t = 0; t < m.kind.length; t++) {
     if (m.kind[t] === KIND.air || m.kind[t] === KIND.void) continue;
@@ -96,7 +97,7 @@ function cellsOf(f: Floor, m: Mesh2, h: Relief): FloorCells {
   for (let j = 0; j < d; j++) for (let i = 0; i < w; i++) {
     const q = (j + j0) * FINE + i + i0;
     let v = y[q];
-    if (Number.isNaN(v)) {
+    if (Number.isNaN(v) && (!west || (i + i0 + .5) * STEP * 100 >= west((j + j0 + .5) * STEP * 100))) {
       let s = 0, n = 0;
       for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) {
         const p = i + i0 + a, r = j + j0 + b, o = p < 0 || r < 0 || p >= FINE || r >= FINE ? NaN : y[r * FINE + p];
@@ -112,7 +113,7 @@ function cellsOf(f: Floor, m: Mesh2, h: Relief): FloorCells {
 /** the floors of a tile. `corner`: the tile's in the city (m); `far`: plain ones, without what is laid on them */
 export function storeys(tile: Tile, corner: [number, number], seed: number, far?: GroundOptions): Storey[] {
   return tile.floors.map((floor) => {
-    const h = new FloorRelief(floor), m = triangulate(floor, h, far), g = groundMesh(m, h, !!far, corner), cells = cellsOf(floor, m, h);
+    const h = new FloorRelief(floor), m = triangulate(floor, h, far), g = groundMesh(m, h, !!far, corner), cells = cellsOf(floor, m, h, yamateWall(corner, floor));
     if (far) return { floor, h, m, g, layer: null, cells };
     const layer = new Layer(m, (x, z) => upAt(h, x, z)), level = isDeck(floor.t) ? LEVEL.deck : LEVEL.under;
     if (floor.t === FLOOR.street) {
