@@ -19,6 +19,7 @@ import { shadowProxies, watchShadowPasses, type ShadowPass } from './shadowCompi
 import { ErrorBurst, wholeAdapter } from './backendChoice';
 import { gpuRoom, limitsFor, roomOf } from './gpuRoom';
 import { refreshOwn } from './ownRefresh';
+import { oneBufferPerTable } from './tableBuffer';
 import { Upscaler } from '@pmndrs/upscaler';
 import { SceneUpscaler, biasSceneTextures, sceneTextureBias, steadyProjection } from './sceneUpscale';
 import { DynamicResolution, scenePlan, type DrawingRule, type ScenePlan, type SceneRule } from './drawingRatio';
@@ -226,6 +227,7 @@ export class RenderHost {
       fixInterleavedDispose(renderer);
       keepShaders(renderer);
       prepareBindings(renderer);
+      oneBufferPerTable(renderer);
       shareShadowShaders(renderer);
       steadyAsyncBuilds();
       countBuffers();
