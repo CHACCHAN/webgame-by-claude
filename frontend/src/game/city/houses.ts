@@ -390,6 +390,8 @@ export interface HouseOut {
   /** A stairwell inside the surveyed outline. Applied after the streets
    * have taken their samples from the uncut survey. */
   well?: (ground: Buffers) => void;
+  /** Exposed passages whose ceilings keep rain off the road. */
+  covers?: number[];
 }
 
 // Count the original draws in shopNames. Replacing even a single sign
@@ -417,7 +419,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       house(old, { ...b, build: 1 }, P, h, life, near);
       main.fronts = old.fronts;
     }
-    return addEastLink(out.solids, link, P, near !== null);
+    return addEastLink(out.solids, link, P, near !== null, near ? out.covers ??= [] : undefined);
   }
   house(out, b, P, h, life, near);
 }

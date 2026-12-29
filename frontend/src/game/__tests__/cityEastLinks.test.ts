@@ -123,6 +123,25 @@ describe.runIf(existsSync(pack + '/index.json')).each(examples)('the span at $na
     expect(keep.length).toBe(before.t.stops.length - (name === 'annex' ? 30 : 24));
     expect(Array.from(after.t.stops)).toEqual(keep);
     expect(after.t.posts).toEqual(before.t.posts);
+    // One dry patch per span. The street and both pavements continue
+    // in the rain immediately outside each of the two long edges.
+    const covers = after.t.roofs;
+    expect(covers.length).toBe(before.t.roofs.length + 9);
+    const q = covers.slice(-9);
+    expect(q[8]).toBe(foot);
+    const dry = (u: number, v: number) => [0, 2, 4, 6].every(i => {
+      const j = (i + 2) % 8;
+      return (q[j] - q[i]) * (v - q[i + 1]) >= (q[j + 1] - q[i + 1]) * (u - q[i]);
+    });
+    expect(dry(x - a, z - b)).toBe(true);
+    for (const i of [0, 4]) {
+      const dx = q[i + 2] - q[i], dz = q[i + 3] - q[i + 1], step = .1 / Math.hypot(dx, dz);
+      for (const f of [.1, .5, .9]) {
+        const u = q[i] + dx * f, v = q[i + 1] + dz * f;
+        expect(dry(u - dz * step, v + dx * step)).toBe(true);
+        expect(dry(u + dz * step, v - dx * step)).toBe(false);
+      }
+    }
     expect(after.t.solid).toBe(before.t.solid);
     expect(after.t.points).toBe(before.t.points);
     expect(Buffer.from(after.t.kinds).equals(Buffer.from(before.t.kinds))).toBe(true);

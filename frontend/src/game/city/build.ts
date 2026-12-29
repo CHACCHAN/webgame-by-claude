@@ -73,7 +73,7 @@ export interface NearTile {
   raise: Int16Array;
   /** the floors over and under the ground, as the wheels find them (`floors.ts`) */
   floors: FloorCells[];
-  /** the ceilings of its tunnels and station square, which keep the rain off (`tunnels.ts` `roofsOf`) */
+  /** the ceilings of tunnels, passageways and the station square, which keep the rain off (`tunnels.ts` `roofsOf`) */
   roofs: number[];
   /** which quarter each piece of `QUARTERS` × `QUARTERS` belongs to: that of the house nearest to it (index into the city's names, 0: no house) */
   towns: Uint16Array;
@@ -244,6 +244,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   for (const [l, hall] of halls) under.get(l)!.hall = hall;
   walled(tile.borders, out.stops, lies);
   const roofs = roofsOf(tile.parts, roof);
+  if (out.covers) roofs.push(...out.covers);
   addWestRotary(out, corner, tile.borders, fronts, tile.props, roofs);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   const mound = near && moundsOf(sheet, k);

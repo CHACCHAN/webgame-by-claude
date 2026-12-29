@@ -64,7 +64,7 @@ function landing(s: Solids, f: Plane, north: boolean, near: boolean) {
   for (const u of [a + .075, b - .075]) f.box(s, u - .035, u + .035, -.08, H + .05, -.28, -.235, lip, 7);
 }
 
-export function addEastLink(s: Solids, link: EastLink, P: number[], near: boolean) {
+export function addEastLink(s: Solids, link: EastLink, P: number[], near: boolean, covers?: number[]) {
   const { side, foot, top, roof, strips, wall: body, north, south } = spans[link];
   // Start at the south end of the western face on all three rings.
   const q = Array.from({ length: 4 }, (_, i) => {
@@ -78,6 +78,12 @@ export function addEastLink(s: Solids, link: EastLink, P: number[], near: boolea
     const to = q[i ^ 1], d = (i === 0 || i === 3 ? south : north) / Math.hypot(x - to.x, z - to.z);
     return { x: x + (x - to.x) * d, z: z + (z - to.z) * d };
   });
+  if (covers) {
+    // Same four corners as the ceiling, including the joints over a
+    // tile edge. Rain selects these by distance, not by tile ownership.
+    for (const p of edge) covers.push(p.x, p.z);
+    covers.push(foot);
+  }
   const at = (i: number, y: number, inside = false): V3 => {
     const { x, z } = edge[i], to = edge[3 - i];
     const f = inside && strips ? strips[i] / Math.hypot(to.x - x, to.z - z) : 0;
