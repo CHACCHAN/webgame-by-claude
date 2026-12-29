@@ -1,0 +1,27 @@
+{
+  "title": "新宿警察署裏　サインリングと四方向の信号",
+  "before": "統合前の交差点（8117d189）",
+  "views": "sign-ring.json",
+  "names": {
+    "circle": ["北通りを東へ、実写の位置から", "c05", "gka"],
+    "overhead": ["交差点と四本の柱", "gka"],
+    "junction": ["西の歩道から", "gkd"],
+    "brackets": ["梁の内側と外側の灯器", "gkb", "gkc"],
+    "roadnorth": ["東通りを南へ"],
+    "roadwest": ["北通りから都心へ", "c05"],
+    "roadeast": ["北通りから西へ"],
+    "roadsouth": ["東通りを北へ"],
+    "haltnorth": ["北の停止線から"],
+    "haltwest": ["西の停止線から", "c05"],
+    "halteast": ["東の停止線から"],
+    "haltsouth": ["南の停止線から"],
+    "shaft": ["南東の支柱", "gkd"],
+    "deck": ["交差点の中央から見上げる"],
+    "below": ["梁の底と照明", "gkb"],
+    "seam": ["南側の梁の継ぎ目"]
+  },
+  "sheets": {
+    "sign-ring": ["dawn-circle", "night-junction", "dawn-overhead", "night-brackets"],
+    "sign-ring-lanes": ["night-haltwest", "night-haltnorth", "dawn-halteast", "dawn-haltsouth"]
+  }
+}
