@@ -1,6 +1,6 @@
 // bun tools/city/tocho-clearance.ts
-// Drive envelopes along both carriageways, including the outer two
-// canopies. Report buses separately, even on lanes they cannot use.
+// Drive envelopes along both carriageways, including the canopies
+// and the underside of Tocho-dori. Report buses separately, even on lanes they cannot use.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -77,8 +77,8 @@ function section(block: Buffers, x0: number, z0: number) {
     const j = 3 * index[i], r = 3 * index[i + 1], s = 3 * index[i + 2];
     const x = p[j] + x0, z = p[j + 2] + z0, y = p[j + 1];
     const u = p[r] - p[j], v = p[r + 2] - p[j + 2], a = p[s] - p[j], b = p[s + 2] - p[j + 2];
-    if (Math.max(x, x + u, x + a) < -1664 || Math.min(x, x + u, x + a) > -1613 ||
-        Math.max(z, z + v, z + b) < 1227 || Math.min(z, z + v, z + b) > 1270) continue;
+    if (Math.max(x, x + u, x + a) < -1664 || Math.min(x, x + u, x + a) > -1542 ||
+        Math.max(z, z + v, z + b) < 1208 || Math.min(z, z + v, z + b) > 1270) continue;
     const det = u * b - v * a;
     if (Math.abs(det) < 1e-8) continue;
     faces.push({ x, z, y, u: u / det, v: v / det, a: a / det, b: b / det, h: p[r + 1] - y, k: p[s + 1] - y });
@@ -96,9 +96,9 @@ function section(block: Buffers, x0: number, z0: number) {
   };
 }
 
-// The west deck is convex in plan. A positive margin means one of its
-// supporting lines separates a whole arm triangle from the stone, even
-// if the triangle crosses the soffit between two vertices.
+// The west deck is convex in plan. Test both vertical clearance and
+// the supporting lines of its footprint. A whole arm triangle must be
+// clear of the stone along at least one of these axes.
 function lampClearance(buffers: Buffers[], x: number, z: number) {
   const r = sheet.tiles[7]!.buildings[9].ring.map(a => a / 100);
   let gap = Infinity, inside = 0;
@@ -106,9 +106,9 @@ function lampClearance(buffers: Buffers[], x: number, z: number) {
     const v = mesh.attributes.position.array;
     for (let k = 0; k < mesh.index.length; k += 3) {
       const a = 3 * mesh.index[k], b = 3 * mesh.index[k + 1], c = 3 * mesh.index[k + 2];
-      if (Math.hypot(v[a] - x, v[a + 2] - z) > 2.3 ||
-          Math.max(v[a+1], v[b+1], v[c+1]) < 46.17 || Math.min(v[a+1], v[b+1], v[c+1]) > 47.83) continue;
-      let best = -Infinity, vertex = -Infinity;
+      if (Math.hypot(v[a] - x, v[a + 2] - z) > 2.3) continue;
+      const below = 46.17 - Math.max(v[a+1], v[b+1], v[c+1]), above = Math.min(v[a+1], v[b+1], v[c+1]) - 47.83;
+      let best = Math.max(below, above), vertex = -Infinity;
       for (let i = 0; i < r.length; i += 2) {
         const j = (i + 2) % r.length, dx = r[j] - r[i], dz = r[j+1] - r[i+1];
         const outside = (k: number) => (v[k] - r[i]) * dz - (v[k + 2] - r[i + 1]) * dx;
@@ -144,7 +144,7 @@ for (const mode of ['near', 'ultra', 'far'] as const) {
     const upright = buildNear(original, 7, life, undefined, boards)!;
     for (const [x, z] of [[13.71, 110.05], [10.5, 89.1]]) {
       const before = lampClearance([upright.tall, upright.little], x, z);
-      console.log('old arm', x, z, 'minimum plan margin', close(before.gap), 'inside', before.inside);
+      console.log('old arm', x, z, 'minimum margin', close(before.gap), 'inside', before.inside);
       const { gap: dist } = lampClearance([near.tall, near.little], x, z);
       console.log(mode, 'lamp at', x, z, 'clear by at least', close(dist), 'm');
       assert.ok(Number.isFinite(dist) && dist > .2);
@@ -153,7 +153,7 @@ for (const mode of ['near', 'ultra', 'far'] as const) {
   const mesh = near ?? buildFar(sheet, life);
   const surface = (b: Buffers) => section(b, near ? x0 : X, near ? z0 : Z);
   const cover = surface(mesh.solids), ground = surface(mesh.ground);
-  for (const v of vehicles) {
+  for (const [label, left, right] of [['passage', -1657, -1620], ['Tocho-dori', -1616, -1558]] as const) for (const v of vehicles) {
     let count = 0, worst = Infinity, closest = Infinity, shapeError = 0, below = 0;
     for (const { c, lanes } of through) {
       for (const lane of lanes) {
@@ -161,10 +161,13 @@ for (const mode of ['near', 'ultra', 'far'] as const) {
         // bounding box with the plane through all four tyre contacts.
         for (let s = 0; s <= c.length; s += .5) {
           const [a, b, dx, dz] = along(c, s);
-          if (a < -1657 || a > -1620) continue;
+          if (a < left || a > right) continue;
           const x = a - dz * lane, z = b + dx * lane;
+          // Follow the lower street. A probe cast from above both
+          // roads would put the tyres on the deck we want to test.
+          const from = stream.heightAt(x, z) + .85;
           const floor = (u: number, w: number) => {
-            const y = physics.surface(x + dx * u - dz * w, z + dz * u + dx * w, 43);
+            const y = physics.surface(x + dx * u - dz * w, z + dz * u + dx * w, from);
             assert.ok(y !== null && y > 31 && y < 42);
             return y;
           };
@@ -178,7 +181,7 @@ for (const mode of ['near', 'ultra', 'far'] as const) {
           shapeError = Math.max(shapeError, Math.abs(floor(0, 0) - drawn));
           for (const u of [-v.end, 0, v.end]) for (const w of [-v.half, 0, v.half]) {
             const px = x + dx * u - dz * w, pz = z + dz * u + dx * w;
-            const h = cover(px, pz, 41);
+            const h = cover(px, pz, y + .85);
             count++;
             if (h < Infinity) {
               below++;
@@ -190,7 +193,7 @@ for (const mode of ['near', 'ultra', 'far'] as const) {
         }
       }
     }
-    console.log(mode, v.id, 'checked', count, 'under', below, 'clearance m', close(worst),
+    console.log(mode, label, v.id, 'checked', count, 'under', below, 'clearance m', close(worst),
       'spare m', close(closest), 'max ground discrepancy m', close(shapeError));
     assert.ok(below > 500 && closest > 2.3 && shapeError < .12);
   }

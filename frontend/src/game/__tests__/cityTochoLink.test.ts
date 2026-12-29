@@ -79,7 +79,10 @@ describe('the covered walkway between the two government buildings', () => {
   });
 
   it('keeps the road mesh and removes the four collision walls from the span', () => {
-    const s = full();
+    // Hold the road profile fixed on both sides of this comparison.
+    // The separate Fureai test checks the lower street in withStations.
+    const s = file();
+    raiseTochoLink(s);
     const tile = (sheet: Sheet) => buildNear(sheet, 7, () => 0.4)!;
     const current = tile(s);
     const previous = tile(file());
