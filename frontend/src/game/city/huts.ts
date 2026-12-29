@@ -1,8 +1,10 @@
 // The small things among the survey's outlines: what is a few square metres large and a storey high is no house. In the streets of
 // Shinjuku that is the mouth of a ventilation shaft, a keeper's or a policeman's box, a transformer behind steel doors, a pump room, a
 // public toilet in a park, a shed or a store for the bins beside a block of flats. The survey says none of it ("other", "flats"), so the
-// place tells: how open it stands, whether a wide street runs by, how slender it is. All of them have flat roofs, and a door.
+// place tells: how open it stands, whether a wide street runs by, how slender it is. Most have flat roofs and a door.
 // DOM-free, runs in the city's workers.
+import { addKitaTower } from './kita';
+import { kitaTower } from './kitaPlan';
 import { CLAD } from './cladding';
 import { USE, type Building } from './format';
 import { FRONT, HAS } from './fronts';
@@ -75,6 +77,10 @@ export function addHut(out: HouseOut, kind: number, P: readonly number[], len: r
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
     out.stops.push(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero - 1.2, top);
+  }
+  if (kind === HUT.tower) {
+    const tower = kitaTower(out.corner, P, zero, H);
+    if (tower) return addKitaTower(out, tower, near);
   }
   if (isPoliceBox(out.corner, P, zero, H)) return addPoliceBox(out, P, len, zero, near);
   const face: Face = { front: FRONT.blank, seed: seed & 4095, bays: 1, storeys: 0, ground: 9, storey: 3, has: HAS.blank, colour: pack565(colour), clad, under: clad, tone: 0, age: 2 + d.int(5) };

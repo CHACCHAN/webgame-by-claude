@@ -4,12 +4,13 @@
 // texture the materials read, `render/cityLight.ts` reads it.
 import { BOUNCE_MOST, LAMP_LIGHT_DROP, LAMP_REACH, LAMP_TILE } from '../render/lampFacts';
 import { coversOf, hiddenByDecks, type Foot } from './covers';
-import { PER, SHEET, TILE, TOP_STEP, fill, type Sheet, type Tops } from './format';
+import { PER, SHEET, TILE, TOP_STEP, USE, fill, type Sheet, type Tops } from './format';
 import type { Heights } from './ground';
 import { GLOW } from './shops';
 import { isOpenRoof } from './roofPlan';
 import { COCOON, cocoonTops, isCocoon } from './cocoonShape';
 import { LAMP } from './street';
+import { kitaRoof, kitaTower } from './kitaPlan';
 import { isNomura, nomuraTops } from './nomuraPlan';
 import { isSompo, sompoTops } from './sompoPlan';
 import { assemblyLightRoofs } from './tochoPlan';
@@ -50,9 +51,20 @@ export function rasterOf(sheet: Sheet, bare = false): Float32Array {
   for (const [k, t] of sheet.tiles.entries()) {
     if (!t) continue;
     const ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE;
+    const corner = sheet.i === -3 && sheet.j === 1 && k === 9 ? [sheet.i * SHEET + ox, sheet.j * SHEET + oz] as const : undefined;
     for (const b of t.buildings) {
       if (b.build === 3 || (bare && isOpenRoof(b))) continue;
       const put = (h: number) => (i: number, j: number) => (r![j * N + i] = Math.max(r![j * N + i], (b.base + h) / 10));
+      if (corner && b.use === USE.other && !b.roofs.length) {
+        const tower = kitaTower(corner, b.ring.map(x => x / 100), b.base / 10, b.height / 10);
+        if (tower) {
+          fill(b.ring, FINE, N, N, (i, j) => {
+            const roof = kitaRoof(tower, (i + .5) * FINE - ox, (j + .5) * FINE - oz);
+            r![j * N + i] = Math.max(r![j * N + i], roof);
+          }, .01, ox, oz);
+          continue;
+        }
+      }
       if (isNomura(b)) {
         nomuraTops(b, (ring, height) => fill(ring, FINE, N, N, put(height), 0.01, ox, oz));
         continue;
