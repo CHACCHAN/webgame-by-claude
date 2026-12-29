@@ -16,10 +16,13 @@ const read = (name: string) => gunzipSync(readFileSync(pack + '/' + name + '.bin
 
 describe.runIf(existsSync(pack + '/index.json'))('the frontage road north of Koshu-kaido', () => {
   it('keeps the survey round trip, every network node, and all other streets', () => {
-    const bytes = read('roads'), raw = readRoadSurvey(bytes), live = decodeRoads(bytes);
+    const bytes = read('roads'), raw = readRoadSurvey(bytes), live = readRoadSurvey(bytes);
+    fitEastRoads(live);
+    const all = decodeRoads(bytes);
     expect(bytes.equals(encodeRoads(raw))).toBe(true);
     for (const n of [14157, 14608]) {
       const s = live.streets[n], prev = raw.streets[n];
+      expect(all.streets[n]).toEqual(s);
       expect(s.line).not.toEqual(prev.line);
       expect(s.line.slice(0, 2)).toEqual(prev.line.slice(0, 2));
       expect(s.line.slice(-2)).toEqual(prev.line.slice(-2));

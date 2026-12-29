@@ -6,6 +6,7 @@
 // Lengths are whole centimetres (decimetres where said), places are measured from their tile's north-west corner
 // (+x east, +z south, as everywhere in the game).
 import { fitEastRoads } from './eastRoads';
+import { fitHatsudai } from './hatsudai';
 
 /**
  * The number the pack carries (`index.json` and the first byte of every file). One more with every pack that a game of
@@ -757,6 +758,7 @@ export function encodeRoads(g: Roads): Uint8Array {
 export function decodeRoads(b: Uint8Array): Roads {
   const roads = readRoadSurvey(b);
   fitEastRoads(roads);
+  fitHatsudai(roads);
   return roads;
 }
 
