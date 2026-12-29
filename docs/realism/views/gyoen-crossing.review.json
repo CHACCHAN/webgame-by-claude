@@ -1,0 +1,29 @@
+{
+  "title": "御苑通りと甲州街道の交差点南東",
+  "before": "565447f1",
+  "views": "gyoen-crossing.json",
+  "names": {
+    "fromThree": ["新宿三丁目から新宿通りを東へ"],
+    "toGyoen": ["新宿通りから御苑通りへ進む"],
+    "atTwo": ["新宿二丁目の交差点に入る"],
+    "gyoen": ["御苑通りから甲州街道を見る","gy-fng10"],
+    "gyoenClose": ["御苑通りと甲州街道の交差点","gy-fng10"],
+    "gateNear": ["新宿駅側へ抜ける"],
+    "towardPark": ["横断歩道から御苑の入口へ","gy-fng10"],
+    "roadside": ["歩道上から交差点の角へ","gy-fng11"],
+    "booth": ["交差点の南東を見る","gy-fng10"],
+    "fromCar": ["御苑前の車線から案内所に近づく","gy-fng11"],
+    "front": ["御苑通りから新宿門方向への写真と照合","gy-fng10","gy-old8"],
+    "square": ["2棟の正面を横断歩道の高さから見る","gy-fng10","gy-old8"],
+    "shutter": ["小屋越しに四連窓と赤いシャッターを見る","gy-fng10"],
+    "notice": ["小屋の前から掲示板を見る","gy-fng10"],
+    "westWall": ["甲州街道側から西壁を見る"],
+    "eastWall": ["新宿門側から東壁を見る"],
+    "roof": ["南東角2棟の屋根と外周を見下ろす"],
+    "back": ["敷地側から丸屋根の端を見る"]
+  },
+  "sheets": {
+    "gyoen-crossing": ["dawn-front","dawn-square","dawn-shutter","night-square"],
+    "gyoen-crossing-side": ["dawn-roadside","dawn-booth","dawn-notice","dawn-roof"]
+  }
+}
