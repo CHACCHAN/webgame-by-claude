@@ -59,21 +59,20 @@ export function openArcade(s: Sheet) {
       h.use !== USE.other || h.town !== 0 || h.roofs.length || h.ring.length !== outline.length ||
       !outline.every((v, k) => h.ring[k] === v)) return;
   // The sign and the first row of lanterns span the gap between these lots.
-  const left = a.buildings[17]?.ring, right = a.buildings[3]?.ring;
-  if (!left || !right || ![7130,10408,6983,9053,7121,8943].every((v, k) => left[k + 4] === v) ||
-      ![6765,9382,6804,10072].every((v, k) => right[k] === v)) return;
+  const left = a.buildings[17], pub = a.buildings[3];
+  if (!left || left.use !== USE.shop || left.build !== 2 || left.base !== 321 || left.height !== 178 ||
+      left.storeys !== 4 || left.ring.length !== 14 ||
+      ![7385,10044,7409,10369,7130,10408,6983,9053,7121,8943,7852,9061,8016,9918].every((v,k) => left.ring[k] === v)) return;
+  if (!pub || pub.use !== USE.other || pub.build !== 1 || pub.base !== 329 || pub.height !== 70 ||
+      pub.storeys || pub.roofs.length || pub.ring.length !== 12 ||
+      ![6765,9382,6804,10072,6310,10504,5745,10607,5692,10274,6700,9315].every((v,k) => pub.ring[k] === v)) return;
   // As for the other roofs standing over a street, omit the footprint
   // from collision, the raster of closed houses and barriers to pedestrians.
   h.build = 3;
   // This bar block begins 4.18 m north of the ordinary LANES search.
-  // Include its two shopfronts if the whole surveyed shell agrees.
-  const pub = a.buildings[3];
-  if (pub.use === USE.other && pub.height === 70 && pub.base === 329 && right.length === 12 &&
-      [6310,10504,5745,10607,5692,10274,6700,9315].every((v, k) => right[k + 4] === v)) {
-    pub.use = USE.shop;
-    pub.lane = 0.15;
-    counters.add(pub);
-  }
+  pub.use = USE.shop;
+  pub.lane = 0.15;
+  counters.add(pub);
   // Share the span evenly on either side of the bend. The corner
   // under the illuminated sign and the eastern crossing stay open.
   arcades.set(a, { house: h, z0: 640, frames: north, columns: north.filter((_, i) => i >= 2 && i !== 3 && i !== 5 && i !== 8 && i < north.length - 1) });

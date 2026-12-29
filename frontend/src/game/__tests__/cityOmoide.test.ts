@@ -55,8 +55,9 @@ describe.skipIf(!existsSync(dir + 'index.json'))('思い出横丁, from the corn
       (s: Sheet) => s.i++, (s: Sheet) => s.j--, (s: Sheet) => s.tiles[8] = null,
       (s: Sheet) => edge(s).height--, (s: Sheet) => edge(s).base++, (s: Sheet) => edge(s).build--,
       (s: Sheet) => edge(s).use--, (s: Sheet) => edge(s).storeys++,
-      (s: Sheet) => s.tiles[4]!.buildings[17].ring[7]++, (s: Sheet) => edge(s).town++,
-      (s: Sheet) => s.tiles[4]!.buildings[17].ring[4]++, (s: Sheet) => s.tiles[4]!.buildings[3].ring[2]--,
+      (s: Sheet) => s.tiles[4]!.buildings[17].height--, (s: Sheet) => edge(s).town++,
+      (s: Sheet) => s.tiles[4]!.buildings[3].use--,
+      ...[3,17].flatMap(j => raw.tiles[4]!.buildings[j].ring.map((_,i) => (s: Sheet) => s.tiles[4]!.buildings[j].ring[i]++)),
       ...edge(raw).ring.map((_, i) => (s: Sheet) => edge(s).ring[i]++),
     ]) {
       const s = structuredClone(raw);
