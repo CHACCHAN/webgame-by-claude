@@ -15,11 +15,11 @@ export function gyoenTile(x: number, z: number, tile: Tile) {
   return x === -256 && z === 1152 && tile.buildings.some((b) => gyoenCentre([x, z], b));
 }
 
-// Measured from the entrance photograph against edge 8 of the survey.
-// The lintel projects and the ridge is set back; their scale is approximate.
+// Measured against edge 8. Two camera distances give the height and
+// setback of the ridge; see tools/city/gyoen-fit.ts for the uncertainty.
 export const centreFront = {
   threshold: .42, width: 4.2, head: 3.51, canopy: 6.04, spring: 4.51,
-  radius: 1.60, lip: 5.65, ridge: 7.14,
+  radius: 1.60, lip: 6.70, ridge: 9.59, highArch: 8.33, setback: 9.44,
 } as const;
 
 // Keep the mapped 4.60 m path straight through the 4.70 m opening.

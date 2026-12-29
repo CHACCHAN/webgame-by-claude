@@ -16,6 +16,7 @@ const glass = paint('#293738', STUFF.glass), shade = paint('#444e52', STUFF.meta
 const brick = paint('#ad765d', STUFF.brick), lead = paint('#84898a', STUFF.metal);
 const seam = paint('#548a8d', STUFF.membrane), copper = paint('#4a787c', STUFF.membrane);
 const leaf = paint('#486530', STUFF.leaf), sunlit = paint('#779552', STUFF.leaf);
+const violet = paint('#795baa', STUFF.plaster);
 
 function plane(ax: number, az: number, bx: number, bz: number, zero: number) {
   return new Plane(ax, az, bx, bz, zero, Math.hypot(ax - bx, az - bz));
@@ -167,9 +168,10 @@ function fan(s: Solids, f: Plane, x: number, y: number, r: number, d: number, de
   }
 }
 
-function upperStorey(s: Solids, f: Plane, near: boolean) {
-  const start = -2.7, end = 27.4, front = -3.1, back = -16.96;
-  const { lip, ridge } = centreFront, run = 3.5;
+function upperStorey(s: Solids, f: Plane, door: Plane, near: boolean) {
+  const { lip, ridge, setback, highArch } = centreFront, run = 3.5;
+  const centre = door.L / 2, pos = (door.x(centre) - f.bx) * f.rx + (door.z(centre) - f.bz) * f.rz;
+  const start = pos + setback - run + .27, end = 27.4, front = -3.1, back = -16.96;
   f.box(s, start, end, 4.08, lip, back, front, plaster, 15);
   f.box(s, start - .27, end + .27, lip - .11, lip, back - .27, front + .27, trim, 47);
   const stations = [[start - .27, front + .27], [end + .27, front + .27], [end + .27, back - .27], [start - .27, back - .27]];
@@ -183,8 +185,8 @@ function upperStorey(s: Solids, f: Plane, near: boolean) {
       s.quad(h.p(a, y0, -a), h.p(h.L - a, y0, -a), h.p(h.L - b, y1, -b), h.p(b, y1, -b), colour);
     };
     if (!near) panel(0, run, seam);
-    else for (let j = 0; j < 9; j++) {
-      const a = j * run / 9, b = (j + 1) * run / 9;
+    else for (let j = 0; j < 12; j++) {
+      const a = j * run / 12, b = (j + 1) * run / 12;
       if (j) panel(a, a + .095, copper);
       panel(j ? a + .095 : a, b, seam);
     }
@@ -193,14 +195,43 @@ function upperStorey(s: Solids, f: Plane, near: boolean) {
     for (let j = 0; j < count; j++) {
       const x = h.L / 2 + (j - (count - 1) / 2) * 3.5;
       const r = count === 1 ? 1.02 : .6;
-      const spring = lip + (count === 1 ? .22 : .11);
+      const spring = count === 1 ? highArch - r - .18 : lip + .11;
+      const sill = count === 1 ? 4.55 : lip - 1.54;
       h.box(s, x - r - .18, x + r + .18, 4.08, spring, -.7, .08, plaster, 11);
       fan(s, h, x, spring, r, .12, 3.41, near);
-      if (near) windowBay(s, h, x - r, x + r, 4.25, spring, 2, .1);
-      else flat(s, h, x - r, x + r, 4.25, spring, .12, glass);
+      if (near) windowBay(s, h, x - r, x + r, sill, spring, 2, .1);
+      else flat(s, h, x - r, x + r, sill, spring, .12, glass);
     }
   }
   f.box(s, start - .27 + run, end + .27 - run, ridge - .04, ridge, back - .27 + run, front + .27 - run, copper, 16);
+}
+
+// Plain lettering drawn here, not the original nameplate or its artwork.
+function plate(s: Solids, f: Plane, x: number) {
+  const glyph: Record<string, number[][]> = {
+    案: [[5, 10, 5, 9], [1, 8, 1, 9, 9, 9, 9, 8], [0, 7, 10, 7], [4, 8, 2, 6, 8, 4.5],
+      [7.5, 7, 6, 5.5, 1, 4.5], [0, 3.5, 10, 3.5], [5, 4.8, 5, 0], [4, 3.5, 0, .5], [6, 3.5, 10, .5]],
+    内: [[1, 0, 1, 8, 9, 8, 9, 0, 7, 0], [5, 10, 5, 7, 4, 4, 2, 2], [5, 6, 8, 3]],
+    所: [[0, 9, 5, 10], [0, 0, 1, 3, 1, 7, 4, 7, 4, 4, 1, 4], [4, 0, 6, 4, 6, 9, 10, 10], [6, 6, 10, 6], [8.5, 6, 8.5, 0]],
+    I: [[5, 10, 5, 0]], N: [[1, 0, 1, 10, 9, 0, 9, 10]], F: [[1, 0, 1, 10, 9, 10], [1, 5.5, 7, 5.5]],
+    O: [[3, 0, 1, 2, 1, 8, 3, 10, 7, 10, 9, 8, 9, 2, 7, 0, 3, 0]],
+    R: [[1, 0, 1, 10, 7, 10, 9, 8, 9, 6.5, 7, 5, 1, 5], [5, 5, 9, 0]],
+    M: [[1, 0, 1, 10, 5, 4, 9, 10, 9, 0]], A: [[0, 0, 5, 10, 10, 0], [2, 4, 8, 4]],
+    T: [[0, 10, 10, 10], [5, 10, 5, 0]],
+  };
+  const write = (word: string, base: number, width: number, height: number, advance: number) => {
+    for (const [i, c] of [...word].entries()) for (const row of glyph[c]) {
+      const px = (k: number) => x + base + advance * i + row[k] * width / 10;
+      const py = (k: number) => 3.75 + (row[k] - 5) * height / 10;
+      for (let j = 2; j < row.length; j += 2) {
+        const a = px(j - 2), b = py(j - 1), c = px(j), d = py(j + 1);
+        const k = .008 / Math.hypot(c - a, d - b), u = k * (b - d), v = k * (c - a);
+        s.quad(f.p(a - u, b - v, .478), f.p(c - u, d - v, .478), f.p(c + u, d + v, .478), f.p(a + u, b + v, .478), iron);
+      }
+    }
+  };
+  write('案内所', -1.065, .16, .17, .197);
+  write('INFORMATION', -.39, .098, .121, .136);
 }
 
 // The portico faces the forecourt: the larger arch sits in front of
@@ -221,6 +252,8 @@ function portico(o: HouseOut, f: Plane, near: boolean) {
   }
   for (const u of [a, x - width / 4, x, x + width / 4, b])
     f.box(s, u - .055, u + .055, threshold, head, .089, .13, trim);
+  f.box(s, a, b, threshold, threshold + .084, .093, .143, lead);
+  f.box(s, a, b, head - .025, head + .044, .092, .15, shade);
   for (const side of [-1, 1]) {
     const u = x + side * .12;
     f.box(s, u - .019, u + .019, 1.25, 1.92, .103, .166, brass, 63);
@@ -233,6 +266,7 @@ function portico(o: HouseOut, f: Plane, near: boolean) {
   }
   f.box(s, x - 1.20, x + 1.20, 3.615, 3.88, .435, .474, trim);
   f.box(s, x - 1.20, x + 1.20, 3.59, 3.615, .436, .49, shade);
+  plate(s, f, x);
 }
 
 // Summer photograph: a thin climbing screen hung from the left eave.
@@ -250,14 +284,26 @@ function trellis(s: Solids, f: Plane) {
       const nx = at(i, j + 1);
       s.quad(f.p(x - .017, y, .16), f.p(x + .017, y, .16), f.p(nx + .017, y + .292, .16), f.p(nx - .017, y + .292, .16), leaf);
       if ((i * 11 + j * 7) % 5 === 1) continue;
-      const side = (i + j) % 2 ? 1 : -1;
-      s.quad(f.p(x - .105, y + rise, .188), f.p(x, y - .09, .18),
-        f.p(x + .105, y - rise, .192), f.p(x + side * .022, y + .09, .228), side > 0 ? leaf : sunlit);
+      const side = (i + j) % 2 ? 1 : -1, span = .138 + rise * .52;
+      s.quad(f.p(x - span, y + rise, .188), f.p(x, y - .09, .18),
+        f.p(x + span, y - rise, .192), f.p(x + side * .022, y + .09, .228), side > 0 ? leaf : sunlit);
+      if ((i * 3 + j * 11) % 7 < 2) {
+        const u = x + side * span * .76, v = y - rise * side + .044;
+        const p = (a: number) => f.p(u + .052 * Math.cos(a), v + .048 * Math.sin(a), .258);
+        for (let k = 0; k < 5; k++)
+          s.tri(f.p(u, v, .232), p(k * 2 * Math.PI / 5), p((k + 1) * 2 * Math.PI / 5), violet);
+      }
     }
   }
   for (let j = 0; j < 6; j++) {
     const y = .55 + j * .49;
     f.box(s, .08, f.L - .08, y, y + .024, .14, .153, shade);
+  }
+  for (let i = 0; i < 4; i++) {
+    const u = f.L * (i + .5) / 4;
+    f.box(s, u - .48, u + .48, .21, .69, -.01, .252, plinth);
+    f.box(s, u - .51, u + .51, .66, .74, -.02, .276, granite);
+    f.box(s, u - .46, u + .46, .74, .756, .012, .238, iron, 16);
   }
 }
 
@@ -305,5 +351,5 @@ export function addCentre(o: HouseOut, ring: number[], zero: number, near: boole
   const triangles = ears(ring), base = s.count;
   for (let i = 0; i < n; i++) s.vertex(ring[2 * i], zero + 4.1, ring[2 * i + 1], 0, 1, 0, lead);
   for (let i = 0; i < triangles.length; i += 3) s.index.push3(base + triangles[i], base + triangles[i + 2], base + triangles[i + 1]);
-  upperStorey(s, edge(3), near);
+  upperStorey(s, edge(3), edge(8), near);
 }

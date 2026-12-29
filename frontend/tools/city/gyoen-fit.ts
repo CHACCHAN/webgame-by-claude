@@ -41,7 +41,30 @@ ok(rms < 1 && shift < 3);
 const p = sheet.tiles[6]!.buildings[6].ring;
 const m = Math.hypot(p[16] - p[18], p[17] - p[19]) / (100 * (342 - 216));
 const rise = (row: number) => centreFront.threshold + (266 - row) * m;
-const estimate = { width: (334 - 224) * m, head: rise(185), canopy: (358 - 200) * m, spring: rise(159),
-  radius: 42 * m, lip: rise(129), ridge: rise(90) };
+const estimate = { width: (334 - 224) * m, head: rise(185), canopy: (358 - 200) * m, spring: rise(159), radius: 42 * m };
 console.log({ metresPerPixel: m, front: estimate });
 for (const key of Object.keys(estimate) as (keyof typeof estimate)[]) ok(Math.abs(centreFront[key] - estimate[key]) < .02, key);
+
+// Both published views are 461 px wide. The 2019 photograph was made
+// at 4.50 mm (25 mm equivalent). The nearer one's 7.29 mm is assumed
+// to be on the same sensor format. Weak perspective at the door itself.
+// Extrapolate each ray from the glazing to where the two heights agree.
+function roof(farWidth: number) {
+  const eye = 1.58, base = centreFront.threshold + eye;
+  const view = (width: number, focalMm: number, bottom: number) => {
+    const scale = width / centreFront.width;
+    const range = 461 * (25 * focalMm / 4.5) / 36 / scale;
+    return { range, above: (pixel: number) => (bottom - pixel) / scale - eye };
+  };
+  const close = view(110, 7.29, 266), far = view(farWidth, 4.5, 165);
+  const a = close.above(90), b = far.above(98);
+  const setback = (b - a) / (a / close.range - b / far.range);
+  const ridge = base + a * (1 + setback / close.range);
+  const hip = setback - 3.5;
+  const lip = base + (close.above(129) * (1 + hip / close.range) + far.above(116) * (1 + hip / far.range)) / 2;
+  const highArch = base + far.above(103) * (1 + (hip - .12) / far.range);
+  return { ridge, setback, lip, highArch };
+}
+const measured = roof(37);
+console.log({ roof: measured, onePixelEitherWay: [roof(36), roof(38)] });
+for (const key of Object.keys(measured) as (keyof typeof measured)[]) ok(Math.abs(centreFront[key] - measured[key]) < .02, key);

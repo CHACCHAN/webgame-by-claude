@@ -59,7 +59,7 @@ describe('新宿御苑, the Shinjuku Gate and visitor centre', () => {
         const mesh = new THREE.Mesh(g, mat);
         const down = new THREE.Vector3(0, -1, 0);
         for (const [x, z, rise] of [[48, 119, centreFront.ridge], [62, 132, 4.1]]) {
-          const ray = new THREE.Raycaster(new THREE.Vector3(x, 45, z), down);
+          const ray = new THREE.Raycaster(new THREE.Vector3(x, 55, z), down);
           expect(ray.intersectObject(mesh)[0]?.point.y).toBeCloseTo(35.5 + rise, 2);
         }
       } finally {
@@ -86,6 +86,17 @@ describe('新宿御苑, the Shinjuku Gate and visitor centre', () => {
       expect(depth(2.98, 4.45)).toBeCloseTo(1.27, 2);
       expect(depth(0, 5.12)).toBeCloseTo(.954, 2);
       expect(depth(0, 6.46)).toBeGreaterThan(1);
+      // At the door the front arch hides the dormer. On the walk
+      // across the forecourt a second arch comes up over it.
+      const upper = new THREE.Vector3(32.075, 35.5 + 8.16, 109.095).addScaledVector(out, -5.82);
+      const visible = (d: number) => {
+        const eye = new THREE.Vector3(32.075, 35.5 + 2, 109.095).addScaledVector(out, d);
+        const ray = new THREE.Raycaster(eye, upper.clone().sub(eye).normalize());
+        return ray.intersectObject(mesh)[0]?.distance - d;
+      };
+      expect(visible(15)).toBeLessThan(1);
+      expect(visible(36)).toBeGreaterThan(4);
+      expect(visible(36)).toBeLessThan(7);
     } finally {
       g.dispose(), mat.dispose();
     }
