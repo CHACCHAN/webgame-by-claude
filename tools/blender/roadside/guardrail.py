@@ -15,19 +15,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import roadside_kit as R  # noqa: E402
 from roadside_kit import K  # noqa: E402
 
-POST = 2.0
-
-
 def build(out):
     mt = R.mats()
     m = K.M('guardrail')
-    # Each beam lies straight from post to post, half a sheet before the line at the end that is on top, half a sheet behind it at the other.
-    half = R.LAP / 2
-    first = R.beam(m, mt['galvanised'], [(z, -half * z / POST) for z in (0, 1.0, POST - 0.165, POST + 0.165)])
-    R.beam(m, mt['galvanised'], [(z, half * (4 - z) / POST) for z in (POST - 0.165, POST + 0.165, 3.0, 4.0)])
-    R.butt(m, mt['galvanised'], first[-1])
-    R.splice(m, mt, POST, lambda y: R.BEAM_X - half + (0 if y else 0.0477), True)
-    R.support(m, mt, POST)
+    R.length(m, mt)
     return [R.finish(m)]
 
 

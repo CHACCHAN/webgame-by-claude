@@ -9,7 +9,7 @@ import type { TerrainData } from '../track/terrain';
 import { SHOULDER, type classifySides } from '../track/roadGeometry';
 import { clamp, lerp, smoothstep } from '../util/math';
 import { roadsidePart, type RoadsideId, type RoadsidePart } from './roadsideModels';
-import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, tapeMaterial, METAL, SPAN, SPAN_BACK } from './structureMaterials';
+import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, tapeMaterial, METAL, SCUFFED, SPAN } from './structureMaterials';
 import { rootingPoint } from './vegetationPlanting';
 import { lumps, rough, slopeWorks, type SlopeWork, type WorkedSlope } from './slopeWorks';
 import { CAST, FACE, weatheredConcrete } from './weatheredConcrete';
@@ -377,11 +377,11 @@ export class Roadside {
   /**
    * A module (render/roadsideModels.ts) stood on the road: its z runs along the road from s0 (`dz` −1: backwards, the
    * module mirrored), its x outwards from the line `base` metres beyond the barrier, its y up from `lift` above the
-   * road. `sink` says which shape takes the triangles of a material (null: left out). `span`: it is a length of the
-   * guardrail, which says in its uv where the bolts are (`SPAN`).
+   * road. `sink` says which shape takes the triangles of a material (null: left out). `rail`: it is a length of the guardrail or its end,
+   * which says in its uv where the bolts are (`SPAN`); `scuff`: how far the paint is off it, at z.
    */
-  bake(part: RoadsidePart, sink: (material: string) => Shape | null, s0: number, side: number, dz: 1 | -1, base: number | ((s: number) => number), lift: number | ((s: number) => number) = 0, span = false) {
-    const along = dz > 0 ? SPAN : SPAN_BACK;
+  bake(part: RoadsidePart, sink: (material: string) => Shape | null, s0: number, side: number, dz: 1 | -1, base: number | ((s: number) => number), lift: number | ((s: number) => number) = 0, rail?: 'length' | 'end', scuff?: (z: number) => number) {
+    const code = (dz > 0 ? SPAN.on : SPAN.back) + (rail === 'end' ? SPAN.end : 0), [r, g, b, metal, rough] = METAL.galvanised;
     const tr = this.track;
     const p = this.p, n = new THREE.Vector3();
     for (const [name, geo] of part) {
@@ -398,7 +398,9 @@ export class Roadside {
         // The post is plumb even on a banked descent. Inverse transpose of (right, world up, forward).
         const up = (ny - tr.right[o + 1] * nx - tr.fwd[o + 1] * nz) / tr.up[o + 1];
         n.set(tr.right[o] * nx + tr.up[o] * up + tr.fwd[o] * nz, ny, tr.right[o + 2] * nx + tr.up[o + 2] * up + tr.fwd[o + 2] * nz).normalize();
-        shape.vertex(p, n, s0 + dz * uv.getX(v), span && name === 'galvanised' ? along + clamp(pos.getZ(v), 0, 4) : uv.getY(v), pos.getY(v));
+        const beam = rail && name === 'galvanised';
+        if (beam && scuff) shape.use([r, g, b, metal, rough + SCUFFED * scuff(pos.getZ(v))]);
+        shape.vertex(p, n, s0 + dz * (beam ? pos.getZ(v) : uv.getX(v)), beam ? code + clamp(pos.getZ(v), 0, 4) : uv.getY(v), pos.getY(v));
       }
       // (right, up, forward) is a left-handed frame: a module keeps its winding on the left side, forwards
       const flip = side * dz > 0;
@@ -651,6 +653,8 @@ export function clearRoadbed(track: Track, grid: TerrainData['near'], geo: THREE
 const RAIL = 0.13;
 /** how far the module that ends a guardrail reaches past the last full length: half a length to its post, half a metre of end plate */
 const RAIL_END = 2.5;
+/** how far the paint is off a dented length at z: `guardrail_dent.py` has its dent there */
+const scraped = (z: number) => Math.max(0, 1 - ((z - 3.02) / 0.8) ** 2);
 const AMBER = [1, 0.42, 0.04] as const, WHITE = [0.9, 0.9, 0.84] as const;
 
 export function townEntrance(track: Track, side: number, s: number) {
@@ -721,6 +725,8 @@ const TAPE = { red: [0.42, 0.018, 0.015], yellow: [0.72, 0.42, 0.02] } as const;
 interface Hang {
   out: (s: number) => number;
   up: (s: number) => number;
+  /** 0 to 1, the luck of the k-th length: the lower, the sooner somebody has run into it */
+  luck: (k: number) => number;
 }
 
 /**
@@ -736,7 +742,7 @@ function settled(first: number, side: number): Hang {
     const k = Math.floor((s - first) / 4);
     return lerp(of(own(k, a)), of(own(k + 1, a)), (s - first) / 4 - k);
   };
-  return { out: between(0, (r) => 0.018 * r), up: between(1.7, (r) => 0.024 * (r - 0.5)) };
+  return { out: between(0, (r) => 0.018 * r), up: between(1.7, (r) => 0.024 * (r - 0.5)), luck: (k) => own(k, 3.1) };
 }
 
 /** An arrow of reflecting tape (red, yellow, red) stuck over the folds of a rail, pointing on along the road. */
@@ -776,7 +782,7 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
   const bridge = new Uint8Array(n), shed = new Uint8Array(n);
   for (const [a, b] of track.zoneRanges('bridge')) for (let i = a; i <= b; i++) bridge[i] = 1;
   for (const [a, b] of track.zoneRanges('rockshed')) for (let i = a + 20; i <= b - 10; i++) shed[i] = 1;
-  const parts = Object.fromEntries((['guardrail', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'] as RoadsideId[]).map((id) => [id, roadsidePart(id)])) as Record<RoadsideId, RoadsidePart | null>;
+  const parts = Object.fromEntries((['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'] as RoadsideId[]).map((id) => [id, roadsidePart(id)])) as Record<RoadsideId, RoadsidePart | null>;
   const r = new THREE.Vector3(), t = new THREE.Vector3();
   // Keep the nominal stations except where a foundation occupies the strip.
   // A distance marker and a reflector can share a station on the left, so
@@ -816,6 +822,8 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
   // -------------------------------------------------------------- valley side
   // the rails outside a hairpin carry arrows of tape, one to a beam (ガードレール用の矢羽根): some have faded, a few have come off
   const arrows = rs.opts.detail >= WEATHERED ? findCorners(track, 40).filter((c) => c.kind === 'hairpin') : [];
+  // one length in fifty bears the mark of a car, outside a tight bend one in eight
+  const struck = (s: number, side: number) => 0.02 + Math.min(0.1, 4 * Math.max(0, track.curvature[Math.round(s) + 2] * side));
   const guardrail = (a: number, b: number, side: number) => {
     const spans = Math.floor((b - a - 2 * RAIL_END - 0.2) / 4);
     if (spans < 0) return;
@@ -834,13 +842,14 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
     for (let k = 0; k < spans; k++) {
       const s = s0 + k * 4;
       const steel = rs.steel(s);
-      if (parts.guardrail) rs.bake(parts.guardrail, steelSink(s), way > 0 ? s : s + 4, side, way, out, hang.up, true);
+      const arrow = arrows.some((c) => c.dir === side && s >= c.start - 6 && s + 4 <= c.end + 10), dent = !arrow && hang.luck(k) < struck(s, side) ? parts.guardrail_dent : null;
+      if (parts.guardrail) rs.bake(dent ?? parts.guardrail, steelSink(s), way > 0 ? s : s + 4, side, way, out, hang.up, 'length', dent ? scraped : undefined);
       plain(parts.guardrail ? steel.far : steel.near, s, s + 4, s + 2);
       const luck = (Math.floor(s) * 0.6180339887) % 1;
-      if (luck > 0.07 && arrows.some((c) => c.dir === side && s >= c.start - 6 && s + 4 <= c.end + 10)) railArrow(rs, s + 0.65, side, 0.62 + 0.38 * luck, hang);
+      if (luck > 0.07 && arrow) railArrow(rs, s + 0.65, side, 0.62 + 0.38 * luck, hang);
     }
     for (const [s, dz] of [[s0, -1], [s1, 1]] as const) {
-      if (parts.guardrail_end) rs.bake(parts.guardrail_end, steelSink(s), s, side, dz, out, hang.up);
+      if (parts.guardrail_end) rs.bake(parts.guardrail_end, steelSink(s), s, side, dz, out, hang.up, 'end');
       plain(parts.guardrail_end ? rs.steel(s).far : rs.steel(s).near, Math.min(s, s + dz * RAIL_END), Math.max(s, s + dz * RAIL_END), s + dz * 2);
     }
   };

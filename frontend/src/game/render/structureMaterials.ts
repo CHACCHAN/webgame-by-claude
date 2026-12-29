@@ -111,9 +111,11 @@ export const METAL: Record<string, [number, number, number, number, number]> = {
 
 /**
  * Added to a guardrail's `uv.y`, which is then where in its length of 4 m a vertex lies (m, in the traffic's direction; other parts: their
- * height). `SPAN_BACK`: a length laid against the course's direction, on the right of the road.
+ * height). `back`: a length laid against the course's direction, on the right of the road; `end` on top of it: the module with the end plate.
  */
-export const SPAN = 10, SPAN_BACK = 20;
+export const SPAN = { on: 10, back: 20, end: 20 };
+/** a guardrail's roughness where a car has scraped along it, over that of its paint (`METAL.galvanised`): how `metalMaterial` is told */
+export const SCUFFED = 0.3;
 
 export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ side: THREE.DoubleSide });
@@ -140,8 +142,11 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
   // A rail is hung in lengths of 4 m, each with a life of its own (`first`: where the length begins, `SPAN`), and what marks it runs
   // along it: grit, sleeves, the odd car. (Until 12-26 the fine noise stood upright and came back every 0.29 m: on the
   // folds of every length the same row of dark S's.)
-  const bolted = step(SPAN, at.y), turned = step(SPAN_BACK, at.y), span = at.y.sub(SPAN).sub(turned.mul(SPAN_BACK - SPAN)).toVar();
-  const first = mix(floor(at.x.div(4)).mul(4), at.x.add(span.mul(turned.mul(2).sub(1))), bolted), own = fract(vec2(first.mul(0.1545085), first.mul(0.0931).add(0.37)));
+  const bolted = step(SPAN.on, at.y), last = step(SPAN.on + SPAN.end, at.y), code = at.y.sub(last.mul(SPAN.end)), turned = step(SPAN.back, code);
+  const span = code.sub(SPAN.on).sub(turned.mul(SPAN.back - SPAN.on)).toVar();
+  // (one beam ends 0.165 beyond the post in the middle of a length, the next goes on: `first` = the road's metre at a beam's middle)
+  const next = step(2.166, span).mul(float(1).sub(last)).mul(4);
+  const first = mix(floor(at.x.div(4)).mul(4), at.x.sub(span.sub(next).mul(float(1).sub(turned.mul(2)))), bolted), own = fract(vec2(first.mul(0.1545085), first.mul(0.0931).add(0.37)));
   const long = bay ? float(0) : rail;
   const n = texture(macro, strip.div(vec2(4.7, 1.6)).add(vec2(b.mul(0.33), a)).add(own.yx.mul(long))) as unknown as Vec4;
   const fine = texture(macro, mix(strip.div(vec2(0.29, 1.1)).add(vec2(a.mul(0.8), b)), vec2(at.x.div(5.3).add(own.x), tint.a.div(0.74).add(own.y)), long)) as unknown as Vec4;
@@ -153,8 +158,9 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
   // (what scrapes along a rail leaves its mark along it. With the fine noise, which hangs down like rain, the bare places were
   // dark hooks across the beam, the same row of them on every length)
   const scrape = bay ? null : (texture(macro, strip.div(vec2(1.43, 0.23)).add(vec2(b.mul(1.3), a.mul(1.7)))) as unknown as Vec4);
-  // (half the lengths have been painted again)
-  const flake = scrape ? smoothstep(0.76, 0.9, scrape.a.mul(0.6).add(n.a.mul(0.4)).sub(step(0.5, own.y).mul(0.2))).mul(rail) : float(0);
+  // (half the lengths have been painted again; where a car went along it the paint is off in long streaks)
+  const scuffed = clamp(pbr.y.sub(METAL.galvanised[4]).div(SCUFFED), 0, 1).mul(bolted);
+  const flake = scrape ? smoothstep(0.76, 0.9, scrape.a.mul(0.6).add(n.a.mul(0.4)).sub(step(0.5, own.y).mul(0.2)).add(scuffed.mul(0.34))).mul(rail) : float(0);
   let rusty = smoothstep(0.73, 0.91, wear.sub(rail.mul(0.068))).mul(smoothstep(0.03, 0.12, pbr.x)) as Float;
   let stained: Float = float(0);
   if (!bay) {
@@ -169,14 +175,16 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
     const under = float(1).sub(smoothstep(0.6, 0.66, tint.a));
     const run = near.mul(under).mul(bolted).mul(smoothstep(0.38, 0.8, luck));
     const foot = float(1).sub(smoothstep(0.02, 0.13, tint.a.add(fine.b.sub(0.5).mul(0.1)))).mul(bolted);
-    const scab = smoothstep(0.86, 0.95, fine.a.mul(0.7).add(n.b.mul(0.3)));
+    // (chips of a few centimetres, many on one beam and none on the next: what stones and a mower's blade have knocked off)
+    const chip = texture(macro, vec2(at.x.div(0.47).add(own.y), tint.a.div(0.19))) as unknown as Vec4;
+    const scab = smoothstep(0.83, 0.87, chip.a.mul(0.5).add(chip.r.mul(0.15)).add(fine.a.mul(0.12)).add(n.b.mul(0.23)).add(scuffed.mul(0.05)).sub(own.y.sub(0.35).mul(0.09)));
     // (m over the beam's lower edge, 0.425 over the road; the post does not have it: it is nearer than 0.06 to the middle)
     const hem = tint.a.sub(0.425), beam = step(-0.005, hem).mul(smoothstep(0.06, 0.07, from)).mul(bolted);
     const eaten = smoothstep(0.5, 0.95, own.x).mul(0.05).add(0.004);
     const edge = beam.mul(float(1).sub(smoothstep(0.55, 1, hem.div(eaten.mul(n.b.mul(1.5).add(fine.a.mul(0.9))).add(0.001)))));
     // the raw end of the upper sheet with the dark of the gap behind it, never thinner than the picture can show
     const wide = max(fwidth(span), 0.005);
-    const lap = beam.mul(float(1).sub(smoothstep(0, wide, abs(span.sub(2.166))))).mul(float(0.005).div(wide));
+    const lap = beam.mul(float(1).sub(smoothstep(0, wide, abs(span.sub(mix(2.166, 1.838, last)))))).mul(float(0.005).div(wide));
     stained = clamp(run.mul(0.75).add(foot.mul(0.6)), 0, 1).mul(rail) as Float;
     rusty = mix(rusty, max(max(scab.mul(0.8), run.mul(smoothstep(0.55, 0.9, fine.g)).mul(0.7)), max(edge.mul(0.92), lap.mul(0.85))), rail) as Float;
   }

@@ -100,6 +100,17 @@ def bolt(m, mat, x, y, z, r=0.014, h=0.008):
         m.lathe(mat, [(r, 0), (0, h)], seg=8, caps=(False, False))
 
 
+def length(m, mt, second=None, section=None):
+    """Four metres of rail round the post at z = 2. `second`: other stations for the beam that begins there, with their `section`."""
+    # Each beam lies straight from post to post, half a sheet before the line at the end that is on top, half a sheet behind it at the other.
+    half, post = LAP / 2, 2.0
+    first = beam(m, mt['galvanised'], [(z, -half * z / post) for z in (0, 1.0, post - 0.165, post + 0.165)])
+    beam(m, mt['galvanised'], [(z, half * (4 - z) / post) for z in second or (post - 0.165, post + 0.165, 3.0, 4.0)], section)
+    butt(m, mt['galvanised'], first[-1])
+    splice(m, mt, post, lambda y: BEAM_X - half + (0 if y else 0.0477), True)
+    support(m, mt, post)
+
+
 def nut(m, mat, x, y, z, r=0.0139, h=0.013):
     """hexagon nut with the end of its bolt, on the side away from the traffic"""
     with m.at(K.move(x, y, z) @ K.rot_z(-math.pi / 2)):

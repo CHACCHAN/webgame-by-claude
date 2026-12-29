@@ -10,9 +10,9 @@ import { asset } from '../../files';
  * vertex by vertex, so a guardrail span bends with a hairpin. The models' materials only name what a part is made of
  * (`galvanised`, `reflector`, …): the game's own materials are put in their place.
  */
-export type RoadsideId = 'guardrail' | 'guardrail_end' | 'delineator' | 'gutter_grate' | 'rockfall_fence';
+export type RoadsideId = 'guardrail' | 'guardrail_dent' | 'guardrail_end' | 'delineator' | 'gutter_grate' | 'rockfall_fence';
 
-const IDS: RoadsideId[] = ['guardrail', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'];
+const IDS: RoadsideId[] = ['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'];
 
 /** a module's triangles per material name (float position / normal / uv, indexed) */
 export type RoadsidePart = Map<string, THREE.BufferGeometry>;
