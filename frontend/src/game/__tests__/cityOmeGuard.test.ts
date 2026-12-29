@@ -9,8 +9,13 @@ import { decodeRoads, decodeSheet, KIND, PART, PER, SHEET, TILE, type Part } fro
 import { floorAt, storeys } from '../city/floors';
 import { Walls } from '../city/houses';
 import { Solids, STUFF } from '../city/mesh';
+import { tileOf, triangulate } from '../city/ground';
+import { letDown } from '../city/kerbDrops';
+import { straightened } from '../city/kerbLines';
+import { omePaint } from '../city/omeLanes';
+import { Layer, MARK, paintRoad } from '../city/paving';
 import { addOmeGuard } from '../city/omeGuard';
-import { omePavement, omeWalks } from '../city/omePlan';
+import { DIVIDERS, omePavement, omeWalks } from '../city/omePlan';
 import { omePlateUv, type OmePlate } from '../city/signs';
 import type { StreetOut } from '../city/street';
 import { Ground, Streets } from '../city/people/ground';
@@ -338,6 +343,92 @@ describe.runIf(existsSync(PACK + '/index.json'))('the three spans of 青梅街�
     for (const m of city) m.geometry.dispose();
     material.dispose();
   }, 30000);
+
+  it('keeps the actual white tapers and hatching clear of the piers and the swept bus', () => {
+    const { sheet, tracks, paths, web } = approaches();
+    const original = sheet.tiles.map((t) => structuredClone(t?.lines));
+    const seams: Set<string>[] = [], painted: [number, number, number, number, number, number][] = [];
+    for (const k of [PER, PER + 1]) {
+      const x = x0 + (k - PER) * TILE, { tile, h } = tileOf(sheet, k);
+      const t = omePavement(tile!, x, z0), road = omePaint(sheet, k, t);
+      const fresh = road.lines.filter((q) => !t.lines.includes(q));
+      expect(t.lines.filter((q) => !road.lines.includes(q))).toHaveLength(k === PER ? 5 : 1);
+      expect(fresh.length).toBeGreaterThan(k === PER ? 12 : 4);
+      const town = { ...t, borders: straightened(t.borders) };
+      const m = triangulate(town, h, letDown(town));
+      const l = new Layer(m, () => [0, 1, 0]), at = new Set<string>();
+      paintRoad(l, { lines: fresh, bars: [], glyphs: [] });
+      const X = (i: number) => x + l.pos[3 * i], Z = (i: number) => z0 + l.pos[3 * i + 2];
+      for (let i = 0; i < l.index.length; i += 3) {
+        const a = l.index[i], b = l.index[i + 1], c = l.index[i + 2];
+        painted.push([X(a), Z(a), X(b), Z(b), X(c), Z(c)]);
+        for (const j of [a, b, c]) {
+          if (Math.abs(X(j) - (x0 + TILE)) < 1e-5) at.add([Z(j), l.pos[3 * j + 1]].map((v) => v.toFixed(4)).join());
+        }
+      }
+      expect(l.area.every((v, i) => i % 4 === 0 ? v === KIND.road : i % 4 !== 1 || v === MARK.white)).toBe(true);
+      seams.push(at);
+      expect(tile!.lines).toEqual(original[k]);
+    }
+    expect(seams[0].size).toBeGreaterThanOrEqual(4);
+    expect(seams[0]).toEqual(seams[1]);
+    // Re-surveying even just the far end must restore both original tiles.
+    const other = structuredClone(sheet);
+    other.tiles[PER + 1]!.lines = [];
+    const t = other.tiles[PER]!;
+    expect(omePaint(other, PER, t)).toBe(t);
+    expect(omePaint({ ...sheet, i: -1 }, PER, t)).toBe(t);
+
+    // The paint mesh includes two extra cm on either side for the
+    // shader. Check that too. The dividing walls are tapered capsules.
+    let gap = Infinity, busGap = Infinity, samples = 0;
+    for (const [[x, z, r], [a, b, s]] of DIVIDERS) {
+      const along = Math.atan2(b - z, a - x), theta = Math.acos((r - s) / Math.hypot(a - x, b - z));
+      for (const p of painted) {
+        // A separating axis needs to clear both end discs and every
+        // vertex. This also clears the entire common tangent between them.
+        let d = -Infinity;
+        const axis = (u: number, v: number) => {
+          const l = Math.hypot(u, v);
+          if (!l) return;
+          const near = Math.min(u * p[0] + v * p[1], u * p[2] + v * p[3], u * p[4] + v * p[5]);
+          d = Math.max(d, Math.min((near - u * x - v * z) / l - r, (near - u * a - v * b) / l - s));
+        };
+        for (const q of [along - theta, along + theta]) axis(Math.cos(q), Math.sin(q));
+        for (let i = 0; i < 6; i += 2) {
+          const j = (i + 2) % 6, u = p[i + 1] - p[j + 1], v = p[j] - p[i];
+          axis(u, v); axis(-u, -v);
+          axis(p[i] - x, p[i + 1] - z); axis(p[i] - a, p[i + 1] - b);
+        }
+        gap = Math.min(gap, d);
+      }
+    }
+    const bus = TOWN.find(({ id }) => id === 'bus')!, l = bus.length / 2, w = bus.width / 2;
+    for (const id of paths) {
+      const length = web.length[id], steps = Math.max(1, Math.ceil(length / 0.2));
+      for (let i = 0; i <= steps; i++) {
+        const [x, z, dx, dz] = tracks.pose(id, length * i / steps, 0, [0, 0, 0, 1]);
+        if (x < -967 || x > -882) continue;
+        samples++;
+        for (const [a, b, c, d, e, f] of painted) {
+          if (x < Math.min(a, c, e) - 6 || x > Math.max(a, c, e) + 6 || z < Math.min(b, d, f) - 6 || z > Math.max(b, d, f) + 6) continue;
+          // Separating axes of a triangle and the bus rectangle.
+          const axis = (u: number, v: number) => {
+            const h = Math.hypot(u, v);
+            if (!h) return -Infinity;
+            const i = u * (a - x) + v * (b - z), j = u * (c - x) + v * (d - z), k = u * (e - x) + v * (f - z);
+            return (Math.max(Math.min(i, j, k), -Math.max(i, j, k))
+              - l * Math.abs(u * dx + v * dz) - w * Math.abs(v * dx - u * dz)) / h;
+          };
+          busGap = Math.min(busGap, Math.max(axis(dx, dz), axis(dz, -dx),
+            axis(b - d, c - a), axis(d - f, e - c), axis(f - b, a - e)));
+        }
+      }
+    }
+    expect(samples).toBeGreaterThan(3000);
+    expect(gap).toBeGreaterThan(0.08);
+    expect(busGap).toBeGreaterThan(0);
+  }, 20000);
 
   it('clears the body of a city bus on all ten lanes and their connecting turns', () => {
     const { web, tracks, paths, sheet } = approaches();

@@ -154,6 +154,13 @@ keeps the same flange depth (0.8 m). `cityOmeGuard.test.ts` checks the joint, th
 vertical clearance on the lane paths and the swept outline of a bus. For a new survey check the [views from
 the two ends and below](realism/views/ome-guard.json) with `tools/city-look.cjs`.
 
+At the three exposed ends, `omeLanes.ts` carries the white lines around the bearings. The tapers and
+chevrons are estimates fitted to the traffic paths. Only `paintRoad` sees them. The traffic solver keeps the
+survey lines and the wheel surface stays put. A change to either set of endpoint ties restores both tiles to the
+survey. Test both sides of the tile edge using the [marking cameras](realism/views/ome-lanes.json).
+The test checks the actual triangles, including the shader's 2 cm allowance on each side, against the bearing
+profiles and a bus turning into and out of the crossing.
+
 Each incoming lane has a blue direction plate (`omePlates.ts`). The [eastern fork](https://awazo.com/ja/article/crosswalk_on_the_other_side_of.html)
 and the [west approach](https://townphoto.net/tokyo/shinjuku3.html) give the layouts. The western right turns are
 labelled 新宿駅 東口 in the game after their destination. The small lettering on those two plates is uncertain.
