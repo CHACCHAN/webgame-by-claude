@@ -24,7 +24,7 @@ const WEBP = +(process.env.WEBP || 0.8);
 const W = 1280, H = 720, TW = 320, TH = 180;
 
 /**
- * The camera per kind: the angle off the vehicle's nose and above the ground (rad), the distance as a multiple of the
+ * The camera per kind (or for one vehicle, by its id): the angle off the vehicle's nose and above the ground (rad), the distance as a multiple of the
  * garage's standard one for that kind (KIND_TRAITS.garage.scale; `fit`: for a vehicle up to that long in m, a longer
  * one is seen from that much further), and where it aims off the garage's focus: `up` and `pan` towards the nose (m at
  * a car's distance, as `Game.garageFraming`).
@@ -34,9 +34,11 @@ const VIEWS = {
   bike: { yaw: 1.0, pitch: 0.15, dist: 0.64, fit: 2.1, up: 0.5, pan: 0 },
   tank: { yaw: 0.72, pitch: 0.2, dist: 0.7, up: 0.2, pan: 0 },
   jet: { yaw: 0.8, pitch: 0.24, dist: 0.9, up: 0.2, pan: 0 },
-  // seen from ahead: the face, and the leading car's side running back (the garage frames the middle of the leading
-  // car: the aim moves towards the nose, a Shinkansen's is long)
-  train: { yaw: 0.36, pitch: 0.08, dist: 1.0, up: 0.3, pan: 1.1 },
+  // seen from ahead: the face large, and the leading car's side running back (the garage frames the middle of the
+  // leading car: the aim moves towards the nose; a Shinkansen's is long, the maglev's longer)
+  train: { yaw: 0.3, pitch: 0.06, dist: 0.74, up: 0.1, pan: 2.8 },
+  e5: { yaw: 0.36, pitch: 0.07, dist: 0.85, up: 0.1, pan: 3.7 },
+  l0: { yaw: 0.36, pitch: 0.07, dist: 1.15, up: 0.1, pan: 5 },
   creature: { yaw: 0.72, pitch: 0.22, dist: 0.62, up: 0, pan: 0 },
 };
 
@@ -117,7 +119,7 @@ async function render(browser, ids) {
         const g = window.__game;
         const spec = g.garageCar.spec;
         const k = spec.train ? 'train' : spec.creature ? 'creature' : spec.bike ? 'bike' : spec.tank ? 'tank' : spec.jet ? 'jet' : 'car';
-        const v = views[k];
+        const v = views[vid] ?? views[k];
         // the camera on the side the garage looks from (the valley behind the vehicle), at the angle off its nose
         const nose = g.garageCar.root.rotation.y;
         const side = Math.cos(nose + v.yaw - g.garageViewYaw) >= Math.cos(nose - v.yaw - g.garageViewYaw) ? 1 : -1;
