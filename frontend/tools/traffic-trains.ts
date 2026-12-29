@@ -29,8 +29,8 @@ const MODELS = path.join(import.meta.dirname, '../public/models');
 const sheet = process.argv.includes('--sheet') ? process.argv[process.argv.indexOf('--sheet') + 1] : null;
 /** samples a texel each way */
 const FINE = 4;
-/** triangles of a near car: the shell and what hangs on it, bogies and boxes, the pantograph */
-const FACES = { head: [1900, 1900, 0], mid: [1200, 1700, 340] };
+/** triangles of a near car: the shell and what hangs on it, bogies and boxes, the pantograph, the skirt */
+const FACES = { head: [1900, 1900, 0, 300], mid: [1200, 1700, 340, 0] };
 /**
  * The company's marks on the models (a real one's: none of those in the town), in texels of a part: x, y from … to. What
  * lies left and right of them is drawn over them (what lies left only, where the windscreen ends right of the mark).
@@ -459,7 +459,7 @@ async function bake(square: number, id: string): Promise<Baked> {
     const shape = other ? id : model;
 
     // ---- the near mesh
-    const o: Out = { p: [], n: [], uv: [], index: [] }, [shell, gear, arms] = FACES[kind], nose = kind === 'head' ? 9.1 : 99;
+    const o: Out = { p: [], n: [], uv: [], index: [] }, [shell, gear, arms, apron] = FACES[kind], nose = kind === 'head' ? 9.1 : 99;
     const chart = (n: number[], c: number[]): Chart => {
       if (n[2] > 0.5 && c[2] > nose) return 'front';
       if (Math.abs(n[2]) > 0.75 && Math.abs(c[2]) > 9.4 && c[1] > 0.95) return 'end';
@@ -467,9 +467,11 @@ async function bake(square: number, id: string): Promise<Baked> {
       return kind === 'mid' ? 'mid' : c[0] > 0 ? 'left' : 'right';
     };
     const is = /side|bay|roof|face|_end$|stain|steel|jamb|sill|rib/, a = pick(all, (i) => !inside[i] && !lamp(i) && !panto(i) && is.test(name(i))), b = pick(all, (i) => !inside[i] && !lamp(i) && !panto(i) && !is.test(name(i))), c = pick(all, (i) => !inside[i] && panto(i));
-    const A = thin(a, shell, 0.03), B = thin(closed(b, (i) => /^er_(ac|light)$/.test(skins[b.skin[i]].name)), gear, 0.07);
-    add(o, A.p, A.index, PART.body, chart), add(o, B.p, B.index, PART.body, chart);
-    let told = `${id} ${kind}: ${count(whole)} triangles, ${count(all)} seen; shell ${count(a)} -> ${A.index.length / 3} (${(A.off * 1000).toFixed(0)} mm), gear ${count(b)} -> ${B.index.length / 3} (${(B.off * 1000).toFixed(0)} mm)`;
+    // (the skirt is a large plain plate everybody sees: thinned out with the boxes behind it, it lost its shape on one side)
+    const skirt = (i: number) => /skirt/.test(skins[b.skin[i]].name), D = thin(pick(b, skirt), apron, 0.012), boxes = pick(b, (i) => !skirt(i));
+    const A = thin(a, shell, 0.03), B = thin(closed(boxes, (i) => /^er_(ac|light)$/.test(skins[boxes.skin[i]].name)), gear, 0.07);
+    add(o, A.p, A.index, PART.body, chart), add(o, B.p, B.index, PART.body, chart), add(o, D.p, D.index, PART.body, chart);
+    let told = `${id} ${kind}: ${count(whole)} triangles, ${count(all)} seen; shell ${count(a)} -> ${A.index.length / 3} (${(A.off * 1000).toFixed(0)} mm), gear ${count(boxes)} -> ${B.index.length / 3} (${(B.off * 1000).toFixed(0)} mm), skirt ${count(b) - count(boxes)} -> ${D.index.length / 3} (${(D.off * 1000).toFixed(0)} mm)`;
     if (count(c)) {
       const C = thin(c, arms, 0.03);
       add(o, C.p, C.index, PART.pantograph, () => 'midRoof');
