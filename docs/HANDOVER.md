@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-30 07:29 JST 更新。作業中）
+### Opus の欄（12-30 07:51 JST 更新。作業中）
 - **電車の候補は完成、オーナーの返事待ち**: 枝 `opus/trains`（ツリー `.claude/worktrees/opus-trains`、先端 `9e77d77c`）。新しいモデル 25 両、灯具・夜の窓・客室の実測値、街の列車の焼き直し、サムネイル 11 枚。シート 3 枚（`.devcontainer/data/review/owner{1,2,3}.jpg`）を送付済み。**`main` へは返事のあと。** 入れるときは版を 3.10.0 に。
   くわしい記録は枝の `docs/PROGRESS.md` の末尾。全テスト 2,199 件・型・ビルド・`gpu-errors`（両方式）合格。描画負荷は新旧同じ。
 - 最後に直した 1 点: 街の列車のスカートが間引きで片側だけ崩れていた（`frontend/tools/traffic-trains.ts` で別枠に。夜の 4 路線を撮って確認）。E235 中央総武緩行の作り直しの違いは頂点の並びだけで、形は同じと確認。
@@ -65,9 +65,11 @@ docker compose ps -a
 - **画質「高」の負荷は `main` に入った**（`9f384d16`）。v3.8.0 比で GPU 4.28 → 4.42 ms（+3.2 %、目標 +5 %）、スクリプト +0.65 ms（目標 +1 ms）。最高画質も v3.9.0 より GPU −1.0 ms。見た目は同じなので版はまだ 3.9.0（電車と一緒に 3.10.0）。記録は PROGRESS 末尾と `docs/realism/round-2.md` の最後の節、材質を書く人の決まりは AGENTS.md「What a shader costs」。
 - **ガードレールの候補も完成、オーナーの返事待ち**: 枝 `opus/roadside`（ツリー `.claude/worktrees/opus-roadside`、先端 `135ddff7`、作業中のものなし）。青森県の標準図 VIII-0101（Gr-C-4E）の寸法、錆・へこみ・端の板。シート `owner-rail.jpg` を送付済み。**`main` へは返事のあと。**
   確認済み: 描画の試験 888 件、型、`gpu-errors`（両方式）0 件、`shader-branches` 0 件、負荷は新旧同じ、読み込み +0.1 秒。記録は枝の PROGRESS 末尾。まだ: 画質「中」、実機のスマホ、全テスト（取り込みのとき）。
-- **峠の広葉樹（雑木・ブナ）の幹の候補も完成、オーナーの返事待ち**: 枝 `opus/nature`（ツリー `.claude/worktrees/opus-perf`、先端 `be74c5fd`、作業中のものなし）。シート `owner-trees.jpg` を送付済み。**`main` へは返事のあと。** 試験 872 件、型、`gpu-errors`（両方式）0 件、`shader-branches` 0 件、負荷は新旧同じ。記録は枝の PROGRESS 末尾。まだ: 画質「低」、実機のスマホ、全テスト（取り込みのとき）。
-- **いま**: `docs/orders/scenery.md` の残りの注文について、今の版でも「Wrong now」のとおりかを絵で確かめている（ブロック擁壁、自販機、ツツジの生け垣、落石防護柵、信号の灯器、街路樹の近景）。
-- **次の一手**: いちばん目につくものから 1 つ選び、`main` から新しい枝で直す。
+- **峠の広葉樹（雑木・ブナ）の幹の候補も完成、オーナーの返事待ち**: 枝 `opus/nature`（ツリーなし、先端 `be74c5fd`、作業中のものなし）。シート `owner-trees.jpg` を送付済み。**`main` へは返事のあと。** 試験 872 件、型、`gpu-errors`（両方式）0 件、`shader-branches` 0 件、負荷は新旧同じ。記録は枝の PROGRESS 末尾。まだ: 画質「低」、実機のスマホ、全テスト（取り込みのとき）。
+- **峠のブロック擁壁の候補も完成、オーナーの返事待ち**: 枝 `opus/walls`（ツリー `.claude/worktrees/opus-perf`、先端 `02b72132`、`main` から。作業中のものなし）。正方形の格子だった並びを、図面どおりの谷積み（400×250 mm、段ごとに逆へ傾く）に直した。シート `owner-walls.jpg` を送付済み。**`main` へは返事のあと。** 試験 875 件、型、`gpu-errors`（両方式）0 件、`shader-branches` 0 件、負荷は新旧同じ。
+- **いま**: 注文 `rockfall-fence`（壁の上の落石防護柵。支柱が茶色い板に見える）。`opus/roadside` と同じファイルを使うので、その上に枝 `opus/fence`（ツリー `.claude/worktrees/opus-roadside`）を作って進める。
+- **次の一手**: 図面で支柱・ロープ・金網の寸法を確かめる → `tools/blender/roadside/rockfall_fence.py` を直す → 新旧の絵 → 試験・負荷 → シート。
+- **Astra へ（擁壁）**: 間知ブロックの谷積みは正方形の格子ではなく、400×250 mm の矢はず形（`tools/textures/block_wall.py` の冒頭に出典）。公園通りなど街の壁に格子の絵があれば、`opus/walls` の `render/blockWall.ts` と絵がそのまま使える。
 - **Astra へ（街のファイル）**: `main` の `city/people/PeopleView.ts`（`reads` 2 か所）・`city/surfaces.ts`（`WHITE_GLOSS` 2 行）・`city/facade.ts`・`city/wallFace.ts`（計算の順番）が変わった。形や見た目は同じ。`shinjuku` 枝を合わせるときに見てほしい。`city/facade.ts`・`city/wallFace.ts` はもう押さえていない。
 - **その次**: 注文の残り → 撮り直し（電車以外の小さい写真・コースの動画）→ 作業ファイルの片付け（`r-*`・`w-core`・`fit-tools` のツリーは取り込み済み）。
 - **押さえているもの**: `frontend/src/game/vehicle/trains.ts`、`frontend/src/game/render/`（街の `game/city/` は Astra）、`frontend/public/models/{trains,roadside,nature,props}`、`frontend/public/` の街の電車の焼き込み、`tools/blender/{roadside,nature,props}`。電車のスクリプトは枝の上でだけ合わせる。
