@@ -100,15 +100,20 @@ const statistics = e => ({
   rms: round(Math.hypot(...e)/Math.sqrt(e.length)),
   max: round(Math.max(...e.map(Math.abs))),
 });
-const records = process.argv[2] ? readFileSync(process.argv[2],'utf8').split('\n') : [];
-for (const [label, spec] of Object.entries(cases)) {
-  const { from, at, fov, p } = fit(spec);
-  const fitError = statistics(spec.marks.flatMap(m => residual(p,m)));
-  console.log(label, JSON.stringify({p:p.map(round), from, at, fov, fitError}));
-  for (const line of records) {
-    const row = /^(dawn|night) (\w+) (\{.*\})$/.exec(line);
-    if (!row || row[2] !== label) continue;
-    const cam = JSON.parse(row[3]);
-    console.log(row[1],label,statistics(spec.marks.flatMap(m => frame(cam,m))));
+function report(views, file = process.argv[2]) {
+  const records = file ? readFileSync(file,'utf8').split('\n') : [];
+  for (const [label, spec] of Object.entries(views)) {
+    const { from, at, fov, p } = fit(spec);
+    const fitError = statistics(spec.marks.flatMap(m => residual(p,m)));
+    console.log(label, JSON.stringify({p:p.map(round), from, at, fov, fitError}));
+    for (const line of records) {
+      const row = /^(dawn|night) (\w+) (\{.*\})$/.exec(line);
+      if (!row || row[2] !== label) continue;
+      const cam = JSON.parse(row[3]);
+      console.log(row[1],label,statistics(spec.marks.flatMap(m => frame(cam,m))));
+    }
   }
 }
+
+if (require.main === module) report(cases);
+module.exports = { report };

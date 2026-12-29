@@ -75,16 +75,32 @@
     ],
     "alley": [
       "渡り廊下の下から西の出口へ"
+    ],
+    "guide": [
+      "表通りの店番案内",
+      "link"
+    ],
+    "notice": [
+      "柳通りの小路の入口",
+      "passage"
+    ],
+    "festoons": [
+      "路肩の吊り灯の列",
+      "yanagi"
+    ],
+    "service": [
+      "電気箱と軒先の下",
+      "rail"
     ]
   },
   "sheets": {
     "yanagi": [
-      "dawn-rail",
+      "dawn-festoons",
       "night-up",
-      "dawn-link",
-      "night-passage",
+      "dawn-guide",
+      "night-notice",
       "dawn-alley",
-      "night-directory"
+      "night-south"
     ]
   }
 }

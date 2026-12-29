@@ -48,7 +48,7 @@ const NUMBERS: Record<string,number[][]> = {
 
 function directory(out: HouseOut, f: Plane, y: number, atStation: boolean) {
   const s = out.street?.tall ?? out.solids, low = out.low, w = f.L;
-  const h = w * (atStation ? 0.255 : 0.292), a = y-h-0.124, n = atStation ? 14 : 18;
+  const h = w * (atStation ? 0.255 : 0.325), a = y-h-0.124, n = atStation ? 14 : 18;
   f.box(s,-0.04,w+0.04,a-0.036,a+h+0.036,-0.153,0.029,TIN,63);
   f.box(s,0,w,a,a+h,0.029,0.054,SUN,8);
   for (const end of [0,1]) {
@@ -78,10 +78,11 @@ function directory(out: HouseOut, f: Plane, y: number, atStation: boolean) {
 
 function gate(out: HouseOut, f: Plane, y: number, guide: boolean, station = false) {
   const s = out.street?.tall ?? out.solids, low = out.low;
-  const w = f.L, top = y+0.261*w;
-  nameBoard(out,f,w,y,!guide);
+  const aspect = guide && !station ? 0.32 : 0.261;
+  const w = f.L, top = y+aspect*w;
+  nameBoard(out,f,w,y,!guide,aspect);
   if (guide) directory(out,f,y,station);
-  const bottom = y-(guide ? 0.06+w*(station ? 0.255 : 0.29) : 0.0);
+  const bottom = y-(guide ? 0.06+w*(station ? 0.255 : 0.325) : 0.0);
   for (const v of [top-0.05,bottom+0.054]) {
     f.box(s,-0.16,w+0.16,v-0.038,v+0.038,-0.26,-0.161,ANGLE,63);
     for (const u of [0,w]) {
@@ -107,7 +108,10 @@ function gate(out: HouseOut, f: Plane, y: number, guide: boolean, station = fals
 
 export function entrances(out: HouseOut, north: boolean) {
   if (north) {
-    gate(out,streetFace(60.80,123.84,60.33,127.72,34.65),3.91,true);
-    gate(out,streetFace(78.54,124.16,78.30,121.04,34.55),2.87,false);
+    // The covered walk is immediately behind the viewer. A sign the
+    // full width between the façades would be hidden by its soffit.
+    // Hang it between the chamfer and the first lean-to instead.
+    gate(out,streetFace(61.54,123.87,61.27,126.11,34.65),3.23,true);
+    gate(out,streetFace(81.34,123.59,80.89,120.34,34.42),3.36,false);
   } else gate(out,streetFace(78.69,42.0,81.61,42.31,36.1),3.73,true,true);
 }

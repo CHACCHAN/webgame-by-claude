@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { Box3, Triangle, Vector3 } from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildNear } from '../city/build';
 import { KIND, decodeRoads, decodeSheet, type Sheet } from '../city/format';
@@ -12,6 +13,8 @@ import { openYanagi, yanagiAt } from '../city/yanagiPlan';
 
 const bytes = (name:string) => gunzipSync(readFileSync('public/city/shinjuku/'+name+'.bin'));
 const tiles = [4,8] as const;
+const link = [[-963.5,765.3],[-957.5,765.76],[-952.4,765.07],[-950.16,765.11],[-948.7,764.34],
+  [-945.9,763.78],[-944.7,762.65],[-939.55,761.54],[-935.8,762.2]];
 const west = (s: Sheet) => s.tiles[4]!.buildings[11];
 
 describe('the way across 思い出横丁 and the railway side of 柳通り', () => {
@@ -76,6 +79,37 @@ describe('the way across 思い出横丁 and the railway side of 柳通り', () 
     }
   });
 
+  it('keeps a walking corridor clear of the new shop fronts, lamps and pipes below head height', () => {
+    const triangle = new Triangle();
+    for (const k of tiles) {
+      const site = yanagiAt(after.tiles[k]!)!;
+      const out: HouseOut = {solids:new Solids(),low:new Solids(),walls:new Walls(),stops:[],glows:[],names:new Map()};
+      addYanagi(out,site,()=>34.53);
+      for (const {attributes:{position:{array:p}},index} of [out.solids,out.low,out.walls].map(m=>m.buffers())) {
+        // Test the triangles, including the middle of a lintel or a
+        // narrow pipe. Turn each leg of the walk onto the x axis.
+        for (let i=1; i<link.length; i++) {
+          const [x,z]=link[i-1], [u,v]=link[i];
+          const span = Math.hypot(u-x,v-z), c = (u-x)/span, s = (v-z)/span;
+          const test = new Box3(new Vector3(0,34.65,-0.264),new Vector3(span,36.59,0.264));
+          const point = (t:Vector3,id:number) => {
+            const a = p[3*id]-1024-x, b = p[3*id+2]+site.z0-z;
+            t.set(a*c+b*s,p[3*id+1],b*c-a*s);
+          };
+          let hits = 0;
+          for (let j=0; j<index.length; j+=3) {
+            if (p[index[j]*3+1]>36.59 && p[index[j+1]*3+1]>36.59 && p[index[j+2]*3+1]>36.59) continue;
+            point(triangle.a,index[j]);
+            point(triangle.b,index[j+1]);
+            point(triangle.c,index[j+2]);
+            if (test.intersectsTriangle(triangle)) hits++;
+          }
+          expect(hits,'tile '+k+', leg '+i).toBe(0);
+        }
+      }
+    }
+  });
+
   it('trades just the two outlines for the surveyed street edge', () => {
     const edges = (s:Sheet,k:number) => {
       const p=buildNear(s,k,()=>0.3)!.stops;
@@ -128,8 +162,6 @@ describe('the way across 思い出横丁 and the railway side of 柳通り', () 
       }
       return r;
     };
-    const link = [[-963.5,765.3],[-957.5,765.76],[-952.4,765.07],[-950.16,765.11],[-948.7,764.34],
-      [-945.9,763.78],[-944.7,762.65],[-939.55,761.54],[-935.8,762.2]];
     expect(route(a,link)).toBeLessThan(-0.42);
     expect(route(b,link)).toBeGreaterThan(0.38);
     for (const grid of [a,b]) {

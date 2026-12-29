@@ -7,19 +7,21 @@ import { glow, type Plane } from './shops';
 import { streetFace } from './yanagiSigns';
 
 const POST = paint('#972739',STUFF.paint), PAINT = paint('#b83d3e',STUFF.worn);
+const HONEY = paint('#f69919',STUFF.board), DARK_ARM = paint('#463732',STUFF.metal);
 const COLLAR = paint('#443638',STUFF.metal), STRAP = paint('#989085',STUFF.galv);
-const WARM = paint('#ffdfab',STUFF.tube), RED = paint('#fe6a34',STUFF.board);
-const PAPER = ['#f5ead3','#eda554','#81bfdf','#fff2d8','#ee7355'].map(c=>paint(c,STUFF.board));
+const WARM = paint('#f0d5a8',STUFF.board), RED = paint('#fe6a34',STUFF.board);
+const PAPER = ['#e2d4ba','#d6792c','#63adcf','#e8dec7','#dc4c38'].map(c=>paint(c,STUFF.board));
 
 // A paper ball, narrowing into a short socket at the top.
-function paper(s: Solids, [x,y,z]: V3, c: Paint, scale = 1) {
+function paper(s: Solids, [x,y,z]: V3, c: Paint) {
   const n = s.sides(8), start = s.count;
   const rings = [[0.046,0.031,0.9],[0.119,0.103,0.43],[0.161,0.122,0],[0.228,0.104,-0.51],[0.282,0.039,-0.94]];
   for (const [v,r,d] of rings) {
     const b = Math.sqrt(1-d*d);
     for (let i=0; i<n; i++) {
       const angle = 2*i*Math.PI/n, u = Math.cos(angle), w = Math.sin(angle);
-      s.vertex(x+r*u*scale,y-v*scale,z+r*w*scale,u*b,d,w*b,c);
+      const k = 1-0.81*d*d;
+      s.vertex(x+r*u,y-v,z+r*w,u*b,d,w*b,[c[0]*k,c[1]*k,c[2]*k,c[3]]);
     }
   }
   for (let i=0; i<n; i++) {
@@ -31,7 +33,8 @@ function paper(s: Solids, [x,y,z]: V3, c: Paint, scale = 1) {
     const k = start+(rings.length-1)*n;
     if (i && i<n-1) s.index.push3(k,k+i,k+i+1);
   }
-  s.tube(x,z,y-0.046*scale,y,0.032*scale,0.024*scale,5,COLLAR);
+  s.tube(x,z,y-0.046,y,0.032,0.024,5,COLLAR);
+  s.tube(x,z,y-0.296,y-0.282,0.028,0.039,5,COLLAR,false);
 }
 
 // Tie overhead wires and run a lower string of paper lanterns between
@@ -53,9 +56,9 @@ function post(out: HouseOut, f: Plane, u: number, y: number) {
   const p = (x: number,h: number,d: number) => f.p(u+x,y+h,d);
   // Anchor plates at pavement level. The visible shaft sits within the
   // 90 mm allowance of the collision line along the retaining wall.
-  f.box(s,u-0.063,u+0.063,y+0.98,y+2.92,-0.008,0.077,STRAP,27);
+  f.box(s,u-0.063,u+0.063,y-0.21,y+2.92,-0.008,0.077,STRAP,27);
   f.box(s,u-0.063,u+0.063,y+2.92,y+4.94,-0.008,0.077,POST,31);
-  for (const h of [1.18,2.91,3.85]) {
+  for (const h of [0.19,1.18,2.91,3.85]) {
     f.box(low,u-0.092,u+0.092,y+h-0.048,y+h+0.048,0,0.086,COLLAR,59);
   }
   f.box(s,u-0.045,u+0.045,y+4.42,y+4.514,0.077,1.02,POST);
@@ -94,13 +97,20 @@ export function lamps(out: HouseOut, f: Plane, ground: Height, prev: V3[]) {
     const now = [f.p(u,y+3.312,0.423),f.p(u,y+4.62,0.035),f.p(u,y+4.84,0.063)];
     if (f.bz===0 && !i) {
       // The neighbouring tile carries the post just north of the seam.
-      for (const p of now) p[0] -= 0.038, p[2] -= 0.186;
+      const before = streetFace(88.94,-9.9,91,0);
+      for (const [j,d] of [0.423,0.035,0.063].entries()) now[j]=before.p(before.L-0.19,now[j][1],d);
     } else {
       post(out,f,u,y);
       if (!first && f.bz>90) {
-        const v = f.z(u), x = v<106 ? 80.92 : v<113 ? 82.46 : 83.28;
-        span(out,[x,y+4.67,v-0.75],now[2],0.35,0.018);
-        span(out,[x,y+5.29,v-0.84],now[1],0.62,0.012);
+        const v = f.z(u);
+        // Fix the cables inside the opposing shop, clear of the slot
+        // between the two rows and the moving traffic at the junction.
+        const x = v<113 ? 81.68 : v<119 ? 83.2 : 83.41;
+        const z = v<119 ? Math.max(106.99,v-0.75) : 118.68;
+        if (v<124) {
+          span(out,[x,y+4.67,z],now[2],0.35,0.018);
+          span(out,[x,y+5.02,z+0.16],now[1],0.62,0.012);
+        }
       }
     }
     if (i) {
@@ -111,6 +121,27 @@ export function lamps(out: HouseOut, f: Plane, ground: Height, prev: V3[]) {
     prev = now;
   }
   return prev;
+}
+
+// One cable on the return before the lane bends into the narrower part.
+// A second run hangs just below the gallery in the covered section.
+export function alleyLights(out: HouseOut) {
+  for (const [a,b,n,c,d] of [
+    [[76.90,37.38,122.96],[81.17,37.71,122.15],5,[76.91,38.16,122.92],[81.15,37.95,122.14]],
+    [[62.04,37.57,125.51],[66.94,37.31,125.08],5,[62.12,37.94,126.41],[66.85,37.59,124.88]],
+    [[71.06,37.23,125.06],[74.21,37.52,124.42],3,[70.75,37.47,124.66],[74.18,37.88,123.42]],
+  ] as const) {
+    const row: V3[] = [];
+    for (let j=0; j<=2*n; j++) {
+      const t = j/(2*n);
+      const p: V3 = [a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])-0.37*t*(1-t),a[2]+t*(b[2]-a[2])];
+      if (j%2) paper(out.low,p,HONEY);
+      row.push(p);
+    }
+    out.street?.wires.line(row,0.012);
+    bar(out.low,row[0],[...c],0.021,0.021,5,DARK_ARM);
+    bar(out.low,row[row.length-1],[...d],0.021,0.021,5,DARK_ARM);
+  }
 }
 
 const TENT = paint('#a41529',STUFF.paint), SHADE = paint('#5d1625',STUFF.worn);

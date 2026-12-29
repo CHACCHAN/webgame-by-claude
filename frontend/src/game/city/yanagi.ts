@@ -2,7 +2,8 @@
 // the line out of Shinjuku. Work in tile coordinates, as addBuilding.
 import type { HouseOut } from './houses';
 import { STUFF, paint, type V3 } from './mesh';
-import { lamps, pubFronts } from './yanagiLights';
+import { alleyLights, lamps, pubFronts } from './yanagiLights';
+import { littleShops } from './yanagiShops';
 import { entrances, streetFace } from './yanagiSigns';
 import type { Yanagi } from './yanagiPlan';
 
@@ -82,9 +83,15 @@ function bank(out: HouseOut, plan: Yanagi, ground: Height | null) {
 
 export function addYanagi(out: HouseOut, site: Yanagi, ground: Height | null) {
   bank(out,site,ground);
-  if (ground) entrances(out,!!site.above);
+  if (ground) {
+    entrances(out,!!site.above);
+    littleShops(out,!!site.above);
+  }
   if (site.above) {
     passage(out,!!ground);
-    if (ground) pubFronts(out);
+    if (ground) {
+      pubFronts(out);
+      alleyLights(out);
+    }
   }
 }
