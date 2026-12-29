@@ -88,12 +88,18 @@ describe.skipIf(!existsSync(pack))('靖国通り north of the station screens', 
     const far = buildFar(sheet, () => .3, false);
     const { look, tile, position } = far.solids.attributes;
     const signs = new Map<number, number>();
+    let storeVertices = 0;
     for (let i = 0; i < look.array.length; i += 4) {
       if (look.array[i + 3] !== STUFF.board) continue;
       const k = tile.array[i];
+      if (k === 15) storeVertices++;
       signs.set(k, Math.max(signs.get(k) ?? 0, position.array[(i / 4) * 3 + 1]));
     }
-    expect([...signs.keys()].sort()).toEqual([5, 6]);
+    // The south-east corner of this same sheet now carries the 86
+    // light wells of the store at 新宿三丁目 (one quad each).
+    expect([...signs.keys()].sort((a, b) => a - b)).toEqual([5, 6, 15]);
+    expect(storeVertices).toBe(86 * 4);
+    expect(signs.get(15)).toBeCloseTo(36.5 + .52 + .79 * 44 + .216, 3);
     expect(signs.get(5)).toBeCloseTo(85.4, 3);
     expect(signs.get(6)).toBeCloseTo(78.83, 3);
   });
