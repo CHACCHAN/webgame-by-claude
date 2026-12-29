@@ -2,10 +2,11 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear } from '../city/build';
-import { decodeRoads, decodeSheet, SHEET, type Sheet } from '../city/format';
+import { decodeRoads, decodeSheet, SHEET, STAIRS, type Sheet } from '../city/format';
 import { tileOf } from '../city/ground';
 import { Walls, pack565, type HouseOut } from '../city/houses';
 import { addKeio } from '../city/keio';
+import { hotelPlane } from '../city/keioHall';
 import { isKeio, KEIO_POST, keioScreen, keioWing, oldKeio, openKeio } from '../city/keioPlan';
 import { addKeioWing } from '../city/keioWing';
 import { addKeioScreen } from '../city/keioPortico';
@@ -13,7 +14,7 @@ import { FINE, rasterOf } from '../city/light';
 import { BUILT, Ground, Streets } from '../city/people/ground';
 import { crownWall } from '../city/treeCanopy';
 import { Solids, type Buffers } from '../city/mesh';
-import { mastsOf, redLamps } from '../city/redlamps';
+import { addMasts, mastsOf, redLamps } from '../city/redlamps';
 import { Plane } from '../city/shops';
 import { withStations } from '../city/stations';
 
@@ -34,7 +35,7 @@ function model(near: boolean) {
 
 // Trace a perpendicular ray in the local frame of one elevation. Keep
 // only front-facing triangles: an inside-out soffit should fail here.
-function visible(parts: Buffers[], f: Plane, u: number, y: number) {
+function visible(parts: Buffers[], f: Plane, u: number, y: number, maxDepth = Infinity) {
   let depth = -Infinity;
   for (const part of parts) {
     const p = part.attributes.position.array;
@@ -47,7 +48,8 @@ function visible(parts: Buffers[], f: Plane, u: number, y: number) {
       const r = b.u * c.y - b.y * c.u, s = c.u * a.y - c.y * a.u, t = a.u * b.y - a.y * b.u;
       const det = r + s + t;
       if (det < 1e-8 || Math.min(r / det, s / det, t / det) < -1e-6) continue;
-      depth = Math.max(depth, (r * a.d + s * b.d + t * c.d) / det);
+      const here = (r * a.d + s * b.d + t * c.d) / det;
+      if (here <= maxDepth) depth = Math.max(depth, here);
     }
   }
   return depth;
@@ -138,12 +140,51 @@ describe('Keio Plaza Hotel', () => {
       expect(stops).toEqual(near ? ring : []);
     }
   });
+  it('carries the sides of the subway entrance over the falling pavement', () => {
+    const sheet = withStations(read()), p = sheet.tiles[5]!.props[1];
+    const t = buildNear(sheet, 5, () => .3)!;
+    const x = p.x / 100, z = p.z / 100, s = Math.sin(p.a * Math.PI / 128), c = Math.cos(p.a * Math.PI / 128);
+    const L = STAIRS.long, R = STAIRS.wide / 2, u = x + L * s, v = z + L * c;
+    const left = new Plane(u, v, x, z, 0, L), right = new Plane(x, z, u, v, 0, L);
+    const back = new Plane(u + R * c, v - R * s, u - R * c, v + R * s, 0, 2 * R);
+    for (const y of [38.79, 39.32, 39.5, 40.2]) {
+      expect(visible([t.tall], left, 5.12, y, R + .11)).toBeCloseTo(R + .09, 3);
+      expect(visible([t.tall], right, L - 5.12, y, R + .11)).toBeCloseTo(R + .09, 3);
+      expect(visible([t.tall], back, R, y, .12)).toBeCloseTo(.09, 3);
+    }
+    const after = t.stops;
+    // An unrecognised survey must not acquire the support or its stops.
+    const other = withStations(read());
+    other.tiles[5]!.props[1].x++;
+    const before = buildNear(other, 5, () => .3)!.stops;
+    expect(after.length - before.length).toBe(18);
+    let count = 0;
+    for (let i = 0; i < after.length; i += 6) {
+      if (Math.abs(after[i + 5] - 40.311) > .001) continue;
+      expect(after[i + 4]).toBeLessThan(38.24);
+      const a = after[i] - x, b = after[i + 1] - z, d = after[i + 2] - x, e = after[i + 3] - z;
+      expect(Math.abs(a * c - b * s)).toBeCloseTo(R, 3);
+      expect(Math.abs(d * c - e * s)).toBeCloseTo(R, 3);
+      expect(Math.max(a * s + b * c, d * s + e * c)).toBeCloseTo(L, 3);
+      count++;
+    }
+    expect(count).toBe(3);
+  });
   it('keeps each set of lamps on its own roof', () => {
     const out: number[] = [];
     redLamps(b, out, -1408, 1024);
     const top = out.filter((_, i) => i % 4 === 1 && out[i] > 165);
     expect(top.sort((a, b) => a - b)).toEqual([165.92, 165.92, 165.92, 165.92, 171.5,
       203.42, 203.42, 203.42, 203.42, 209.45, 209.45, 214.01]);
+    const mast = new Solids();
+    addMasts(mast, b);
+    const lamps = mast.buffers();
+    for (let i = 0; i < out.length; i += 4) {
+      if (out[i + 1] < 165) continue;
+      const x = out[i] + 1408, z = out[i + 2] - 1024;
+      const ray = new Plane(x + 1, z, x, z, 0, 1);
+      expect(visible([lamps], ray, 0, out[i + 1])).toBeCloseTo(.085, 3);
+    }
     for (const m of mastsOf(b)) {
       const k = out.indexOf(m.y1 + .06);
       expect(out[k - 1]).toBe(m.x - 1408);
@@ -173,6 +214,19 @@ describe('Keio Plaza Hotel', () => {
         expect(visible(parts, f, u + gap / 2 - .19, 113)).toBeCloseTo(main ? .37 : .18, 2);
       }
       expect(visible(parts, f, f.L / 2 + .85, main ? 202.9 : 165.5)).toBeCloseTo(0, 3);
+    }
+    const outline = b.ring.map(t => t / 100);
+    const corner = hotelPlane(outline, 22), step = hotelPlane(outline, 30);
+    expect(visible(parts, corner, corner.L / 2, 55.37)).toBeCloseTo(.068, 3);
+    expect(visible(parts, corner, corner.L / 2, 59.51)).toBeCloseTo(0, 3);
+    // Look into the 30 cm recess from its mouth. An unbounded ray
+    // here also hits the far north wall 90 m along the same line.
+    expect(visible(parts, step, step.L / 2, 49.09, .3)).toBeCloseTo(0, 3);
+    for (const f of [plane(20, 3), plane(31, 6)]) {
+      const green = visible([solids], f, f.L / 2, 61.19);
+      expect(green).toBeGreaterThan(-.69);
+      expect(green).toBeLessThan(-.52);
+      expect(visible([solids], f, 1.4, 61.19)).toBeLessThan(-1.62);
     }
     const north = plane(45);
     expect(visible(parts, north, north.L / 2, 61.69)).toBeCloseTo(1.595, 3);

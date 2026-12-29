@@ -6,7 +6,7 @@ import { addCenterRoof, centerMasts, addMitsuiRoof, mitsuiMasts } from './chuoRo
 import { TOWER } from './cladding';
 import { COCOON, frame, isCocoon } from './cocoonShape';
 import type { Building } from './format';
-import { isKeio, keioLamps, keioMasts } from './keioPlan';
+import { addKeioMasts, isKeio, keioLamps, keioMasts } from './keioPlan';
 import { STUFF, hash, paint, type Solids } from './mesh';
 
 /** numbers a lamp: x, y, z (m), and when it flashes (0 … 1: its place in the round; −1: it burns on) */
@@ -49,6 +49,7 @@ export function mastsOf(b: Building): Mast[] {
   return (two ? [0.3, -0.3] : [0.12]).map((f, i) => ({ x: x + (at[0][0] - x) * f, z: z + (at[0][1] - z) * f, y0, y1: y0 + 8 + 11 * hash(seed, 303 + i) }));
 }
 export function addMasts(s: Solids, b: Building) {
+  if (isKeio(b)) return addKeioMasts(s, b);
   const tower = chuoTower(b);
   if (tower === 'center') return addCenterRoof(s, b);
   if (tower === 'mitsui') return addMitsuiRoof(s, b);

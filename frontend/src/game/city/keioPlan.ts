@@ -22,7 +22,10 @@ function onPlan(b: Building) {
     b.roofs[57].ring[0] === -2652 && b.roofs[57].y[0] === 1663 &&
     b.roofs[22].ring[0] === 2759 && b.roofs[22].y[0] === 1288 &&
     b.roofs[42].ring[0] === -2890 && b.roofs[42].y[0] === 1728 &&
-    matches(b.ring, 32, [3499, 10405]) && matches(b.ring, b.ring.length - 8, [-2623, 15790]) &&
+    matches(b.roofs[31].ring, 0, [1659, 1630, 1516, 1978]) &&
+    matches(b.roofs[20].ring, 4, [1516, 1978, 1773, 1697]) &&
+    matches(b.roofs[8].ring, 10, [3463, 10743, 3392, 10462, 3476, 10442]) &&
+    matches(b.ring, 22, [1659, 1630, 1773, 1697, 3476, 10091, 3328, 10139, 3385, 10434, 3499, 10405]) && matches(b.ring, b.ring.length - 8, [-2623, 15790]) &&
     matches(b.roofs[38].ring, 0, [3561, 14550, 3554, 14514, 4245, 14363, 3476, 10442, 3499, 10405, ...OLD]) &&
     matches(b.roofs[8].ring, 0, [4245, 14363, 3554, 14514, 3355, 13523]);
 }
@@ -86,15 +89,28 @@ export function keioMasts() {
   ];
 }
 
-export function addKeioMasts(s: Solids) {
+const LIGHTS = [[57, 0, 203.2, 4], [57, 1, 203.2, 4], [32, 0, 203.2, 4], [32, 1, 203.2, 4],
+                [2, 0, 165.7, 3], [2, 1, 165.7, 3], [22, 0, 165.7, 3], [22, 1, 165.7, 3]];
+
+export function addKeioMasts(s: Solids, b: Building) {
   const red = paint('#a03c2e', STUFF.metal), white = paint('#d6d5cd', STUFF.paint);
+  function light(x: number, z: number, y: number) {
+    s.tube(x, z, y - .26, y - .09, .16, .124, 6, white);
+    s.tube(x, z, y - .1, y + .088, .104, .093, 6, red);
+  }
+  for (const [i, j, h] of LIGHTS) {
+    const p = b.roofs[i].ring;
+    light(p[2 * j] / 100, p[2 * j + 1] / 100, h + .22);
+  }
+  const p = b.roofs[42].ring;
+  for (const i of [0, 2]) light(p[2 * i] / 100, p[2 * i + 1] / 100, 209.45);
   for (const { x, z, y0, y1 } of keioMasts()) {
     s.tube(x, z, y0 - .03, y0 + .51, .239, .19, 6, white);
     const n = y1 - y0 > 7 ? 5 : 3;
-    const radius = (j: number) => .141 - .076 * j / n;
+    const radius = (j: number) => .166 - .083 * j / n;
     for (let i = 0; i < n; i++) s.tube(x, z, y0 + i * (y1 - y0) / n, y0 + (i + 1) * (y1 - y0) / n,
       radius(i), radius(i + 1), 6, i % 2 ? white : red, false);
-    s.tube(x, z, y1 - .23, y1, .132, .123, 6, red);
+    light(x, z, y1 + .06);
   }
 }
 
@@ -102,8 +118,7 @@ export function addKeioMasts(s: Solids) {
 // corners as one roof had left two lights floating above the south lift.
 export function keioLamps(b: Building, out: number[], dx: number, dz: number) {
   const phase = hash(b.ring[0], b.ring[1]) * .999;
-  for (const [i, j, h, n] of [[57, 0, 203.2, 4], [57, 1, 203.2, 4], [32, 0, 203.2, 4], [32, 1, 203.2, 4],
-                               [2, 0, 165.7, 3], [2, 1, 165.7, 3], [22, 0, 165.7, 3], [22, 1, 165.7, 3]]) {
+  for (const [i, j, h, n] of LIGHTS) {
     const p = b.roofs[i].ring;
     for (let k = 1; k <= n; k++) {
       if (k !== n && j) continue;

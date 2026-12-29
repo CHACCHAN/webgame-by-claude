@@ -2,6 +2,7 @@
 // northeast corner (TP03), one row on the west and a sheltered forecourt
 // at the southeast end (TP04/05). Floor elevations are estimates from
 // the local road surface; the two sides differ by up to four metres.
+import { hash, outer, paint, STUFF, type V3 } from './mesh';
 import { Plane } from './shops';
 import { type Assembly, slab } from './tochoStone';
 import { panel } from './keioEnds';
@@ -49,7 +50,41 @@ export function lobby(a: Assembly, f: Plane, key: number) {
   }
 }
 
-export function hall(a: Assembly, f: Plane, height: number, key: number, north = false) {
+// TP03, TP04. Clipped strips set back from the coping. At the north
+// corner the shorter hedge stops several metres before either edge.
+// Keep the full silhouette at district range, the outer leaves close up.
+export function planted(a: Assembly, f: Plane, h: number, seed: number, hall = false) {
+  const u0 = hall ? 4.2 : .6, width = f.L - 2 * u0, base = h + (hall ? .2 : .5);
+  if (width < .8) return;
+  f.box(a.out.solids, u0, u0 + width, h - .04, base + .02, -1.48, -.68, K.flank, 31);
+  const steps = Math.ceil(width / 2.4), parts = a.near ? 3 : 1;
+  const n = steps * parts, leaves = paint('#354a22', STUFF.leaf);
+  const last: V3[][] = [];
+  for (let i = 0; i <= n; i++) {
+    const k = Math.floor(i / parts), t = (i % parts) / parts;
+    const crest = (1 - t) * hash(seed, k) + t * hash(seed, k + 1);
+    const y = (hall ? .46 : .57) + .38 * crest + Math.sin(t * Math.PI) * (.14 * hash(seed, i, 1) - .07);
+    for (let layer = 0; layer <= (a.near ? 1 : 0); layer++) {
+      const e = layer * .047, v = .47 + .061 * crest + e, top = y + e;
+      const u = u0 + width * i / n + (i === 0 ? -e : i === n ? e : 0);
+      const point = (d: number, dy: number): V3 => [f.x(u, d - 1.08), base + dy, f.z(u, d - 1.08)];
+      const section = [point(-.77 * v, 0), point(-v, top * .68), point(-.56 * v, top),
+        point(.56 * v, top * .97), point(v, top * .74), point(.77 * v, 0)];
+      const s = layer ? a.out.low : a.out.solids, c = layer ? outer(leaves) : leaves;
+      const prev = last[layer];
+      if (prev) for (let j = 0; j < 5; j++) s.quad(prev[j + 1], section[j + 1], section[j], prev[j], c);
+      if (!i || i === n) {
+        const q = i ? section : [...section].reverse();
+        s.quad(q[0], q[1], q[4], q[5], c);
+        s.quad(q[1], q[2], q[3], q[4], c);
+      }
+      last[layer] = section;
+    }
+  }
+}
+
+export function hall(a: Assembly, f: Plane, height: number, key: number, face?: 'north' | 'east') {
+  const north = face === 'north';
   const ground = north ? 36.28 : 39.4, ceil = north ? 42.32 : 44.92;
   const s = a.out.solids, w = f.L, count = Math.max(1, Math.round(w / 7.6)), span = w / count;
   slab(a.out, f, 0, w, 35.2, ceil, K.dark);
@@ -68,9 +103,11 @@ export function hall(a: Assembly, f: Plane, height: number, key: number, north =
       f.box(s, x + .56, x + span, ground - .18, ground + .06, 0, .21, K.flank);
     }
   }
-  // Sparse paired strips. The two corner windows sit on different faces.
+  if (face) planted(a, f, height, key, true);
+  // The two walls share one strip of glass on the chamfer.
   if (height - ceil <= 11) return;
   for (let i = 0; i <= count; i++) {
+    if ((north && !i) || (face === 'east' && i === count)) continue;
     if (i && i < count && i % 2 === 0) continue;
     const u = i === 0 ? .47 : i === count ? w - .47 : i * span;
     for (let j = 0; j < 3; j++) {
@@ -83,6 +120,21 @@ export function hall(a: Assembly, f: Plane, height: number, key: number, north =
       }
     }
   }
+}
+
+// Two bevels are in the building outline but missing from the roof
+// polygons. Close the triangular slot on the north corner with the
+// narrow lights in TP03, and the 30 cm step on the east with concrete.
+export function hallJoints(a: Assembly, p: number[]) {
+  const f = hotelPlane(p, 22), g = hotelPlane(p, 30);
+  panel(a, f, 0, f.L, 35.2, 60.7, 1.62, 1.92);
+  for (const y of [43.41, 48.72, 54.03]) {
+    slab(a.out, f, .16, f.L - .16, y, y + 3.68, K.glass, .068);
+    if (a.near) f.box(a.out.solids, .11, f.L - .11, y - .06, y + .09, 0, .15, K.frame);
+  }
+  a.roof([[f.ax, 60.7, f.az], [f.bx, 60.7, f.bz], [15.16, 60.7, 19.78]], K.cast);
+  panel(a, g, 0, g.L, 35.2, 51.4, 1.6, 1.92);
+  a.roof([[g.ax, 51.4, g.az], [g.bx, 51.4, g.bz], [34.76, 51.4, 104.42], [33.92, 51.4, 104.62]], K.cast);
 }
 
 export function terrace(a: Assembly, f: Plane, base: number, height: number, windows: boolean) {

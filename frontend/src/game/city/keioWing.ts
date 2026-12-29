@@ -5,35 +5,18 @@ import type { Building } from './format';
 import type { Relief } from './ground';
 import type { HouseOut, pack565 } from './houses';
 import type { keioWing } from './keioPlan';
-import { door, hotelPlane } from './keioHall';
+import { door, hotelPlane, planted } from './keioHall';
 import { panel } from './keioEnds';
 import { K } from './keioRooms';
-import { hash, paint, STUFF, type V3 } from './mesh';
+import { paint, STUFF, type V3 } from './mesh';
 import type { Plane } from './shops';
 import { Assembly, slab } from './tochoStone';
 
 type Wing = NonNullable<ReturnType<typeof keioWing>>;
-const BOX = paint('#38492a', STUFF.leaf), LEAF = paint('#516534', STUFF.leaf);
 const LIGHT = paint('#fce3c5', STUFF.tube);
 function parapet(a: Assembly, f: Plane, h: number) {
   f.box(a.out.solids, 0, f.L, h - .12, h + .33, -.46, .06, K.cast, 31);
   f.box(a.out.solids, 0, f.L, h + .32, h + .38, -.56, .1, K.lip, 31);
-}
-
-// The hedge sets back a little from the white parapet (TP04). The
-// concrete box also shows through where the shrubs do not quite meet.
-function planted(a: Assembly, f: Plane, h: number, seed: number) {
-  const s = a.out.solids;
-  f.box(s, .6, f.L - .6, h + .02, h + .52, -1.48, -.68, K.flank, 31);
-  const n = Math.max(1, Math.round((f.L - 1.2) / 1.54)), step = (f.L - 1.2) / n;
-  for (let i = 0; i < n; i++) {
-    const u = .6 + i * step, y = h + .91 + hash(seed, i) * .51;
-    f.box(s, u, u + step, h + .51, y, -1.58, -.57, i % 3 ? BOX : LEAF, 31);
-    if (a.near) {
-      const x = u + step * (.26 + hash(i, seed) * .44);
-      s.tube(f.x(x, -1.07), f.z(x, -1.07), y - .09, y + .12 + .22 * hash(3 * seed, i), .56, .36, 6, BOX);
-    }
-  }
 }
 
 function frontage(a: Assembly, f: Plane, w: Wing, h: number, seed: number, north: boolean, relief: Relief) {
