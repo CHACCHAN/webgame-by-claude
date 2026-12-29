@@ -1,0 +1,24 @@
+{
+  "title": "新宿駅東側　渡り廊下の下を走る3本の道",
+  "before": "道を建物が塞いでいた版（f4c5afb8）",
+  "views": "east-links.json",
+  "names": {
+    "eastpass": ["武蔵野通り西側の路地を東へ"],
+    "eastback": ["同じ通路を東側から見る"],
+    "eastsky": ["西側の外壁と屋根の立ち上がり"],
+    "annex": ["新宿区役所の本庁舎と第一分庁舎の間を東へ"],
+    "annexback": ["区役所通り側から西へ"],
+    "annexsky": ["区役所の渡り廊下を東の上空から見る"],
+    "southpass": ["三丁目の裏通りを東へ"],
+    "southback": ["三丁目の裏通りを西へ"],
+    "southsky": ["三丁目で敷地をまたぐ継ぎ目"]
+  },
+  "sheets": {
+    "east-links": [
+      "night-eastpass",
+      "dawn-annex",
+      "night-southpass",
+      "dawn-eastsky"
+    ]
+  }
+}

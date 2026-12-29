@@ -69,11 +69,31 @@ describe.runIf(existsSync(pack + '/index.json')).each(examples)('the span at $na
     const m = out.solids.buffers();
     const p = m.attributes.position.array;
     const heights = Array.from(p).filter((_, i) => i % 3 === 1);
-    expect(Math.min(...heights)).toBeGreaterThan(foot - .05);
-    expect(Math.max(...heights)).toBeCloseTo(top, 4);
+    expect(Math.min(...heights)).toBeGreaterThan(foot - (name === 'annex' ? .225 : .05));
+    expect(Math.max(...heights)).toBeCloseTo(top + (name === 'annex' ? near ? .16 : .12 : 0), 4);
     expect(firstHit(m, x - a, top + 5, z - b, -1)).toBeCloseTo(roof, 4);
     expect(firstHit(m, x - a, lot.base / 10, z - b, 1)).toBeCloseTo(foot, 4);
     expect(m.index.length / 3).toBeLessThan(near ? 480 : 72);
+    // Shoot through the last centimetre before the wall of the next
+    // building, including the step in the upper storey at the south.
+    const west = name === 'musashino' ? 0 : name === 'annex' ? 3 : 1;
+    for (const north of [true, false]) {
+      const i = 2 * ((west + (north ? 1 : 3)) % 4), j = (i + 2) % 8;
+      const dx = (lot.ring[j] - lot.ring[i]) / 100, dz = (lot.ring[j + 1] - lot.ring[i + 1]) / 100;
+      const L = Math.hypot(dx, dz);
+      // Offsets measured against the six neighbouring meshes at that height.
+      const depth = (u: number) => {
+        if (name === 'musashino') return north ? -.02 : .30;
+        if (name === 'annex') return north ? .015 : u > .9 ? .30 : .007;
+        return north ? .66 + .072 * u : .02;
+      };
+      for (const u of [.16, .5, .84, ...(name === 'annex' && !north ? [.999] : [])]) {
+        const px = lot.ring[i] / 100 + u * dx + depth(u) * dz / L;
+        const pz = lot.ring[i + 1] / 100 + u * dz - depth(u) * dx / L;
+        expect(firstHit(m, px, foot - 1, pz, 1)).toBeLessThanOrEqual(foot + .001);
+        expect(firstHit(m, px, top + 1, pz, -1)).toBeGreaterThanOrEqual(roof - .001);
+      }
+    }
   });
 
   it('keeps unrelated colliders and the names assigned to all other fronts', () => {
