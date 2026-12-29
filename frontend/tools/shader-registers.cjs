@@ -60,7 +60,9 @@ async function pipelines([build, url]) {
   let said = '';
   for (const out of [server.process().stderr, server.process().stdout]) out.on('data', (d) => (said += d));
   const browser = await chromium.connect(server.wsEndpoint()), page = await browser.newPage();
-  await page.goto(new URL('icon.svg', BUILDS[0][1]).href).catch(() => {});
+  // (an empty page, not the game: it would have its own shaders compiled in between)
+  await page.route('**/*', (r) => r.fulfill({ contentType: 'text/html', body: '<title>shaders</title>' }));
+  await page.goto(BUILDS[0][1]);
   await page.evaluate(async () => {
     const a = await navigator.gpu.requestAdapter(), limits = {};
     for (const k in a.limits) if (/^max/.test(k)) limits[k] = a.limits[k];
@@ -68,7 +70,7 @@ async function pipelines([build, url]) {
   });
   const rows = [];
   for (const [i, p] of pipes.entries()) {
-    await wait(150);
+    await wait(120);
     said = '';
     const failed = await page.evaluate(async (p) => {
       const stage = ({ code, ...rest }) => ({ ...rest, module: window.dev.createShaderModule({ code }) });
@@ -79,8 +81,8 @@ async function pipelines([build, url]) {
       }
       return '';
     }, p);
-    for (let k = 0; k < 40 && !/Pixel Shader[\s\S]*VOPD/.test(said); k++) await wait(100);
-    await wait(100);
+    // (the driver goes on talking after the pipeline is there: until it has said the last figure and then nothing for a while)
+    for (let k = 0, was = -1; k < 60 && !(/Pixel Shader[\s\S]*VOPD/.test(said) && said.length === was); k++) (was = said.length), await wait(120);
     if (failed) console.error(p.name, failed);
     if (E.OUT) {
       const file = `${E.OUT}/${[p.build, p.name, i].filter((x) => x !== '').join('-').replace(/[^\w.-]+/g, '_')}`;
@@ -93,6 +95,7 @@ async function pipelines([build, url]) {
   }
   await browser.close();
   await server.close();
+  if (rows.some((r) => !(r.cost > 0))) console.error('(a shader without figures: once more)');
   for (const r of rows.filter((r) => !(r.instructions < 900)).sort((a, b) => b.registers - a.registers || a.name.localeCompare(b.name)))
     console.log(`${r.build.padEnd(8)} ${r.name.padEnd(32)} ${String(r.registers).padStart(4)} registers ${String(r.waves).padStart(3)} waves ${String(r.code).padStart(7)} bytes  cost ${String(r.cost).padStart(6)}${r.spilled ? `  spilled ${r.spilled}` : ''}`);
 })().catch((e) => (console.error(e), process.exit(1)));

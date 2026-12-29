@@ -44,7 +44,17 @@ async function shoot([dir, url]) {
       for (let i = 0; i < 300 && (g.garagePending || g.garageCar?.spec?.id !== c); i++) await new Promise((r) => setTimeout(r, 100));
       g.garageOrbit = { yaw: 0.6, pitch: 0.12, dist: 6 * g.garageScale };
     }, car);
-    await page.waitForTimeout(1200);
+    // (the garage's camera glides to its place)
+    await page.evaluate(async () => {
+      const { camera } = window.__game;
+      let at = camera.position.clone();
+      for (let still = 0, i = 0; still < 20 && i < 900; i++) {
+        await new Promise(requestAnimationFrame);
+        still = camera.position.distanceTo(at) < 1e-5 ? still + 1 : 0;
+        at = camera.position.clone();
+      }
+    });
+    await page.waitForTimeout(500);
     for (const t of TODS) {
       await page.evaluate((t) => ((window.__game.timeScale = 1), window.__game.applyTimeOfDay(t)), t);
       await page.waitForTimeout(700);
