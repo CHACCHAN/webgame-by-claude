@@ -1,6 +1,9 @@
 """Fit the west elevation in CH00. Inputs are readings at height 1120 pixels.
 Run in the fit container. Neither the photo nor a network connection is needed.
 """
+import json
+import sys
+
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -92,6 +95,22 @@ def residual(params):
 
 
 result = least_squares(residual, start, loss='soft_l1', f_scale=2, x_scale='jac')
+if not result.success:
+    raise RuntimeError(result.message)
 print(np.round(result.x, 5))
-for r in readings(result.x[:8], target(result.x[8:])):
-    print(len(r), np.round([np.sqrt(np.mean(r ** 2)), np.max(abs(r))], 3))
+
+
+def compare(mode, points):
+    assert points.shape == (154, 3)
+    groups = readings(result.x[:8], points)
+    for label, r in zip(('vents', 'slits', 'frames', 'overall'), (*groups, np.concatenate(groups))):
+        rms, maximum = np.sqrt(np.mean(r ** 2)), np.max(abs(r))
+        print(mode, label, len(r), round(rms, 3), round(maximum, 3))
+
+
+compare('fit', target(result.x[8:]))
+if len(sys.argv) > 1:
+    with open(sys.argv[1], encoding='utf8') as file:
+        mesh = json.load(file)
+    for name in ('near', 'far'):
+        compare(name, np.array(mesh[name]))
