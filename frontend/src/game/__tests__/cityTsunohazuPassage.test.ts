@@ -181,7 +181,7 @@ describe('角筈ガード pedestrian passage', () => {
     const covered = (x: number,z: number) => {
       const i = x < -896 ? 0 : 1, a = built[i].roofs;
       for (let j = 0; j < a.length; j += 9) {
-        if (a[j+8] !== SOFFIT) continue;
+        if (a[j+8] !== SOFFIT && a[j+8] !== 37.154) continue;
         const sides = [0,2,4,6].map(k => {
           const m = j+(k+2)%8, u = a[j+k], v = a[j+k+1];
           return (a[m]-u)*(z-768-v)-(a[m+1]-v)*(x-place(i)-u);
@@ -195,7 +195,8 @@ describe('角筈ガード pedestrian passage', () => {
         const x = -916+j*.2;
         expect(covered(x,centre(x)+offset)).toBe(true);
       }
-      expect(covered(-916.07,842.93+offset)).toBe(false);
+      expect(covered(-916.4,842.93+offset)).toBe(true);
+      expect(covered(-917.7,842.93+offset)).toBe(false);
       expect(covered(-865,841+offset)).toBe(false);
     }
   });
@@ -223,6 +224,35 @@ describe('角筈ガード pedestrian passage', () => {
     }
     vertex('little',-859.28,36.655,838.61,.039);
     vertex('little',-859.28,35.62,838.61,.088);
+  });
+
+  it('shows the turn in the retaining wall and the west entrance from the ramp', () => {
+    const eye = new Vector3(103.167,37.449,60.659);
+    const ray = new Raycaster();
+    const little = new Mesh(geometryOf(built[0].little,new Vector3()),material);
+    const shot = (a: Vector3,b: Vector3) => {
+      ray.set(a,b.clone().sub(a).normalize());
+      return ray.intersectObjects([land[0],solids[0],little],false)[0]?.point;
+    };
+    try {
+      const foot = shot(eye,new Vector3(eye.x,34,eye.z));
+      expect(eye.y-foot.y).toBeCloseTo(1.63,1);
+      for (const y of [35.1398,38.394,39.35]) {
+        const p = new Vector3(106.73,y,71.8);
+        expect(shot(eye,p)?.distanceTo(p)).toBeLessThan(.105);
+      }
+      // Through the aperture to the back screen, below the canopy.
+      expect(shot(eye,new Vector3(106.3,35.812,76.6))?.z).toBeGreaterThan(76.5);
+      for (let j=0;j<10;j++) {
+        const p = new Vector3(106.88,36,72.8+.37*j);
+        const y = shot(p,new Vector3(p.x,38,p.z)).y;
+        expect(y).toBeGreaterThan(37.1);
+        expect(y).toBeLessThan(37.16);
+        expect(y-city.heightAt(p.x-1024,p.z+768)!).toBeGreaterThan(2);
+      }
+    } finally {
+      little.geometry.dispose();
+    }
   });
 
   it('uses the same two railings and sign in both walking maps', () => {

@@ -3,7 +3,8 @@
   "before": "fa7dccb2",
   "views": "tsunohazu-passage.json",
   "names": {
-    "steel": ["柳通り側の柵と擁壁", "approach"],
+    "steel": ["柳通り側の柵と擁壁・旧視点", "guard-2025"],
+    "brow": ["西の坂から眺める柵の折れと張出し", "guard-2025", "approach"],
     "descent": ["商業棟と線路の間を下る", "approach"],
     "corner": ["西口から東口へ曲がる", "approach", "fascia"],
     "west": ["西側の入口", "approach", "fascia"],
@@ -21,7 +22,7 @@
   },
   "sheets": {
     "tsunohazu-passage": [
-      "dawn-descent", "night-corner", "dawn-west",
+      "dawn-descent", "dawn-brow", "night-corner", "dawn-west",
       "night-eastward", "dawn-east", "night-oldroad"
     ]
   }

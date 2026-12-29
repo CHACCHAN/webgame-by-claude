@@ -257,12 +257,23 @@ function display(o: HouseOut) {
   }
 }
 
-export function westPortal(o: HouseOut) {
+export function westPortal(o: HouseOut, roofs?: number[]) {
   const f = streetFace(107.95,73.80,107.95,76.06), s = o.low;
-  for (const q of [streetFace(107.21,72.11,107.95,73.80),f]) {
-    if (q !== f) q.box(o.solids,0,q.L,34.928,37.163,-.057,.028,WASH,31);
-    q.box(o.solids,-.023,q.L+.024,37.109,38.358,-.122,.073,CHALK,63);
-    q.box(s,-.024,q.L+.024,37.09,37.142,-.043,.105,STEEL,63);
+  // The face seen from 柳通り runs from the corner of the retaining
+  // wall across the turn to the shop screen. The measured opening in
+  // the ballast is further in. Keep that wall under the overhang.
+  const cheek = streetFace(107.21,72.11,107.95,73.80);
+  cheek.box(o.solids,0,cheek.L,34.928,37.163,-.057,.028,WASH,31);
+  const brow = streetFace(106.73,71.80,106.37,76.775);
+  const end = streetFace(106.37,76.775,107.95,76.06);
+  const a = brow.p(0,37.154,0), b = f.p(0,37.11,0), c = f.p(f.L,37.11,0), d = brow.p(brow.L,37.154,0);
+  o.solids.quad(a,b,c,d,WASH);
+  o.solids.quad(brow.p(brow.L,38.353,0),f.p(f.L,38.353,0),f.p(0,38.353,0),brow.p(0,38.353,0),STEEL);
+  brow.box(s,-.021,.021,38.32,39.353,-.083,.021,GREEN,63);
+  if (roofs) roofs.push(a[0],a[2],b[0],b[2],c[0],c[2],d[0],d[2],37.154);
+  for (const q of [brow,end]) {
+    q.box(o.solids,-.023,q.L+.024,37.148,38.358,-.122,.073,CHALK,63);
+    q.box(s,-.024,q.L+.024,37.148,37.2,-.043,.105,STEEL,63);
     q.box(s,-.024,q.L+.024,38.324,38.391,-.108,.083,INK,31);
     q.box(s,0,q.L,38.371,39.316,-.078,-.064,NET,12);
     const n = Math.round(q.L/1.13);

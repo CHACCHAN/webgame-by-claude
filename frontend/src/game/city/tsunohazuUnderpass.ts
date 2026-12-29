@@ -70,7 +70,7 @@ export function addTsunohazu(o: HouseOut, left: boolean, halls?: Map<number,Hall
   // virtual rise and a foot on the low tiled dado. This keeps the
   // covered cells in range where the survey's lattice is the rail deck.
   if (!halls || !o.street) return;
-  if (left) westPortal(o);
+  if (left) westPortal(o,roofs);
   else eastPortal(o);
   const dx = 1 / Math.hypot(1,.04), top = H + RISE, { lamps } = o.street;
   for (let x = left ? -17.5 : 2.5; x < (left ? 0 : 30); x += 5) {

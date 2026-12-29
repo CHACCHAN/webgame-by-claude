@@ -151,6 +151,29 @@ function wire(s: Solids, f: Plane, j: number, n: number, b: (u:number)=>number, 
   }
 }
 
+// In the 2025 picture the last upright belongs to the return. The
+// retaining wall ends where that return meets the brow, and the wire
+// steps down once per bay. Follow the turn between the last two posts.
+function rampWire(s: Solids,f: Plane,turn: boolean) {
+  const base = (a:number)=>descent(f.z(a)*100)/100;
+  const edge = (a:number,b:number,i:number,post:boolean)=>{
+    const top = (v:number)=>base(v)+2.16-.03*i;
+    if (post) {
+      f.box(s,b-.017,b+.017,base(b)-.062,top(b),.045,.085,STEEL,31);
+      f.box(s,b-.019,b+.019,top(b)-.058,top(b)-.03,.046,.088,HANDLE,59);
+    }
+    if (a===b) return;
+    const p=(v:number,t:number)=>f.p(v,base(v)+.06+t*(top(v)-base(v)-.117),.066);
+    s.quad(p(a,0),p(b,0),p(b,1),p(a,1),LACE);
+    for (const k of [.02,.5,.98]) bar(s,p(a,k),p(b,k),.014,.014,4,STEEL);
+    bar(s,p(a,1),p(b,1),.009,.009,4,HANDLE);
+  };
+  if (turn) return edge(-.018,.58,4,true);
+  const u=(i:number)=>.03+1.54*i;
+  for (let i=0;i<4;i++) edge(u(Math.max(0,i-1)),u(i),i,true);
+  edge(u(3),f.L+.015,4,false);
+}
+
 export function platformEdge(out: HouseOut, ramp = false) {
   const s=out.low;
   for (const {x,z,y} of feet) {
@@ -172,6 +195,7 @@ export function platformEdge(out: HouseOut, ramp = false) {
     const line=(a: number)=>y+(h-y)*a/f.L;
     const b=(a: number)=>Math.min(line(a),ramp?descent(f.z(a)*100)/100:Infinity);
     const base=Math.min(36.094,b(0)-.037,b(f.L)-.037);
+    const cap = ramp && j>=3 ? 39.35 : 39.015;
     // The cast sections change direction at the covered movement joints.
     if (j>1) s.tube(x,z,base+.007,top-0.047,0.052,0.052,6,SOOT);
     f.box(s,0.01,f.L-0.01,base,top-0.136,-0.079,0.019,RETAIN,31);
@@ -184,15 +208,17 @@ export function platformEdge(out: HouseOut, ramp = false) {
       if (j<=3) stain(s,f,centre-0.162,top-0.158,0.178+ageing*0.24,0.56+ageing*0.57,RETAIN,SOOT,0.026);
       if (j<=3) stain(s,f,centre+0.202,top-0.158,0.114,0.376+ageing*0.58,RETAIN,SOOT,0.034);
       f.box(s,a+0.012,a+0.031,b(a)-0.241,top-0.159,0.019,0.034,SOOT,8);
-      f.box(s,a+0.034,a+0.079,top-0.167,39.015,-0.114,0.025,SEA,63);
-      f.box(s,a+0.017,d+0.005,38.964,39.012,-0.116,-0.052,SEA,63);
+      f.box(s,a+0.034,a+0.079,top-0.167,cap,-0.114,0.025,SEA,63);
+      f.box(s,a+0.017,d+0.005,cap-.051,cap-.003,-0.116,-0.052,SEA,63);
+      if (cap>39.015) f.box(s,a+.019,d,38.975,cap-.03,-.088,-.07,LACE,12);
       for (const r of [0.22,0.72]) {
         const w=a+r*(d-a);
         f.box(s,w-0.021,w+0.021,top-0.378,top-0.334,0.019,0.037,DARK,59);
       }
     }
-    wire(s,f,j,n,b,line);
-    if (j>=4) {
+    if (ramp && (j===3 || j===4)) rampWire(s,f,j===4);
+    else wire(s,f,j,n,b,line);
+    if (j>=4 && !ramp) {
       // Light cladding above a dark foot on the last two returns.
       f.box(s,0.004,f.L-0.004,37.455,top-0.151,0.018,0.052,ENAMEL);
       f.box(s,0.013,f.L-0.013,37.417,37.455,0.015,0.064,STEEL,59);
