@@ -1,13 +1,13 @@
 # 新宿駅西口　京王百貨店から甲州街道の角へ
 
-[解体中の本館](west-station.md)から南へ。配信の `-2_2`、区画0、建物5は、百貨店の北側正面から甲州街道の角にあるルミネ1までを一つの輪郭で表している。出隅は2か所。北西には縦の幕を掛けた斜めの壁、南西には時計のある斜めの壁が来る。
+[解体中の本館](west-station.md)から南へ。配信の `-2_2`、区画0、建物5は、百貨店の北側正面から甲州街道の角にあるルミネ1までを一つの輪郭で表している。出隅は2か所。北西には縦の幕を掛けた斜めの壁、南西にはアーチのある斜めの壁が来る。
 
 ## 資料と時点
 
 - 基準は[MaedaAkihikoの2023年7月12日の西口写真](https://commons.wikimedia.org/wiki/File:Shinjuku_Keio-Department-store.jpg)。北の出隅に3枚の縦幕があり、正面の青い庇4か所、西の白い壁、屋上の柵と植栽を確認できる。配信の屋根が残る解体初期の本館と合わせた。左の養生の進み方は[本館の1月の姿](west-station.md)と異なる。
 - [2017年1月のITA-ATUの記録](https://commons.wikimedia.org/wiki/File:Keio_Department_Store_Shinjuku_20170122.jpg)と[2018年10月のKakidaiの全景](https://commons.wikimedia.org/wiki/File:2018_Shinjuku_Station_WestGate.jpg)で同じ窓割り、2棟の重なりも確認。庇のリブは[2024年3月25日の処女地の写真](https://commons.wikimedia.org/wiki/File:Keio_Department_Store_Shinjuku_Station_west_exit_pedestrian_deck_removal_2024-03-25.jpg)、扉は[2019年5月1日のLombrosoの記録](https://commons.wikimedia.org/wiki/File:Keio_Department_Store_Shinjuku_Store_(2019-05-01).jpg)も参照した。
 - [百貨店の1階](https://www.keionet.com/info/shinjuku/floor/01.html)と[屋上](https://www.keionet.com/info/shinjuku/floor/rooftop.html)は入口と植栽の位置関係に限って参照。[正面入口](https://www.keionet.com/corp/effort/universaldesign/index.html)は2006年改装後の段差のない開口と光天井。店内図は位置の目安で、測量図として扱わない。
-- 甲州街道側の資料は[Dexsの2007年10月31日の写真](https://commons.wikimedia.org/wiki/File:Lumine1_shinjuku.jpg)。西と南の切り替わり、時計やピンクの外壁の参考で、撮影時のテナントを再現するものではない。
+- 甲州街道側には[株式会社ルミネが2022年6月28日に発表した改修後の昼・夜・近景3枚](https://prtimes.jp/main/html/rd/p/000000077.000003279.html)を用いた。[Dexsの2007年10月31日の写真](https://commons.wikimedia.org/wiki/File:Lumine1_shinjuku.jpg)とも照合。かつてのピンク系の壁、隅の丸い文字盤は改修後の姿には見られず、発表の写真に合わせて白壁、縦に細長い窓、連続する光るアーチを置いた。期間限定の絵は再現していない。
 
 画像とロゴは配信に使わない。寸法、色、階ごとの割り付け、見通しを調べるための資料。
 

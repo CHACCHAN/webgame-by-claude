@@ -16,6 +16,7 @@
     ],
     "door": [
       "正面入口のガラス戸",
+      "entry",
       "west1"
     ],
     "station": [
@@ -54,11 +55,11 @@
     ],
     "edge": [
       "甲州街道側からのつながり",
-      "south0"
+      "annex22photos"
     ],
     "annex": [
-      "甲州街道交差点の時計の角",
-      "south0"
+      "甲州街道交差点の白いアーチ",
+      "annex22photos"
     ],
     "garden": [
       "屋上の植栽と高い棟",
@@ -76,7 +77,7 @@
       "dawn-road",
       "night-north",
       "night-door",
-      "dawn-garden"
+      "night-annex"
     ]
   }
 }

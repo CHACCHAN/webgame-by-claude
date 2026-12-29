@@ -31,6 +31,8 @@ import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
 import { southFacade, southOpening } from './southStation';
 import { addWestStation, isWestStation, WEST_SIDES } from './westStation';
+import { addWestStore } from './westStore';
+import { isWestStore, STORE_SIDES } from './westStorePlan';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
 import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
 import { addDepartment, departmentSide, departmentStands, isDepartment } from './department';
@@ -468,7 +470,8 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   let southGate = -1;
   const southwest = marueLot(out.corner, b), southeast = southeastFaces(out.corner, b);
   const westStation = isWestStation(out.corner, b);
-  const tailored = southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : null);
+  const westStore = isWestStore(out.corner, b);
+  const tailored = southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -543,6 +546,7 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   }
   if (southwest) addMarue(out, southwest, P, zero, near !== null);
   if (westStation) addWestStation(out, P, zero, near !== null);
+  if (westStore) addWestStore(out, P, zero, near !== null);
   if (southeast) {
     // Close the masonry above the inset doors, under their cornice.
     if (near) for (const i of southeast) starts[i] = zero + 3.59;
