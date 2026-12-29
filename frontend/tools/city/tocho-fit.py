@@ -142,6 +142,7 @@ def plaza_entry(west):
     points = np.array([[rim((u, v), params) for u in row] for v, *row in spokes])
     angles = np.arctan2(points[:, :, 1], points[:, :, 0])
     gap = np.degrees(.5 * (angles[:, 2] - angles[:, 0]))
+    print('TP02 three spokes (deg) mean, stdev', np.degrees(angles).mean(axis=0), np.degrees(angles).std(axis=0))
     print('TP02 paving pitch (deg) mean, stdev', gap.mean(), gap.std())
     assert 5.35 < gap.mean() < 5.6 and gap.std() < .09
     for u, vs in [(1237, [1298, 1307, 1310, 1318, 1365, 1494, 1506, 1520, 1536]),

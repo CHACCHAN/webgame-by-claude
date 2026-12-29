@@ -68,9 +68,19 @@ describe('the paving and flower beds of the Assembly plaza', () => {
     const sheet = decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-4_2.bin')));
     const far = buildFar(sheet, () => .4, false).ground;
     const { area, tile, position } = far.attributes;
-    const pale = far.index.filter(i => tile.array[4 * i] === 3 && area.array[4 * i] === KIND.tiled
+    const visible = (kind: number) => far.index.filter(i => tile.array[4 * i] === 3 && area.array[4 * i] === kind
       && position.array[3 * i] >= 465 && position.array[3 * i + 2] > 76).length;
-    expect(pale).toBeGreaterThan(120);
+    expect(visible(KIND.tiled)).toBeGreaterThan(120);
+    expect(visible(KIND.lot)).toBeGreaterThan(120);
+    const bank = new Set<number>();
+    for (const i of far.index) {
+      if (area.array[4 * i] !== KIND.green) continue;
+      const x = position.array[3 * i] - 2048 - PLAZA.x, z = position.array[3 * i + 2] + 1024 - PLAZA.z;
+      const e = x * PLAZA.dx + z * PLAZA.dz, s = z * PLAZA.dx - x * PLAZA.dz;
+      if (e < 3 || e > 8.5 || Math.abs(s) > 53) continue;
+      if (Math.abs(e - 3.5) < .001 || Math.abs(e - 8) < .001) bank.add(i);
+    }
+    expect(bank.size).toBeGreaterThan(25);
     for (const finer of [false, true]) {
       const near = buildNear(sheet, 3, () => .4, { tops: null, key: [0, 1, 0], depths: false, finer })!;
       const g = near.ground, p = g.attributes.position.array;

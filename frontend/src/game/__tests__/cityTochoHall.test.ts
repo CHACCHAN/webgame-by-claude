@@ -2,14 +2,17 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear } from '../city/build';
-import { decodeRoads, decodeSheet, type Sheet } from '../city/format';
+import { decodeRoads, decodeSheet, SHEET, type Sheet } from '../city/format';
 import { Walls, pack565, type HouseOut } from '../city/houses';
 import { Solids, type Buffers } from '../city/mesh';
 import { BUILT, Ground, Streets } from '../city/people/ground';
 import { withStations } from '../city/stations';
 import { addAssembly } from '../city/tochoAssembly';
-import { assemblyHall, enterAssembly } from '../city/tochoPlan';
+import { FINE, rasterOf } from '../city/light';
+import { assemblyHall, assemblyLightRoofs, enterAssembly } from '../city/tochoPlan';
 import { PLAZA } from '../city/tochoStone';
+import { CELLS, SKY_HIGH, SKY_WIDE, STEP, transport, type TransportAsk } from '../city/transport';
+import { lightAt } from '../city/transportRead';
 import { crownWall } from '../city/treeCanopy';
 
 const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
@@ -74,6 +77,58 @@ describe('the entrance below the assembly chamber', () => {
     hall(other).ring[45]++;
     enterAssembly(other);
     expect(assemblyHall(hall(other))).toBe(false);
+  });
+  it('lets the light grid see into the portal without dropping the surveyed roof elsewhere', () => {
+    const s = original();
+    enterAssembly(s);
+    const b = hall(s), keep = structuredClone(b);
+    const ref = structuredClone(s);
+    hall(ref).storeys++;
+    const n = SHEET / FINE;
+    for (const bare of [false, true]) {
+      const uncut = rasterOf(ref, bare), current = rasterOf(s, bare);
+      let changes = 0;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+        const k = j * n + i;
+        if (uncut[k] === current[k]) continue;
+        const x = (i + .5) * FINE - centre.x, z = (j + .5) * FINE - centre.z;
+        const e = x * dx + z * dz, d = z * dx - x * dz;
+        expect(e).toBeGreaterThan(52);
+        expect(e).toBeLessThan(66);
+        expect(Math.abs(d)).toBeLessThan(17.1);
+        changes++;
+      }
+      expect(changes).toBe(61);
+      // Six cells beneath the drum, then the door at east 65.9 m.
+      for (let i = 0; i < 6; i++) {
+        expect(uncut[56 * n + i]).toBeCloseTo(68.9, 2);
+        expect(current[56 * n + i]).toBe(0);
+      }
+      expect(current[56 * n + 6]).toBeCloseTo(68.9, 2);
+    }
+    expect(b).toEqual(keep);
+    b.roofs[5].ring[8]++;
+    expect(assemblyLightRoofs(b)).toBe(b.roofs);
+  });
+  it('brings diffuse daylight into the gallery and the doors from the west', () => {
+    // Isolate the tile under an even sky, with neither sun nor lamps.
+    const key = [0, 1, 0];
+    const tile = buildNear(withStations(original()), 0, () => .4, { tops: null, key, finer: true, depths: false })!;
+    const ask: TransportAsk = {
+      facts: Array(9).fill(null), shade: Array(9).fill(null),
+      sky: new Float32Array(3 * SKY_WIDE * SKY_HIGH).fill(1), key, sun: [0, 0, 0],
+      burn: { glass: 0, sign: 0, lamps: 0, rooms: 0 },
+    };
+    ask.facts[4] = tile.facts;
+    const result = transport(ask);
+    for (const [east, y] of [[65.9, 38], [58.4, 53]]) for (const south of [-4, -2, 0, 2, 4]) {
+      const x = centre.x + east * dx - south * dz, z = centre.z + east * dz + south * dx;
+      // As in light-proof.ts, sample the volume 1.4 m in front of the wall.
+      const u = x - dx * 1.4, v = z - dz * 1.4;
+      const floor = tile.facts!.ground[Math.floor(v / STEP) * CELLS + Math.floor(u / STEP)] / 100;
+      const light = lightAt(result, u, floor, y - floor, v, [-dx, 0, -dz], [x, y, z]);
+      expect(Math.min(...light)).toBeGreaterThan(.4);
+    }
   });
   it('gives both streamed levels the same open doors, stair bases and piers under the projecting drum', () => {
     for (const near of [false, true]) {

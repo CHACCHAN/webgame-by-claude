@@ -22,6 +22,23 @@ function onSheet(b: Building) {
     b.ring.length >= EAST.length && EAST.every((v, i) => b.ring[b.ring.length - EAST.length + i] === v);
 }
 
+/** The 2 m light grid treats the entire column under a roof as solid.
+ * Follow the doors and stair bases there: the drum projects six metres
+ * over the windows and otherwise the gallery samples an indoor cell.
+ * Only the west edge of the main roof changes, on a private copy. */
+export function assemblyLightRoofs(b: Building) {
+  if (!assemblyHall(b)) return b.roofs;
+  const roof = b.roofs[5], r = roof.ring;
+  const west = [446, 12772, 354, 12622, 190, 12325, 42, 11987, -76, 11579,
+    -116, 11368, -163, 10951, -155, 10418, -119, 10191];
+  if (r.length !== 70 || roof.y.length !== 1 || roof.y[0] !== 337 ||
+    !west.every((v, i) => v === r[i]) || r[18] !== -11 || r[19] !== 9774 ||
+    r[68] !== 669 || r[69] !== 13040) return b.roofs;
+  const copy = b.roofs.slice();
+  copy[5] = { ...roof, ring: [...ENTRY, ...r.slice(west.length)] };
+  return copy;
+}
+
 export function assemblyHall(b: Building) {
   return onSheet(b) && b.ring.length === 56 &&
     DRUM.slice(0, 6).every((v, i) => v === b.ring[i]) && ENTRY.every((v, i) => v === b.ring[i + 6]) &&

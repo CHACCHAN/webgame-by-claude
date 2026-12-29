@@ -7,6 +7,9 @@ import { PLAZA } from './tochoStone';
 
 export const PITCH = 5.475 * Math.PI / 180;
 const WEST = 6.36;
+// Median edges of the steep planted bank beside the road, sampled
+// on 113 cross sections of the near ground (normal.y below .92).
+const BANK = [3.5, 8] as const, GRASS = 8, PAVEMENT = 9;
 const angle = Math.atan2(PLAZA.dz, PLAZA.dx);
 
 export function atPlaza([x, z]: readonly [number, number]) {
@@ -64,13 +67,17 @@ const sector = (i: number) => {
   };
 };
 const sectors = Array.from({ length: 33 }, (_, j) => sector(j - 16));
-const rings = bands.flatMap(([r, w]) => [r - w / 2, r + w / 2]).map(r => r * Math.cos(PITCH / 2));
+const chords = (b: number[][]) => b.flatMap(([r, w]) => [r - w / 2, r + w / 2]).map(r => r * Math.cos(PITCH / 2));
+const full = chords(bands), distant = chords([[21.24, .23], [30.8, .66], [42, .16], [49.94, .42]]);
 const radius = PLAZA.radius * Math.cos(PITCH / 2);
 
 export function plazaPaving(g: Buffers, corner: readonly [number, number], count: number) {
   if (!atPlaza(corner)) return;
   const { dx, dz } = PLAZA, ox = PLAZA.x - corner[0], oz = PLAZA.z - corner[1];
   const { position, normal, area, at } = g.attributes, p = position.array, n = normal.array;
+  // The distant sheet has a single colour per kind and no at.
+  // Pair up strips too fine to resolve and keep the same fan.
+  const rings = at ? full : distant;
   const src = g.drawIndex ?? g.index, first = p.length / 3;
   const pos: number[] = [], nor: number[] = [], kind: number[] = [], uv: number[] = [], visible: number[] = [];
   const site = (id: number): Point => {
@@ -89,7 +96,8 @@ export function plazaPaving(g: Buffers, corner: readonly [number, number], count
       for (let j = 0; j < 4; j++) kind.push(area.array[4 * source + j]);
       if (at) uv.push(at.array[2 * source], at.array[2 * source + 1]);
     } else {
-      kind.push(KIND.tiled, 0, 0, 0);
+      const k = tone === GRASS ? KIND.green : tone === PAVEMENT ? KIND.pavement : !at && tone ? KIND.lot : KIND.tiled;
+      kind.push(k, 0, 0, 0);
       if (at) uv.push(angle, (tone + .5) / 8);
     }
     q.id = id;
@@ -98,6 +106,9 @@ export function plazaPaving(g: Buffers, corner: readonly [number, number], count
   };
   const draw = (poly: Poly, tone: number) => {
     if (poly.length < 3) return;
+    // Same pale colour as tiled, but no second bank inferred on the
+    // distant mesh from its coarsely interpolated slope.
+    if (!at && tone === 0 && poly.some(q => q.e < 13)) tone = PAVEMENT;
     const a = add(poly[0], tone);
     let b = add(poly[1], tone);
     for (let j = 2; j < poly.length; j++) {
@@ -123,8 +134,9 @@ export function plazaPaving(g: Buffers, corner: readonly [number, number], count
     if (!inside.length) return;
     const line = (strip: Poly) => {
       if (i !== 0 && i !== 32) for (let m = 0; m < joints.length && strip.length; m++) {
+        if (!at && (m === 0 || m === 3)) continue;
         const [a, b] = cut(strip, ...joints[m], 0);
-        draw(a, [0, 4, 2, 4][m]);
+        draw(a, at ? [0, 4, 2, 4][m] : m === 1 ? 0 : 4);
         strip = b;
       }
       draw(strip, 0);
@@ -147,20 +159,24 @@ export function plazaPaving(g: Buffers, corner: readonly [number, number], count
     }
     source = a;
     const P = [site(a), site(b), site(c)];
-    if (P.every(q => q.e < WEST) || P.every(q => q.e > 66) ||
+    if (P.every(q => q.e < (at ? WEST : BANK[0])) || P.every(q => q.e > 66) ||
         P.every(q => q.s < -59) || P.every(q => q.s > 59)) {
       visible.push(a, b, c);
       continue;
     }
-    // The distant sheet uses one colour and has no at attribute.
-    if (!at) {
-      const e = (P[0].e + P[1].e + P[2].e) / 3, s = (P[0].s + P[1].s + P[2].s) / 3;
-      draw(P, e >= WEST && e <= 66 && (Math.hypot(e, s) < radius || Math.abs(s) <= 14.95) ? 0 : -1);
-      continue;
-    }
-    const [west, rest] = cut(P, 1, 0, WEST);
+    const [west, rest] = cut(P, 1, 0, at ? WEST : BANK[0]);
     draw(west, -1);
-    const [centre, east] = cut(rest, 1, 0, 66);
+    let court = rest;
+    if (!at) {
+      const [slope, flat] = cut(rest, 1, 0, BANK[1]);
+      const [north, tail] = cut(slope, 0, 1, -58);
+      const [bank, south] = cut(tail, 0, 1, 58);
+      draw(north, -1);
+      draw(bank, GRASS);
+      draw(south, -1);
+      court = flat;
+    }
+    const [centre, east] = cut(court, 1, 0, 66);
     draw(east, -1);
     if (centre.every(q => q.e * q.e + q.s * q.s < rings[0] ** 2)) {
       draw(centre, 0);
