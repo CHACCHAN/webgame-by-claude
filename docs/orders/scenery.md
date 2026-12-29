@@ -50,7 +50,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Render the span and the end from the side and from above at the drawing's scale and lay them over it: every dimension listed within 3 mm. 2. The roadside tests pass. 3. A new picture of Tenrou's and Oboro's last bend from the chase camera beside nago.jpg and koshidake.jpg: a joint at every post, no stump over the rail, a flat J-shaped end. 4. No facets on the post at 3 m. 5. The reflection of the horizon runs through the waves without kinks at the lap.
 - **Seen from**: 2 to 10 m, on the valley side of all three passes for most of every run: 700 to 900 px long and up to 200 px high in the lower right or left of a 1920 px frame. The end is seen at every start, finish and gap.
 - **Weight**: first
-- **State**: Nobody is changing it. The models are unchanged since v3.6.0 (050be906, 12-21), and no open branch touches tools/blender/roadside or public/models/roadside against real/all (checked with git diff). Its paint and rust were improved in code on real/walls and are merged into real/all. Opus holds the directory by docs/HANDOVER.md until it is handed over. Start from real/all, not from main.
+- **State**: DONE by Opus on 12-30 on the branch opus/roadside (docs/PROGRESS.md, last section), with a dented length besides. Waits for the owner's word before it goes into main.
 
 ### street-trees-near
 
