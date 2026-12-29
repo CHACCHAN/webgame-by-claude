@@ -1,7 +1,7 @@
 """
 Roof equipment of the Keikyu New 1000 series, 1st batch (2002): the Mitsubishi CU-71H air conditioner, the Toyo Denki
-PT7117-A single-arm pantograph, the gear round a pantograph (lightning arrester, high-voltage conduits and cables,
-junction box), the cab roof's antennas and the drip rails along the roof.
+PT7117-A single-arm pantograph (pt7117a_n1000.py), the gear round a pantograph (lightning arrester, high-voltage conduits and cables,
+junction and fuse boxes), the two extract fans, the cab roof's loop aerials and the drip rails.
 
 Frame: the game's car frame of train_kit (metres; +x = the car's left, +y up from the rail top, +z forward).
 Every function adds faces to a K.Part and returns the number of triangles it added.
@@ -26,22 +26,23 @@ Figures and where they come from
     U-shaped hooks at the other end, a coil spring on the frame; head: two strips, curved horns with yellow tips.
   - Keikyu 1000 series (II) pantograph head PT7117 1082 (2026): two collector strips (one-piece carriers) on bellows
     springs, a horn at each end bent down and out, a thin balance rod under the upper arm to the head.
-  - Keikyu-Type1000-009.jpg, -1001F-Lot1.jpg, Keikyu-railway-1001F/1009F, Keikyun1000-kzb-kzh.jpg: AC ends (a lower
-    nose block, the hood sloping down to it, the plate row along the deck's edge), cab roof: two dark grey radio
-    antennas on bolted flanges with white brackets beside them, just behind the red cab top, right of the centre line
-    seen from ahead (−x).
-- Estimates (no figure found): AC 4.80 × 1.90 m (brief: 4.5–5 × 1.9–2.0), deck top 3.85 m, hood top 4.0265 m (the
-  height figure), hood over 2.4 m of it; pantograph arm lengths 0.90 (lower) and 1.40 m (upper) from the ALcar photo
-  proportions; base frame 1.35 × 0.60 m on insulators 1.0 m apart across, 1.1 m along; head: strips 1.10 m long,
-  0.22 m apart, horns to |x| = 0.95 m and 0.32 m below the strip; post insulators 0.15 m.
+  - Keikyu-Type1000-009.jpg, -1001F-Lot1.jpg, Keikyu-railway-1001F/1009F, Keikyun1000-kzb-kzh.jpg: AC's
+    arched end panel with three beads, grilles and latches along the lower edge.
+- See fitdata/keikyu/gear.py for measurements from the 2019 pre-rebuild lateral views of the 1017 set.
+  The older side estimate above applies to the shared arm builder only.
+  The overall length of the CU-71H is 227 pixels at 64.83 px/m; unlike the old estimate it is offset by 0.70 m.
+  The hood faces the cab on both end cars. Width 1.90 m, rail, deck and fan features are estimates from the
+  oblique views. The two white aerials lie in the centre plane. 2007-08 k05/k06/k08 show these with no grey
+  posts. k01/k03 are later cars or later fittings, with posts in place of the front exhaust and ahead of
+  the longer loop. The 2002 game train uses the earlier fittings.
+  The PT7117-A posts, shaft and knee use the c1018a and c1023a views. The head has to meet the wire at
+  5 m in the game. Its 1.10 m strips, 0.22 m apart and horns to |x| = 0.95 m are estimates as before.
 - The roof surface (`roof_profile_y`): the body's section as measured by the main author on the head-on photo (eave
   3.12 at ±1.415, shoulder r 0.45 centred at (±0.965, 3.12), roof arc r 9.79 through 3.62; red below 3.30). The
-  assembly passes the built half profile to `set_roof_profile`, which then replaces the analytic one.
+  Keikyu assembly passes the **3.645 m** built section to `set_roof_profile`, overriding this fallback.
 
-Use on the 3-car game set (car1 = Tpu): air_conditioner(part, 0.0); pantograph(part, +7.1, knee=+1);
-pantograph(part, -7.1, knee=-1); pantograph_gear(part, +7.1); pantograph_gear(part, -7.1); roof_details(part, -8.75, 8.75).
-Cab cars: air_conditioner(part, 0.0); cab_roof_details(part, 8.4) (z of the face top on the centre line);
-roof_details(part, -8.75, ≈ 8.0) (the drip rail ends where the cab top's rounding begins).
+Use air_conditioner(part, AC_Z) and roof_details on every car. Build the trailer's pickups
+and pantograph_gear from pt7117a_n1000 at ±P_Z. Add cab_roof_details on each of the end cars.
 
 Run directly for the test renders:
   blender -t 4 --background --factory-startup --python parts/roof_n1000.py -- --scene ac|panto|car|cab --out <dir>
@@ -324,11 +325,12 @@ def disc(mm, mat, centre, normal, r, seg=16):
 
 
 # ---------------------------------------------------------------- air conditioner (Mitsubishi CU-71H)
-AC_LEN = 4.80
+AC_LEN = 3.50
+AC_Z = -.70             # offset towards the rear in each cab's local frame
 AC_HW = 0.95
 AC_DECK = 3.85          # top of the low body (deck)
 AC_TOP = 4.0265         # hood top = the car's height with the AC
-AC_HOOD = (-0.10, AC_LEN / 2)
+AC_HOOD = (0., AC_LEN / 2)
 
 
 def _condenser(mm, fx, za, zb):
@@ -408,34 +410,49 @@ def air_conditioner(part, zc, deck_end=-1):
     S.end_beads(mm, AC, Z(zb), direction, [(3.746, .83), (3.827, .716), (3.912, .531)])
     for x, y in ((-.81, 3.686), (0, 3.78), (.81, 3.686)):
         cyl(mm, METAL, (x, y, Z(zb)), (x, y, Z(zb + .012)), .014, seg=8, caps=(False, True))
-    for z in (za + .054, 1.06, zb - .04):
+    for z in (za + .054, (za + zb) / 2, zb - .04):
         # A folded return below the crown, within the overall height.
         for a, b in zip(xs, xs[1:]):
             mm.face([mm.v((x, crown(x) - .0004 * abs(x) + .0018, Z(z + d)))
                      for x, d in ((a, 0), (b, 0), (b, .011), (a, .011))], METAL, ref=(0, 3.4, zc))
-    box(mm, DARK, -.875, .875, 3.55, 3.64, Z(0) - 2.34, Z(0) + 2.34, skip=('-y',))
+    # The sole follows the roof. Sink the return a few mm, keep the
+    # end bead above it and let the flange on either side cast a shadow.
+    S.band(mm, DARK, .891, roof_profile_y,
+           [(zc-hz+.035, -.011), (zc-hz+.035, .039),
+            (zc+hz-.035, .039), (zc+hz-.035, -.011)], steps=30)
+    box(mm, METAL, -.89, .89, 3.595, 3.659, zc-hz+.031, zc+hz-.031, skip=('-y',))
     for sx in (-1, 1):
         x = sx * AC_HW
         mm.face([mm.v((x, y, Z(z))) for z, y in
                  ((-hz, 3.64), (zb, 3.64), (zb, AC_DECK), (-hz, AC_DECK))], AC, ref=(0, 3.7, zc))
-        # Flanged rail carries the individual flow guides. Each guide has a raked leading edge.
-        xa, xb = sorted((sx * .786, sx * .912))
-        lo, hi = sorted((Z(-hz + .095), Z(za - .08)))
+        # Raised flow guides on either edge of the condenser, with
+        # daylight through the slots. Keep the blade roots out of the
+        # rotating sweep. Three rails carry the louvres (c1017a).
+        xa, xb = sorted((sx * .813, sx * .928))
+        lo, hi = sorted((Z(-hz + .036), Z(za - .036)))
         box(mm, AC, xa, xb, AC_DECK, AC_DECK + .014, lo, hi, skip=('-y',))
-        for j in range(9):
-            z = -hz + .19 + j * .243
-            profile = [(.80, .01), (.80, .043), (.833, .076), (.90, .076), (.90, .01)]
-            S.strip(mm, AC, [(sx * u, AC_DECK + v) for u, v in profile], Z(z) - .012, Z(z) + .012,
-                    (sx * .85, AC_DECK + .038), caps=True)
-        for j in range(7):
-            z = -2.13 + j * .69
-            # Quarter-turn latch and its recess, visible in the oblique 1001F view.
-            box(mm, DARK, *sorted((x, x + sx * .004)), 3.69, 3.754, Z(z) - .046, Z(z) + .046)
-            box(mm, AC, *sorted((x, x + sx * .014)), 3.705, 3.727, Z(z) - .035, Z(z) + .035)
-        for z in (-1.71, 1.78):
-            for j in range(3):
-                lo = 3.695 + .027 * j
-                box(mm, DARK, *sorted((x, x + sx * .004)), lo, lo + .016, Z(z) - .135, Z(z) + .135)
+        top = AC_DECK + .151
+        for j in range(10):
+            z = lo+.014+(hi-lo-.028)*j/9
+            profile = [(.818, .011), (.818, .086), (.848, .151), (.925, .151), (.925, .011)]
+            S.strip(mm, AC, [(sx * u, AC_DECK + v) for u, v in profile], z-.010, z+.010,
+                    (sx * .871, AC_DECK + .068), caps=True)
+        for y in (top, top-.049, top-.096):
+            box(mm, AC, *sorted((sx*.918, sx*.941)), y-.008, y+.007, lo, hi)
+        box(mm, AC, *sorted((sx*.848, sx*.918)), top-.011, top+.007, lo, hi)
+        # A continuous return and individual small latches, with a
+        # slotted intake and two staggered groups of punched holes.
+        box(mm, AC, *sorted((x, x+sx*.012)), 3.807, 3.828, zc-hz, zc+hz, skip=('-x' if sx > 0 else '+x',))
+        for z in (-1.34, -.61, -.13, .55, 1.29):
+            box(mm, DARK, *sorted((x, x + sx * .004)), 3.677, 3.736, Z(z) - .026, Z(z) + .026)
+            box(mm, AC, *sorted((x, x + sx * .014)), 3.689, 3.722, Z(z) - .015, Z(z) + .015)
+        for z, count in ((-1.15, 4), (-.82, 2), (.05, 3)):
+            for j in range(2):
+                y = 3.725+.033*j
+                for i in range(count):
+                    c = Z(z+(i-(count-1)/2)*.07)
+                    box(mm, DARK, *sorted((x, x+sx*.004)), y, y+.015, c-.026, c+.026,
+                        skip=('-x' if sx > 0 else '+x',))
     # Service panel on the deck end.
     z = Z(-hz)
     box(mm, DARK, -.415, .415, 3.703, 3.803, z - .004, z + .004)
@@ -445,7 +462,9 @@ def air_conditioner(part, zc, deck_end=-1):
     return mm.tris
 
 
-# ---------------------------------------------------------------- pantograph (Toyo Denki PT7117-A)
+# --------------------------------------------------- shared by E235 and Tobu
+# The Keikyu unit is pt7117a_n1000. Keep the previous calling convention and
+# dimensions here for models whose fittings are based on this frame.
 P_L1, P_L2 = 0.90, 1.40         # lower and upper arm
 P_SHAFT_Y = 3.835               # main shaft centre
 P_HEAD = 0.16                   # strip top above the head pivot
@@ -768,33 +787,79 @@ def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0, *,
 
 # ---------------------------------------------------------------- cab roof
 
-def cab_roof_details(part, z_front, dz=0.75):
+def _aerial(mm, z, half, large):
+    """White loop with a horizontal matching box and narrow supports.
+    The long and short loops are along the car. Their ends appear
+    beside one another only when seen obliquely (k05/k06/k08).
     """
-    on a cab car's roof, `dz` m behind the face's top on the centre line (z_front ≈ 8.4), i.e. just behind where the red
-    cab top meets the grey roof (z ≈ 7.75): two radio antennas (dark grey cylinders with domed tops on
-    bolted flanges) and the white bracket beside each, a cable from the left one into the roof
-    """
+    y0, y1, r = 3.726, 4.004, .051
+    path = []
+    for side, y, start in ((1, y0+r, -90), (1, y1-r, 0), (-1, y1-r, 90), (-1, y0+r, 180)):
+        for i in range(5):
+            a = math.radians(start+22.5*i)
+            path.append((0, y+r*math.sin(a), z+side*(half-r)+r*math.cos(a)))
+    tube(mm, INSUL, path, 1., seg=4, phase=math.pi/4, closed=True, smooth=False,
+         scale=(.046/math.sqrt(2), .042/math.sqrt(2)), n0=(1, 0, 0))
+    h = .199 if large else .098
+    # Gasket on the curved skin. The cup, white lid and lead
+    # connections are visible between the two feet in the scans.
+    box(mm, DARK, -.127, .127, 3.615, 3.663, z-h, z+h, skip=('-y',))
+    box(mm, METAL, -.105, .105, 3.66, 3.806, z-h, z+h)
+    box(mm, METAL, -.151, .151, 3.775, 3.840, z-h-.01, z+h+.01)
+    box(mm, INSUL, -.160, .160, 3.84, 3.867, z-h-.018, z+h+.018)
+    for side in (-1, 1):
+        u = z+side*(half-.115)
+        box(mm, METAL, -.054, .054, 3.622, 3.662, u-.055, u+.055, skip=('-y',))
+        box(mm, INSUL, -.038, .038, 3.66, y0, u-.019, u+.019)
+        if large:
+            zz = z+side*(h+.024)
+            box(mm, INSUL, -.019, .019, 3.663, y1-.014, zz-.013, zz+.013)
+            box(mm, METAL, -.034, .034, 3.653, 3.72, zz-.028, zz+.028)
+        for end in (-1, 1):
+            v = z+end*(h-.028)
+            cyl(mm, METAL, (side*.126, 3.866, v), (side*.126, 3.876, v), .009, seg=6, caps=(False, True))
+    # Two curved dark leads and weather boots to the side of the base.
+    for dz in (-.042,.042):
+        t = z+dz
+        cyl(mm, DARK, (-.140,3.817,t), (-.184,3.817,t), .025, seg=8)
+        tube(mm, DARK, [(-.176,3.817,t), (-.232,3.812,t), (-.270,3.791,t),
+                        (-.304,3.752,t), (-.323,3.695,t)], .012, seg=6, caps=(False,False))
+        cyl(mm, INSUL, (-.323,3.618,t), (-.323,3.704,t), .024, seg=8, caps=(False,True))
+
+
+def cab_roof_details(part):
     mm = _Mesh(part)
-    z = z_front - dz
-    for x in (-0.30, 0.02):
-        y = roof_profile_y(x) - 0.004
-        lathe(mm, METAL, (x, y, z), (0, 1, 0),
-              [(0.095, 0.0), (0.095, 0.018), (0.07, 0.018), (0.07, 0.03), (0.062, 0.035), (0.062, 0.27),
-               (0.055, 0.295), (0.04, 0.31), (0.02, 0.318), (0.0, 0.32)], seg=16, cap0=False)
-        for k in range(6):
-            a = 2 * math.pi * (k + 0.5) / 6
-            cyl(mm, METAL, (x + 0.082 * math.cos(a), y + 0.018, z + 0.082 * math.sin(a)),
-                (x + 0.082 * math.cos(a), y + 0.03, z + 0.082 * math.sin(a)), 0.009, seg=6, caps=(False, True))
-        # the white bracket: two posts and a bar, on the −x side and a little behind
-        xb = x - 0.15
-        yb = roof_profile_y(xb)
-        for zz in (z - 0.12, z + 0.06):
-            box(mm, INSUL, xb - 0.018, xb + 0.018, yb - 0.01, yb + 0.30, zz - 0.018, zz + 0.018, skip=('-y',))
-        box(mm, INSUL, xb - 0.022, xb + 0.022, yb + 0.28, yb + 0.32, z - 0.14, z + 0.08)
-        box(mm, INSUL, xb - 0.05, xb + 0.05, yb + 0.05, yb + 0.15, z - 0.10, z + 0.04)
-    y = roof_profile_y(-0.30)
-    tube(mm, DARK, [(-0.37, y + 0.12, z), (-0.45, y + 0.10, z - 0.02), (-0.50, y + 0.04, z - 0.10), (-0.50, y - 0.01, z - 0.18)], 0.011, seg=6, caps=(True, False))
+    _aerial(mm, 6.46, .72, True)
+    _aerial(mm, 3.063, .291, False)
     return mm.tris
+
+
+def _extractor(mm, z):
+    """Pre-rebuild roof exhaust. Wide black base and flared edge,
+    shallow taper with a rolled rectangular corner (k05, k06).
+    """
+    box(mm, DARK, -.302, .302, 3.594, 3.664, z-.364, z+.364, skip=('-y',))
+    box(mm, METAL, -.262, .262, 3.655, 3.702, z-.323, z+.323)
+    previous = None
+    for y, w, h, r in [(3.683,.289,.345,.047), (3.709,.289,.345,.047), (3.730,.286,.340,.046),
+                       (3.881,.239,.290,.044), (3.899,.229,.278,.038), (3.906,.214,.262,.031)]:
+        row = []
+        for side, end, start in [(1,1,0), (-1,1,90), (-1,-1,180), (1,-1,270)]:
+            for k in range(4):
+                a = math.radians(start+k*30)
+                row.append(mm.v((side*(w-r)+r*math.cos(a), y, z+end*(h-r)+r*math.sin(a))))
+        if previous:
+            for i in range(len(row)):
+                mm.face([previous[i-1], previous[i], row[i], row[i-1]], INSUL,
+                        ref=(0, 3.728, z), smooth=(i%4 != 0))
+        else:
+            mm.face(row, METAL, ref=(0,3.734,z))
+        previous = row
+    mm.face(row, INSUL, ref=(0,3.828,z))
+    for s in (-1, 1):
+        for t in (-1, 1):
+            zz = z+t*.282
+            box(mm, METAL, s*.292-.016, s*.292+.016, 3.646, 3.711, zz-.018, zz+.018)
 
 
 # ---------------------------------------------------------------- along the roof
@@ -835,6 +900,8 @@ def roof_details(part, z0, z1):
             mm.face([ra[k], ra[k + 1], rb[k + 1], rb[k]], AC, ref=(ref_x, ref_y, (z0 + z1) / 2))
         for r, zz, d in ((ra, z0, 1), (rb, z1, -1)):
             mm.face(list(r), AC, ref=(sx * base.x, base.y, zz + d * 0.01))
+    for z in (4.059, -3.855):
+        _extractor(mm, z)
     # The aluminium car has a smooth skin in both oblique views.
     # A return at the end of the roof panel, no guessed corrugations.
     for z in (z0 + .14, z1 - .14):
@@ -935,6 +1002,8 @@ def _render(path, size=(1280, 800)):
 
 
 def _main():
+    sys.modules['roof_n1000'] = sys.modules[__name__]
+    from pt7117a_n1000 import P_Z, pantograph, pantograph_gear
     argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 
     def opt(name, default=None):
@@ -961,23 +1030,23 @@ def _main():
     counts = {}
     if scene_name == 'ac':
         ph = _placeholder(m, -4.0, 4.0)
-        counts['air_conditioner'] = air_conditioner(gear, 0.0)
+        counts['air_conditioner'] = air_conditioner(gear, AC_Z)
     elif scene_name in ('panto', 'panto_low'):
         ph = _placeholder(m, 4.0, 8.75)
-        counts['pantograph'] = pantograph(gear, 7.1, knee=1, lowered=scene_name == 'panto_low')
-        counts['pantograph_gear'] = pantograph_gear(gear, 7.1, z_mid=4.0)
+        counts['pantograph'] = pantograph(gear, P_Z, knee=1, lowered=scene_name == 'panto_low')
+        counts['pantograph_gear'] = pantograph_gear(gear, P_Z, z_mid=4.0)
     elif scene_name == 'cab':
-        ph = _placeholder(m, -2.0, 8.4)
-        counts['air_conditioner'] = air_conditioner(gear, 0.0, deck_end=-1)
-        counts['cab_roof_details'] = cab_roof_details(gear, 8.4)
-        counts['roof_details'] = roof_details(gear, -2.0, 7.9)
+        ph = _placeholder(m, -4.5, 8.4)
+        counts['air_conditioner'] = air_conditioner(gear, AC_Z, deck_end=-1)
+        counts['cab_roof_details'] = cab_roof_details(gear)
+        counts['roof_details'] = roof_details(gear, -4.5, 7.9)
     else:
         ph = _placeholder(m, -8.75, 8.75)
-        counts['air_conditioner'] = air_conditioner(gear, 0.0)
-        counts['pantograph+'] = pantograph(gear, 7.1, knee=1)
-        counts['pantograph-'] = pantograph(gear, -7.1, knee=-1, lowered=scene_name == 'car_low')
-        counts['pantograph_gear+'] = pantograph_gear(gear, 7.1)
-        counts['pantograph_gear-'] = pantograph_gear(gear, -7.1)
+        counts['air_conditioner'] = air_conditioner(gear, AC_Z)
+        counts['pantograph+'] = pantograph(gear, P_Z, knee=1)
+        counts['pantograph-'] = pantograph(gear, -P_Z, knee=-1, lowered=scene_name == 'car_low')
+        counts['pantograph_gear+'] = pantograph_gear(gear, P_Z)
+        counts['pantograph_gear-'] = pantograph_gear(gear, -P_Z)
         counts['roof_details'] = roof_details(gear, -8.75, 8.75)
     ph.build(root, m.mats)
     obj = gear.build(root, m.mats)
