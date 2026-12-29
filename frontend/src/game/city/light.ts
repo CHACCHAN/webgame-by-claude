@@ -11,6 +11,7 @@ import { isOpenRoof } from './roofPlan';
 import { COCOON, cocoonTops, isCocoon } from './cocoonShape';
 import { LAMP } from './street';
 import { assemblyLightRoofs } from './tochoPlan';
+import { isKeio, keioLightRoofs } from './keioPlan';
 
 /** m a cell of the glow and the sky's share; of the shade, the ground's height and the houses' */
 export const FINE = 2, COARSE = 4;
@@ -56,7 +57,8 @@ export function rasterOf(sheet: Sheet, bare = false): Float32Array {
         continue;
       }
       fill(b.ring, FINE, N, N, put(b.roofs.length ? 25 : b.height), 0.01, ox, oz);
-      for (const p of assemblyLightRoofs(b)) fill(p.ring, FINE, N, N, put(p.y.reduce((s, v) => s + v, 0) / p.y.length), 0.01, ox, oz);
+      const roofs = isKeio(b) ? keioLightRoofs(b) : assemblyLightRoofs(b);
+      for (const p of roofs) fill(p.ring, FINE, N, N, put(p.y.reduce((s, v) => s + v, 0) / p.y.length), 0.01, ox, oz);
     }
   }
   known.set(sheet, r);

@@ -6,6 +6,7 @@ import { addBanks } from './banks';
 import { fitIron, stationIron, type Railing } from './eastRailings';
 import { addFlowerBed, flowerBed } from './tochoBeds';
 import { plazaPaving } from './tochoPaving';
+import { keioStairFoot } from './keioPortico';
 import { addWestRotary, westPaving, westShelter } from './westRotary';
 import { FLOOR, KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Roads, type Run, type Sheet, type Tile, type Tops } from './format';
 import { addParts, addPartsFar, joints } from './bridges';
@@ -221,6 +222,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     if (y === null || (p.level === LEVEL.ground && land.kind(x, z) === KIND.void) || (lies.above(x, z, y + 1.5) ?? Infinity) < y + 1.2 + tall(p)) continue;
     const lamps = street.lamps.length;
     addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ ((p.slot ?? i) * 7919), alive), put(() => y);
+    if (p.t === PROP.subway) keioStairFoot(out, tile, p, y, over);
     if (p.level !== LEVEL.ground) hung(lamps);
   }
   addSignRing(street.tall, tile, corner[0], corner[1], over, street);
