@@ -80,7 +80,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Picture at Kirifuri s 1350 and Oboro s 300 and at the finish beside tanzawa27.jpg: no board, no bare V, feet in the ground. 2. A render of one stem at 2 m from the side with raking light shows collars, eyes and roots in the shape. 3. First find out what the four boards at (150-290, 450-720) are: a folded low-sided tube, a level change or a limb card; write it down. 4. vegetation, vegetationPlanting, vegetationPlantingBank and wallClearance tests pass. 5. No more leaf card area than now.
 - **Seen from**: 4 to 20 m on the hill side of all three passes; a stand fills the left third of the frame for seconds at a time.
 - **Weight**: first
-- **State**: SOMEBODY IS WORKING ON IT NOW: real/nature (r-nature, cefc6030, 23:39), not yet in real/all. The scraps of leaves against the sky at quality high were addressed at 23:38 (5a9739fe), after my newest picture (23:31). Its own notes name flat sprays of leaves within 30 m and trees that do not close over the road as what is left. The stems are not named there. Start after the merge and the hand-over.
+- **State**: DONE by Opus on 12-30 on the branch opus/nature (docs/PROGRESS.md, last section: also what the "four boards" were). Waits for the owner's word before it goes into main.
 
 ### block-wall-faces
 
