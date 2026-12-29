@@ -7,8 +7,10 @@
 // ('?webgl=1'), ONLY (labels), COST=1 (frame time per view), PASSES=<seconds> (GPU time per pass and view, WebGPU), TRY (JSON [[name, js], …]: another picture of each view
 // after each piece of code, with `g` the game and `t` = `g.city.tune`; what it returns is printed), PICK='x,y x,y' (what stands at these pixels: the
 // nearest faces with their mesh, distance, place, and a wall's `face` and `grid`).
-// CLOCK=1798099792 fixes the street traffic clock, as in perf-pair.cjs. SWIFTSHADER=1 uses bundled
-// Chromium via WebGL 2 and waits for all requested tiles instead of idling for 120 frames. No GPU timings.
+// CLOCK=1798099792 fixes the street traffic clock, as in perf-pair.cjs.
+// A view can override CLOCK with `clock` in seconds. `watch` lists walker IDs to locate in that frame.
+// Both require CLOCK. A submitted walker can still be hidden behind a wall or another person.
+// SWIFTSHADER=1 runs Chromium via WebGL 2 and waits for all requested tiles instead of idling for 120 frames. No GPU timings.
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
 const { chromium, executablePath } = require('./browser.cjs');
 const { instrument } = require('./perf-pass.cjs');
@@ -78,6 +80,9 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
     await page.evaluate((t) => window.__game.applyTimeOfDay(t), tod);
     for (const [label, from, at, opt = {}] of VIEWS) {
       if ((ONLY && !ONLY.includes(label)) || (opt.tod && !opt.tod.includes(tod))) continue;
+      if (opt.clock !== undefined && (clock === null || !Number.isFinite(opt.clock))) throw Error('Per-view clock needs seconds and CLOCK');
+      if (opt.watch !== undefined && (clock === null || !Array.isArray(opt.watch) || !opt.watch.every(Number.isSafeInteger)))
+        throw Error('watch needs walker IDs and CLOCK');
       const started = Date.now();
       const info = await page.evaluate(async ([f, a, o, cost, swift, tick]) => {
         const hold = tick !== null;
@@ -109,6 +114,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           window.__streetSecond = tick - 0.8;
           g.city.life.jump(f[0], f[2]);
           g.city.people?.jump(f[0], f[2], window.__streetSecond);
+          if (o.watch) await frames(2); // let the frame observe the clock jump before gathering
         }
         // CityStream.progress counts up to r near and 2r far, each clamped to the preset.
         const radius = swift ? Math.max(near, far / 2) : near;
@@ -126,6 +132,13 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
         if (o.car) {
           g.startRoam({ carId: g.player.sim.spec.id, color: g.player.visual.color, at: { x: o.car[0], z: o.car[1], heading: o.car[2], y: o.car[3] } });
           g.city.physics.round([{ x: o.car[0], z: o.car[1] }]);
+        }
+        if (o.watch) {
+          const p = g.city.people;
+          if (!p?.view || p.posed.length) throw Error('No live people in this view');
+          const until = performance.now() + 10000;
+          while (p.heard !== p.serial && performance.now() < until && !p.stats.error) await frames(2);
+          if (p.heard !== p.serial) throw Error('No answer from the pedestrian worker');
         }
         if (hold) for (let k = 7; k >= 0; k--) {
           window.__streetSecond = tick - k / 10;
@@ -153,6 +166,14 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           out.clock = life.now;
           out.cars = life.traffic?.shown.length ?? 0;
           out.walkers = people?.walkers.shown.filter((w) => w.there > 0.5).length ?? 0;
+          if (o.watch) {
+            out.watched = people.walkers.shown.filter(w => o.watch.includes(w.id)).map(w => {
+              const chest = new V(w.x, w.y + 1, w.z).project(g.camera);
+              const xyz = v => [v.x, v.y, v.z].map(n => +n.toFixed(3));
+              return { id: w.id, position: xyz(w), speed: +w.speed.toFixed(3), there: +w.there.toFixed(2),
+                drawn: w.drawnAt === people.view.frame, ndc: xyz(chest) };
+            });
+          }
           out.streetErrors = [life.stats.error, life.stats.noTrains, people?.stats.error].filter(Boolean);
           if (out.clock !== tick || g.city.clock() !== tick * 1000) throw Error('Missed the traffic clock');
           if (out.streetErrors.length) throw Error(out.streetErrors.join(', '));
@@ -164,7 +185,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           out.ms = +((performance.now() - t) / 120).toFixed(2);
         }
         return out;
-      }, [from, at, opt, COST, software, clock]);
+      }, [from, at, opt, COST, software, opt.clock ?? clock]);
       if (software && (info.hour !== tod || info.detail !== ['low', 'medium', 'high', 'ultra'].indexOf(settings.quality)))
         throw Error('Incorrect town preset or hour');
       const file = path.join(OUT, `${tod}-${label}.jpg`);
