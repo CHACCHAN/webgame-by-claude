@@ -35,6 +35,8 @@ import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
 import { southFacade, southOpening } from './southStation';
 import { addWestStation, isWestStation, WEST_SIDES } from './westStation';
+import { addWestStore } from './westStore';
+import { isWestStore, STORE_SIDES } from './westStorePlan';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
 import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
 import { addDepartment, departmentSide, departmentStands, isDepartment } from './department';
@@ -494,7 +496,8 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   let southGate = -1;
   const southwest = marueLot(out.corner, b), southeast = southeastFaces(out.corner, b);
   const westStation = isWestStation(out.corner, b);
-  const tailored = southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : null);
+  const westStore = isWestStore(out.corner, b);
+  const tailored = southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -569,6 +572,7 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   }
   if (southwest) addMarue(out, southwest, P, zero, near !== null);
   if (westStation) addWestStation(out, P, zero, near !== null);
+  if (westStore) addWestStore(out, P, zero, near !== null);
   if (southeast) {
     // Close the masonry above the inset doors, under their cornice.
     if (near) for (const i of southeast) starts[i] = zero + 3.59;
@@ -725,7 +729,7 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       if (pavilion && beside === undefined) pavilionPane(face, pack565);
       if (near && !pavilion && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
       // (a big house's upper part without windows carries boards towards the square before it)
-      if (near && beside !== undefined && level && !face.storeys && !l.high && L > 14 && y[i] - beside > 5.5 && b.walls[f].gap >= 5) crown(isDepartment(out.corner, b) || marueLot(out.corner, b) ? reserve(out) : out, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), l, b.walls[f], y[i] - zero, undefined, beside - zero + 0.5);
+      if (near && beside !== undefined && level && !face.storeys && !l.high && L > 14 && y[i] - beside > 5.5 && b.walls[f].gap >= 5) crown(isDepartment(out.corner, b) || marueLot(out.corner, b) || isWestStore(out.corner, b) ? reserve(out) : out, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), l, b.walls[f], y[i] - zero, undefined, beside - zero + 0.5);
       if (f === southGate && beside === undefined && level && Math.abs(L - 77.16) < 0.12 && Math.abs(y[i] - 55.7) < 0.12) {
         const front = new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L);
         southOpening(out.walls, front, starts[f], y[i] + rim, face);
