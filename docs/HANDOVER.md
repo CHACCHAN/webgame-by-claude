@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-29 06:40 UTC 更新、PCメンテのため停止）
-- **いま／次の一手**: オーナーのPCメンテで4担当停止。astra/shinjuku fa7dccb2（shinjuku）に全て保存。角筈西844bfa56を統合し東詰の歩道を再調整、再調整後はcityOmeRoutes 5件と夜6分8人4337点（段差余裕24.87cm、車道0）通過。前試作の統合試験で歩道3件失敗、全22本・型・ビルド再確認は未実施。作業コンテナ・ゲート残0。
+### Astra の欄（12-29 10:20 UTC 更新、作業中）
+- **いま／次の一手**: Astra 再開。astra/shinjuku fa7dccb2（.claude/worktrees/shinjuku）で東詰の回帰を含む22本、型・ビルドと夜雨朝の全通過を再検査。GPU認識、空きRAM22GiBを確認。旧Opus作業は途中停止記録のまま、旧ツリーの変更は触らない。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。新宿警察署裏サインリング・統合検査。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲートと /tmp/astra-draw.lock を併用。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
@@ -87,7 +87,7 @@ docker compose ps -a
 - **E235** astra/e235-face（f4dac9f6、配信d476ba19）。3編成530,280三角形・11,233,560 B、最大1.329・1.296倍。写真8枚の上角1.56、裾1.58、スカート1.11、側面後縁2.72cm相当。電車46試験・ビルド、実機84組×4条件・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/12-e235-face.jpg と私用 .devcontainer/data/review/review.html 310組。B31の機器は推定。
 - **E233** astra/e233-face（41f39270、配信fbe44c8e）。4編成730,182三角形、15,232,164 B、30材質以内。電車46試験とビルド、前面19,519,688・側面11,179,680本で抜け0。検証201点RMS2.64、p07アーム19.06cm相当。実機128組×4条件・後退・再生・gpu-errors 3+1全0。docs/visuals/trains/13-e233-face.jpg と手元 .devcontainer/data/review/review.html 449組。朝の運転室が明るい。
 - **新宿** 新旧図0f877119、百貨店86f6779e、横丁f12d3b8a、店名e377c75f、両立73ef5aac。歩道e3f9063e・西詰12e0e5cd・展示56e0b2e4。リング視点25beb2ce・追分9bb28cc5・中央7d140b32・柳e5f2b12c・南西88a62bd7・ふれあい68d83a08。角筈西844bfa56。
-- **次の一手・新宿** 再開時は統合22本・型→people-gallery.ts の--traceを夜雨朝各1時間と実機で照合。続きはPROGRESSのfa7dccb2末尾、東の連絡通路3件、南西の小物とサインリング。再開後も重い処理はゲート経由。
+- **次の一手・新宿** 親はfrontend/src/game/city/{ome*,people/ways,stations,houses,eastLink*,signRing*}、専用試験、frontend/tools/city*・docs。歩道検証、東の連絡通路3か所・三丁目南西の小物・サインリング。西口・三丁目南東・角筈地下道は各専用枝で並行。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
 ## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
