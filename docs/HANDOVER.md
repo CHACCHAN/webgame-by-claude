@@ -68,7 +68,7 @@ docker compose ps -a
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
 ### Astra の欄（12-29 03:50 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku d9748d3eの白線WG16枚確認、5497cb96で西口と繭を統合。南口7dc6680eの進捗記録を統合中。次は東口の大型映像・靖国通り・大ガード西の順で同枝に集約。
+- **いま／次の一手**: astra/shinjuku。南口・西口・繭を統合、屋根と柵の個別処理を確認。次に大型映像d79a8dd9で門の試験との両立、靖国・ガード西、統合試験。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。完成分の枝間統合と大ガード。e235-face,e233-face,tobu-face,l0-nose保留。重いCPU・GPUはI/O対策でゲートと /tmp/astra-draw.lock を併用。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
