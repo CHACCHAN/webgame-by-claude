@@ -15,6 +15,22 @@ const NARROW = 2.1, BROAD = 5, REACH = 3.2;
 /** what stands in the streets on a foot of its own (some of it on the road itself, as the poles at an island's tip) */
 const POSTS = new Set<number>([PROP.signal, PROP.walkSignal, PROP.lamp, PROP.pole, PROP.sign, PROP.piece, PROP.guide, PROP.busStop]);
 
+// At 都庁通り north of the plaza and both approaches to 中央通り's
+// east portal, the short link between two straight lanes runs sideways.
+// Carry the lane heading through it. A sample aimed across the road
+// otherwise swings even the next second of the Hermite curve into a wall.
+function westJoin(web: Web, e: number) {
+  if (web.length[e] > 0.3) return false;
+  const a = web.from[e], b = web.to[e];
+  if (web.slotOf[a] || web.slotOf[b]) return false;
+  const from = web.runs[web.runOf[a]].pieces.at(-1)!, next = web.runs[web.runOf[b]], to = next.pieces[0];
+  if (from.back || to.back) return false;
+  const [x, z] = next.from;
+  if (from.street === 14114 && to.street === 14115) return Math.hypot(x + 1628, z - 978) < 6;
+  return ((from.street === 14136 && to.street === 14118) || (from.street === 14573 && to.street === 14122))
+    && Math.hypot(x + 1392, z - 1008) < 9;
+}
+
 /** The painted lines along the roads and the kerbs of the sheets round the eye. */
 export class Marks {
   /** per tile, five numbers a piece: x, z, x, z, and 0 = paint, 1 = kerb with the road on the right of the way from the first to the second end, 2 = on the left; a post: x, z, 0, 0, 3 */
@@ -425,7 +441,7 @@ export class Tracks {
       let dx = v[0] - u[0], dz = v[1] - u[1];
       const m = Math.sqrt(dx * dx + dz * dz);
       // (hardly any way: straight on)
-      if (m < 0.2) {
+      if (m < 0.2 || westJoin(web, e)) {
         const r = web.runs[web.runOf[web.to[e]]];
         (dx = r.from[2]), (dz = r.from[3]);
       } else (dx /= m), (dz /= m);

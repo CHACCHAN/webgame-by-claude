@@ -1,0 +1,32 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { expect, it } from 'vitest';
+import { decodeRoads, decodeSheet, SHEET } from '../city/format';
+import { weave } from '../city/traffic/paths';
+import { Marks, Tracks } from '../city/traffic/tracks';
+
+const pack = 'public/city/shinjuku/';
+it.skipIf(!existsSync(pack + 'roads.bin'))('keeps cars parallel to the road at the three short joins west of the station', () => {
+  const bytes = (name: string) => gunzipSync(readFileSync(pack + name + '.bin'));
+  const roads = decodeRoads(bytes('roads')), web = weave(roads), marks = new Marks();
+  const { sheets } = JSON.parse(readFileSync(pack + 'index.json', 'utf8')) as { sheets: string[] };
+  for (const name of sheets) {
+    const [i, j] = name.split('_').map(Number);
+    if (Math.hypot((i + .5) * SHEET + 1500, (j + .5) * SHEET - 1000) < SHEET + 250) marks.add(name, decodeSheet(bytes(name)));
+  }
+  const tracks = new Tracks(web, roads, marks);
+  const pose = (e: number, d: number) => tracks.pose(e, d, 0, [0, 0, 0, 1]);
+  const here = new Map([[14114, 14115], [14136, 14118], [14573, 14122]]);
+  for (let e = web.lanes; e < web.n; e++) {
+    const a = web.from[e], b = web.to[e];
+    if (web.slotOf[a] || web.slotOf[b]) continue;
+    const from = web.runs[web.runOf[a]].pieces.at(-1)!, to = web.runs[web.runOf[b]].pieces[0];
+    if (from.back || to.back || here.get(from.street) !== to.street) continue;
+    for (const f of [0, .25, .5, .75, 1]) {
+      const [, , x, z] = pose(e, f * web.length[e]);
+      for (const [, , dx, dz] of [pose(a, web.length[a]), pose(b, 0)]) expect(x * dx + z * dz).toBeGreaterThan(.998);
+    }
+    here.delete(from.street);
+  }
+  expect([...here.keys()]).toEqual([]);
+}, 20000);
