@@ -41,6 +41,8 @@ import { strew } from './things/strew';
 import { markerLevel, oiwakePosts } from './southeastLot';
 import { addGyoenGate } from './gyoen';
 import { gyoenRuns } from './gyoenLot';
+import { gyoenIsland } from './gyoenIslandLot';
+import { layIsland, railIsland } from './gyoenIsland';
 import { lightFacts, type LightFacts } from './transport';
 import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
@@ -151,6 +153,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
   if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);
+  const island = gyoenIsland(corner[0], corner[1], told);
+  if (island) layIsland(layer, !!near);
   const floors = storeys(tile, corner, seed), lies = new Floors(floors), fronts = frontsOf(tile.parts), daylight = daylightOf(fronts);
 
   const over = (x: number, z: number) => {
@@ -233,6 +237,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     street.posts.push(p.x, p.z, p.r, p.h);
     feet.push(markerLevel(p.x, p.z));
   }
+  if (island) railIsland(street, over), put(over);
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
   out.well?.(ground.buffers);
