@@ -1,18 +1,22 @@
-// bun tools/city/department-check.ts [before.json] > after.json
+// bun tools/city/department-check.ts [--marue] [before.json] > after.json
 // Use the same copy of this tool on the two builds, in frontend.
 import { deepStrictEqual, ok } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { buildFar, buildNear } from '../../src/game/city/build';
-import { decodeRoads, decodeSheet, type CityIndex } from '../../src/game/city/format';
+import { PER, SHEET, TILE, decodeRoads, decodeSheet, type CityIndex } from '../../src/game/city/format';
 import { landmarksOf } from '../../src/game/city/landmarks';
 import { asked } from '../../src/game/city/shops';
 import { boardsOf } from '../../src/game/city/signs';
 import { withStations } from '../../src/game/city/stations';
-import { AT, PUT, THING } from '../../src/game/city/things/kinds';
+import { AT, KINDS, PUT, THING } from '../../src/game/city/things/kinds';
 import { lifeOf } from '../../src/game/city/towns';
 
+// --marue checks the two southwest lots. In this case keep every
+// loose sign identical, including its artwork, on all four tiles.
+const southwest = process.argv.includes('--marue');
+const previous = process.argv.slice(2).find((item) => item !== '--marue');
 const base = 'public/city/shinjuku';
 const index: CityIndex = JSON.parse(readFileSync(base + '/index.json', 'utf8'));
 const read = (name: string) => gunzipSync(readFileSync(base + '/' + name + '.bin'));
@@ -21,7 +25,42 @@ const population = index.towns.map((t) => lifeOf(t.name));
 const life = (i: number) => population[i] ?? .28;
 const boards = { ...boardsOf(index), marks: landmarksOf(base) };
 const hash = (data: NodeJS.ArrayBufferView | string) => createHash('sha256').update(data).digest('hex');
+// Sidewalk furniture projected onto each doorway, using the actual
+// scaled and rotated footprint. A negative margin overlaps the door's
+// clear width. Keep the nearest item's name to locate it in the views.
+function approaches(fronts: Float32Array, things: number[]) {
+  const doors: [number, number, number, number, string, number | null][] = [];
+  for (let i = 0; i < fronts.length; i += 12) {
+    const width = fronts[i + 11];
+    if (!width) continue;
+    const ux = fronts[i + 3], uz = fronts[i + 4], x = fronts[i] + ux * fronts[i + 10], z = fronts[i + 2] + uz * fronts[i + 10];
+    let nearest = Infinity, label = '';
+    for (let k = 0; k < things.length; k += PUT) {
+      const dx = things[k + AT.x] - x, dz = things[k + AT.z] - z;
+      const kind = KINDS[things[k + AT.kind]], scale = things[k + AT.scale], rot = things[k + AT.turn];
+      const across = Math.abs(ux * Math.cos(rot) - uz * Math.sin(rot));
+      const along = Math.abs(ux * Math.sin(rot) + uz * Math.cos(rot));
+      const depth = (kind.size[2] * across + kind.size[0] * along) * scale / 2;
+      const d = -dx * uz + dz * ux;
+      if (d - depth > 1.2 || d + depth < 0) continue;
+      const r = (kind.size[0] * across + kind.size[2] * along) * scale / 2;
+      const margin = Math.abs(dx * ux + dz * uz) - r - width / 2;
+      if (margin < nearest) {
+        nearest = margin;
+        label = kind.id;
+      }
+    }
+    const round = (v: number) => Math.round(v * 1000) / 1000;
+    doors.push([round(x), round(z), fronts[i + 8], round(width), label, label ? round(nearest) : null]);
+  }
+  return doors;
+}
+
 const rows = [];
+// Some doors (e.g. the one by the crossing) are on the next tile
+// from the building. Project all four sidewalks in the town's frame.
+const furniture: number[][] = [[], []];
+const shopfronts = new Map<number, Float32Array>();
 for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] as const) {
   const sheet = withStations(decodeSheet(read(name)));
   for (const finer of [false, true]) {
@@ -39,11 +78,12 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
       const a = near[key];
       if (a) fixed[key] = hash(a);
     }
-    const main = name === '-1_1' && k === 12;
+    const department = !southwest && name === '-1_1' && k === 12;
+    const main = southwest ? name !== '-1_1' : department;
     const stands: number[][] = [];
     if (near.loose) {
-      const a = near.loose.slice(), ring = main ? sheet.tiles[k]!.buildings[1].ring : [];
-      if (main) for (let i = 0; i < a.length; i += PUT) {
+      const a = near.loose.slice(), ring = department ? sheet.tiles[k]!.buildings[1].ring : [];
+      if (department) for (let i = 0; i < a.length; i += PUT) {
         if (a[i + AT.kind] !== THING.lit) continue;
         // Compare all twelve fields except the actual print of a stand
         // against one of the department store's street walls.
@@ -75,16 +115,56 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
     }
     if (!main && near.fronts) fixed.fronts = hash(near.fronts);
     const far = main && !finer ? buildFar(sheet, life, true) : null;
-    rows.push({ name, k, finer, fixed, stands, triangles, bytes, fronts: near.fronts?.length, relief: near.relief?.length,
+    const access: ReturnType<typeof approaches> | undefined = southwest && main ? [] : undefined;
+    if (southwest) {
+      const x = sheet.i * SHEET + (k % PER) * TILE;
+      const z = sheet.j * SHEET + Math.floor(k / PER) * TILE;
+      if (near.loose) {
+        const all = furniture[Number(finer)];
+        for (let i = 0; i < near.loose.length; i += PUT) {
+          const p = near.loose.slice(i, i + PUT);
+          p[AT.x] += x;
+          p[AT.z] += z;
+          all.push(...p);
+        }
+      }
+      if (main && near.fronts) {
+        const p = near.fronts.slice();
+        for (let i = 0; i < p.length; i += 12) {
+          p[i] += x;
+          p[i + 2] += z;
+        }
+        shopfronts.set(rows.length, p);
+      }
+    }
+    rows.push({ name, k, finer, access, fixed, stands, triangles, bytes, fronts: near.fronts?.length, relief: near.relief?.length,
       distant: far && (far.solids.index.length + far.walls.index.length) / 3 });
   }
 }
+for (const [i, fronts] of shopfronts) {
+  rows[i].access = approaches(fronts, furniture[Number(rows[i].finer)]);
+}
 console.log(JSON.stringify(rows, null, 2));
-if (process.argv[2]) {
+if (previous) {
   type Check = { name: string; k: number; finer: boolean; fixed: Record<string, string>; stands: number[][] };
-  const before: Check[] = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  const before: Check[] = JSON.parse(readFileSync(previous, 'utf8'));
   const stable = ({ name, k, finer, fixed }: Check) => ({ name, k, finer, fixed });
   deepStrictEqual(rows.map(stable), before.map(stable));
+  if (southwest) {
+    // Walk the five openings in the measured frontage order, also
+    // across the tile boundary at x = -512 m. The assigned strip in
+    // front of every door must be clear to at least 1.2 m out.
+    for (const finer of [false, true]) {
+      const doors: ReturnType<typeof approaches> = rows.flatMap((r) => r.finer === finer ? r.access ?? [] : []);
+      for (const [x, z, width] of [[-511.06, 1003.11, 3.45], [-524.07, 995.93, 1.94], [-546.49, 983.56, 1.47],
+        [-496.16, 1042.76, 1.4], [-489.97, 1018.73, 2.19]]) {
+        const hit = doors.filter(([u, v]) => Math.hypot(u - x, v - z) < .05);
+        ok(hit.length === 1 && hit[0][3] === width, `missing door at ${x},${z}`);
+        const [, , , , kind, gap] = hit[0];
+        ok(gap === null || gap >= .15, `${kind} at door ${x},${z} (margin ${gap} m)`);
+      }
+    }
+  }
   for (const [i, row] of rows.entries()) {
     deepStrictEqual(row.stands.map(([j]) => j), before[i].stands.map(([j]) => j));
     for (const [n, [, look]] of row.stands.entries()) {

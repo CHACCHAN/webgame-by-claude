@@ -1,0 +1,36 @@
+{
+  "title": "三丁目南西角の曲面の窓と白い大壁面",
+  "before": "48de4dee",
+  "views": "marue.json",
+  "names": {
+    "bankfit": ["交番前から銀行の角を望む","marue-0"],
+    "westfit": ["三丁目の夕景の構図で左右の建物を見る","iset-4"],
+    "wallfit": ["新宿通りから見た白い壁と開口部","marue-3"],
+    "bankshop": ["正面の赤い細帯と店頭","marue-0"],
+    "side": ["明治通りの展開部と脇の入口","marue-1"],
+    "corner": ["新宿通り側の丸みと窓","marue-0"],
+    "glass": ["東寄りの大きな入口","marue-3"],
+    "entrance": ["駅側の高い開口部","marue-3"],
+    "stars": ["上層の壁と小さな灯","marue-3"],
+    "roof": ["交差点上方から2棟を望む"],
+    "far": ["新宿通りの東から遠景を見る"],
+    "first": ["新宿通りから交差点へ近づく"],
+    "toWest": ["新宿通りの西行きで交差点へ進む"],
+    "at": ["明治通りを横切る"],
+    "along": ["新宿通りを西へ、銀行を過ぎて店舗の前へ"],
+    "station": ["駅側から東へ進入する"],
+    "south": ["明治通りの北側から交差点を見る"],
+    "bank": ["明治通りで銀行の円弧へ近づく"],
+    "street": ["車道寄りから見た白い壁の全体","marue-3"],
+    "panel": ["交差点上方から見た外壁の照明","marue-3"],
+    "high": ["大きな入口を東寄りから望む","marue-3"],
+    "walk": ["歩道から見た東口の柱と店先"],
+    "cash": ["銀行窓口の引き戸と庇","marue-0"],
+    "westdoor": ["歩道から見上げた駅側入口"]
+  },
+  "sheets": {
+    "marue-bank": ["dawn-bankfit","night-westfit","dawn-bankshop","night-side"],
+    "marue-wall": ["dawn-street","night-panel","dawn-walk","night-high"],
+    "marue-road": ["night-first","night-toWest","night-at","night-along"]
+  }
+}

@@ -93,6 +93,7 @@ const words: Record<string, Letter> = {
   E: [[89, 91, 16, 91, 16, 9, 89, 9], [17, 51, 76, 51]],
   L: [[17, 97, 17, 10, 89, 10]],
   I: [[50, 91, 50, 9], [16, 91, 84, 91], [16, 9, 84, 9]],
+  T: [[8, 91, 92, 91], [50, 91, 50, 7]],
   V: [[10, 95, 43, 10, 57, 10, 90, 95]],
   '質': [[9, 57, 17, 73, 18, 90, 44, 94], [18, 77, 45, 77], [34, 77, 34, 59], [53, 57, 61, 73, 62, 90, 90, 94], [62, 77, 94, 77], [80, 77, 80, 59],
     [20, 22, 20, 51, 81, 51, 81, 22, 20, 22], [20, 32, 81, 32], [20, 42, 81, 42], [8, 4, 39, 16], [61, 16, 92, 4]],
@@ -103,7 +104,7 @@ const words: Record<string, Letter> = {
   '4': [[68, 6, 68, 92, 59, 92, 9, 38, 9, 30, 93, 30]],
   h: [[19, 96, 19, 3], [22, 54, 43, 66, 65, 66, 81, 56, 81, 3]],
 };
-// Also used by the shop at the 追分 police box.
+// Also used at the 新宿三丁目 junction.
 export { label as raisedLabel };
 function label(o: HouseOut, f: Plane, text: string, centre: number, width: number, mid: number, height: number,
   depth: number, colour: Paint, depthScale = 1, weight = 1) {
