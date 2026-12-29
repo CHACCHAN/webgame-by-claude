@@ -135,12 +135,12 @@ picture of its own before the scene is drawn, and the pane reads it at its own p
 its lamps are, how its walls and floor are painted, who is there, which of two sets of things stands at the window, none of them where the door is. The pane tells the
 frames' gathering how far behind it lies what one sees (`paneSeen`). `npx tsx tools/city/rooms.ts` counts how often the same room comes again within 60 m.
 
-**What is only once in the city** (`landmarks.ts`): the great screens at 新宿駅東口, 大ガード西, 高田馬場 and the four gates
-of 歌舞伎町, a list of places by hand. Their steel and the light they throw on the street are made in the tile they stand
-in; their moving pictures are one mesh for the whole city (`Visions.ts`, one draw call). What a screen shows follows from
-the clock, so everyone sees the same. The heights in the list are above the sea and were read off the present pack:
-`cityLandmarks.test.ts` fails when a screen is no longer flat on its wall, or a gate's posts stand on the carriageway,
-after the ground or the houses have changed. No other sign hangs where a screen does.
+**Landmarks** (`landmarks.ts`) include the screens at 新宿駅東口, 西武新宿駅前, 新宿通り, 大ガード西 and 高田馬場 and
+the four gates of 歌舞伎町. Each tile builds the steel and light of the landmarks it holds. All moving pictures in
+the city share one mesh (`Visions.ts`, one draw call). Their content follows the clock, so everyone sees the same.
+The heights were read from the present pack, in metres above sea level. After a new survey, `cityLandmarks.test.ts`
+checks the distance to the supporting wall, sampling around each [bend](realism/vision-screens.md). It also checks
+that no other sign occupies that wall and the gate posts stay off the carriageway.
 
 **新宿大ガード** (`omeGuard.ts`, `omeSteel.ts`). Below rail floor 149, between
 [青梅街道](https://san-tatsu.jp/articles/386495/) and [靖国通り](https://nabephoto.jp/map/en/spot/shinjuku-o-guard/),
