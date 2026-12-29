@@ -4,8 +4,11 @@ Run from frontend in fit. Plain invocation reproduces the calculations
 from the observations below. Optional --photo path/to/NM04.jpg repeats
 the search for window rows. Further arguments can be city-look JPEGs
 from nomura-nm04 with the lens shift of docs/realism/nomura.md.
+--service path/to/dawn-nomura-service.jpg checks the vent transition.
 """
 import argparse
+import json
+from pathlib import Path
 
 import numpy as np
 from scipy.ndimage import gaussian_filter1d, map_coordinates
@@ -49,7 +52,7 @@ ROWS = np.array([
 ])
 
 
-def project(xzy, camera):
+def project(xzy, camera, centre=(533.5, 800)):
     px, pz, py, yaw, pitch, roll, focal, shift = camera
     x, z, y = (xzy - [px, pz, py]).T
     u = z * np.cos(yaw) - x * np.sin(yaw)
@@ -57,8 +60,8 @@ def project(xzy, camera):
     depth = v * np.cos(pitch) + y * np.sin(pitch)
     u = u * focal / depth
     v = (v * np.sin(pitch) - y * np.cos(pitch)) * focal / depth
-    return np.stack([533.5 + u * np.cos(roll) - v * np.sin(roll),
-                     800 + shift + v * np.cos(roll) + u * np.sin(roll)], axis=1)
+    return np.stack([centre[0] + u * np.cos(roll) - v * np.sin(roll),
+                     centre[1] + shift + v * np.cos(roll) + u * np.sin(roll)], axis=1)
 
 
 def intercept(xz, camera, y):
@@ -126,9 +129,39 @@ def describe(path, rows, curve, photo=None):
             print('  against NM04', error(rows - ROWS), 'm')
 
 
+def service(path):
+    """Mean brightness of both openings where individual blades disappear.
+    Sample their middle halves along seven verticals per opening.
+    """
+    from PIL import Image
+    with Image.open(path) as image:
+        gray = np.asarray(image.convert('L'), float)
+    views = Path(__file__).resolve().parents[3] / 'docs/realism/views/nomura.json'
+    _, eye, target, options = next(v for v in json.loads(views.read_text()) if v[0] == 'nomura-service')
+    x, y, z = np.array(eye, float)
+    u, v, w = np.array(target, float) - [x, y, z]
+    h, width = gray.shape
+    focal = .5 * h / np.tan(np.radians(options['fov']) * .5)
+    camera = [x, z, y, np.arctan2(w, u), np.arctan2(v, np.hypot(u, w)), 0, focal, 0]
+    height = np.arange(64, 80, .02)
+    print(path, 'mean luminance, 4 m bands from 64 to 80 m')
+    for slot in [.29, .71]:
+        values = []
+        for t in np.linspace(slot - .023, slot + .023, 7):
+            px, pz = CORNERS[5, :2] * (1 - t) + CORNERS[6, :2] * t
+            points = np.c_[np.full(len(height), px - 1408), np.full(len(height), pz + 768), height]
+            uv = project(points, camera, (width / 2, h / 2))
+            if not ((uv > 0) & (uv < [width - 1, h - 1])).all():
+                raise ValueError('service point out of frame')
+            values.append(map_coordinates(gray, uv.T[::-1], order=1))
+        curve = np.mean(values, axis=0).reshape(4, -1)
+        print(f'  {slot:.2f}', 'mean', curve.mean(axis=1).round(1), 'std', curve.std(axis=1).round(1))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--photo')
+    parser.add_argument('--service', action='append', default=[])
     parser.add_argument('renders', nargs='*')
     args = parser.parse_args()
     cam = least_squares(constraints, [-50, 110, 40, -.56, .24, 0, 1650, 320],
@@ -159,6 +192,8 @@ def main():
     for path in args.renders:
         rows, curve = dark_rows(path, cam, True)
         describe(path, rows, curve, photo)
+    for path in args.service:
+        service(path)
 
 
 if __name__ == '__main__':

@@ -2,6 +2,7 @@
 // the old generic office put lit windows across both ventilation shafts.
 import type { Building } from './format';
 import type { HouseOut, pack565 } from './houses';
+import type { Paint } from './mesh';
 import { NOMURA, nomuraLightHeight, nomuraRoofs, type Joint } from './nomuraPlan';
 import { addNomuraRoof, C, edge } from './nomuraRoof';
 import { elevation } from './nomuraSkin';
@@ -16,6 +17,21 @@ function panel(a: Assembly, f: Plane, height: number) {
     slab(a.out, f, f.L / 2 - .018, f.L / 2 + .018, 34.72, height, C.seam, .035);
 }
 
+// Each row has roughly 20 blades (NM01). As the projected spacing
+// falls below a pixel the back and blades approach their common tone.
+// Solids stores sqrt(linear) per channel. Mixing in that space gives
+// the same mean as the resolved blades in a view from the street.
+function grilleColour(blade: number): Paint {
+  const mix = (i: number) => (Math.sqrt(C.vent[i]) * (1 - blade) + Math.sqrt(C.shade[i]) * blade) ** 2;
+  return [mix(0), mix(1), mix(2), C.vent[3]];
+}
+
+const BLADES = 20, COVER = .4, MEAN = grilleColour(COVER);
+const COURSES = Array.from({ length: 9 }, (_, i) => {
+  const fade = Math.max(0, i - 4) / 5;
+  return { back: grilleColour(COVER * fade), front: grilleColour(1 - (1 - COVER) * fade) };
+});
+
 /** South (NM01) and north. Two narrow slots, each flanked by a pair of
  * reveals. Close-set blades only on the part visible from the pavement. */
 function service(a: Assembly, f: Plane) {
@@ -23,14 +39,23 @@ function service(a: Assembly, f: Plane) {
   const { core, sill, pitch, base } = NOMURA;
   const vent = (centre: number) => {
     const l = centre - L * .046, r = centre + L * .046;
-    slab(a.out, f, l, r, base - 1.2, core, C.vent, -.195);
+    const first = 43.96, last = first + COURSES.length * pitch;
+    slab(a.out, f, l, r, base - 1.2, first, C.vent, -.195);
+    slab(a.out, f, l, r, a.near ? last : first, core, MEAN, -.195);
     f.box(s, l, r, core - .4, core, -.2, 0, C.rim, 40);
     f.box(s, l, r, 42.64, 43.83, -.195, 0, C.shade, 56);
     if (!a.near) return;
-    for (let y = 43.96; y < 72.3; y += .18)
-      slab(a.out, f, l, r, y, y + .074, C.shade, -.132);
-    for (let y = 72.3; y < core - .6; y += pitch)
-      slab(a.out, f, l, r, y, y + .09, C.shadow, -.13);
+    const spacing = pitch / BLADES;
+    COURSES.forEach(({ back, front }, i) => {
+      const start = first + i * pitch;
+      slab(a.out, f, l, r, start, start + pitch, back, -.195);
+      for (let j = 0; j < BLADES; j++) {
+        const y = start + j * spacing;
+        slab(a.out, f, l, r, y, y + spacing * COVER, front, -.132);
+      }
+    });
+    for (let y = last; y < core - .6; y += pitch)
+      slab(a.out, f, l, r, y, y + .09, C.vent, -.13);
   };
   for (const centre of [.29, .71]) vent(centre * L);
   for (const [x, z, n] of [[0, .244, 2], [.336, .664, 3], [.756, 1, 2]]) {

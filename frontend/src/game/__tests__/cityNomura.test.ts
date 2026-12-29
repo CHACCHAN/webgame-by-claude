@@ -46,14 +46,20 @@ function section(pieces: Buffers[], f: Plane, y: number) {
         if (u < v) [x1, z1] = [along, depth];
         else [x0, z0] = [along, depth];
       }
-      if (x1 - x0 > 1e-5) spans.push([x0, x1, z0, (z1 - z0) / (x1 - x0)]);
+      if (x1 - x0 > 1e-5)
+        spans.push([x0, x1, z0, (z1 - z0) / (x1 - x0), attributes.look?.array[index[i] * 4] ?? 0]);
     }
   }
-  return (u: number) => {
-    let depth = -Infinity;
-    for (const [l, r, d, slope] of spans)
-      if (u >= l && u <= r) depth = Math.max(depth, d + slope * (u - l));
-    return depth;
+  return (u: number, colour = false) => {
+    let depth = -Infinity, red = NaN;
+    for (const [l, r, d, slope, value] of spans) {
+      const z = d + slope * (u - l);
+      if (u >= l && u <= r && z > depth) {
+        depth = z;
+        red = value;
+      }
+    }
+    return colour ? red : depth;
   };
 }
 
@@ -213,6 +219,28 @@ describe('Shinjuku Nomura Building', () => {
       }
     });
   }
+
+  it('preserves the mean tone of the core when the individual blades disappear', () => {
+    const near = build(true).solids, far = build(false).solids;
+    const f = edge(roofs[2].outline, 5), x = f.L * .29;
+    const tone = (m: Buffers, y: number) => section([m], f, y)(x, true);
+    const distant = tone(far, 54.8);
+    expect(tone(near, 80.2)).toBe(distant);
+    const pitch = 3.69 / 20;
+    let previous = Infinity;
+    for (let i = 0; i < 9; i++) {
+      const start = 43.96 + i * 3.69;
+      let contrast = 0;
+      for (let j = 0; j < 20; j++) {
+        const blade = tone(near, start + pitch * (j + .2)), behind = tone(near, start + pitch * (j + .7));
+        expect(blade).toBeGreaterThan(behind);
+        expect(Math.abs(blade * .4 + behind * .6 - distant)).toBeLessThan(1);
+        contrast += blade - behind;
+      }
+      expect(contrast).toBeLessThanOrEqual(previous);
+      previous = contrast;
+    }
+  });
 
   it('keeps the public floors, office rows and lamps across the streaming boundary', () => {
     const near = buildNear(sheet, 9, () => .3)!, far = buildFar(sheet, () => .3);
