@@ -74,6 +74,8 @@ export function openArcade(s: Sheet) {
     pub.lane = 0.15;
     counters.add(pub);
   }
-  arcades.set(a, { house: h, z0: 640, frames: north, columns: north.filter((_, i) => i >= 2 && i !== 3 && i !== 6 && i !== 8 && i < north.length - 1) });
+  // Share the span evenly on either side of the bend. The corner
+  // under the illuminated sign and the eastern crossing stay open.
+  arcades.set(a, { house: h, z0: 640, frames: north, columns: north.filter((_, i) => i >= 2 && i !== 3 && i !== 5 && i !== 8 && i < north.length - 1) });
   arcades.set(b, { z0: 768, frames: south, columns: south.slice(1,-1) });
 }

@@ -95,7 +95,8 @@ export function unlike(out: FrontOut, f: Plane, u: number, r: Region, list: read
   return can.length ? can : list;
 }
 /** who wants to know which fronts ask for a name (`tools/city/shop-names.ts`) */
-export const asked: { by: ((x: number, z: number, kind: number) => void) | null } = { by: null };
+type NamedFront = (x: number, z: number, kind: number, region: Region, index: number) => void;
+export const asked: { by: NamedFront | null; fixed?: NamedFront } = { by: null };
 const TILE_M = 2 * SQUARE_M;
 /**
  * Whose name is over a front: one of the kind's fascias (its place in `FASCIAS`) in one of its colourings. A tile knows only its own fronts, so the names were given out
@@ -105,15 +106,17 @@ const TILE_M = 2 * SQUARE_M;
  */
 function named(out: FrontOut, f: Plane, u: number, kind: number): readonly [Region, number, number] {
   const list = FASCIAS[kind], n = list.length, k = (out.fronts = (out.fronts ?? 0) + 1) - 1, told = out.corner && (given as Record<string, string>)[`${Math.round(out.corner[0] / TILE_M)}_${Math.round(out.corner[1] / TILE_M)}`];
-  asked.by?.((out.corner?.[0] ?? 0) + f.x(u), (out.corner?.[1] ?? 0) + f.z(u), kind);
   if (told && told.length > 2 * k + 1) {
     const code = parseInt(told.slice(2 * k, 2 * k + 2), 36), [r, at, sq] = list[Math.floor(code / MOST_TINTS) % n], tints = tintsOf(r, at), i = at + TINT * tints[(code % MOST_TINTS) % tints.length], c = familyOf(r, i);
     if (c >= 0) hung(out, FAMILY[c], f.x(u), f.z(u));
+    asked.by?.((out.corner?.[0] ?? 0) + f.x(u), (out.corner?.[1] ?? 0) + f.z(u), kind, r, i);
     return [r, i, sq];
   }
   const [i, j] = squareOf(out, f, u), c = i + (n < 7 ? 2 : 3) * j + 5 * kind, turn = [0, 4, 2, 6, 1, 3, 5, 7, 8, 9, 10, 11];
   const at = fresh(out, 'sign', f, u, 170, (k) => 100 * kind + ((((c + turn[k % n]) % n) + n) % n)), [r, own, sq] = list[at % 100];
-  return [r, dyed(out, f, u, r, own, CHAINS.includes(kind)), sq];
+  const colour = dyed(out, f, u, r, own, CHAINS.includes(kind));
+  asked.by?.((out.corner?.[0] ?? 0) + f.x(u), (out.corner?.[1] ?? 0) + f.z(u), kind, r, colour);
+  return [r, colour, sq];
 }
 /** these are known by their colours all over the town */
 export const CHAINS: readonly number[] = [SHOP.store, SHOP.drugs, SHOP.bank];

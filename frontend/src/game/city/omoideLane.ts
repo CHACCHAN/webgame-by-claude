@@ -1,30 +1,47 @@
 // The north entrance of 仲通り. The board hangs between the buildings,
 // above people's heads. Keep the original walking and driving width.
 import type { HouseOut } from './houses';
-import { STUFF, paint, type Solids, type V3 } from './mesh';
+import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { corners } from './omoideShops';
 import { nameBoard } from './omoideSigns';
 import { bar } from './shapes';
 import { Plane, glow } from './shops';
 
 const FRAME = paint('#352c2a', STUFF.paint), RUST = paint('#713d34', STUFF.worn);
-const SOCKET = paint('#51433b', STUFF.metal), AMBER = paint('#cd6c10', STUFF.board);
-const EDGE = paint('#8b4414', STUFF.board), MID = paint('#ee931c', STUFF.board);
-const WARM = paint('#f7a61e', STUFF.board), BULB = paint('#ffda91', STUFF.tube);
+const SOCKET = paint('#51433b', STUFF.metal), AMBER = paint('#d88508', STUFF.board);
+const EDGE = paint('#8b4414', STUFF.board), MID = paint('#f9ae20', STUFF.board);
+const WARM = paint('#ffe048', STUFF.board), BULB = paint('#ffda91', STUFF.tube);
 
 // Paper bodies with dark metal caps, thinner where they meet the rings.
 function lantern(s: Solids, [x,y,z]: V3, light: boolean) {
-  const c = light ? WARM : MID;
-  s.tube(x,z,y - 0.33,y - 0.30,0.060,0.065,8,FRAME,false);
-  s.tube(x,z,y - 0.30,y - 0.277,0.065,0.097,8,EDGE,false);
-  s.tube(x,z,y - 0.277,y - 0.216,0.097,0.124,8,AMBER,false);
-  s.tube(x,z,y - 0.216,y - 0.116,0.124,0.124,8,c,false);
-  s.tube(x,z,y - 0.116,y - 0.052,0.124,0.098,8,AMBER,false);
-  s.tube(x,z,y - 0.052,y - 0.03,0.098,0.068,8,EDGE,false);
-  s.tube(x,z,y - 0.03,y,0.068,0.052,8,FRAME);
-  for (let i = 0; i < 8; i++) {
-    const p = (j: number): V3 => [x+0.06*Math.cos(j*Math.PI/4), y-0.33, z+0.06*Math.sin(j*Math.PI/4)];
-    s.tri([x,y-0.33,z], p(i), p(i+1), i%2 ? MID : AMBER);
+  const c = light ? WARM : MID, n = s.sides(12);
+  // Share a ring between two strips. The paper catches most of the
+  // light at the middle, losing it gradually under the two caps.
+  const rings: [number,number,number,Paint][] = [
+    [0.3,0.065,-0.90,EDGE], [0.276,0.098,-0.63,AMBER],
+    [0.22,0.123,-0.23,MID], [0.168,0.128,0,c],
+    [0.112,0.124,0.23,MID], [0.056,0.098,0.63,AMBER], [0.03,0.068,0.90,EDGE],
+  ];
+  const first = s.count;
+  for (const [down,r,b,tint] of rings) {
+    const h = Math.sqrt(1-b*b);
+    for (let i = 0; i < n; i++) {
+      const u = i*2*Math.PI/n, a = Math.cos(u), d = Math.sin(u);
+      s.vertex(x+r*a,y-down,z+r*d,a*h,b,d*h,tint);
+    }
+  }
+  for (let j = 0; j+1 < rings.length; j++) for (let i = 0; i < n; i++) {
+    const k = first + n*j, a = k+i, b = k+(i+1)%n;
+    s.index.push3(a,a+n,b);
+    s.index.push3(a+n,b+n,b);
+  }
+  s.tube(x,z,y-0.33,y-0.30,0.06,0.065,12,FRAME,false);
+  s.tube(x,z,y-0.03,y,0.068,0.052,12,FRAME);
+  const mid = s.vertex(x,y-0.33,z,0,-1,0,WARM);
+  for (let i = 0; i < n; i++) {
+    const u = i*2*Math.PI/n;
+    s.vertex(x+0.06*Math.cos(u),y-0.33,z+0.06*Math.sin(u),0,-1,0,EDGE);
+    s.index.push3(mid,mid+1+i,mid+1+(i+1)%n);
   }
 }
 

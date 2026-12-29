@@ -79,6 +79,7 @@ describe.skipIf(!existsSync(dir + 'index.json'))('思い出横丁, from the corn
     expect(lot(s).use).toBe(lot(raw).use);
     const rooms = (s: Sheet) => {
       const a = buildNear(s,4,() => 0.3)!.fronts;
+      if (!a) throw Error('Missing entrance room data');
       const found: number[] = [];
       for (let k = 0; k < a.length; k += FRONT_NUMBERS) {
         const x = a[k], z = a[k+2];

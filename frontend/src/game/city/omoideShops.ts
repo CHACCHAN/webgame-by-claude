@@ -4,7 +4,7 @@
 import { PANE, frontRoom } from './glazing';
 import type { HouseOut } from './houses';
 import { paint, STUFF } from './mesh';
-import { Plane, glow } from './shops';
+import { Plane, asked, glow } from './shops';
 import { SHOP } from './signs';
 
 const WOOD = paint('#5f362a', STUFF.wood), PINE = paint('#bd8350', STUFF.wood);
@@ -19,6 +19,7 @@ function ticket(out: HouseOut, f: Plane, w: number, h: number) {
   // existing invented ticket shops, '金券 とんぼ'.
   f.box(s,0,w,2.47,h,-0.02,0.087,GOLD,59);
   f.box(low,0.05,w-0.05,2.55,h-0.06,0.087,0.13,DARK,55);
+  asked.fixed?.((out.corner?.[0] ?? 0) + f.x(w/2),(out.corner?.[1] ?? 0) + f.z(w/2),SHOP.bank,'D',32);
   f.board(out.walls,'D',32,0.075,w-0.075,2.57,h-0.08,0.13);
   f.box(low,0.12,w-0.12,2.42,2.48,0.09,0.15,TAPE);
   // Racks of small tickets. Keep the middle open for the cashier.
@@ -44,6 +45,7 @@ function ticket(out: HouseOut, f: Plane, w: number, h: number) {
 function bar(out: HouseOut, f: Plane, w: number, h: number) {
   const low = out.low;
   f.box(out.solids,0,w,2.47,h,-0.03,0.044,WOOD,59);
+  asked.fixed?.((out.corner?.[0] ?? 0) + f.x(w/2),(out.corner?.[1] ?? 0) + f.z(w/2),SHOP.izakaya,'H',7);
   f.board(out.walls,'H',7,0.15,w-0.15,2.62,h-0.094,0.055);
   f.box(low,0.05,w-0.05,2.42,2.55,0.04,0.37,WOOD,59);
   f.box(low,0.19,w-0.19,2.404,2.42,0.16,0.228,LAMP,32);
