@@ -1,6 +1,6 @@
 // Footprints of the walls of 青梅街道ガード. Shared by the tile builder
 // and the pedestrian survey. Use town metres here, tile metres in the mesh.
-import { FLOOR, PROP, SIGN, TILE, type Tile } from './format';
+import { FLOOR, LEVEL, PER, PROP, SIGN, TILE, type Sheet, type Tile } from './format';
 import { galleryBorders, openGallery } from './omePassage';
 
 export const FOOT = 31.10, SEAT = 36.94;
@@ -55,6 +55,21 @@ export function omeWalks(x: number, z: number, tile: Tile) {
   return openGallery(tile.borders) ? opened : west;
 }
 
+/** The lamp on the east pavement stood in the walking line on
+ * the narrow return. Set its foot 35 cm behind the low wall, high
+ * on the bank. Only move this lamp if the new passage will be built.
+ * Keep the prop slot and give the same position to all three workers. */
+export function fitOmeLamp(s: Sheet) {
+  if (s.i !== -2 || s.j !== 1) return;
+  const tile = s.tiles[PER];
+  if (!tile || !omeWalks(X, Z, tile)) return;
+  const p = tile.props.find(p => p.t === PROP.lamp && p.p === 1 && p.level === LEVEL.ground &&
+    p.x === 12474 && p.z === 4285 && p.a === 3);
+  if (!p || !openGallery(galleryBorders(tile.borders))) return;
+  p.x = 12535;
+  p.z = 4148;
+}
+
 /** The 60 post moves beside a fence bay (39 cm west, 32 cm towards the kerb) to leave the walk open.
  * Keep the unadjusted survey intact, including each prop's seed. */
 export function omePavement(tile: Tile, x: number, z: number): Tile {
@@ -94,7 +109,10 @@ export function omeBodies(x: number, z: number, tile: Tile, put: (ax: number, az
     return [
       [-960.60, 685.10], [-951.60, 682.10], [-950.10, 683.40],
       [-946.55, 682.15], middle(innerWest, outerWest), middle(innerEast, outerEast),
-      [-901.42, 679.73], [-900.95, 680.75], [-900.95, 682.70],
+      // The strips are resampled and rounded. Lead the last sample
+      // to the middle of the outer walk, so the inside member of a
+      // pair has cleared the return *before* the group turns east.
+      [-901.48, 680.25], [-901.22, 682.69], [-900.56, 683.81],
     ] satisfies Point[];
   }
 }

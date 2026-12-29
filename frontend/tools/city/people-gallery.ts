@@ -85,7 +85,7 @@ if (trace && worker) {
   for (const p of passages) {
     const g = grounds.get(p.id)!;
     const last = new Map<number, { x: number; z: number; k: number }>(), sections = new Uint8Array(p.heads);
-    let where: number[] = [], closest = Infinity, east = -1, west = -1;
+    let where: number[] = [], street: number[] | undefined, closest = Infinity, east = -1, west = -1;
     for (let k = p.first - 12 * TICKS; k <= p.last + 12 * TICKS; k++) {
       const { ids, data } = tick(k);
       for (let m = 0; m < p.heads; m++) {
@@ -101,7 +101,10 @@ if (trace && worker) {
           const xx = a.x + (x - a.x) * j / n, zz = a.z + (z - a.z) * j / n;
           const d = g.clear(xx - g.x0, zz - g.z0);
           if (d < closest) closest = d, where = [p.id + m, (k - 1 + j / n) / TICKS, xx, zz].map(v => +v.toFixed(3));
-          if (g.inUse(xx - g.x0, zz - g.z0)) busy++;
+          if (g.inUse(xx - g.x0, zz - g.z0)) {
+            busy++;
+            street ??= [p.id + m, (k - 1 + j / n) / TICKS, xx, zz].map(v => +v.toFixed(3));
+          }
           tested++;
           if (xx < -943 && zz < 683.6) {
             sections[m] |= 1;
@@ -118,7 +121,7 @@ if (trace && worker) {
     complete += sections.filter(s => s === 7).length;
     minimum = Math.min(closest, minimum);
     console.log(JSON.stringify({ trace: p.id, direction: p.direction, heads: p.heads, sections: [...sections], west, east,
-      closest: +closest.toFixed(3), where }));
+      closest: +closest.toFixed(3), where, street }));
   }
   console.log(JSON.stringify({ complete, tested, minimum, busy, gaps }));
 }

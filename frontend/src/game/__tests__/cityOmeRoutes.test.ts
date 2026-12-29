@@ -85,6 +85,26 @@ describe.runIf(existsSync(pack + 'index.json'))('the approaches to the walks und
     }
   });
 
+  it('finishes the turn on the outer walk before heading east alongside the low wall', () => {
+    for (const w of [east, west]) {
+      const g = w.ground;
+      const l = w.links.find(l => l.kind === LINK.end && l.out === 1 &&
+        Math.hypot(l.ax + g.x0 + 901, l.az + g.z0 - 683) < 2)!;
+      // A walker leaving this link rounds the turn towards a point
+      // four samples along the kerb. Trace both sides of a pair.
+      const h = l.h + 4;
+      expect(w.ring[h]).toBe(w.ring[l.h]);
+      const o = (w.lo[h] + w.hi[h]) / 2;
+      let least = Infinity;
+      for (let j = 0; j <= 80; j++) for (const d of [-.38, 0, .38]) {
+        const x = l.ax + (w.x[h] + w.nx[h] * o - l.ax) * j / 80;
+        const z = l.az + (w.z[h] + w.nz[h] * o - l.az) * j / 80 + d;
+        least = Math.min(least, g.clear(x, z));
+      }
+      expect(least).toBeGreaterThan(.35);
+    }
+  });
+
   it('retains the kerb survey and drops both connections if the passage is obstructed', () => {
     const g = new Ground(-2, 1, sheet, streets);
     const p = g.passages.pop()!;

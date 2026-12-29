@@ -5,16 +5,17 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { buildFar, buildNear, RASTER, rasterOf } from '../city/build';
 import { CityPhysics } from '../city/CityPhysics';
 import { geometryOf, type CityStream, type Near } from '../city/CityStream';
-import { decodeRoads, decodeSheet, KIND, PER, TILE } from '../city/format';
+import { decodeRoads, decodeSheet, KIND, PER, PROP, TILE } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
 import { Solids } from '../city/mesh';
 import { addGallery } from '../city/omeGallery';
 import { galleryY, gradeGallery, inEastMouth } from '../city/omePassage';
-import { omePavement, omeWalks } from '../city/omePlan';
+import { fitOmeLamp, omePavement, omeWalks } from '../city/omePlan';
 import { THING } from '../city/planting';
 import { Ground, Streets } from '../city/people/ground';
+import { withStations } from '../city/stations';
 import { SHINJUKU } from '../city/shinjuku';
 import { Track } from '../track/Track';
 import { initRapier } from '../vehicle/PhysicsWorld';
@@ -169,8 +170,26 @@ describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿
     material.dispose();
   });
 
+  it('ties the one relocated lamp to both the rail floor and the return at the east mouth', () => {
+    const old = sheet().tiles[PER]!.props;
+    const at = old.findIndex(p => p.t === PROP.lamp && p.x === 12474 && p.z === 4285);
+    expect(at).toBeGreaterThanOrEqual(0);
+    const expected = old.slice();
+    expected[at] = { ...old[at], x: 12535, z: 4148 };
+    for (const missing of ['nothing', 'rail', 'edge', 'lamp']) {
+      const s = sheet(), tile = s.tiles[PER]!;
+      if (missing === 'rail') tile.floors = tile.floors.filter(f => f.id !== 149);
+      if (missing === 'edge') tile.borders = tile.borders.filter(b => b.pts[0] !== 12800 || b.pts[1] !== 4158);
+      if (missing === 'lamp') tile.props[at].a++;
+      const before = structuredClone(tile.props);
+      fitOmeLamp(s);
+      fitOmeLamp(s);
+      expect(tile.props).toEqual(missing === 'nothing' ? expected : before);
+    }
+  });
+
   it('carries pedestrians through both mouths on the ground drawn under their feet', () => {
-    const s = sheet(), data = buildNear(s, PER, () => 0.3, undefined, undefined, true)!;
+    const s = withStations(sheet()), data = buildNear(s, PER, () => 0.3, undefined, undefined, true)!;
     const city = new CityPhysics(new Track(SHINJUKU), { land: () => s.y } as unknown as CityStream);
     city.add({ key: 't', x: X, z: Z, sheet: 's', k: PER, data } as unknown as Near);
     const people = new Ground(-2, 1, (i, j) => i === -2 && j === 1 ? s : null, new Streets(decodeRoads(bytes('roads'))));
@@ -191,6 +210,18 @@ describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿
         if (Number.isFinite(previous)) rise = Math.max(rise, Math.abs(y - previous));
         previous = y;
       }
+      // Where four walkers used to meet the lamp abreast. The lamp
+      // now stands clear of the corner, on top of the bank.
+      const x = 125.35, z = 41.48;
+      const slot = data.posts.findIndex((v, i, a) => !(i % 4) && Math.hypot(v - x, a[i + 1] - z) < .005);
+      expect(slot).toBeGreaterThanOrEqual(0);
+      expect(data.posts[slot + 2]).toBeCloseTo(.12);
+      expect(data.feet[slot / 4]).toBeGreaterThan(31.92);
+      ray.set(new THREE.Vector3(x, 35, z), down);
+      const foot = ray.intersectObject(land)[0].point.y;
+      expect(Math.abs(foot - data.feet[slot / 4])).toBeLessThan(.04);
+      expect(people.clear(X + x - people.x0, Z + z - people.z0)).toBeLessThan(-.11);
+      expect(people.clear(-899.26 - people.x0, 682.85 - people.z0)).toBeGreaterThan(.6);
       // A row of azaleas used to hang across the outlet.
       for (let i = 0; i < data.things.length; i += THING)
         expect(inEastMouth(data.things[i + 1], data.things[i + 3])).toBe(false);

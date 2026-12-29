@@ -6,6 +6,7 @@ import { GAP, GLYPH, LEVEL, PER, PROP, RUN, SHEET, TILE, USE, type Building, typ
 import { fitSignRing } from './signRingPlan';
 import { openYanagi } from './yanagiPlan';
 import { openArcade } from './omoidePlan';
+import { fitOmeLamp } from './omePlan';
 import { raiseTochoLink } from './tochoLink';
 
 export interface Station {
@@ -151,6 +152,7 @@ function bars(s: Sheet, X: number, Z: number, [x0, z0, x1, z1, hidden]: (typeof 
 /** the pack's sheet with what was set by hand among its props */
 export function withStations(s: Sheet): Sheet {
   fitSignRing(s);
+  fitOmeLamp(s);
   openArcade(s);
   openYanagi(s);
   raiseTochoLink(s);
