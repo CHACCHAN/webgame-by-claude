@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { buildNear, RASTER, rasterOf } from '../city/build';
+import { buildFar, buildNear, RASTER, rasterOf } from '../city/build';
 import { CityPhysics } from '../city/CityPhysics';
 import { geometryOf, type CityStream, type Near } from '../city/CityStream';
 import { decodeRoads, decodeSheet, KIND, PER, TILE } from '../city/format';
@@ -30,7 +30,6 @@ function path(t: number) {
 
 describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿大ガード', () => {
   beforeAll(async () => { await initRapier(); });
-
 
   it('leaves the street, pavement, adjacent tile and wheel smoothing intact', () => {
     const s = sheet(), k = PER, { tile, h } = tileOf(s, k);
@@ -64,8 +63,35 @@ describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿
     }
   });
 
+  it('has an open sight line at eye level in both directions in the near and distant meshes', () => {
+    const s = sheet(), near = buildNear(s, PER, () => 0.3)!;
+    // Keep the tile offset used in the actual distant sheet.
+    const far = buildFar({ ...s, tiles: s.tiles.map((t, k) => k === PER ? t : null) }, () => 0.3);
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const ray = new THREE.Raycaster();
+    const at = (t: number, dz: number, h: number, offset: number) => {
+      const [x, z] = path(t);
+      return new THREE.Vector3(x - X, 32.25 - 0.71 * t / 44 + h, z - Z + offset + dz);
+    };
+    for (const [offset, parts] of [[0, [near.ground, near.solids, near.little, near.tall]], [TILE, [far.ground, far.solids]]] as const) {
+      const meshes = parts.map((p) => new THREE.Mesh(geometryOf(p, new THREE.Vector3()), material));
+      let blocked = 0;
+      for (const dz of [-0.55, 0, 0.55]) for (const y of [0.62, 1.62, 2.04]) {
+        const start = at(0, dz, y, offset), end = at(43, dz, y, offset);
+        for (const [p, q] of [[start, end], [end, start]]) {
+          ray.set(p, q.clone().sub(p).normalize());
+          ray.far = p.distanceTo(q);
+          if (ray.intersectObjects(meshes).length) blocked++;
+        }
+      }
+      for (const m of meshes) m.geometry.dispose();
+      expect(blocked).toBe(0);
+    }
+    material.dispose();
+  }, 20000);
+
   it('carries pedestrians through both mouths on the ground drawn under their feet', () => {
-    const s = sheet(), data = buildNear(s, PER, () => 0.3)!;
+    const s = sheet(), data = buildNear(s, PER, () => 0.3, undefined, undefined, true)!;
     const city = new CityPhysics(new Track(SHINJUKU), { land: () => s.y } as unknown as CityStream);
     city.add({ key: 't', x: X, z: Z, sheet: 's', k: PER, data } as unknown as Near);
     const people = new Ground(-2, 1, (i, j) => i === -2 && j === 1 ? s : null, new Streets(decodeRoads(bytes('roads'))));

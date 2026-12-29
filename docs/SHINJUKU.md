@@ -171,6 +171,14 @@ mesh with a shared edge between colours. The survey and pictures informed the se
 Check the [additional close views](realism/views/ome-walks.json) as well as the approaches. Use heights
 above sea level beneath the tracks when a relative camera would stand on the railway.
 
+The north walk forks at the [western abutment](https://townphoto.net/tokyo/shinjuku3.html).
+`omePassage.ts` opens the gallery behind the twenty prints. Its four tie points and elevations are in survey
+centimetres in tile (−8, 5), sheet `-2_1`. The terrain lattice here follows the old embankment up to the tracks.
+The ground, wheel support and pedestrian survey all use the new strip. Any internal lattice points in its
+triangulation get the grade of the walk. Changes to the survey that break the ties leave the abutment closed.
+`cityOmeGallery.test.ts` checks both ends, the old road surface and smoothing, and the sight line in both
+levels of detail. Recheck the [twelve cameras](realism/views/ome-gallery.json) after a survey change.
+
 **Draw calls**: about five a tile, 35–40 near tiles, 30 sheets: ~200. A part that would add one per tile has to be worth
 it; one that would add one per object is out. **Triangles**: 1.0–1.9 M at ultra now.
 

@@ -166,9 +166,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const feet: number[] = [], put = (y: (x: number, z: number) => number) => {
     for (let i = feet.length; i < street.posts.length / 4; i++) feet.push(y(street.posts[4 * i], street.posts[4 * i + 1]));
   };
-  let trees = planted ? rooted(treesOf(sheet, k), lies, over, (x, z) => kindAt(x * 100, z * 100)) : [];
+  const trees = planted ? rooted(treesOf(sheet, k), lies, over, (x, z) => kindAt(x * 100, z * 100)) : [];
   // (two tiles by two: a quarter has its pits alike)
-  if (surveyed.borders !== told.borders) trees = trees.filter((t) => t.species !== TREE.shrub || !inEastMouth(t.x, t.z));
   if (planted) beds(layer, tile, trees, hash(Math.floor(corner[0] / (2 * TILE)), Math.floor(corner[1] / (2 * TILE)), 77) < 0.5, kindAt, over, street.low);
   treeRows(trees, over, things);
   for (const t of trees) street.posts.push(t.x, t.z, STREET_TREES[t.species].stem * t.scale * t.girth, t.species === TREE.shrub ? 0.5 : 2.5);
@@ -225,7 +224,11 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (planted) {
     // (a park's way is no yard: beside it stand shrubs, on it none)
     const walked = !trodden ? kindAt : (x: number, z: number) => { const k = kindAt(x, z); return k >= 0 && trodden[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] ? KIND.island : k; };
-    const place = { h, houses: tile.buildings, kindAt: walked, y: over, corner, spots, posts: street.posts, mound };
+    // The bank's lattice still runs over the passage. Its old slope
+    // must not sprout shrubs down on the new paving.
+    const plantedKind = surveyed.borders === told.borders ? walked :
+      (x: number, z: number) => inEastMouth(x / 100, z / 100) ? KIND.island : walked(x, z);
+    const place = { h, houses: tile.buildings, kindAt: plantedKind, y: over, corner, spots, posts: street.posts, mound };
     bankShrubs(place, things), parkShrubs(place, things);
   }
   if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low), atRoots({ kindAt, y: over, corner }, trees, street.low);

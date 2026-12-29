@@ -1,7 +1,7 @@
 // Footprints of the walls of 青梅街道ガード. Shared by the tile builder
 // and the pedestrian survey. Use town metres here, tile metres in the mesh.
-import { FLOOR, PROP, SIGN, TILE, TREE, type Tile } from './format';
-import { galleryBorders, inEastMouth, openGallery } from './omePassage';
+import { FLOOR, PROP, SIGN, TILE, type Tile } from './format';
+import { galleryBorders, openGallery } from './omePassage';
 
 export const FOOT = 31.10, SEAT = 36.94;
 export const X = -8 * TILE, Z = 5 * TILE;
@@ -53,18 +53,11 @@ export function omeWalks(x: number, z: number, tile: Tile) {
 
 /** The 60 post moves beside a fence bay (39 cm west, 32 cm towards the kerb) to leave the walk open.
  * Keep the unadjusted survey intact, including each prop's seed. */
-export function omePavement(tile: Tile, x: number, z: number, forPeople = false): Tile {
+export function omePavement(tile: Tile, x: number, z: number): Tile {
   if (x !== X || !omeWalks(x, z, tile)) return tile;
   const props = tile.props.map((p) =>
     p.t === PROP.sign && p.p === SIGN.limit60 && p.x === 9559 && p.z === 4487 ? { ...p, x: 9520, z: 4519 } : p);
-  const borders = galleryBorders(tile.borders);
-  // The artist's seed of a street prop is its ordinal. Leave the
-  // builder's array intact and prune the shrubs at planting time.
-  if (forPeople && borders !== tile.borders) {
-    const kept = props.filter((p) => !(p.t === PROP.tree && (p.p >> 3) === TREE.shrub && inEastMouth(p.x / 100, p.z / 100)));
-    return { ...tile, props: kept, borders };
-  }
-  return { ...tile, props, borders };
+  return { ...tile, props, borders: galleryBorders(tile.borders) };
 }
 
 /** For the walker's survey. The tapered divider is a row of overlapping
