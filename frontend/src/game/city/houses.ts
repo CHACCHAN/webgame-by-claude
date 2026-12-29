@@ -18,6 +18,8 @@ import { buried, dress, homely, machineAt, planHome, vending, type Land, type Si
 import { addMasts } from './redlamps';
 import { isCocoon } from './cocoonShape';
 import { addCocoon } from './cocoon';
+import { addChuoWall, chuoTower } from './chuo';
+import { addPavilionEaves, isChuoPavilion, pavilionPane, pavilionRoof } from './chuoPavilion';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
 import { southFacade, southOpening } from './southStation';
@@ -596,6 +598,13 @@ export function wallTops(b: Building, P: number[], len: number[], zero: number, 
 /** surveyed roof pieces: each an upright block; its walls only where the piece beside it is lower or there is none */
 function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look, shops: boolean[], sides: Side[], masts: Side['mast'][], southGate: number) {
   const n = P.length / 2, area = Math.abs(area2(P)) / 2, key = (x: number, z: number) => Math.round(x) * 20011 + Math.round(z);
+  const pavilion = isChuoPavilion(b);
+  if (pavilion) addPavilionEaves(out.solids, P, zero);
+  const chuo = l.high ? chuoTower(b) : null;
+  if (chuo) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, len[i]);
+    addChuoWall(chuo, { out, f, side: i, start: starts[i] - zero, near, code: pack565 });
+  }
   const edges = new Map<string, number>();
   const heightAt = (r: { ring: number[]; y: number[] }, i: number) => zero + (r.y.length > 1 ? r.y[i] : r.y[0]) / 10;
   for (const r of b.roofs) for (let i = 0, m = r.ring.length / 2; i < m; i++) {
@@ -636,7 +645,8 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
         const edge = new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], 0, L);
         coping(out.solids, edge, y[i] + rim, COPE, 0.22), guardrail(out.relief, edge, y[i] + rim, l, y[i] - zero, ageOf(b, l));
       }
-      if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
+      if (pavilion && beside === undefined) pavilionPane(face, pack565);
+      if (near && !pavilion && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
       // (a big house's upper part without windows carries boards towards the square before it)
       if (near && beside !== undefined && level && !face.storeys && !l.high && L > 14 && y[i] - beside > 5.5 && b.walls[f].gap >= 5) crown(isDepartment(out.corner, b) ? reserve(out) : out, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), l, b.walls[f], y[i] - zero, undefined, beside - zero + 0.5);
       if (f === southGate && beside === undefined && level && Math.abs(L - 77.16) < 0.12 && Math.abs(y[i] - 55.7) < 0.12) {
@@ -644,13 +654,14 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
         southOpening(out.walls, front, starts[f], y[i] + rim, face);
         continue;
       }
+      if (chuo && beside === undefined) continue;
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
     if (near && out.relief && level && wide > 40 && b.build !== 3) {
       const box = boxOf(Q, wide, 0.5), own = Math.max(1, Math.round((y[0] - zero) / l.storey));
       if (box) rooftop(out.relief, out.solids, Q, y[0], 0.5, b, { ...l, storeys: Math.min(own, l.storeys) }, wide, ageOf(b, l), box, within, y[0] - zero);
     }
-    const t = ears(Q), o = out.solids.count, c = level ? flat : top;
+    const t = ears(Q), o = out.solids.count, c = level ? flat : pavilion ? pavilionRoof : top;
     // the slope of a piece that does not lie level: from three of its corners
     let nx = 0, ny = 1, nz = 0;
     if (!level && t.length) {
