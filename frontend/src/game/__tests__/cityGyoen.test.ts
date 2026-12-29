@@ -7,7 +7,7 @@ import { geometryOf } from '../city/CityStream';
 import { decodeRoads, decodeSheet, KIND, LEVEL, PROP } from '../city/format';
 import { Heights, tileOf, triangulate, upAt } from '../city/ground';
 import { addGyoenGate } from '../city/gyoen';
-import { gateAt, gateCorners, gateParts, gyoenCentre, gyoenRuns, gyoenWays } from '../city/gyoenLot';
+import { centreFront, gateAt, gateCorners, gateParts, gyoenCentre, gyoenRuns, gyoenWays } from '../city/gyoenLot';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { Solids } from '../city/mesh';
 import { decodeParks, GREENS, layWays, tread, withParks } from '../city/parks';
@@ -58,13 +58,36 @@ describe('新宿御苑, the Shinjuku Gate and visitor centre', () => {
       try {
         const mesh = new THREE.Mesh(g, mat);
         const down = new THREE.Vector3(0, -1, 0);
-        for (const [x, z, rise] of [[48, 119, 6.91], [62, 132, 4.1]]) {
+        for (const [x, z, rise] of [[48, 119, centreFront.ridge], [62, 132, 4.1]]) {
           const ray = new THREE.Raycaster(new THREE.Vector3(x, 45, z), down);
           expect(ray.intersectObject(mesh)[0]?.point.y).toBeCloseTo(35.5 + rise, 2);
         }
       } finally {
         g.dispose(), mat.dispose();
       }
+    }
+  });
+
+  it('puts the four glazed doors, the canopy and the semicircular light on the measured front', () => {
+    const sh = sheet(), b = sh.tiles[6]!.buildings[6], h = new Heights(sh, 2, 1), own = model();
+    addBuilding(own, b, h, .3, { kind: () => KIND.green, y: () => 35.9 });
+    const g = geometryOf(own.solids.buffers(), new THREE.Vector3()), mat = new THREE.MeshBasicMaterial();
+    try {
+      const mesh = new THREE.Mesh(g, mat);
+      const rx = (b.ring[16] - b.ring[18]) / 100, rz = (b.ring[17] - b.ring[19]) / 100;
+      const out = new THREE.Vector3(-rz, 0, rx).normalize(), axis = new THREE.Vector3(rx, 0, rz).normalize();
+      const depth = (u: number, up: number) => {
+        const from = new THREE.Vector3(32.075, 35.5 + up, 109.095).addScaledVector(axis, u).addScaledVector(out, 2);
+        const ray = new THREE.Raycaster(from, out.clone().negate(), 0, 2.2);
+        return 2 - (ray.intersectObject(mesh)[0]?.distance ?? Infinity);
+      };
+      for (let i = -4; i <= 4; i++) expect(depth(i * 4.2 / 8, 1.7)).toBeCloseTo(i % 2 ? .106 : .13, 2);
+      for (let i = 1; i < 5; i++) expect(depth(.3, .42 + i * 3.09 / 6)).toBeCloseTo(.099, 2);
+      expect(depth(2.98, 4.45)).toBeCloseTo(1.27, 2);
+      expect(depth(0, 5.12)).toBeCloseTo(.954, 2);
+      expect(depth(0, 6.46)).toBeGreaterThan(1);
+    } finally {
+      g.dispose(), mat.dispose();
     }
   });
 

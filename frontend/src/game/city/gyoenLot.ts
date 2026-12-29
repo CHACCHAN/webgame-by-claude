@@ -15,6 +15,13 @@ export function gyoenTile(x: number, z: number, tile: Tile) {
   return x === -256 && z === 1152 && tile.buildings.some((b) => gyoenCentre([x, z], b));
 }
 
+// Measured from the entrance photograph against edge 8 of the survey.
+// The lintel projects and the ridge is set back; their scale is approximate.
+export const centreFront = {
+  threshold: .42, width: 4.2, head: 3.51, canopy: 6.04, spring: 4.51,
+  radius: 1.60, lip: 5.65, ridge: 7.14,
+} as const;
+
 // Keep the mapped 4.60 m path straight through the 4.70 m opening.
 // The measured gate is registered to the path at the nearest point.
 const dx = 8.93, dz = 17.89, len = Math.sqrt(dx * dx + dz * dz), nx = dx / len, nz = dz / len;

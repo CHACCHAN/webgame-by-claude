@@ -2,7 +2,7 @@
 // works plans and the two views in docs/realism/gyoen. No new textures.
 import type { Tile } from './format';
 import { frontRoom, PANE } from './glazing';
-import { gateAt, gateCorners, gateParts } from './gyoenLot';
+import { centreFront, gateAt, gateCorners, gateParts } from './gyoenLot';
 import type { HouseOut } from './houses';
 import { STUFF, ears, paint, type Paint, type Solids } from './mesh';
 import { Plane } from './shops';
@@ -14,7 +14,8 @@ const iron = paint('#302d29', STUFF.metal), brass = paint('#947a50', STUFF.metal
 const plaster = paint('#ece9de', STUFF.plaster), trim = paint('#e6e6e1', STUFF.paint);
 const glass = paint('#293738', STUFF.glass), shade = paint('#444e52', STUFF.metal);
 const brick = paint('#ad765d', STUFF.brick), lead = paint('#84898a', STUFF.metal);
-const seam = paint('#52898e', STUFF.membrane), copper = paint('#457376', STUFF.membrane);
+const seam = paint('#548a8d', STUFF.membrane), copper = paint('#4a787c', STUFF.membrane);
+const leaf = paint('#486530', STUFF.leaf), sunlit = paint('#779552', STUFF.leaf);
 
 function plane(ax: number, az: number, bx: number, bz: number, zero: number) {
   return new Plane(ax, az, bx, bz, zero, Math.hypot(ax - bx, az - bz));
@@ -134,50 +135,69 @@ function windowBay(s: Solids, f: Plane, a: number, b: number, sill: number, head
 
 // A semicircular light set back from its pale trim, separate metal ribs
 // laid radially across it. The curved return meets the pitch of the roof.
-function fan(s: Solids, f: Plane, x: number, y: number, r: number, d: number, depth: number, near: boolean) {
+function fan(s: Solids, f: Plane, x: number, y: number, r: number, d: number, depth: number, near: boolean, porch = false) {
   const n = s.sides(near ? 18 : 8);
   const p = (a: number, size: number, offset: number) => f.p(x + Math.cos(a) * size, y + Math.sin(a) * size, d + offset);
   for (let i = 0; i < n; i++) {
     const a = i * Math.PI / n, b = (i + 1) * Math.PI / n;
     s.tri(f.p(x, y, d), p(a, r, 0), p(b, r, 0), glass);
     s.quad(p(a, r, .12), p(a, r + .18, .12), p(b, r + .18, .12), p(b, r, .12), plaster);
-    s.quad(p(a, r + .18, .12), p(a, r + .18, -depth), p(b, r + .18, -depth), p(b, r + .18, .12), copper);
+    const outer = r + (porch ? .46 : .18);
+    if (porch) {
+      s.quad(p(a, r + .18, .12), p(a, outer, .16), p(b, outer, .16), p(b, r + .18, .12), cap);
+      s.quad(p(a, outer - .036, .17), p(a, outer, .17), p(b, outer, .17), p(b, outer - .036, .17), copper);
+    }
+    const top = porch ? .16 : .12;
+    s.quad(p(a, outer, top), p(a, outer, -depth), p(b, outer, -depth), p(b, outer, top), copper);
     s.quad(p(b, r, .12), p(b, r, -.01), p(a, r, -.01), p(a, r, .12), shade);
-    if (near) s.quad(p(a, r * .47, .035), p(a, r * .47 + .027, .035), p(b, r * .47 + .027, .035), p(b, r * .47, .035), trim);
+    if (near) {
+      const small = r * (porch ? .55 : .47);
+      s.quad(p(a, small, .035), p(a, small + (porch ? .056 : .027), .035),
+        p(b, small + (porch ? .056 : .027), .035), p(b, small, .035), trim);
+    }
   }
-  if (near) for (let i = 1; i < 6; i++) {
-    const a = i * Math.PI / 6, swing = .018 / r;
-    s.quad(p(a - swing * 2, r * .47, .04), p(a - swing, r, .04), p(a + swing, r, .04), p(a + swing * 2, r * .47, .04), trim);
+  const count = porch ? 4 : 6;
+  if (near) for (let i = 1; i < count; i++) {
+    const a = i * Math.PI / count, swing = .018 / r, start = r * .47;
+    if (porch) {
+      const rib = (t: number, off: number) =>
+        f.p(x + t * Math.cos(a) - off * Math.sin(a), y + t * Math.sin(a) + off * Math.cos(a), d + .054);
+      s.quad(rib(.02, -.033), rib(r, -.033), rib(r, .033), rib(.02, .033), trim);
+    } else s.quad(p(a - swing * 2, start, .04), p(a - swing, r, .04), p(a + swing, r, .04), p(a + swing * 2, start, .04), trim);
   }
 }
 
 function upperStorey(s: Solids, f: Plane, near: boolean) {
   const start = -2.7, end = 27.4, front = -3.1, back = -16.96;
-  const lip = 5.38, ridge = 6.91, run = 3.5;
+  const { lip, ridge } = centreFront, run = 3.5;
   f.box(s, start, end, 4.08, lip, back, front, plaster, 15);
   f.box(s, start - .27, end + .27, lip - .11, lip, back - .27, front + .27, trim, 47);
   const stations = [[start - .27, front + .27], [end + .27, front + .27], [end + .27, back - .27], [start - .27, back - .27]];
   for (const [i, [a, d]] of stations.entries()) {
     const [b, e] = stations[(i + 1) % stations.length];
     const h = plane(f.x(b, e), f.z(b, e), f.x(a, d), f.z(a, d), f.zero);
-    s.quad(h.p(0, lip, 0), h.p(h.L, lip, 0), h.p(h.L - run, ridge, -run), h.p(run, ridge, -run), seam);
-    if (near) for (let j = 1; j < 9; j++) {
-      const y = j * (ridge - lip) / 9, o = j * run / 9;
-      // Each fold follows the pitch. A horizontal box here cuts back
-      // into the panel under it and breaks the highlight into dashes.
-      const shift = .095, outer = lip + y + shift * (ridge - lip) / run + .011;
-      s.quad(h.p(o, lip + y + .016, -o), h.p(h.L - o, lip + y + .016, -o),
-        h.p(h.L - o - shift, outer, -o - shift), h.p(o + shift, outer, -o - shift), copper);
+    // Lap and sheet share their edges and pitch. Even a 5 mm difference
+    // in pitch made the morning reflection break up on subpixel strips.
+    const panel = (a: number, b: number, colour: Paint) => {
+      const y0 = lip + a * (ridge - lip) / run, y1 = lip + b * (ridge - lip) / run;
+      s.quad(h.p(a, y0, -a), h.p(h.L - a, y0, -a), h.p(h.L - b, y1, -b), h.p(b, y1, -b), colour);
+    };
+    if (!near) panel(0, run, seam);
+    else for (let j = 0; j < 9; j++) {
+      const a = j * run / 9, b = (j + 1) * run / 9;
+      if (j) panel(a, a + .095, copper);
+      panel(j ? a + .095 : a, b, seam);
     }
     if (i === 1) continue;
     const count = i === 3 ? 1 : 5;
     for (let j = 0; j < count; j++) {
       const x = h.L / 2 + (j - (count - 1) / 2) * 3.5;
       const r = count === 1 ? 1.02 : .6;
-      h.box(s, x - r - .18, x + r + .18, 4.08, 5.53, -.7, .08, plaster, 11);
-      fan(s, h, x, 5.53, r, .12, 3.41, near);
-      if (near) windowBay(s, h, x - r, x + r, 4.25, 5.53, 2, .1);
-      else flat(s, h, x - r, x + r, 4.25, 5.53, .12, glass);
+      const spring = lip + (count === 1 ? .22 : .11);
+      h.box(s, x - r - .18, x + r + .18, 4.08, spring, -.7, .08, plaster, 11);
+      fan(s, h, x, spring, r, .12, 3.41, near);
+      if (near) windowBay(s, h, x - r, x + r, 4.25, spring, 2, .1);
+      else flat(s, h, x - r, x + r, 4.25, spring, .12, glass);
     }
   }
   f.box(s, start - .27 + run, end + .27 - run, ridge - .04, ridge, back - .27 + run, front + .27 - run, copper, 16);
@@ -186,23 +206,58 @@ function upperStorey(s: Solids, f: Plane, near: boolean) {
 // The portico faces the forecourt: the larger arch sits in front of
 // the smaller dormer on the hip. The side canopy is cantilevered.
 function portico(o: HouseOut, f: Plane, near: boolean) {
-  const s = o.solids;
-  const x = f.L / 2;
-  f.box(s, -.37, f.L + .37, 3.26, 3.48, -.23, 1.05, trim, 63);
-  f.box(s, -.45, f.L + .45, 3.42, 3.53, -.27, 1.14, lead, 63);
-  fan(s, f, x, 3.53, 1.83, .88, 1.25, near);
+  const { threshold, width, head, canopy, spring, radius } = centreFront;
+  const s = o.solids, x = f.L / 2, a = x - width / 2, b = x + width / 2, half = canopy / 2;
+  f.box(s, x - half + .12, x + half - .12, 3.98, spring - .11, -.3, 1.15, trim, 63);
+  f.box(s, x - half, x + half, spring - .11, spring, -.34, 1.27, lead, 63);
+  f.box(s, a - .22, b + .22, head, 3.98, -.09, .43, plaster, 63);
+  fan(s, f, x, spring, radius, .9, 1.86, near, true);
   if (!near) return;
-  f.box(s, -.18, f.L + .18, 3.1, 3.26, -.06, .92, lead, 63);
-  windowBay(s, f, .17, f.L - .17, .36, 3.05, 6, 0, o, (f.L - .34) / 3);
-  for (const offset of [-.57, .57]) {
-    const u = x + offset;
-    f.box(s, u - .5, u + .5, .77, .88, .109, .126, trim);
-    f.box(s, u - .032, u + .032, .68, 1.36, .13, .184, brass, 63);
+  // Four glazed doors with two lights across each leaf, six high.
+  windowBay(s, f, a, b, threshold, head, 8, 0, o, width / 2);
+  for (let j = 1; j < 5; j++) {
+    const y = threshold + (head - threshold) * j / 6;
+    f.box(s, a, b, y - .02, y + .02, .042, .099, trim);
   }
-  for (const u of [.065, f.L - .065]) f.box(s, u - .09, u + .09, -.14, 3.1, -.025, .31, trim);
-  for (let j = 0; j < 7; j++) {
-    const u = .29 + (f.L - .58) * j / 6;
-    f.box(s, u - .023, u + .023, 3.065, 3.11, 0, .94, shade, 63);
+  for (const u of [a, x - width / 4, x, x + width / 4, b])
+    f.box(s, u - .055, u + .055, threshold, head, .089, .13, trim);
+  for (const side of [-1, 1]) {
+    const u = x + side * .12;
+    f.box(s, u - .019, u + .019, 1.25, 1.92, .103, .166, brass, 63);
+    const jamb = x + side * (width / 2 + .17);
+    f.box(s, jamb - .105, jamb + .105, -.14, 3.98, -.025, .29, brick);
+    // Unlettered notices, inset behind the mullions.
+    const pane = x + side * width * 5 / 16;
+    f.box(s, pane - .139, pane + .139, 2.57, 2.83, .027, .041, plaster);
+    f.box(s, pane - .101, pane + .101, 2.69, 2.77, .042, .047, shade);
+  }
+  f.box(s, x - 1.20, x + 1.20, 3.615, 3.88, .435, .474, trim);
+  f.box(s, x - 1.20, x + 1.20, 3.59, 3.615, .436, .49, shade);
+}
+
+// Summer photograph: a thin climbing screen hung from the left eave.
+// Each shoot bends independently; everything stays up against the bay.
+function trellis(s: Solids, f: Plane) {
+  const at = (i: number, j: number) => {
+    const t = (j + 1) / 10;
+    return f.L * (i + .5) / 13 + Math.sin(4.48 * i + 3.6 * t) * .12;
+  };
+  for (let i = 0; i < 13; i++) {
+    const u = f.L * (i + .5) / 13;
+    f.box(s, u - .012, u + .012, .47, 3.31, .126, .148, shade);
+    for (let j = 0; j < 10; j++) {
+      const x = at(i, j), y = .53 + j * .288, rise = Math.cos(2.93 * i + 1.7 * j) * .075;
+      const nx = at(i, j + 1);
+      s.quad(f.p(x - .017, y, .16), f.p(x + .017, y, .16), f.p(nx + .017, y + .292, .16), f.p(nx - .017, y + .292, .16), leaf);
+      if ((i * 11 + j * 7) % 5 === 1) continue;
+      const side = (i + j) % 2 ? 1 : -1;
+      s.quad(f.p(x - .105, y + rise, .188), f.p(x, y - .09, .18),
+        f.p(x + .105, y - rise, .192), f.p(x + side * .022, y + .09, .228), side > 0 ? leaf : sunlit);
+    }
+  }
+  for (let j = 0; j < 6; j++) {
+    const y = .55 + j * .49;
+    f.box(s, .08, f.L - .08, y, y + .024, .14, .153, shade);
   }
 }
 
@@ -217,13 +272,15 @@ export function addCentre(o: HouseOut, ring: number[], zero: number, near: boole
   for (let i = 0; i < n; i++) {
     const f = edge(i), w = f.L;
     if (near) o.stops.push(f.ax, f.az, f.bx, f.bz, zero - 1.2, zero + 4.1);
-    flat(s, f, 0, w, -1.2, 3.52, 0, i === 8 ? plaster : brick);
+    flat(s, f, 0, w, -1.2, 3.52, 0, brick);
     flat(s, f, 0, w, 3.52, 4.1, 0, lead);
     if (i === 8) portico(o, f, near);
     if (!near) continue;
-    f.box(s, 0, w, 3.88, 4.12, 0, .19, trim);
-    f.box(s, 0, w, 3.53, 3.67, 0, .21, shade);
-    if (i !== 8) f.box(s, 0, w, -.35, .23, 0, .07, plinth);
+    if (i !== 8) {
+      f.box(s, 0, w, 3.88, 4.12, 0, .19, trim);
+      f.box(s, 0, w, 3.53, 3.67, 0, .21, shade);
+      f.box(s, 0, w, -.35, .23, 0, .07, plinth);
+    }
     if (i === 3) {
       // Garden-side porch, its bay window and the glazed corner.
       for (const x of [3.7, 17.8, 19.85]) windowBay(s, f, x - .56, x + .56, 1.11, 2.86, 2);
@@ -236,6 +293,7 @@ export function addCentre(o: HouseOut, ring: number[], zero: number, near: boole
     }
     if (i === 6 || i === 10) {
       windowBay(s, f, .15, w - .15, .42, 2.95, 6, 0, o);
+      if (i === 10) trellis(s, f);
       f.box(s, -.06, w + .06, 3.06, 3.39, -.08, 2.56, trim, 63);
       f.box(s, -.13, w + .13, 3.36, 3.43, -.13, 2.64, lead, 63);
     }
