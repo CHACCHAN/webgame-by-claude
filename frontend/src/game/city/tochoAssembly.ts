@@ -3,35 +3,32 @@
 // differs from the high footprint (tochoPlan).
 import type { Building } from './format';
 import type { HouseOut, pack565 } from './houses';
-import { Assembly, STONE as K, slab } from './tochoStone';
+import { Assembly, CREST, STONE as K, slab } from './tochoStone';
 import { enter } from './tochoEntry';
 import { courses, drum, gallery } from './tochoDrum';
 import { tochoFront } from './tochoFront';
+import type { V3 } from './mesh';
 import { Plane } from './shops';
 
-function flank(a: Assembly, f: Plane, side: number) {
-  const { out, near } = a, w = f.L, s = out.solids;
-  const base = 34, top = 70;
-  // Return between the plaza colonnade and the building slab.
+// The side returns rise above the common roof. Only their upper
+// grille is visible between the parapet of a wing and the drum.
+function flank(a: Assembly, f: Plane) {
+  const { out } = a, w = f.L;
+  slab(out, f, 0, w, 34, CREST, K.wall);
   if (w < 21) {
-    slab(out, f, 0, w, base, top, K.wall);
-    courses(a, f, 36, 70, 20);
-    return;
+    for (let i = 0; i < 4; i++) {
+      const x = w * (.22 + i * .153);
+      for (const [lo, hi] of [[65.57, 67.09], [64.48, 65.11], [67.38, 68.01]])
+        slab(out, f, x - .155, x + .155, lo, hi, K.bronze, .045);
+    }
+  } else {
+    for (let i = 0; i < 9; i++) {
+      const x = w * (i + .5) / 9;
+      a.pane(f, x - .97, x + .97, 64.11, 67.28, 2, i + 49, .089);
+      slab(out, f, x - .97, x + .97, 65.38, 65.92, K.bronze, .116);
+    }
   }
-  const gap = 1.57, windows = 11;
-  slab(out, f, 0, w, base, 40.02, K.wall);
-  slab(out, f, 0, w, 66.89, top, K.wall);
-  a.pane(f, gap, w - gap, 40.02, 66.89, windows, side, 0, '#333b3e', 7);
-  for (const u of [0, w - gap]) slab(out, f, u, u + gap, 40.02, 66.89, K.wall);
-  for (let i = 1; i < 7; i++) {
-    const y = 40.02 + i * 26.87 / 7;
-    slab(out, f, gap, w - gap, y - .74, y + .74, K.lintel, .034);
-  }
-  for (let i = 0; i <= windows; i++) {
-    const u = gap + i * (w - gap * 2) / windows;
-    f.box(s, u - .34, u + .34, 40.02, 66.89, -.01, near ? .17 : .07, K.wall, near ? 11 : 8);
-  }
-  courses(a, f, 66.89, 70, 3);
+  courses(a, f, 62.94, CREST, 8);
 }
 
 export function addAssembly(out: HouseOut, b: Building, p: number[], near: boolean, code: typeof pack565) {
@@ -43,22 +40,17 @@ export function addAssembly(out: HouseOut, b: Building, p: number[], near: boole
     const f = new Plane(x, z, X, Z, 0, Math.hypot(x - X, z - Z));
     if (i < 3 || (i >= 14 && i < 18) || i === 27) {
       slab(out, f, 0, f.L, 34, 64.12, K.wall);
-      courses(a, f, 35.5, 64.12, 19);
-    } else if (i === 18 || i === 19 || i === 25 || i === 26) flank(a, f, i);
+    } else if (i === 18 || i === 19 || i === 25 || i === 26) flank(a, f);
   }
   enter(a);
   gallery(a);
-  drum(a);
-  tochoFront(a);
-
-  // Cap the end walls, leaving the curved drum at full height.
-  a.block(64, -21.6, 87.95, 21.6, 69.92, 69.96, K.cap, 16);
-  for (const sign of [-1, 1]) {
-    const end = sign > 0 ? 25.64 : -26.05, inner = sign * 21.6;
-    const x = sign > 0 ? 88.39 : 88.2;
-    a.block(61.26, Math.min(end, inner), x, Math.max(end, inner), 69.89, 70, K.cap, 31);
-    const lo = Math.min(16.3 * sign, inner), hi = Math.max(16.3 * sign, inner);
-    a.block(87.94, lo, x, hi, 69.93, 69.96, K.cap, 16);
-    a.block(60.59, Math.min(inner, inner - .8 * sign), 64, Math.max(inner, inner - .8 * sign), 64.12, 69.99, K.wall, 31);
+  const west = drum(a), east = tochoFront(a);
+  const point = (i: number): V3 => [p[2 * i], CREST, p[2 * i + 1]];
+  // Join the two curved ends to the same outline. A patchwork of
+  // rectangular caps left narrow holes above the stepped shoulders.
+  for (const [v, w] of [[west[west.length - 1], point(18)], [point(27), west[0]]]) {
+    const f = new Plane(v[0], v[2], w[0], w[2], 0, Math.hypot(w[0] - v[0], w[2] - v[2]));
+    slab(out, f, 0, f.L, 64.12, CREST, K.wall);
   }
+  a.roof([point(18), point(19), point(20), ...east, point(25), point(26), point(27), ...west], K.cap);
 }

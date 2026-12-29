@@ -5,6 +5,8 @@ import { keepTreeClearance } from './treeCanopy';
 import { USE, type Building, type Sheet } from './format';
 
 const DRUM = [948, 13359, 842, 13270, 636, 13071, 409, 12798, 227, 12499, 149, 12344, -1, 12003, -65, 11804, -120, 11589, -161, 11375, -209, 10953, -200, 10413, -164, 10182, -109, 9945];
+// The stepped ends of the east wall determine the continuous roof.
+const EAST = [-54, 9758, 12, 9598, 95, 9443, 271, 9193, 195, 8763, 2844, 8229, 3038, 9194, 3417, 9115, 4051, 12309, 3677, 12409, 3868, 13311, 1197, 13804, 1110, 13468];
 const ENTRY = [
   // South jamb, stair foot and sides of the south pier
   468, 12872, 926, 12782, 833, 12307, 446, 12383, 414, 12220,
@@ -16,11 +18,14 @@ const ENTRY = [
 
 function onSheet(b: Building) {
   return b.use === USE.public && b.build === 2 && b.base === 352 && b.height === 348 &&
-    b.storeys === 7 && b.roofs.length === 8 && b.ring[0] === 948 && b.ring[1] === 13359;
+    b.storeys === 7 && b.roofs.length === 8 &&
+    b.ring.length >= EAST.length && EAST.every((v, i) => b.ring[b.ring.length - EAST.length + i] === v);
 }
 
 export function assemblyHall(b: Building) {
-  return onSheet(b) && b.ring.length === 56 && ENTRY.every((v, i) => v === b.ring[i + 6]);
+  return onSheet(b) && b.ring.length === 56 &&
+    DRUM.slice(0, 6).every((v, i) => v === b.ring[i]) && ENTRY.every((v, i) => v === b.ring[i + 6]) &&
+    DRUM[26] === b.ring[28] && DRUM[27] === b.ring[29];
 }
 
 /** The first two corners, the seeds of the building, also locate

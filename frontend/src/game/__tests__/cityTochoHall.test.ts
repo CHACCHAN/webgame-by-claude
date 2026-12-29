@@ -69,6 +69,10 @@ describe('the entrance below the assembly chamber', () => {
     enterAssembly(s);
     expect(assemblyHall(b)).toBe(false);
     expect(b.ring).toHaveLength(54);
+    const other = original();
+    hall(other).ring[45]++;
+    enterAssembly(other);
+    expect(assemblyHall(hall(other))).toBe(false);
   });
   it('gives both streamed levels the same open doors, stair bases and piers under the projecting drum', () => {
     for (const near of [false, true]) {
@@ -82,6 +86,25 @@ describe('the entrance below the assembly chamber', () => {
         expect(hit(parts, sign * 4.18, 37.42)).toBeCloseTo(65.9, 1);
         expect(hit(parts, sign * 1.02, 68.42)).toBeCloseTo(52.63, 1);
       }
+    }
+  });
+  it('covers the drum and shoulders once with the same upward-facing roof near and far', () => {
+    for (const near of [true, false]) {
+      const { attributes, index } = model(near)[1], p = attributes.position.array;
+      let area = 0;
+      const boundary = new Set<string>();
+      for (let k = 0; k < index.length; k += 3) {
+        const a = index[k] * 3, b = index[k + 1] * 3, c = index[k + 2] * 3;
+        if ([a, b, c].some(i => p[i + 1] !== 70.5)) continue;
+        const size = ((p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2])) / 2;
+        expect(size).toBeGreaterThan(0);
+        area += size;
+        for (const [i, j] of [[a, b], [b, c], [c, a]])
+          if (!boundary.delete(j + '/' + i)) boundary.add(i + '/' + j);
+      }
+      // 16 drum points, six ends and 14 stepped corners on the east.
+      expect(boundary.size).toBe(36);
+      expect(area).toBeCloseTo(1767.345, 1);
     }
   });
   it('makes a pedestrian and both wheels encounter the walls of the same opening', () => {

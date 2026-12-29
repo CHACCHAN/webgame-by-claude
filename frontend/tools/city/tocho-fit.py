@@ -142,6 +142,10 @@ if __name__ == '__main__':
     e, w, k = cameras()
     plaza_entry(w)
     print('East oculus and parapet', heights(e, SIZE[0], 91.37, 1014, [447, 478, 553]))
+    print('East projections', heights(e, SIZE[0], 92.15, 1014,
+                                      [428, 482, 553, 613, 694, 744, 758, 844, 914, 1073, 1153, 1285, 1378]))
+    print('East side vents', heights(e, SIZE[0], 88.27, 1664,
+                                    [590, 607, 616, 661, 675, 695, 712, 728, 741, 786]))
     print('West oculus and soffit', heights(w, SIZE[1], 52.63, 1241, [538, 561, 585, 620]))
     print('West glazing', heights(w, SIZE[1], 58.5, 1244,
                                   [691, 733, 778, 814, 859, 897, 945, 986, 1026, 1074, 1134, 1172, 1271]))

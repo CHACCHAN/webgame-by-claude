@@ -3,18 +3,20 @@
 import { CLAD } from './cladding';
 import { FRONT, HAS } from './fronts';
 import type { Face, HouseOut, pack565 } from './houses';
-import { paint, STUFF, type Paint, type V3 } from './mesh';
+import { ears, paint, STUFF, type Paint, type V3 } from './mesh';
 import { Plane } from './shops';
 
 export const PLAZA = { x: -1589.07055, z: 1148.8499, dx: .9813823, dz: -.19206452, radius: 58.507 };
+// Absolute elevation including the ordinary half-metre parapet.
+export const CREST = 70.5;
 export const STONE = {
-  wall: paint('#a49e98', STUFF.stone),
-  joint: paint('#817970', STUFF.stone),
+  wall: paint('#b4aea5', STUFF.concrete),
+  joint: paint('#776f66', STUFF.concrete),
   lintel: paint('#a79c8e', STUFF.concrete),
-  bronze: paint('#544e49', STUFF.stone),
+  bronze: paint('#544e49', STUFF.metal),
   shade: paint('#544f49', STUFF.concrete),
   rim: paint('#babfc2', STUFF.metal),
-  light: paint('#cbcbca', STUFF.stone),
+  light: paint('#cbcbca', STUFF.paint),
   sash: paint('#c0bfb7', STUFF.paint),
   cap: paint('#817c76', STUFF.metal),
   glass: paint('#253238', STUFF.glass),
@@ -39,6 +41,14 @@ export class Assembly {
   block(x: number, z: number, x1: number, z1: number, lo: number, hi: number, skin: Paint, faces = 63) {
     const [a, , b] = this.p((x + x1) / 2, (z + z1) / 2, 0);
     this.out.solids.box(a, b, lo, hi, x1 - x, z1 - z, PLAZA.dx, PLAZA.dz, skin, faces);
+  }
+
+  /** One continuous cap. Outline goes clockwise on the map. */
+  roof(p: V3[], skin: Paint) {
+    const s = this.out.solids, start = s.count;
+    const t = ears(p.flatMap(([x, , z]) => [x, z]));
+    for (const [x, y, z] of p) s.vertex(x, y, z, 0, 1, 0, skin);
+    for (let i = 0; i < t.length; i += 3) s.index.push3(start + t[i], start + t[i + 2], start + t[i + 1]);
   }
 
   /** Curtain walls retain the existing reflections, interior shades and clock. */
