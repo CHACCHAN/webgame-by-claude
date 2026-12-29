@@ -39,7 +39,6 @@ function add(bins: Bins, houses: Houses, dx: number, dz: number) {
   }
 }
 
-const across = edges.tiles as Record<string, number[][]>;
 function inside(ring: number[], x: number, z: number) {
   let odd = false;
   for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
@@ -64,6 +63,9 @@ export function plantFootprints(houses: Houses, sheet?: Sheet, k = 0, extra?: re
           const i = q % PER - k % PER, j = Math.floor(q / PER) - Math.floor(k / PER);
           add(bins, t.buildings, i * LIMIT, j * LIMIT);
         }
+        // Read the import only here. Eagerly reading the property puts
+        // a second copy of the table into the main browser bundle.
+        const across = edges.tiles as Record<string, number[][]>;
         const more = extra ?? across[sheet.i + '_' + sheet.j + '/' + k];
         if (more) add(bins, more.map(ring => ({ build: 2, ring })), 0, 0);
       }
