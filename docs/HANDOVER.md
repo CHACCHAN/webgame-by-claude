@@ -57,18 +57,16 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-27 00:35 更新。作業中）
-- **いま**: 画質の作り直し（オーナー 12-25「現実世界にいるような品質」。計画は枝 `real/all` の `docs/REALISM_PLAN.md`）の**第 2 回**。`main` は v3.8.0 のまま。統合の枝は **`real/all`**（ツリー `.claude/worktrees/r-core-try`）。
-- **取り込み済み**: 第 1 回の全部、第 2 回の ground・walls・rooms・core（枝名 `real/image`）・street・cars・relief・light（cars と relief までの状態で型とテスト 1078 件が通った。light を足した全体のテストは実行中）。**まだ作業中**（枝 `real/<名前>`、ツリー `.claude/worktrees/r-<名前>`）: traffic・people・nature。
-- **押さえているもの**: `frontend/src/` の全部、`tools/blender/` のうち `traffic` `fleet` `people` `nature` `city` `props` `roadside`、`frontend/public/models/` のうち `trains` `roach` `cars` `bikes` `jets` `tanks` 以外の全部。
-- **次の一手**: ①3 つが終わりしだい `real/all` へ取り込む（手で合わせる所は `/tmp/claude-1000/s/209548736370/scratchpad/real/notes/<名前>.md` の「Merge」と `notes/integrator.md`）②型・テスト・ビルド・GPU の検査
-  ③`/tmp` にしかないメモと審査の結果をリポジトリに移し、`docs/MODEL_ORDERS.md` 3 章の表の家族を、取り込めたものから Astra に渡す。
-- **並行**: 写真合わせの 12 月の道具を `/tmp` からリポジトリへ移している（枝 `real/fit-tools`、ツリー `.claude/worktrees/fit-tools`、`tools/blender/fit/`）。モデルの下調べは済み → `docs/orders/*.md`。
-- **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
+### Opus の欄（12-30 01:25 JST 更新。作業中）
+- **いま**: 12-30 に再開。12-27 の欄（`real/all` の第 2 回）は v3.9.0 に全部入って終わった。いまの仕事は「たまった完成品の統合」。
+- **次の一手**: ①枝 `opus/trains`（ツリー `.claude/worktrees/opus-trains`、`main` から）に、Astra の電車の枝を 1 本にまとめる: `tobu-early-face`＋`tobu-face`（屋根 `tobu-roofs` を含む）、`jr-roofs`＋`e233-face`、`e235-face`、`l0-nose`、`keikyu-face`。`jr-face` は実機の確認が残っているので別扱い。
+  ②ゲーム側（灯具・夜の窓の帯・編成の長さ・客室の仕切り）を Astra の測った値に直し、街を走る E233・E235 を焼き直す ③型・テスト・ビルド・GPU の検査 ④オーナーに見てもらうシート。**`main` へはオーナーの返事のあと。**
+- **その次**: 画質「高」の負荷（v3.8.0 比 GPU +22%、目標 +5%）を下げる → `docs/orders/scenery.md` のガードレールほか峠の道ばた（Opus の担当分）→ 撮り直し（小さい写真・コースの動画）。
+- **押さえているもの**: `frontend/src/game/vehicle/trains.ts`、`frontend/src/game/render/`（街の `game/city/` は Astra）、`frontend/public/models/{trains,roadside,nature,props}`、`frontend/public/` の街の電車の焼き込み、`tools/blender/{roadside,nature,props}`。電車のスクリプトは枝の上でだけ合わせる。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-29 15:43 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku d1deac64。統合後fb712812の西口と野村はWG朝夜24枚、指定2人とも画面内。17913の入口で2枚のシャッター・地形の重なりと壁内発進を実機で特定（3区間の60Hzで48592位置接触）。先に北通り2塔430864ffを取り込み、並行して-4_4/12の擁壁・標高と白線を測る。次はyamateRamp・hatsudai・trafficと試験。16:03頃に植栽統合、C05右へ。
+### Astra の欄（12-29 15:47 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku e159de0e 北通り2塔・共通カメラ430864ffを統合、34組219件・型・50点RMS 0.65〜1.12px。次は山手の高架の南端 -4_4/12 の閉鎖口・17913→17794→16918を調整。yamateRamp, hatsudai, traffic/*, build, stations, 専用試験。16:03頃に植栽を統合し、C05右へ。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。親は初台の道路・structures・stations・traffic、サインリング右側、別枝の統合。北通りの塔、四谷、植栽は別担当。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲート、描画は /tmp/astra-draw.lock 併用。ゲート自体を必ず昇格起動（sandboxからのkill -0は他PIDを確認できず待ち列が消える、15:14正常復帰）。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
