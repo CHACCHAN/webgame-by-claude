@@ -1,4 +1,5 @@
-"""Fit the west elevation in CH00. Inputs are readings at height 1120 pixels.
+"""Fit the west elevation in CH00 and check the eight X bracings in CH05.
+Reported residuals are at image height 1120 pixels.
 Run in the fit container. Neither the photo nor a network connection is needed.
 """
 import json
@@ -108,9 +109,94 @@ def compare(mode, points):
         print(mode, label, len(r), round(rms, 3), round(maximum, 3))
 
 
+# East end, CH05. For measuring, the four corners at 1120 px high
+# were mapped onto (0…549) × (0…2159). This made it easier to separate
+# the diagonal members from the windows behind them. The lowest crossbar
+# is hidden by a tree. Only crossbar ends are used to set the projection.
+RECT = [(0, 0), (549, 0), (549, 2159), (0, 2159)]
+IMAGE = [(473, 74), (544, 216), (592, 1017), (521, 1017)]
+LEFT_BEAM = [(176, 55), (187, 221), (195, 403), (206, 600), (223, 812),
+             (234, 1047), (250, 1309), (262, 1601)]
+RIGHT_BEAM = [(349, 55), (364, 221), (383, 401), (404, 596), (425, 809),
+              (450, 1045), (478, 1308), (511, 1604)]
+JOINT = [(268, 137), (281, 310), (295, 500), (310, 703),
+         (330, 927), (352, 1174), (377, 1450), (404, 1762)]
+
+
+def homography(points, target):
+    a, b = [], []
+    for (x, y), (u, v) in zip(points, target, strict=True):
+        a.extend([[x, y, 1, 0, 0, 0, -x*u, -y*u], [0, 0, 0, x, y, 1, -x*v, -y*v]])
+        b.extend((u, v))
+    return np.append(np.linalg.lstsq(a, b, rcond=None)[0], 1).reshape((3, 3))
+
+
+def project_2d(matrix, points):
+    projected = np.c_[points, np.ones(len(points))] @ matrix.T
+    return projected[:, :2]/projected[:, 2:]
+
+
+def street_camera():
+    # An approximate 3-D pose for a game view of CH05. Long and short
+    # sides in metres, with the axes along the building. The lens shift,
+    # roll and eye height are not uniquely recoverable from this view.
+    l, w = 59.36/2, 45.55/2
+    points = np.array(
+        [[l+.71, 6.24+(52-i*6)*3.68, 9.06*side] for side in [1, -1] for i in range(8)]
+        + [[l+.66, 6.24+(49-i*6)*3.68, 0] for i in range(8)]
+        + [[l, 205.4, w], [-l, 205.4, w], [l, 205.4, -w], [l, 6.24, w]])
+    corners = np.array([[473, 74], [263, 182], [544, 216], [521, 1017]])
+    controls = project_2d(homography(RECT, IMAGE), LEFT_BEAM + RIGHT_BEAM + JOINT)
+    target = np.r_[controls, corners]
+
+    def project(k):
+        x, z, yaw, pitch, roll, f, cx, cy = k
+        a, p, r = np.radians([yaw, pitch, roll])
+        right = np.array([np.sin(a), 0, -np.cos(a)])
+        forward = np.array([-np.cos(a)*np.cos(p), np.sin(p), -np.sin(a)*np.cos(p)])
+        up = np.cross(right, forward)
+        delta = points - np.array([x, 1.5, z])
+        scale = f/(delta @ forward)
+        u, v = (delta @ right)*scale, -(delta @ up)*scale
+        return np.stack((cx + u*np.cos(r) - v*np.sin(r), cy + v*np.cos(r) + u*np.sin(r)), axis=1)
+
+    def residual(k):
+        dv = project(k) - target
+        dv[-4:] *= 2
+        return np.r_[dv.ravel(), (k[6]-373)/8, (k[7]-560)/35, k[4]/.65]
+
+    fit = least_squares(residual, [85, 168, 60, 22, 0, 930, 373, 560], x_scale='jac')
+    if not fit.success:
+        raise RuntimeError(fit.message)
+    k = fit.x
+    axis = np.arctan2(-11.4, 58.25)
+    c, s = np.cos(axis), np.sin(axis)
+    x, z = np.array([[c, -s], [s, c]]) @ k[:2] + [-1458.17, 895.25]
+    angle = axis + np.radians(k[2])
+    aim = [x - 140*np.cos(angle), 40.8 + 140*np.tan(np.radians(k[3])), z - 140*np.sin(angle)]
+    print('CH05', np.round([x, 40.8, z], 2), np.round(aim, 2), round(np.degrees(np.arctan(560/k[5]))*2, 2))
+    print('CH05 3-D fit', np.round(k, 2), 'RMS', round(np.sqrt(np.mean((project(k)-target)**2)), 2))
+
+
+def compare_braces(mode, mesh):
+    original = homography(RECT, IMAGE)
+    expected = project_2d(original, LEFT_BEAM + RIGHT_BEAM)
+    girders = np.array(mesh['girders'])[:, :8, :2].reshape((-1, 2))
+    # 50 mm difference between junctions and girder faces is neglected.
+    camera = homography(girders, expected)
+    ends = project_2d(camera, girders) - expected
+    hubs = np.array(mesh['hubs'])[:, :2]
+    assert hubs.shape == (8, 2)
+    check = project_2d(camera, hubs) - project_2d(original, JOINT)
+    for label, errors in [('beam ends', ends), ('X centres', check)]:
+        print(mode, label, errors.size, round(np.sqrt(np.mean(errors**2)), 3), round(np.max(abs(errors)), 3))
+
+
 compare('fit', target(result.x[8:]))
+street_camera()
 if len(sys.argv) > 1:
     with open(sys.argv[1], encoding='utf8') as file:
         mesh = json.load(file)
     for name in ('near', 'far'):
         compare(name, np.array(mesh[name]))
+        compare_braces(name, mesh['braces'][name])

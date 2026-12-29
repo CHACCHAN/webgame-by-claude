@@ -18,7 +18,7 @@ const axis = 58.25 / Math.hypot(58.25, 11.4), tilt = -11.4 / Math.hypot(58.25, 1
 const at = (u: number, v: number): [number, number] =>
   [77.83 + axis * u - tilt * v, 127.25 + tilt * u + axis * v];
 const screen = 218.98;
-const enamel = paint('#dedfdd', STUFF.paint), panel = paint('#b2b7b9', STUFF.metal);
+const enamel = paint('#dedfdd', STUFF.paint), panel = paint('#d7dad9', STUFF.paint);
 
 export function mitsuiMasts(b: Building): Mast[] {
   const [x, z] = at(-18.5, 6.4), base = b.base / 10;
@@ -28,15 +28,16 @@ export function mitsuiMasts(b: Building): Mast[] {
 /** The white enclosure of the roof-mounted tuned mass dampers. */
 export function addMitsuiRoof(s: Solids, b: Building) {
   const e = b.base / 10, top = e + screen, [x, z] = at(0, 0);
-  s.box(x, z, e + 203.8, top, 39.6, 15, axis, tilt, enamel);
-  for (const k of [-1, 1]) {
-    for (let j = 1; j <= 4; j++) {
-      const [x0, z0] = at(0, 7.53 * k), y = top - j * 2.8;
-      s.box(x0, z0, y - 0.055, y + 0.055, 39.6, 0.07, axis, tilt, panel, k === 1 ? 56 : 52);
-    }
-    for (let j = -2; j <= 2; j++) {
-      const [x0, z0] = at(j * 6.6, 7.52 * k);
-      s.box(x0, z0, e + 204, top, 0.09, 0.045, axis, tilt, panel, k === 1 ? 11 : 7);
+  // Separate, coplanar panels. At this distance a thin strip of metal
+  // laid over the casing broke into dots when seen from the southeast.
+  s.box(x, z, e + 203.8, top, 39.6, 15, axis, tilt, enamel, 19);
+  for (const side of [-1, 1]) {
+    const p = (i: number, j: number): V3 => {
+      const [u, v] = at((i - 3) * 6.6 * side, side * 7.5);
+      return [u, j === 0 ? e + 203.8 : top - (5 - j) * 2.8, v];
+    };
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) {
+      s.quad(p(i, j), p(i + 1, j), p(i + 1, j + 1), p(i, j + 1), (i + 3 * j) % 5 < 2 ? panel : enamel);
     }
   }
   for (const m of mitsuiMasts(b)) {

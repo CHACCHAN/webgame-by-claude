@@ -12,10 +12,10 @@ export const MITSUI = {
   girder: 1.04, brace: 1.22, face: 0.66, back: -0.86,
 };
 const metal = paint('#242733', STUFF.metal);
-const steel = paint('#353844', STUFF.paint);
+const steel = paint('#272c36', STUFF.metal);
 const shadow = paint('#191c26', STUFF.metal);
 const intake = paint('#10131a', STUFF.metal);
-const core = paint('#515561', STUFF.concrete);
+const core = paint('#7f858d', STUFF.concrete);
 const head = paint('#33363e', STUFF.metal);
 export const mitsuiLevel = (row: number) => MITSUI.start + MITSUI.pitch * row;
 
@@ -43,10 +43,14 @@ function glazing(s: Side, a: number, b: number, bays: number, seed: number) {
   }
   const top = mitsuiLevel(MITSUI.floors);
   for (let i = 0; i <= bays; i++) {
-    // Alternating full mullions and slender caps, pronounced at the head.
+    // High up, the spacing of the physical caps seen edge-on drops below
+    // a pixel and produced moire arcs across the north end. Keep the
+    // filtered procedural mullions there. Only the jambs reach the roof.
     const u = a + (b - a) * i / bays, edge = i === 0 || i === bays;
+    if (!edge && !s.near) continue;
     const w = edge ? 0.17 : i % 2 ? 0.054 : 0.074;
-    f.box(solids, Math.max(a, u - w), Math.min(b, u + w), MITSUI.start, top, 0, edge ? 0.175 : 0.114, metal, 11);
+    f.box(solids, Math.max(a, u - w), Math.min(b, u + w), MITSUI.start, edge ? top : mitsuiLevel(4),
+      0, edge ? 0.175 : 0.114, metal, edge ? 11 : 27);
   }
   f.box(solids, a, b, top, MITSUI.roof, -0.03, 0.22, head);
   f.box(solids, a, b, MITSUI.start - 0.42, MITSUI.start, 0, 0.22, shadow);
