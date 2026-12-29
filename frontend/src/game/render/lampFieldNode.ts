@@ -1,5 +1,5 @@
 import { AnalyticLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { Break, If, normalView, Loop, abs, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, ivec4, max, min, mix, positionWorld, renderGroup, smoothstep, step, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, If, normalWorld, Loop, abs, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, ivec4, max, min, mix, positionWorld, renderGroup, smoothstep, step, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { cityGlow } from './cityLight';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField, TOWN_LAMPS, UNDER_LAMPS } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
@@ -94,13 +94,14 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     // the moon's shadow is whole where no lamp shines and gone from `MOON_GONE` times the moon's own light on
     const moon = keptByShadow(model), glow: N | null = moon ? float(0).toVar() : null;
     // The loop goes over up to twelve lamps for every pixel. What it carries from one to the next, and what it works out for a lamp that
-    // gives this pixel nothing, is what the lamps cost: so all is done in view space, where the normal is at hand anyway, and a lamp at the
-    // back of the surface, past its reach or behind a house is left as soon as that is known.
-    const plain = oneSided(model) && !back, sky: N = (cameraViewMatrix as N).element(1).xyz, lies: N = (normalView as N).dot(sky).toVar(), reach = LAMP_REACH + LAMP_LIGHT_DROP;
+    // gives this pixel nothing, is what the lamps cost: so a lamp at the back of the surface, past
+    // its reach or behind a house is left as soon as that is known. (All in the world's axes: only the lighting model's own direction is in the
+    // view's, and nothing on the way to that, or the compiler keeps the half of the sum through the vehicles' shade.)
+    const plain = oneSided(model) && !back, lies: N = (normalWorld as N).y, reach = LAMP_REACH + LAMP_LIGHT_DROP;
     // (the rear lamps' light on the road first: what it needs of the surface need not wait through the lamps)
     if (shaded || material.userData.contactShade) context.irradiance.addAssign(rearIrradiance);
     eachLamp(this.light!, P, this.field, (fixture, tint, id, hall) => {
-      const up: N = fixture.sub(P).toVar(), faces: N = (normalView as N).dot((cameraViewMatrix as N).mul(vec4(up, 0)).xyz).toVar();
+      const up: N = fixture.sub(P).toVar(), faces: N = (normalWorld as N).dot(up).toVar();
       const lit = () => {
         // (a tunnel's lamp hangs over its ceiling: the street that runs a hand over that gets none of it)
         tint = tint.mul(float(1).sub(step(up.y, 2.6).mul(step(0.4, lies)).mul(hall))).toVar();
