@@ -11,6 +11,7 @@ import { pack565, type Face, type HouseOut } from './houses';
 import { PANE, frontRoom } from './glazing';
 import type { Plane } from './shops';
 import { HALL } from './signs';
+import { addPoliceBox, isPoliceBox } from './oiwake';
 
 export const HUT = { none: 0, shaft: 1, booth: 2, power: 3, toilet: 4, shed: 5, store: 6, pump: 7, tower: 8 } as const;
 
@@ -70,6 +71,12 @@ function skin(kind: number, d: Dice): [number, string] {
 /** One of them into the streams; `planes`: its walls (none from further off). */
 export function addHut(out: HouseOut, kind: number, P: readonly number[], len: readonly number[], walls: Building['walls'], planes: readonly Plane[], zero: number, H: number, seed: number, gaps: readonly number[]) {
   const d = new Dice(seed ^ 0x4071), n = len.length, [clad, colour] = skin(kind, d), top = zero + Math.min(H, METRES[kind]), h = top - zero, near = planes.length > 0;
+  // The real curved roof does not change the barriers at this corner.
+  if (near) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    out.stops.push(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero - 1.2, top);
+  }
+  if (isPoliceBox(out.corner, P, zero, H)) return addPoliceBox(out, P, len, zero, near);
   const face: Face = { front: FRONT.blank, seed: seed & 4095, bays: 1, storeys: 0, ground: 9, storey: 3, has: HAS.blank, colour: pack565(colour), clad, under: clad, tone: 0, age: 2 + d.int(5) };
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n;
@@ -83,10 +90,6 @@ export function addHut(out: HouseOut, kind: number, P: readonly number[], len: r
   // the roof stands out over the walls; under a slab of concrete a line of shade
   const over = kind === HUT.booth ? 0.45 : kind === HUT.toilet ? 0.35 : kind === HUT.shaft ? 0.12 : 0.1;
   for (let i = 0; i < n; i++) if (len[i] > 0.3) planes[i].box(s, -over, len[i] + over, h, h + slab, -0.12, over, roof, 63);
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    out.stops.push(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero - 1.2, top);
-  }
   // its door is on the side one can come to: wide enough, open, towards a street
   let front = 0, best = -1;
   for (let i = 0; i < n; i++) {
