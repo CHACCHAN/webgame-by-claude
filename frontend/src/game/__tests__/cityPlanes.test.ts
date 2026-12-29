@@ -5,7 +5,8 @@ import { buildNear, type NearTile } from '../city/build';
 import { PER, SHEET, TILE, decodeSheet } from '../city/format';
 import { STUFF, Solids, type Buffers } from '../city/mesh';
 import { landmarksOf } from '../city/landmarks';
-import { Walls } from '../city/houses';
+import { Walls, lookFor } from '../city/houses';
+import { guardWest, westBlock } from '../city/guardWest';
 import { screenFrame } from '../city/visionScreenFrame';
 import { MARK } from '../city/paving';
 
@@ -109,5 +110,36 @@ describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never
     const boards = faces(frames.buffers()).concat(faces(windows.buffers()));
     expect(boards.length).toBeGreaterThan(0);
     expect(shared(boards, boards, 0.005)).toBeLessThan(0.001);
+  });
+
+  it('separates the lettering of the western signs from their steelwork', () => {
+    let checked = 0;
+    for (const plain of [true, false]) for (const sheet of ['-2_1', '-3_1']) {
+      for (const tile of decodeSheet(gunzipSync(readFileSync(`${PACK}/${sheet}.bin`))).tiles) {
+        for (const b of tile?.buildings ?? []) {
+          const id = westBlock(b);
+          if (!id) continue;
+          const solids = new Solids(plain), walls = new Walls();
+          guardWest({ solids, walls, low: new Solids(), stops: [], glows: [], names: new Map() },
+            b, b.ring.map((v) => v / 100), lookFor(b, 0.95), true);
+          // Like-coloured strokes join at the corners of painted letters.
+          // A stroke sharing a plane with a different colour would flicker.
+          const mesh = solids.buffers(), q = mesh.attributes.look.array;
+          const paintAt = (o: number) => q[o] + 256 * q[o + 1] + 65536 * q[o + 2] + 16777216 * q[o + 3];
+          const colours = new Set<number>();
+          for (let o = 0; o < q.length; o += 4) colours.add(paintAt(o));
+          const other = faces(walls.buffers());
+          let area = shared(other, other, 0.005);
+          for (const colour of colours) {
+            const group = faces(mesh, 'look', (_, o) => paintAt(o) === colour);
+            area += shared(group, other, 0.005);
+            other.push(...group);
+          }
+          expect(area, id).toBeLessThan(0.001);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(24);
   });
 });

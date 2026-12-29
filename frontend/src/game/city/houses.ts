@@ -26,6 +26,7 @@ import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
 import { addHut, hutOf } from './huts';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
+import { guardWest } from './guardWest';
 import { Plane, frontSigns, hasFront, streetFront, type FrontOut } from './shops';
 import type { Spots } from './things/spots';
 
@@ -400,6 +401,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const parapet = pitched || b.roofs.length ? 0 : l.storeys <= 2 ? 0.35 : 0.9;
   const cinema = l.high && hasDisplay(b, A);
   if (cinema) displayTower(out, new Plane(RECESS.ax, RECESS.az, RECESS.bx, RECESS.bz, zero, RECESS.w));
+  const west = guardWest(out, b, P, l, near !== null);
   const faces: Face[] = [], len: number[] = [];
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, L = Math.hypot(P[2 * j] - P[2 * i], P[2 * j + 1] - P[2 * i + 1]);
@@ -421,7 +423,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     planes.push(f);
     const south = f.L > 120 && southFacade(out, f, tops[i]);
     if (south && f.rx > 0) southGate = i;
-    const signed = south || (i === station && eastFacade(out, f, tops[i] - zero)) || (cinema && cinemaFront(out, f));
+    const signed = south || west?.includes(i) || (i === station && eastFacade(out, f, tops[i] - zero)) || (cinema && cinemaFront(out, f));
     // (a hall on a square: where the square is level with its floor)
     if (faces[i].has & HAS.lobby && !(b.walls[i].street && b.walls[i].set <= 2) && [0.1, 0.5, 0.9].some((k) => Math.abs(near.y(f.x(f.L * k, 0.4), f.z(f.L * k, 0.4)) - zero) > 1)) faces[i] = { ...faces[i], has: (faces[i].has & ~HAS.lobby) | HAS.home };
     if (!hasFront(b, l, i === station ? { ...b.walls[i], street: 6, set: 0 } : b.walls[i], len[i], faces[i])) continue;
@@ -457,7 +459,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (near) buried(planes, faces, near);
   // (what a side wall shows over the neighbour's roof, seen along the avenue)
   if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
-    if (lot?.faces.includes(i)) continue;
+    if (lot?.faces.includes(i) || west?.includes(i)) continue;
     const w = b.walls[i];
     if (!shops[i] && w.gap >= 5 && (faces[i].front === FRONT.blank || faces[i].front === FRONT.store)) {
       const o = out.walls.count;

@@ -1,0 +1,95 @@
+{
+  "title": "新宿　大ガードから西の屋上と空を見る",
+  "before": "d79a8dd9",
+  "views": "guard-west.json",
+  "names": {
+    "overpass": [
+      "東から見たガードと高層街",
+      "guard-e"
+    ],
+    "cross": [
+      "東南側の歩道から",
+      "guard-cross"
+    ],
+    "yasu": [
+      "靖国通りから分岐へ",
+      "guard-e"
+    ],
+    "east": [
+      "東側の走行位置"
+    ],
+    "north": [
+      "北側の歩道から"
+    ],
+    "chase": [
+      "ガード直前の車両後方"
+    ],
+    "between": [
+      "高架越しの広告塔",
+      "guard-e"
+    ],
+    "junction": [
+      "交差点から西の角へ",
+      "guard-cross",
+      "guard-e"
+    ],
+    "drum": [
+      "東面の縦長広告と基壇",
+      "guard-cross"
+    ],
+    "tower": [
+      "角を向く塔屋の架台",
+      "guard-e"
+    ],
+    "gallery": [
+      "連なる広告塔と角の窓",
+      "guard-e"
+    ],
+    "deck": [
+      "高架の上から"
+    ],
+    "advert": [
+      "線路脇の二面広告",
+      "guard-cross",
+      "guard-e"
+    ],
+    "skeleton": [
+      "塔屋の裏側と作業路"
+    ],
+    "skyline": [
+      "西側から高層街へ",
+      "guard-e"
+    ],
+    "turn": [
+      "西交差点から北へ",
+      "awg01"
+    ],
+    "glaze": [
+      "北へ向かう大通り",
+      "awg02",
+      "awg01"
+    ],
+    "arc": [
+      "線路沿いの角を上から",
+      "awg02"
+    ],
+    "oblique": [
+      "南東から見る角の窓",
+      "guard-e"
+    ],
+    "school": [
+      "低い塔屋の二面",
+      "awg02"
+    ]
+  },
+  "sheets": {
+    "guard-west": [
+      "night-overpass",
+      "dawn-cross",
+      "dawn-junction",
+      "night-gallery",
+      "dawn-oblique",
+      "night-glaze"
+    ]
+  }
+}
