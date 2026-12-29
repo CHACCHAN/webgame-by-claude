@@ -38,6 +38,7 @@ import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
 import { Spots } from './things/spots';
 import { strew } from './things/strew';
+import { markerLevel, oiwakePosts } from './southeastLot';
 import { lightFacts, type LightFacts } from './transport';
 import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
@@ -222,6 +223,13 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     bankShrubs(place, things), parkShrubs(place, things);
   }
   if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low), atRoots({ kindAt, y: over, corner }, trees, street.low);
+  // The marker belongs to the paving. Keep the numbering of posts
+  // used for vegetation, then reserve both footprints for loose props.
+  const markers = oiwakePosts(corner[0], corner[1], tile);
+  if (markers) for (const p of markers) {
+    street.posts.push(p.x, p.z, p.r, p.h);
+    feet.push(markerLevel(p.x, p.z));
+  }
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
   out.well?.(ground.buffers);

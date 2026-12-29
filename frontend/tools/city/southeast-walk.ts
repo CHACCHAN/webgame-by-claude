@@ -9,11 +9,12 @@ import { buildNear } from '../../src/game/city/build';
 import { decodeRoads, decodeSheet, KIND, type CityIndex, type Sheet } from '../../src/game/city/format';
 import { landmarksOf } from '../../src/game/city/landmarks';
 import { MARK } from '../../src/game/city/paving';
+import { BODY, Ground, Streets } from '../../src/game/city/people/ground';
 import { Places } from '../../src/game/city/people/places';
 import { Cast } from '../../src/game/city/people/schedule';
 import { FIELDS, TICKS } from '../../src/game/city/people/told';
 import { boardsOf } from '../../src/game/city/signs';
-import { oiwakeMarkers as stones } from '../../src/game/city/southeastMarker';
+import { oiwakeMarkers as stones } from '../../src/game/city/southeastLot';
 import { withStations } from '../../src/game/city/stations';
 import { AT, KINDS, PUT } from '../../src/game/city/things/kinds';
 import { lifeOf } from '../../src/game/city/towns';
@@ -108,6 +109,23 @@ const sheet = (i: number, j: number) => {
 const cast = new Cast(roads, new Places(index, roads), sheet,
   RELEASED.cityline ? new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines))) : null);
 const raised = stones.slice(1);
+// The walking worker builds its own ground, including the margins of
+// adjacent sheets. Both windows overlooking the corner must agree.
+const streets = new Streets(roads);
+for (const j of [1, 2]) {
+  const g = new Ground(-1, j, sheet, streets);
+  for (const p of stones) {
+    let count = 0;
+    for (const [k, t] of g.type.entries()) {
+      if (t !== BODY.post) continue;
+      const [x, z, a, b, r] = g.body.slice(k * 5, k * 5 + 5);
+      if (Math.hypot(x + g.x0 - p.x + 512, z + g.z0 - p.z - 1024) > .001) continue;
+      ok(a === x && b === z && r === p.r);
+      count++;
+    }
+    ok(count === Number(p.h > 0), `sheet -1_${j} ${p.name} ${count}`);
+  }
+}
 for (const hour of ['dawn', 'night', 'rain']) {
   const gaps = raised.map(() => Infinity);
   const walkers = new Set<number>();

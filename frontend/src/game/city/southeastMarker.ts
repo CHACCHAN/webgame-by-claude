@@ -2,6 +2,7 @@
 // The date, print, drawings and street plan of the original plaque are
 // not used here. The two roads are a small, schematic fork of our own.
 import { paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
+import { markerLevel as level, oiwakeMarkers } from './southeastLot';
 
 type Point = (u: number, v: number, lift: number) => V3;
 const stone = paint('#b4b2aa', STUFF.concrete), garnet = paint('#823c37', STUFF.paint);
@@ -10,14 +11,6 @@ const paper = paint('#d8cead', STUFF.paint), ink = paint('#283b52', STUFF.paint)
 const canal = paint('#558fa5', STUFF.paint), brass = paint('#ae8940', STUFF.metal);
 const granite = paint('#613c3a', STUFF.concrete);
 const tau = Math.PI * 2;
-
-// Local to -1_2/0. The same footprints are checked against both meshes
-// of the pavement and the walkers in tools/city/southeast-walk.ts.
-export const oiwakeMarkers = [
-  { name: 'plate', x: 51, z: 3.326, r: .512 },
-  { name: 'stone', x: 50.424, z: 3.014, r: .078 },
-  { name: 'mast', x: 50.125, z: 3.13, r: .063 },
-] as const;
 
 function disc(s: Solids, p: Point, n: number, radius: number, centre: Paint, inner: number, ring: Paint, edge: number) {
   const ray = (r: number, a: number, h = .009) => p(r * Math.cos(a), r * Math.sin(a), h);
@@ -212,7 +205,6 @@ export function addSoutheastMarker(s: Solids) {
   // kerb and tactile strip. The top of the stone faces the same reader.
   const [disk, post, mast] = oiwakeMarkers;
   const v = .251, u = Math.sqrt(1 - v * v);
-  const level = (x: number, z: number) => 36.76975 - .0099 * (x - disk.x) - .00842 * (z - disk.z);
   const p: Point = (a, b, h) => {
     const x = disk.x + u * a - v * b, z = disk.z - v * a - u * b;
     return [x, level(x, z) + h, z];
