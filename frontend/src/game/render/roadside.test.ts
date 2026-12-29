@@ -83,7 +83,8 @@ describe('mountain roadside', () => {
           face.normalize();
           for (const i of [a, b, c]) minDot = Math.min(minDot, face.dot(new THREE.Vector3().fromBufferAttribute(normal, i)));
         }
-        expect(minProjection, id + '/' + name).toBeGreaterThanOrEqual(1 / Math.sqrt(3) - 1e-5);
+        // (a rail's painted steel gets coordinates of its own along the road: `SPAN`)
+        if (!(name === 'galvanised' && id.startsWith('guardrail'))) expect(minProjection, id + '/' + name).toBeGreaterThanOrEqual(1 / Math.sqrt(3) - 1e-5);
         expect(minDot, id + '/' + name).toBeGreaterThan(0);
       }
     }

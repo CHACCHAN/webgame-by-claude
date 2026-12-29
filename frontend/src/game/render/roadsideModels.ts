@@ -27,9 +27,10 @@ export function roadsidePart(id: RoadsideId) {
 /**
  * Unpack once per module. The optimiser drops UVs on untextured GLBs. Project each triangle in metres in the
  * module frame, before the bends. A single (z,y) projection collapses the grating's top, post caps and bolt
- * sides. Split only at projection changes and keep the original smooth normals across each split.
+ * sides. Split only at projection changes and keep the original smooth normals across each split. (`beam`: a guardrail's painted steel,
+ * which the roadside gives its own coordinates, `SPAN`: nothing to split there, a seventh fewer vertices along every rail.)
  */
-function plain(mesh: THREE.Mesh) {
+function plain(mesh: THREE.Mesh, beam = false) {
   const geo = mesh.geometry;
   const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal');
   const points = Array.from({ length: pos.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(mesh.matrixWorld));
@@ -43,7 +44,7 @@ function plain(mesh: THREE.Mesh) {
     const p = points[tri[0]];
     a.subVectors(points[tri[1]], p).cross(b.subVectors(points[tri[2]], p));
     const x = Math.abs(a.x), y = Math.abs(a.y), z = Math.abs(a.z);
-    const axis = x >= y && x >= z ? 0 : y >= z ? 1 : 2;
+    const axis = beam || (x >= y && x >= z) ? 0 : y >= z ? 1 : 2;
     for (const v of tri) {
       const key = 3 * v + axis;
       if (remap[key] < 0) {
@@ -79,7 +80,7 @@ export async function loadRoadsideModels() {
           if (!m.isMesh) return;
           const name = (m.material as THREE.Material).name;
           // (the optimiser joins a model's meshes per material: one mesh each)
-          if (!part.has(name)) part.set(name, plain(m));
+          if (!part.has(name)) part.set(name, plain(m, name === 'galvanised' && id.startsWith('guardrail')));
         });
         parts.set(id, part);
       } catch (err) {

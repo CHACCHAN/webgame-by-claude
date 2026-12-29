@@ -67,10 +67,25 @@ class Stream {
     if (this.width > 3) this.data[this.length++] = w;
   }
 
+  /** room for `n` vertices more, to be written at once: the numbers and where they begin */
+  take(n: number) {
+    const from = this.length, need = from + n * this.width;
+    if (need > this.data.length) {
+      const next = new this.Type(Math.max(2 * this.data.length, need));
+      next.set(this.data);
+      this.data = next;
+    }
+    this.length = need;
+    return [this.data, from] as const;
+  }
+
   finish() {
     return new THREE.BufferAttribute(this.data.slice(0, this.length), this.width, this.Type !== Float32Array);
   }
 }
+
+/** a metal (`METAL`) as the vertices hold it: colour in 8 bits, metalness and roughness in 16 */
+const packed = (c: readonly number[]) => c.map((v, i) => Math.round(v * (i < 3 ? 255 : 65535)));
 
 /** triangles gathered for one mesh: position, normal, uv (metres), and for the steel what each vertex is made of */
 export class Shape {
@@ -78,6 +93,9 @@ export class Shape {
   private readonly nor = new Stream(3);
   private readonly uv = new Stream(2);
   readonly idx: number[] = [];
+  /** the triangles that came many at once (`triangles`), before those of `idx` */
+  private many = new Uint32Array(0);
+  private used = 0;
   private readonly tint: Stream | null;
   private readonly pbr: Stream | null;
   private readonly lensAt: Stream | null;
@@ -87,6 +105,7 @@ export class Shape {
   below = 0;
   part: number = CAST.channel;
   private paint: readonly number[] = METAL.galvanised;
+  private packed = packed(METAL.galvanised);
   private readonly lensNow = [0, 0, 0, 0.1, 0.1];
   private lensAxis: THREE.Vector3 | null = null;
 
@@ -113,6 +132,7 @@ export class Shape {
   /** what the next vertices are made of: a name of `METAL`, or a colour */
   use(what: string | readonly [r: number, g: number, b: number] | readonly [r: number, g: number, b: number, metalness: number, roughness: number]) {
     this.paint = typeof what === 'string' ? (METAL[what] ?? METAL.galvanised) : [...what, 0, 0.5];
+    if (this.pbr) this.packed = packed(this.paint);
     return this;
   }
 
@@ -131,14 +151,41 @@ export class Shape {
     this.wear?.push(this.below, this.part);
     if (this.pbr) {
       // Both attributes occupy four bytes each, including the height in the spray zone (the first metre).
-      const c = this.paint;
-      this.tint!.push(Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255), Math.round(clamp(height, 0, 1) * 255));
-      this.pbr.push(Math.round(c[3] * 65535), Math.round(c[4] * 65535));
+      const c = this.packed;
+      this.tint!.push(c[0], c[1], c[2], Math.round(clamp(height, 0, 1) * 255));
+      this.pbr.push(c[3], c[4]);
     } else this.tint?.push(this.paint[0], this.paint[1], this.paint[2]);
     const l = this.lensNow;
     this.lensAt?.push(l[0], l[1], l[2]);
     this.lensSize?.push(l[3], l[4]);
     return this.count - 1;
+  }
+
+  /** many vertices of one steel at once (each on its own costs four times as much): positions, normals, uv; the height is the positions' own `y` */
+  steel(pos: Float32Array, nor: Float32Array, uv: Float32Array, y: ArrayLike<number>, rough: Float32Array | null) {
+    const n = pos.length / 3, c = this.packed, [P, p] = this.pos.take(n), [N, q] = this.nor.take(n), [U, u] = this.uv.take(n), [T, t] = this.tint!.take(n), [R, r] = this.pbr!.take(n);
+    P.set(pos, p), N.set(nor, q), U.set(uv, u);
+    for (let v = 0; v < n; v++) {
+      const i = t + 4 * v, j = r + 2 * v;
+      T[i] = c[0], T[i + 1] = c[1], T[i + 2] = c[2], T[i + 3] = Math.round(clamp(y[3 * v + 1], 0, 1) * 255);
+      R[j] = c[3], R[j + 1] = rough ? Math.round(rough[v] * 65535) : c[4];
+    }
+  }
+
+  get metal() {
+    return !!this.pbr;
+  }
+
+  /** the triangles of vertices written with `steel`, which begin at `first`; `flip`: their other side is the front */
+  triangles(ix: ArrayLike<number>, first: number, flip: boolean) {
+    const n = ix.length, b = flip ? 2 : 1, c = 3 - b;
+    if (this.many.length < this.used + n) {
+      const next = new Uint32Array(Math.max(2 * this.many.length, this.used + n));
+      next.set(this.many);
+      this.many = next;
+    }
+    for (let t = 0, o = this.used; t < n; t += 3, o += 3) this.many[o] = first + ix[t], this.many[o + 1] = first + ix[t + b], this.many[o + 2] = first + ix[t + c];
+    this.used += n;
   }
 
   /** a flat quad a → b → c → d, counter-clockwise seen from its front; uv in metres from (u0, v0) */
@@ -161,7 +208,7 @@ export class Shape {
   }
 
   geometry() {
-    if (!this.idx.length) return null;
+    if (!this.idx.length && !this.used) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', this.pos.finish());
     g.setAttribute('normal', this.nor.finish());
@@ -171,10 +218,30 @@ export class Shape {
     if (this.wear) g.setAttribute('wear', this.wear.finish());
     if (this.lensAt) g.setAttribute('lensAt', this.lensAt.finish());
     if (this.lensSize) g.setAttribute('lensSize', this.lensSize.finish());
-    g.setIndex(this.idx);
+    if (this.used) {
+      const all = new (this.count > 65535 ? Uint32Array : Uint16Array)(this.used + this.idx.length);
+      all.set(this.many.subarray(0, this.used)), all.set(this.idx, this.used);
+      g.setIndex(new THREE.BufferAttribute(all, 1));
+    } else g.setIndex(this.idx);
     return g;
   }
 }
+
+/** the places along the road a module's vertices stand at (its z, each once), and which of them each vertex has */
+function stations(geo: THREE.BufferGeometry): { zs: number[]; of: Uint16Array } {
+  let known = STATIONS.get(geo);
+  if (!known) {
+    const pos = geo.getAttribute('position'), zs: number[] = [], at = new Map<number, number>();
+    const of = Uint16Array.from({ length: pos.count }, (_, v) => {
+      const z = pos.getZ(v);
+      if (!at.has(z)) at.set(z, zs.push(z) - 1);
+      return at.get(z)!;
+    });
+    STATIONS.set(geo, (known = { zs, of }));
+  }
+  return known;
+}
+const STATIONS = new WeakMap<THREE.BufferGeometry, { zs: number[]; of: Uint16Array }>();
 
 /** the ground beside the road (verge, the fill behind a wall): drawn with the terrain's material */
 class GroundShape {
@@ -381,34 +448,45 @@ export class Roadside {
    * which says in its uv where the bolts are (`SPAN`); `scuff`: how far the paint is off it, at z.
    */
   bake(part: RoadsidePart, sink: (material: string) => Shape | null, s0: number, side: number, dz: 1 | -1, base: number | ((s: number) => number), lift: number | ((s: number) => number) = 0, rail?: 'length' | 'end', scuff?: (z: number) => number) {
-    const code = (dz > 0 ? SPAN.on : SPAN.back) + (rail === 'end' ? SPAN.end : 0), [r, g, b, metal, rough] = METAL.galvanised;
+    const code = (dz > 0 ? SPAN.on : SPAN.back) + (rail === 'end' ? SPAN.end : 0), rough = METAL.galvanised[4];
     const tr = this.track;
-    const p = this.p, n = new THREE.Vector3();
+    const p = this.p, q = this.q, n = new THREE.Vector3();
     for (const [name, geo] of part) {
       const shape = sink(name);
       if (!shape) continue;
       if (name in METAL) shape.use(name);
-      const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal'), uv = geo.getAttribute('uv');
-      const first = shape.count;
-      for (let v = 0; v < pos.count; v++) {
-        const s = s0 + dz * pos.getZ(v);
-        this.at(s, side, (typeof base === 'function' ? base(s) : base) + pos.getX(v), (typeof lift === 'function' ? lift(s) : lift) + pos.getY(v), p);
+      const beam = rail && name === 'galvanised';
+      const pos = geo.getAttribute('position').array, nor = geo.getAttribute('normal').array, uv = geo.getAttribute('uv').array;
+      const first = shape.count, { zs, of } = stations(geo);
+      // Many vertices, few places along the road: what the road is like there is worked out once for each.
+      const there = zs.map((z) => {
+        const s = s0 + dz * z;
+        this.track.pointAt(s, 0, p);
+        this.track.pointAt(s, side, q).sub(p);
         const o = clamp(Math.round(s), 0, tr.count - 1) * 3;
-        const nx = nor.getX(v) * side, ny = nor.getY(v), nz = nor.getZ(v) * dz;
+        return {
+          s, x: p.x, y: p.y, z: p.z, ax: q.x, ay: q.y, az: q.z, o,
+          out: tr.widthAt(s) / 2 + SHOULDER + (typeof base === 'function' ? base(s) : base), up: typeof lift === 'function' ? lift(s) : lift,
+          code: code + clamp(z, 0, 4), rough: beam && scuff ? rough + SCUFFED * scuff(z) : 0,
+        };
+      });
+      const count = of.length, P = new Float32Array(3 * count), N = new Float32Array(3 * count), U = new Float32Array(2 * count);
+      const R = beam && scuff ? new Float32Array(count) : null;
+      for (let v = 0; v < count; v++) {
+        const h = there[of[v]], i = 3 * v, j = 2 * v, out = h.out + pos[i], o = h.o;
+        P[i] = h.x + out * h.ax, P[i + 1] = h.y + out * h.ay + h.up + pos[i + 1], P[i + 2] = h.z + out * h.az;
+        const nx = nor[i] * side, ny = nor[i + 1], nz = nor[i + 2] * dz;
         // The post is plumb even on a banked descent. Inverse transpose of (right, world up, forward).
         const up = (ny - tr.right[o + 1] * nx - tr.fwd[o + 1] * nz) / tr.up[o + 1];
-        n.set(tr.right[o] * nx + tr.up[o] * up + tr.fwd[o] * nz, ny, tr.right[o + 2] * nx + tr.up[o + 2] * up + tr.fwd[o + 2] * nz).normalize();
-        const beam = rail && name === 'galvanised';
-        if (beam && scuff) shape.use([r, g, b, metal, rough + SCUFFED * scuff(pos.getZ(v))]);
-        shape.vertex(p, n, s0 + dz * (beam ? pos.getZ(v) : uv.getX(v)), beam ? code + clamp(pos.getZ(v), 0, 4) : uv.getY(v), pos.getY(v));
+        const x = tr.right[o] * nx + tr.up[o] * up + tr.fwd[o] * nz, z = tr.right[o + 2] * nx + tr.up[o + 2] * up + tr.fwd[o + 2] * nz, l = Math.sqrt(x * x + ny * ny + z * z) || 1;
+        N[i] = x / l, N[i + 1] = ny / l, N[i + 2] = z / l;
+        U[j] = beam ? h.s : s0 + dz * uv[j], U[j + 1] = beam ? h.code : uv[j + 1];
+        if (R) R[v] = h.rough;
       }
+      if (shape.metal) shape.steel(P, N, U, pos, R);
+      else for (let i = 0; i < count; i++) shape.vertex(p.fromArray(P, 3 * i), n.fromArray(N, 3 * i), U[2 * i], U[2 * i + 1], pos[3 * i + 1]);
       // (right, up, forward) is a left-handed frame: a module keeps its winding on the left side, forwards
-      const flip = side * dz > 0;
-      const ix = geo.index!.array;
-      for (let t = 0; t + 2 < ix.length; t += 3) {
-        if (flip) shape.idx.push(first + ix[t], first + ix[t + 2], first + ix[t + 1]);
-        else shape.idx.push(first + ix[t], first + ix[t + 1], first + ix[t + 2]);
-      }
+      shape.triangles(geo.index!.array, first, side * dz > 0);
     }
   }
 
