@@ -5595,3 +5595,9 @@ WebGPU中1280×720の新旧各34枚。旧版は見比べ用の地図・路面か
 ## 2026-12-29　Astra　5枝を含む新宿の全フロント試験
 
 `astra/shinjuku` e625650d（ゲームは8117d189）で `bun run test --maxWorkers=2` 全282ファイル2,185件成功（261.01秒）、続けて `bun run build` 成功。Viteは従来の大きなチャンクの注意と処理時間の注意。サービスは起こさず専用コンテナ1個、ピーク 2,894,389,248 B、上限超過とOOMなし。通常ビルドで約30秒のI/O待ちが発生。重い検査と撮影は同時に行わなかった。`st-all1-{tests,build}.log` は作業ツリーの `.devcontainer/data/`。統合後の定点・負荷・サーバーの試験はこの検査には含まない。
+
+## 2026-12-29　Astra　統合した駅東口・歌舞伎町と大ガードを旧版と同じ場所で見る
+
+`astra/shinjuku` 8117d189 の本番ビルドと v3.9.0 を RX 5700 XT のWebGPU、中画質1280×720で照合。夜と夜明け、時刻1798099792。駅・門18視点、大ガード18視点の計72組を `entrance-review.cjs --sheets` で確認。画角・姿勢・原点・時刻・描画方式・画質・画像ハッシュを検査。読み込みと街路のエラーなし。車と人は時刻を固定しても動線の違いがある。表示歩行者数は駅・門で旧版比−120〜−7、高架で−39〜+23。旧版では展示通路が盛土内で、同じ座標の写真には地面の内側が写る。
+
+[一番街ほか](visuals/city/entrances.jpg)の門と[セントラルロード](visuals/city/central-road.jpg)の入口、[高架](visuals/city/ome-bridge.jpg)の両側、[展示通路](visuals/city/ome-gallery.jpg)の両端を目視。[駅東口](visuals/city/east-station.jpg)・[歩道](visuals/city/ome-walks.jpg)を含む全組は同ツリーの `.devcontainer/data/review/integrated-{entry,ome}/review.html`。1366・390 px幅で写真7・12点へのリンク、比較の操作を確認。実写は手元のみ。統合版のWebGL 2比較と負荷測定はこれから。

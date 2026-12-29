@@ -187,6 +187,14 @@ triangulation get the grade of the walk. Changes to the survey that break the ti
 `cityOmeGallery.test.ts` checks both ends, the old road surface and smoothing, and the sight line in both
 levels of detail. Recheck the [sixteen cameras](realism/views/ome-gallery.json) after a survey change.
 
+The [18 comparison cameras](realism/views/ome-route.json) fix the eye and target in metres above sea
+level. In the old survey a ground-relative camera could land on the railway. The same coordinates inside
+the new gallery were partly in the old embankment. Use the capture procedure for `entrances.json` below
+with `VIEWS=@../docs/realism/views/ome-route.json` in both runs, then add
+`--set=../docs/realism/views/ome-route.review.json` to the review command. See the game captures of the
+[crossing](visuals/city/ome-bridge.jpg), [walks](visuals/city/ome-walks.jpg) and
+[gallery](visuals/city/ome-gallery.jpg).
+
 The [ward's facility guide, p. 50](https://www.regasu-shinjuku.or.jp/regasu/wp-content/uploads/2014/11/201710_shisetsuguide.pdf#page=50)
 gives the arrangement and approximate exhibit sizes. Ten cabinets on the road side measure 120 cm high,
 90 cm wide and 85 cm deep. Five frames opposite measure 120 × 85 × 8 cm. The placements within each run,
