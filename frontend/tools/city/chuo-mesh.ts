@@ -13,7 +13,7 @@ import { Plane } from '../../src/game/city/shops';
 const sheet = decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-3_1.bin')));
 type Surface = { walls: Buffers; solids: Buffers };
 
-function elevation(mesh: Surface, near: boolean, index: number, side: number) {
+function elevation(mesh: Surface, near: boolean, index: number, side: number, inside = 2) {
   const tower = sheet.tiles[index]!.buildings.find(b => chuoTower(b))!;
   const ring = tower.ring.map(x => x / 100), a = side * 2, b = (a + 2) % ring.length;
   const X = near ? 0 : (index % PER) * TILE, Z = near ? 0 : Math.floor(index / PER) * TILE;
@@ -25,7 +25,7 @@ function elevation(mesh: Surface, near: boolean, index: number, side: number) {
       if (curtain && face![4 * j / 3] !== FRONT.curtain) continue;
       const dx = p[j] - X - f.bx, dz = p[j + 2] - Z - f.bz;
       const depth = dx * f.nx + dz * f.nz;
-      if (depth < -2 || depth > 2) continue;
+      if (depth < -inside || depth > 2) continue;
       const x = dx * f.rx + dz * f.rz - f.L / 2;
       if (Math.abs(x) > f.L / 2 + 0.001) continue;
       list.push([x, p[j + 1] - f.zero, depth]);
@@ -92,7 +92,14 @@ function mitsui(near: boolean, mesh: Surface) {
     assert.equal(edges.length, 18);
     return Array.from({ length: 9 }, (_, k) => middle(edges[2 * k], edges[2 * k + 1]));
   });
-  return { hubs: hubs.sort((a, b) => b[1] - a[1]), girders };
+  // The white roof enclosure is behind the parapet. Read both outer
+  // corners from the top edge visible in CH05 (south long side).
+  const roof = elevation(mesh, near, 8, 0, 9).hardware
+    .filter(([, y]) => y > 215)
+    .sort((a, b) => a[0] - b[0]);
+  assert.ok(roof.length > 1);
+  const screen = [roof[0], roof[roof.length - 1]].map(([x, y, z]) => [x, y, z + 45.55 / 2]);
+  return { hubs: hubs.sort((a, b) => b[1] - a[1]), girders, screen };
 }
 
 const far = buildFar(sheet, () => 0.4);

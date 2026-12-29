@@ -19,6 +19,6 @@ module.exports = {
   },
   sheets: [
     ['chuo-center', '中央通り　折板の塔', ['dawn-chuo-c05', 'dawn-chuo-fold', 'night-chuo-step', 'rain-chuo-w2']],
-    ['chuo-mitsui', '中央通り　黒いガラスと大筋かい', ['dawn-chuo-glass', 'dawn-chuo-void', 'night-chuo-brace', 'rain-chuo-m0']],
+    ['chuo-mitsui', '中央通り　黒いガラスと大筋かい', ['dawn-chuo-glass', 'dawn-chuo-high', 'night-chuo-core', 'rain-chuo-m0']],
   ],
 };

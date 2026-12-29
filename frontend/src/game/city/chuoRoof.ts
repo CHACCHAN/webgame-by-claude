@@ -17,23 +17,27 @@ export function centerMasts(b: Building): Mast[] {
 const axis = 58.25 / Math.hypot(58.25, 11.4), tilt = -11.4 / Math.hypot(58.25, 11.4);
 const at = (u: number, v: number): [number, number] =>
   [77.83 + axis * u - tilt * v, 127.25 + tilt * u + axis * v];
-const screen = 218.98;
+const screen = 218.98, edge = 17.9, offset = 3.6, depth = 12.4;
 const enamel = paint('#dedfdd', STUFF.paint), panel = paint('#d7dad9', STUFF.paint);
 
 export function mitsuiMasts(b: Building): Mast[] {
-  const [x, z] = at(-18.5, 6.4), base = b.base / 10;
+  const [x, z] = at(offset - 19.2, 0.6 - edge), base = b.base / 10;
   return [{ x, z, y0: base + screen, y1: base + screen + 2.65 }];
 }
 
 /** The white enclosure of the roof-mounted tuned mass dampers. */
 export function addMitsuiRoof(s: Solids, b: Building) {
-  const e = b.base / 10, top = e + screen, [x, z] = at(0, 0);
-  // Separate, coplanar panels. At this distance a thin strip of metal
-  // laid over the casing broke into dots when seen from the southeast.
-  s.box(x, z, e + 203.8, top, 39.6, 15, axis, tilt, enamel, 19);
+  const e = b.base / 10, top = e + screen;
+  // Three units along each long edge with a gap for the penthouse.
+  // The two rows are staggered. See CH03 from the north and CH05 from
+  // the south. A single enclosure in the centre hides behind the parapet.
   for (const side of [-1, 1]) {
+    const [x, z] = at(-side * offset, side * (edge - depth / 2));
+    // Leave the outer face for the flush panels. Thin trim over a
+    // continuous face broke into dots at the distance of the avenue.
+    s.box(x, z, e + 203.8, top, 39.6, depth, axis, tilt, enamel, side > 0 ? 0b010111 : 0b011011);
     const p = (i: number, j: number): V3 => {
-      const [u, v] = at((i - 3) * 6.6 * side, side * 7.5);
+      const [u, v] = at(((i - 3) * 6.6 - offset) * side, side * edge);
       return [u, j === 0 ? e + 203.8 : top - (5 - j) * 2.8, v];
     };
     for (let j = 0; j < 5; j++) for (let i = 0; i < 6; i++) {

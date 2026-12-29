@@ -150,13 +150,23 @@ describe.skipIf(!existsSync(dir + '/index.json'))('the towers by Higashi-dori', 
       expect(steel.projection).toBeLessThan(0.751);
       expect(Math.max(wall.atGround, steel.atGround)).toBeLessThan(0.001);
       const pos = solids.attributes.position.array, joins = new Map<number, number>();
+      let fins = 0, highest = -Infinity;
       for (let j = 0; j < pos.length; j += 3) {
         const x = pos[j] - f.bx, z = pos[j + 2] - f.bz;
-        if (Math.abs(f.nx * x + f.nz * z - MITSUI.face) > 0.0001) continue;
+        const depth = f.nx * x + f.nz * z;
+        if (Math.abs(depth - 0.114) < 0.0001) {
+          fins++;
+          highest = Math.max(highest, pos[j + 1] - f.zero);
+        }
+        if (Math.abs(depth - MITSUI.face) > 0.0001) continue;
         if (Math.abs(f.rx * x + f.rz * z - f.L / 2) > 0.0001) continue;
         const y = Math.round((pos[j + 1] - f.zero) * 100);
         joins.set(y, (joins.get(y) ?? 0) + 1);
       }
+      // No projecting mid-bay caps above the first brace. From the
+      // north, those once made arches across the straight floor bands.
+      expect(fins > 0).toBe(near);
+      expect(highest).toBeLessThanOrEqual(mitsuiLevel(4) + 0.0001);
       // Exactly one fan at each junction. No stacked faces where the
       // two diagonals of the same cross meet.
       const centres = [...joins.entries()].filter(([, count]) => count === 16).map(([y]) => y);
@@ -174,7 +184,42 @@ describe.skipIf(!existsSync(dir + '/index.json'))('the towers by Higashi-dori', 
     }
   });
 
-  it('places the single red beacon above the white roof enclosure', () => {
+  it('separates the northern and southern roof enclosures and keeps the central gap', () => {
+    const s = new Solids();
+    addMasts(s, mitsui);
+    const { normal, position } = s.buffers().attributes;
+    // In the frame of the south wall, only two flat tops at this
+    // height. The lamp is on the northern one. CH03 looks from there.
+    const { f } = elevation(mitsui, 0, true);
+    const local = (x: number, z: number) => [
+      (x - f.bx) * f.rx + (z - f.bz) * f.rz - f.L / 2,
+      (x - f.bx) * f.nx + (z - f.bz) * f.nz + 45.55 / 2,
+    ];
+    const [mast] = mastsOf(mitsui), [x, z] = local(mast.x, mast.z), corners = [];
+    const p = position.array;
+    for (let j = 0; j < p.length; j += 3) {
+      if (normal.array[j / 3 * 4 + 1] !== 127 || Math.abs(p[j + 1] - mast.y0) > 0.001) continue;
+      corners.push(local(p[j], p[j + 2]));
+    }
+    expect(corners).toHaveLength(8);
+    for (const side of [-1, 1]) {
+      const top = corners.filter(([, v]) => side * v > 0);
+      const u = top.map(([v]) => v), v = top.map(([, v]) => v);
+      expect(top).toHaveLength(4);
+      expect(Math.min(...v.map(Math.abs))).toBeGreaterThan(5);
+      expect(Math.max(...v.map(Math.abs))).toBeLessThan(18);
+      expect(Math.max(...u) - Math.min(...u)).toBeCloseTo(39.6, 2);
+      expect((Math.max(...u) + Math.min(...u)) / 2).toBeCloseTo(-side * 3.6, 1);
+      if (side < 0) {
+        expect(x).toBeGreaterThan(Math.min(...u));
+        expect(x).toBeLessThan(Math.max(...u));
+        expect(z).toBeGreaterThan(Math.min(...v));
+        expect(z).toBeLessThan(Math.max(...v));
+      }
+    }
+  });
+
+  it('places the single red beacon above the northern roof enclosure', () => {
     const [mast] = mastsOf(mitsui), out: number[] = [], s = new Solids();
     addMasts(s, mitsui);
     redLamps(mitsui, out);

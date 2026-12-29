@@ -149,13 +149,13 @@ def street_camera():
     controls = project_2d(homography(RECT, IMAGE), LEFT_BEAM + RIGHT_BEAM + JOINT)
     target = np.r_[controls, corners]
 
-    def project(k):
+    def project(k, xyz=points):
         x, z, yaw, pitch, roll, f, cx, cy = k
         a, p, r = np.radians([yaw, pitch, roll])
         right = np.array([np.sin(a), 0, -np.cos(a)])
         forward = np.array([-np.cos(a)*np.cos(p), np.sin(p), -np.sin(a)*np.cos(p)])
         up = np.cross(right, forward)
-        delta = points - np.array([x, 1.5, z])
+        delta = xyz - np.array([x, 1.5, z])
         scale = f/(delta @ forward)
         u, v = (delta @ right)*scale, -(delta @ up)*scale
         return np.stack((cx + u*np.cos(r) - v*np.sin(r), cy + v*np.cos(r) + u*np.sin(r)), axis=1)
@@ -177,6 +177,16 @@ def street_camera():
     print('CH05', np.round([x, 40.8, z], 2), np.round(aim, 2), round(np.degrees(np.arctan(560/k[5]))*2, 2))
     print('CH05 3-D fit', np.round(k, 2), 'RMS', round(np.sqrt(np.mean((project(k)-target)**2)), 2))
 
+    def check_screen(mode, screen):
+        # Upper edge of the southern row, measured after fitting the street
+        # camera. Its position follows these two corners, not vice versa.
+        xy = project(k, np.asarray(screen))
+        error = xy - [[297, 150], [429, 82]]
+        print(mode, 'CH05 enclosure', np.round(xy, 2).ravel(), 'RMS', round(np.sqrt(np.mean(error**2)), 2))
+        assert np.max(np.abs(error)) < 2
+
+    return check_screen
+
 
 def compare_braces(mode, mesh):
     original = homography(RECT, IMAGE)
@@ -193,10 +203,11 @@ def compare_braces(mode, mesh):
 
 
 compare('fit', target(result.x[8:]))
-street_camera()
+check_screen = street_camera()
 if len(sys.argv) > 1:
     with open(sys.argv[1], encoding='utf8') as file:
         mesh = json.load(file)
     for name in ('near', 'far'):
         compare(name, np.array(mesh[name]))
         compare_braces(name, mesh['braces'][name])
+        check_screen(name, mesh['braces'][name]['screen'])
