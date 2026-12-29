@@ -1,6 +1,6 @@
 // Three short joins and a companion lane flagged by traffic-clear.ts. Check the attitude and
 // dimensions that Traffic really gives the car, using the local colliders.
-//   bun --smol tools/city/tocho-turns.ts [--epoch=1498416] [--stress] [--short] [--koshu]
+//   bun --smol tools/city/tocho-turns.ts [--epoch=1498416] [--stress] [--short] [--koshu | --snapshots]
 import { Euler, Quaternion, Vector3 } from 'three';
 import { LevelCrossings } from '../../src/game/city/traffic/crossings';
 import { FLEET, fleetOf } from '../../src/game/city/traffic/fleet';
@@ -18,7 +18,11 @@ const models = fleetModels(), builds = FLEET.map(k => buildFrom(models.find(m =>
 const tracks = new Tracks(web, roads, marks), gates = () => crossings.length ? new LevelCrossings(crossings) : null;
 const epoch = +opt('epoch', String(Math.floor(1798099200 / EPOCH))), start = epoch * EPOCH;
 const koshu = process.argv.includes('--koshu');
-const turns: number[] = koshu ? [] : [10040, 10484, 10485, 10829];
+// A sample is the instant on a join that can feed a sideways tangent to Traffic.
+// Include successive seconds at a red light, and count samples separately from cars.
+const snapshots = process.argv.includes('--snapshots');
+if (snapshots && (koshu || process.argv.includes('--stress'))) throw Error('Run --snapshots separately from --koshu and --stress');
+const turns: number[] = koshu || snapshots ? [] : [10040, 10484, 10485, 10829];
 if (koshu) {
   for (let e = web.lanes; e < web.n; e++) {
     const a = web.runs[web.runOf[web.from[e]]].pieces.at(-1)!, b = web.runs[web.runOf[web.to[e]]].pieces[0];
@@ -33,7 +37,6 @@ const pose = (e: number, s: number) => tracks.pose(e, s, 0, [0, 0, 0, 1]);
 type Body = { shape: RAPIER.Shape; p: Vector3; name: string };
 function near(e: number) {
   const [x, z] = pose(e, 0), out: Body[] = [];
-  world.round(x, z);
   const tiles = new Map([...world.walls.values(), ...world.posts.values()].flat().map(({ t }) => [t.key, t]));
   for (const [key, t] of tiles) {
     const { posts, feet, stops } = t.data;
@@ -51,7 +54,7 @@ function near(e: number) {
   return out;
 }
 
-const groups = new Map(turns.map(e => [e, near(e)]));
+const groups = new Map<number, Body[]>();
 const shapes = FLEET.map((k, i) => new RAPIER.RoundCuboid(k.width / 2 - .12, (builds[i].height - .2) / 2 - .1, k.length / 2 - .12, .1));
 const up = new Quaternion();
 // Compare vehicles replayed on neighbouring lanes at the same tick. Keep
@@ -84,7 +87,10 @@ function sweep(e: number, id: number, seconds: Second[], t: number, source: stri
   const traffic = new Traffic(world.physics, FLEET, builds, roads.controllers);
   const [x, z] = pose(e, 0), eye = new Vector3(x, 38, z);
   for (const s of seconds) traffic.feed(s);
-  const bodies = groups.get(e)!;
+  // Restore the streamed surfaces even when the cached obstacles are still here.
+  if (!world.round(x, z)) throw Error('Missing tile near way ' + e);
+  let bodies = groups.get(e);
+  if (!bodies) groups.set(e, (bodies = near(e)));
   let tyre = 9, min = 2, n = 0, angle = 0, kind = '', worst = '';
   for (let q = -240; q < 241; q++) {
     const now = t + q / 120;
@@ -148,7 +154,9 @@ const before = T.trail.slice(), trips: { e: number; id: number; t: number }[] = 
 while (T.t < start + EPOCH - 6) {
   T.step();
   for (let c = 0; c < T.n; c++) {
-    if (scan && T.t >= start + 5 && across.has(T.el[c])) {
+    const on = T.el[c];
+    if (snapshots && T.t >= start + 5 && on >= web.lanes && web.length[on] <= 1) trips.push({ e: on, id: c, t: T.t });
+    if (scan && T.t >= start + 5 && across.has(on)) {
       samples++;
       occupied.add(T.el[c]);
     }
@@ -164,6 +172,7 @@ while (T.t < start + EPOCH - 6) {
   }
 }
 if (scan) console.log('passed', passed, 'at', active.size, 'one-second samples', samples, 'at', occupied.size);
+if (snapshots) console.log('scheduled snapshots', trips.length, 'on', new Set(trips.map(t => t.e)).size, 'joins');
 function select(s: Second, id: number): Second {
   const pick = (a: Float64Array, n: number, key: number) => {
     const b: number[] = [];
@@ -173,9 +182,21 @@ function select(s: Second, id: number): Second {
   return { ...s, born: pick(s.born, 1 + BACK * SPOT, 0), cars: pick(s.cars, FIELDS, FIELD.id), lines: pick(s.lines, 3, 0) };
 }
 const schedule = new Schedule(web, roads, fleetOf(FLEET), 20, marks, () => true, gates());
+// A red light can keep a car on the joint for many seconds. Keep the
+// first report of the approach. By the last second of a long stop the
+// worker may already have dropped the trail on which the car arrived.
+const previous = new Map<number, { e: number; t: number; seconds: Second[] }>();
 for (const { e, id, t } of trips) {
   const [x, z] = pose(e, 0);
-  const seconds = schedule.advance(t - 2, x, z, 1e9, { again: true }).map(s => select(s, id));
+  let seconds = schedule.advance(t - 2, x, z, 1e9, { again: true }).map(s => select(s, id));
+  if (snapshots) {
+    const p = previous.get(id);
+    if (p && p.e === e && p.t === t - 1) {
+      const told = p.seconds.at(-1)!.t;
+      seconds = p.seconds.concat(seconds.filter(s => s.t > told));
+    }
+    previous.set(id, { e, t, seconds });
+  }
   sweep(e, id, seconds, t, 'schedule');
 }
 
