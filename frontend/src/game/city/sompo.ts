@@ -5,7 +5,7 @@ import type { Building } from './format';
 import type { HouseOut, pack565 } from './houses';
 import type { V3 } from './mesh';
 import type { Plane } from './shops';
-import { cores } from './sompoCores';
+import { cores, seam } from './sompoCores';
 import { outside, side, SOMPO } from './sompoPlan';
 import { rooftop } from './sompoRoof';
 import { FINISH as C, office } from './sompoSkin';
@@ -19,7 +19,7 @@ function base(a: Assembly, f: Plane, i: number) {
   const spans = L > 30 ? 9 : 3, pitch = L / spans, ledge = 53.25;
   const zero = 33.6, kerb = 35.36, glass = -.48;
   slab(a.out, f, 0, L, zero, kerb, C.shade);
-  a.pane(f, 0, L, kerb, 42.08, spans * 3, 1123 + i, glass, '#393635');
+  a.pane(f, 0, L, kerb, 42.08, spans * 3, 1123 + i, glass, '#393635', 2);
   a.pane(f, 0, L, 43.75, ledge, spans * 3, 1527 + i, glass, '#2d3034', 2);
   f.box(s, 0, L, kerb - .08, kerb, glass, .012, C.joint, 24);
   f.box(s, 0, L, 42.08, 43.75, glass, 0, C.bronze, 56);
@@ -41,15 +41,15 @@ function base(a: Assembly, f: Plane, i: number) {
   if (!a.near) return;
   for (let k = 1; k < 3 * spans; k++) {
     const u = k * pitch / 3;
-    slab(a.out, f, u - .018, u + .018, ledge, sill - .16, C.joint, .026);
+    seam(a, f, u, ledge, sill - .16 - ledge, true);
     if (k % 3) {
       f.box(s, u - .053, u + .053, kerb, 42.08, glass, -.31, C.seal, 11);
       f.box(s, u - .053, u + .053, 43.75, ledge, glass, -.31, C.seal, 11);
     }
   }
   slab(a.out, f, 0, L, sill - .16, sill, C.back, .037);
-  slab(a.out, f, 0, L, 42.22, 42.39, C.shade, .06);
-  f.box(s, 0, L, 38.51, 38.66, glass, -.3, C.seal, 56);
+  slab(a.out, f, 0, L, 42.22, 42.39, C.shade, .011);
+  for (const h of [38.65, 48.42]) f.box(s, 0, L, h, h + .15, glass, -.3, C.seal, 56);
 }
 
 export function addSompo(o: HouseOut, b: Building, P: number[], near: boolean, code: typeof pack565) {

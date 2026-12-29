@@ -5,16 +5,37 @@ import { type Assembly, slab } from './tochoStone';
 import { FINISH as C } from './sompoSkin';
 import { outside, side, SOMPO, sompoGrid } from './sompoPlan';
 
+// A hairline at full contrast breaks into isolated dots at C05. Keep
+// its integrated dark width, with the colour fading onto either slab.
+export function seam(a: Assembly, f: Plane, x: number, y: number, span: number, vertical: boolean) {
+  const s = a.out.solids, d = vertical ? .026 : .042;
+  for (const offset of [-.098, 0, .098]) {
+    const i = s.count, paint = offset ? C.white : C.groove;
+    const v = (u: number, h: number) => s.vertex(...f.p(u, h, d), f.nx, 0, f.nz, paint);
+    if (vertical) {
+      v(x + offset, y + span);
+      v(x + offset, y);
+    } else {
+      v(x, y + offset);
+      v(x + span, y + offset);
+    }
+    if (offset > -.098) {
+      s.index.push3(i - 2, i - 1, i + 1);
+      s.index.push3(i - 2, i + 1, i);
+    }
+  }
+}
+
 function joints(a: Assembly, f: Plane, l: number, r: number, y: number, top: number, count: number) {
   slab(a.out, f, l, r, y, top, C.white);
   if (!a.near) return;
   for (let k = 1; k < count; k++) {
     const u = l + (r - l) * k / count;
-    slab(a.out, f, u - .016, u + .016, y, top, C.joint, .026);
+    seam(a, f, u, y, top - y, true);
   }
   for (const h of sompoGrid()) {
     if (h <= y || h >= top) continue;
-    slab(a.out, f, l, r, h - .016, h + .016, C.joint, .032);
+    seam(a, f, l, h, r - l, false);
   }
 }
 
@@ -41,6 +62,20 @@ function slot(a: Assembly, f: Plane, top: number) {
     }
   }
   f.box(s, l, r, top - .23, top, -.94, 0, C.white, 40);
+}
+
+// The stripe continues up the outer face of both roof enclosures.
+export function head(a: Assembly, f: Plane) {
+  const l = f.L / 2 - 2.48, r = f.L - l, { eaves, core } = SOMPO;
+  joints(a, f, 0, l, eaves, core, 3);
+  joints(a, f, r, f.L, eaves, core, 3);
+  slab(a.out, f, l, r, eaves, core, C.bronze);
+  if (a.near) {
+    const h = eaves + 2.41;
+    slab(a.out, f, l, r, h, h + .96, C.seal, .027);
+    seam(a, f, 0, h, l, false);
+    seam(a, f, r, h, l, false);
+  }
 }
 
 // One short side of a core next to the ribbed wall. A single column
