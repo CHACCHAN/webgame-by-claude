@@ -523,15 +523,6 @@ export class Timetable {
       const a = fore[c];
       let lead = false, who = a;
       if (a >= 0) (lead = true), (u = Math.min(u, safe(s[a] - len[a] - sc - stand, vc, v[a], BRAKE)));
-      else {
-        // The leader's nose has passed the joint but the back of a bus
-        // can still stand in this lane, even when its end is beyond H.
-        const q = this.gone[e];
-        if (q >= 0 && q !== c && el[q] >= 0) {
-          const tail = this.odo[q] - this.goneOdo[e] - len[q];
-          if (tail < length[e]) (who = q), (u = Math.min(u, safe(tail - sc - stand, vc, v[q], BRAKE)));
-        }
-      }
       if (e < lanes) for (let g = guest[e]; g >= 0; g = guestNext[g]) if (g !== c && s[g] > sc && el[g] < lanes && web.runOf[el[g]] === web.runOf[e]) u = Math.min(u, safe(s[g] - len[g] - sc - stand, vc, v[g], BRAKE));
       // (it is itself still half in the lane it leaves: the one ahead there)
       if (guestOf[c] >= 0 && e < lanes && web.runOf[guestOf[c]] === web.runOf[e]) {
@@ -579,6 +570,15 @@ export class Timetable {
       }
       while (base < H) {
         const end = base + length[e];
+        // The nose of a bus can be beyond the braking horizon but its
+        // tail can still be here. Include a short joint before that tail.
+        if (!lead) {
+          const q = this.gone[e];
+          if (q >= 0 && q !== c && el[q] >= 0) {
+            const tail = this.odo[q] - this.goneOdo[e] - len[q];
+            if (tail < length[e]) (who = q), (u = Math.min(u, safe(base + tail - stand, vc, v[q], BRAKE)));
+          }
+        }
         // (a lane's stop line may lie well before its end)
         if ((e < lanes ? base + this.holds[e] : end) > H) break;
         if (e < lanes) {
