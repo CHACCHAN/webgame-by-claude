@@ -1,19 +1,25 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { buildNear } from '../city/build';
 import { geometryOf } from '../city/CityStream';
-import { decodeRoads, decodeSheet, KIND, type Building, type CityIndex } from '../city/format';
+import { decodeRoads, decodeSheet, KIND, type Building, type CityIndex, type Sheet } from '../city/format';
 import { Heights } from '../city/ground';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { Solids } from '../city/mesh';
 import * as lots from '../city/nichomeLot';
 import { decodeParks, withParks } from '../city/parks';
+import { Places } from '../city/people/places';
+import { Cast } from '../city/people/schedule';
 import { Plane } from '../city/shops';
 import { lifeOf } from '../city/towns';
+import { LevelCrossings, levelCrossings } from '../city/traffic/crossings';
+import { railways } from '../city/traffic/rails';
+import { RELEASED } from '../release';
 
-const population = (JSON.parse(readFileSync('public/city/shinjuku/index.json', 'utf8')) as CityIndex).towns.map((t) => lifeOf(t.name));
+const index: CityIndex = JSON.parse(readFileSync('public/city/shinjuku/index.json', 'utf8'));
+const population = index.towns.map((t) => lifeOf(t.name));
 
 const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
 const sh = decodeSheet(read('-1_2')), roads = decodeRoads(read('roads')), parks = decodeParks(read('parks'));
@@ -30,18 +36,19 @@ function model(b: Building, near: boolean, plain: boolean, match = true) {
 function inspect(b: Building, side: number, near: boolean, run: (f: Plane, top: (u: number, d: number) => number,
   depth: (u: number, y: number) => number) => void) {
   const own = model(b, near, false);
-  const g = geometryOf(own.solids.buffers(), new THREE.Vector3()), m = new THREE.MeshBasicMaterial();
-  const mesh = new THREE.Mesh(g, m);
+  const m = new THREE.MeshBasicMaterial();
+  const meshes = [own.solids, own.walls].map((part) => new THREE.Mesh(geometryOf(part.buffers(), new THREE.Vector3()), m));
   const [x, z, a, t] = [...b.ring, ...b.ring].slice(side * 2, side * 2 + 4).map((v) => v / 100);
   const f = new Plane(x, z, a, t, b.base / 10, Math.hypot(a - x, t - z));
   const from = (u: number, y: number, d: number) => new THREE.Vector3(...f.p(u, y, d));
   const hit = (origin: THREE.Vector3, direction: THREE.Vector3) =>
-    new THREE.Raycaster(origin, direction).intersectObject(mesh)[0]?.distance ?? Infinity;
+    new THREE.Raycaster(origin, direction).intersectObjects(meshes)[0]?.distance ?? Infinity;
   try {
     run(f, (u, d) => 40 - hit(from(u, 40, d), new THREE.Vector3(0, -1, 0)),
       (u, y) => 2 - hit(from(u, y, 2), new THREE.Vector3(-f.nx, 0, -f.nz)));
   } finally {
-    g.dispose(), m.dispose();
+    for (const mesh of meshes) mesh.geometry.dispose();
+    m.dispose();
   }
 }
 
@@ -97,6 +104,28 @@ describe('新宿二丁目, two cafes and the office beyond them', () => {
     }
   }, 15000);
 
+  it('changes only the final approaches in both walking regions, preserving door order, rates and stopping points', () => {
+    const sheets = new Map<string, Sheet | null>();
+    const sheet = (i: number, j: number) => {
+      const name = i + '_' + j;
+      if (!sheets.has(name)) sheets.set(name, existsSync('public/city/shinjuku/' + name + '.bin') ? decodeSheet(read(name)) : null);
+      return sheets.get(name)!;
+    };
+    const region = (j: number) => new Cast(roads, new Places(index, roads), sheet,
+      RELEASED.cityline ? new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines))) : null).region(-1, j)!;
+    for (const j of [1, 2]) {
+      const next = region(j), skip = vi.spyOn(lots, 'nichome').mockReturnValue(undefined);
+      try {
+        const old = region(j);
+        expect(next.doors.filter((door) => door.threshold)).toHaveLength(j === 1 ? 5 : 8);
+        expect(next.doors.map(({ threshold: _, ...door }) => door)).toStrictEqual(old.doors);
+        expect(next.stands).toStrictEqual(old.stands);
+      } finally {
+        skip.mockRestore();
+      }
+    }
+  }, 20000);
+
   it('provides the two cafes with their own window divisions, canopy heights and roof profile', () => {
     for (const near of [true, false]) {
       inspect(c, 1, near, (f, top, depth) => {
@@ -104,6 +133,10 @@ describe('新宿二丁目, two cafes and the office beyond them', () => {
         expect(top(6.71, -3.48)).toBeCloseTo(13.9, 3);
         if (!near) return;
         expect(top(2.86, .36)).toBeGreaterThan(3.75);
+        expect(depth(3.48, 1.33)).toBeCloseTo(-.118, 3);
+        expect(depth(3.97, 1.33)).toBeCloseTo(-.145, 3);
+        expect(depth(5.7, 1.33)).toBeCloseTo(-.117, 3);
+        expect(depth(5.38, 19.64)).toBeCloseTo(-.322, 3);
         for (let i = 1; i < 6; i++) {
           const u = .96 + (f.L - 1.92) * i / 6;
           expect(depth(u, 12.15)).toBeCloseTo(-.063, 3);
@@ -134,6 +167,14 @@ describe('新宿二丁目, two cafes and the office beyond them', () => {
         expect(depth(u + .43, y)).toBeCloseTo(-.176, 3);
         expect(depth(u, y)).toBeCloseTo(-.12, 3);
         expect(depth(u - 1.13, y)).toBeCloseTo(0, 3);
+      }
+    });
+    inspect(o, 7, true, (_, __, depth) => {
+      for (let i = 0; i < 4; i++) for (let j = 0; j < 7; j++) {
+        const u = 10.19 + 3.51 * i, y = 9.58 + 3.29 * j;
+        expect(depth(u, y)).toBeCloseTo(-.176, 3);
+        expect(depth(u, y + .402)).toBeCloseTo(-.099, 3);
+        expect(depth(u + .6, y + .682)).toBeCloseTo(-.176, 3);
       }
     });
   });

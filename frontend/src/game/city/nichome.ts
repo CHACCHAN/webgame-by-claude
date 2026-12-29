@@ -1,8 +1,9 @@
 // From Shinjuku-dori into Gyoen-dori. Visible street corners and
 // dimensions from the photographs, reconstructed backs and interior.
 // See tools/city/nichome-fit.ts and docs/realism/nichome.
+import { FRONT, HAS } from './fronts';
 import { frontRoom, PANE } from './glazing';
-import type { HouseOut } from './houses';
+import { pack565, type HouseOut } from './houses';
 import { ears, paint, STUFF, type Paint, type Solids } from './mesh';
 import { NICHOME, type Nichome } from './nichomeLot';
 import { bar, disc } from './shapes';
@@ -11,13 +12,14 @@ import { HALL, SHOP, type Region } from './signs';
 import { raisedLabel } from './yasukuni';
 
 const stone = paint('#b3b2ad', STUFF.stone), grey = paint('#928f88', STUFF.stone);
+const ashlar = paint('#abaeae', STUFF.tile), porcelain = paint('#bfbfbb', STUFF.tile);
 const cream = paint('#d2ba95', STUFF.plaster), buff = paint('#b39979', STUFF.plaster);
 const chalk = paint('#d5d2c9', STUFF.paint), silver = paint('#a4a9aa', STUFF.metal);
 const black = paint('#24252a', STUFF.metal), slate = paint('#49494f', STUFF.tile);
 const teak = paint('#75513a', STUFF.wood), bronze = paint('#645748', STUFF.metal);
 const dark = paint('#272d34', STUFF.glass), ocean = paint('#334854', STUFF.glass);
-const sky = paint('#4c606a', STUFF.glass), blind = paint('#919695', STUFF.glass);
-const green = paint('#254d4d', STUFF.paint), blue = paint('#33528b', STUFF.paint);
+const blind = paint('#6c787e', STUFF.glass);
+const green = paint('#254d4d', STUFF.paint), blue = paint('#234d94', STUFF.board);
 const rubber = paint('#676765', STUFF.membrane), zinc = paint('#959a9c', STUFF.galv);
 const warm = paint('#d5a26b', STUFF.board), amber = paint('#ab703a', STUFF.board);
 const ivory = paint('#b7a78a', STUFF.board), milk = paint('#bcbfc3', STUFF.board);
@@ -78,11 +80,12 @@ function panes(o: HouseOut, f: Plane, a: number, b: number, lo: number, hi: numb
 
 // Slim stems and sloped shades behind the transom of the cafe.
 function pendants(o: HouseOut, f: Plane, xs: number[], hi: number, d: number) {
+  const r = Math.min(.12, -d - .01);
   for (const x of xs) {
     const y = f.zero + hi;
     o.low.tube(f.x(x, d), f.z(x, d), y - .46, y, .009, .009, 4, bronze);
-    lights(o).tube(f.x(x, d), f.z(x, d), y - .65, y - .46, .118, .056, 8, warm);
-    o.low.tube(f.x(x, d), f.z(x, d), y - .672, y - .65, .12, .12, 8, bronze, false);
+    lights(o).tube(f.x(x, d), f.z(x, d), y - .65, y - .46, r - .002, .47 * r, 8, warm);
+    o.low.tube(f.x(x, d), f.z(x, d), y - .672, y - .65, r, r, 8, bronze, false);
   }
 }
 
@@ -113,8 +116,26 @@ function crown(s: Solids, points: number[], height: number) {
 function hoarding(o: HouseOut, f: Plane, near: boolean) {
   const s = o.solids, lo = 16.12, hi = 20.92, d = -.37;
   f.box(s, .96, 8.76, lo, hi, d - .17, d, zinc, 63);
-  face(s, f, 1.01, 8.71, lo + .05, hi - .05, blue, d + .018);
-  f.board(o.walls, 'N', 64, 1.29, 8.43, lo + .33, hi - .33, d + .032, .34);
+  // A blue field with a white header, a timetable and light lettering.
+  // Keep the two fictional tenants in the aspect of their printed cells.
+  const lit = lights(o);
+  face(lit, f, 1.01, 8.71, lo + .05, hi - .05, blue, d + .018);
+  f.board(o.walls, 'F', 35, 3.04, 8.23, 19.15, 20.44, d + .048, .35);
+  face(lit, f, 1.44, 2.69, 19.63, 19.96, milk, d + .043);
+  for (const y of [19.17, 19.96]) face(lit, f, 1.90, 2.23, y, y + .46, milk, d + .043);
+  face(lit, f, 1.44, 4.26, 16.86, 18.64, milk, d + .043);
+  face(lit, f, 1.01, 8.71, 16.17, 16.49, milk, d + .043);
+  if (near) {
+    raisedLabel(o, f, '24h', 6.38, 2.94, 17.78, 1.35, d + .028, milk, .23, .91);
+    for (const y of [17.32, 17.84, 18.34]) face(lit, f, 1.58, 4.12, y, y + .05, blue, d + .067);
+    for (let i = 0; i < 6; i++) {
+      const x = 1.68 + i * .435;
+      for (const y of [17, 17.51, 18.04]) {
+        if (i === 5 && y < 17.5) continue;
+        face(lit, f, x, x + .155, y, y + .15, i < 5 ? blue : amber, d + .067);
+      }
+    }
+  }
   for (const x of [1.29, 3.02, 4.85, 6.69, 8.34]) {
     f.box(s, x - .075, x + .075, 13.9, hi - .11, d - .31, d - .17, zinc, 27);
     if (x > 1.5) {
@@ -152,7 +173,18 @@ function chamfer(o: HouseOut, sides: Plane[], near: boolean) {
       if (!front) for (const x of [4.55, 5.736, 6.952]) {
         f.box(s, x - .023, x + .023, sill, head, -.102, -.047, bronze, 11);
       }
-      pendants(o, f, front ? [2.34, 3.89, 6.68] : [1, 4.03, 5.35, 6.8], head, -.049);
+      pendants(o, f, front ? [2.34, 3.89, 6.68] : [1, 4.03, 5.35, 6.8], head, -.074);
+      if (front) {
+        // The menu is attached to the fixed lights either side of
+        // the door. Keep the door, headroom and the pavement clear.
+        f.board(o.walls, 'Q', 10, 3.31, 3.9, 1.083, 1.917, -.118, .16);
+        f.board(o.walls, 'Q', 18, 6.37, 6.91, .814, 1.58, -.118, .1);
+        f.board(o.walls, 'Y', 3, 5.6, 5.824, 1.237, 1.461, -.117, .26);
+        for (const x of [2.716, 6.21]) f.box(s, x - .021, x + .021, sill, head, -.135, -.078, bronze, 11);
+      }
+      for (const [x, u] of [[a + .05, entry.u - entry.width / 2 - .04], [entry.u + entry.width / 2 + .04, b - .05]]) {
+        f.box(s, x, u, .663, .768, -.127, -.047, teak, 56);
+      }
       awning(o, f, a - .07, b + .07, front ? 3.75 : 3.21, front ? .83 : .67, green);
       for (const x of [a - .217, b + .217]) {
         f.box(s, x - .096, x + .096, 2.59, 2.65, -.024, .141, bronze);
@@ -165,7 +197,7 @@ function chamfer(o: HouseOut, sides: Plane[], near: boolean) {
       face(s, f, 0, w, y, lo, cream);
       face(s, f, 0, l, lo, hi, cream);
       face(s, f, r, w, lo, hi, cream);
-      panes(o, f, l, r, lo, hi, j === 2 ? -.12 : -.31, front ? 6 : 8, near, j === 2 ? blind : dark, j !== 2);
+      panes(o, f, l, r, lo, hi, j === 2 ? -.12 : -.31, front ? 6 : 8, near, ocean, j !== 2);
       if (near && !j) {
         const pairs = front ? 3 : 4;
         pendants(o, f, Array.from({ length: pairs }, (_, k) => l + (k + .5) * (r - l) / pairs), hi, -.16);
@@ -179,8 +211,12 @@ function chamfer(o: HouseOut, sides: Plane[], near: boolean) {
     face(s, f, 0, w, y, 13.9, chalk);
     f.box(s, 0, w, 13.9, 14.45, -.16, 0, chalk, 27);
     if (front) {
-      sign(o, f, 'H', 8, 1.72, 6.96, 4.104, 4.872, .176, .9);
-      sign(o, f, 'N', 117, .42, w - .42, 13.343, 14.409, .14, .36, silver);
+      f.box(s, 1.72, 6.96, 4.104, 4.872, .01, .176, black);
+      f.board(o.walls, 'H', 8, 2.809, 5.871, 4.139, 4.837, .188, .91);
+      for (const u of [1.835, 5.956]) face(lights(o), f, u, u + .889, 4.383, 4.593, warm, .193);
+      f.box(s, .42, w - .42, 13.343, 14.409, 0, .14, chalk);
+      f.board(o.walls, 'N', 117, .49, 2.72, 13.397, 14.365, .158, .3);
+      f.board(o.walls, 'F', 32, 2.759, w - .49, 13.397, 14.365, .158, .31);
       hoarding(o, f, near);
       if (near) for (const u of [1.271, 7.143]) {
         bar(o.low, f.p(u, 4.41, 0), f.p(u, 4.609, .467), .022, .025, 6, silver);
@@ -193,6 +229,21 @@ function chamfer(o: HouseOut, sides: Plane[], near: boolean) {
     }
   }
   for (const f of sides.slice(2)) face(s, f, 0, f.L, -1.2, 13.9, buff);
+}
+
+// A cup and three strokes of steam on the two round enamel signs.
+function coffeeMark(o: HouseOut, f: Plane, x: number) {
+  const y = 5.74, s = lights(o), d = .107;
+  const point = (u: number, h: number) => f.p(x + u, y + h, d);
+  s.quad(point(-.11, -.132), point(.069, -.132), point(.128, .049), point(-.166, .049), warm);
+  face(s, f, x - .163, x + .131, y - .187, y - .161, warm, d);
+  for (const [u, a, v, b] of [[.127, .04, .208, .029], [.208, .029, .189, -.049], [.189, -.049, .103, -.083]]) {
+    bar(s, point(u, a), point(v, b), .012, .012, 5, warm);
+  }
+  for (const u of [-.1, -.017, .066]) {
+    bar(s, point(u, .085), point(u + .022, .145), .009, .012, 4, ivory);
+    bar(s, point(u + .022, .145), point(u, .198), .012, .007, 4, ivory);
+  }
 }
 
 function narrow(o: HouseOut, sides: Plane[], near: boolean) {
@@ -217,6 +268,21 @@ function narrow(o: HouseOut, sides: Plane[], near: boolean) {
   face(s, f, 0, f.L, 9.075, 9.8, slate);
   if (!near) return;
   awning(o, f, a - .08, b + .062, 3.08, .55, black);
+  // Slim downlights over the fixed glass, painted menu, opening
+  // hours and a notice. Nothing stands out on the pedestrian strip.
+  for (const x of [.499, 1.57, 2.687]) {
+    f.box(o.low, x - .077, x + .077, 2.988, 3.07, .306, .425, slate);
+    f.box(lights(o), x - .058, x + .058, 2.972, 2.99, .326, .405, ivory, 43);
+  }
+  for (const x of [.503, 1.58, 2.651]) for (const t of [-.044, 0, .044]) {
+    face(o.low, f, x + t - .009, x + t + .009, 2.944, 3.068, silver, .556);
+  }
+  f.board(o.walls, 'Q', 10, 2.466, 2.968, .721, 1.43, -.279, .19);
+  f.board(o.walls, 'Y', 3, 2.492, 2.75, 1.747, 2.005, -.279, .11);
+  f.board(o.walls, 'Y', 7, 2.767, 2.979, 1.78, 1.992, -.279, .095);
+  f.board(o.walls, 'Q', 13, .349, .675, 1.156, 1.617, -.279, .17);
+  for (const [l, r] of [[a + .047, .7], [2.44, b - .043]]) f.box(s, l, r, 2.41, 2.495, -.291, -.224, black, 56);
+  f.box(s, a + .041, b - .041, 5.847, 5.926, -.282, -.201, black, 56);
   pendants(o, f, [.68, 1.68, 2.69], 6.26, -.147);
   for (let i = 0; i < 16; i++) {
     const h = .37 + i * .395;
@@ -228,16 +294,22 @@ function narrow(o: HouseOut, sides: Plane[], near: boolean) {
     for (const [d, r, c] of [[.066, .49, silver], [.077, .46, black], [.088, .372, amber], [.098, .317, dark]] as const) {
       disc(s, plane.x(x, d), f.zero + 5.74, plane.z(x, d), plane.nx, plane.nz, r, 18, c);
     }
-    raisedLabel(o, plane, 'M', x, .403, 5.74, .383, .101, warm, .09);
+    coffeeMark(o, plane, x);
   }
 }
 
 // A punched office window. The front bays have a central metal stile,
 // the windows facing the park have a narrower light above the transom.
+// Draw just the glass in the city's upper-storey system, so the panes
+// behind those frames reflect the street and show blinds and desks.
 function officeWindow(o: HouseOut, f: Plane, u: number, y: number, w: number, h: number, d: number,
-  side: boolean, near: boolean, glass: Paint, light = false) {
+  side: boolean, near: boolean, seed: number) {
   const a = u - w / 2, b = u + w / 2, lo = y - h / 2, hi = y + h / 2, s = o.solids;
-  face(light ? lights(o) : s, f, a, b, lo, hi, glass, near ? d : 0);
+  const depth = near ? d : 0, ground = 3.4;
+  o.walls.add(f.x(b, depth), f.z(b, depth), f.x(a, depth), f.z(a, depth),
+    f.zero + lo, f.zero + hi, f.zero + hi, f.zero + lo - .72 - ground, 0, w,
+    { front: FRONT.curtain, seed, bays: 1, storeys: 2, ground, storey: 3.29,
+      has: HAS.lively, colour: pack565('#365363'), age: 1 });
   if (!near) return;
   reveal(s, f, a, b, lo, hi, d, grey);
   if (side) {
@@ -248,15 +320,10 @@ function officeWindow(o: HouseOut, f: Plane, u: number, y: number, w: number, h:
     f.box(s, u - .031, u + .031, lo, hi, d, d + .056, black, 11);
   }
   f.box(s, a - .03, b + .03, lo - .048, lo + .008, d + .01, .037, silver, 59);
-  if (light) for (let i = 1; i <= 4; i++) {
-    const v = hi - i * .112;
-    face(o.low, f, a + .025, b - .025, v, v + .021, grey, d + .018);
-  }
 }
 
-const litPane = paint('#76644a', STUFF.board), coolPane = paint('#5c6873', STUFF.board);
 function facade(o: HouseOut, f: Plane, near: boolean, side: boolean) {
-  const s = o.solids, material = side ? grey : stone, sill = 9.58, step = 3.29;
+  const s = o.solids, material = side ? ashlar : porcelain, sill = 9.58, step = 3.29;
   let y = 8.1;
   for (let j = 0; j < 7; j++) {
     const centre = sill + j * step, lo = centre - 1.032, hi = centre + 1.032;
@@ -276,9 +343,7 @@ function facade(o: HouseOut, f: Plane, near: boolean, side: boolean) {
           face(o.low, f, u - w / 2, u + w / 2, v, v + .051, silver, .026);
         }
       } else {
-        const seed = (j * 7 + i * 3 + (side ? 5 : 0)) % 13;
-        const glass = seed === 0 ? litPane : seed === 1 ? coolPane : seed > 8 ? sky : ocean;
-        officeWindow(o, f, u, centre, w, hi - lo, -.176, side, near, glass, seed < 2);
+        officeWindow(o, f, u, centre, w, hi - lo, -.176, side, near, 186 + j * 31 + i + (side ? 9 : 0));
       }
       edge = u + w / 2;
     }
@@ -416,7 +481,7 @@ function office(o: HouseOut, sides: Plane[], near: boolean) {
   officeEntrance(o, f, near);
   pediment(o, f, near);
   facade(o, f, near, false);
-  face(s, side, 0, side.L, -1.2, 8.1, grey);
+  face(s, side, 0, side.L, -1.2, 8.1, ashlar);
   facade(o, side, near, true);
   for (const p of sides.slice(1, 6)) face(s, p, 0, p.L, -1.2, 31.75, grey);
   const back = sides[6];

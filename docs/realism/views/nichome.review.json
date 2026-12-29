@@ -27,8 +27,8 @@
     "above": ["角の折れと隣り合う三棟を見下ろす"]
   },
   "sheets": {
-    "nichome": ["dawn-atTwo","dawn-start","dawn-curve","night-curve"],
-    "nichome-front": ["dawn-front","dawn-streetLevel","dawn-office","night-front"],
+    "nichome": ["dawn-entry","dawn-start","dawn-curve","night-curve"],
+    "nichome-front": ["dawn-front","dawn-streetLevel","dawn-roof","night-front"],
     "nichome-detail": ["dawn-coffee","night-narrow","dawn-entrance","night-coffee"]
   }
 }
