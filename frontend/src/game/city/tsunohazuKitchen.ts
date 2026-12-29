@@ -24,11 +24,11 @@ export function bendServices(out: HouseOut) {
   pipe(s,[p(1.621,3.11,0.234),p(1.775,3.11,0.234),p(1.822,3.18,0.135),
     p(1.822,3.8,0.135),p(1.675,3.92,0.104),p(1.675,3.92,-0.018)],0.031,7,BONE);
   pipe(s,[p(1.621,3.015,0.212),p(1.725,3.015,0.212),p(1.725,2.625,0.115),
-    p(0.448,2.59,0.075),p(0.258,2.59,0.052)],0.018,6,DRAIN);
+    p(0.448,2.59,0.075),p(0.182,2.59,0.063)],0.018,6,DRAIN);
   // The hood over the counter and the weathered service trunk below
   // the roof. Clear both the hanging lanterns and the blade sign.
   f.box(s,0.52,3.64,2.434,2.493,-0.01,0.419,CAP,59);
-  f.box(s,0.48,3.68,2.384,2.496,0.41,0.449,DARK,59);
+  f.box(s,0.48,3.68,2.384,2.51,0.41,0.449,DARK,59);
   f.box(s,0.01,4.59,4.278,4.361,-0.022,0.192,DRAIN,59);
   f.box(s,0.016,4.56,4.232,4.305,0.176,0.205,CAP,59);
   for (const x of [0.181,3.548]) {
@@ -45,7 +45,7 @@ export function bendServices(out: HouseOut) {
   }
   for (const x of [2.02,2.665,3.308]) f.box(s,x,x+0.036,2.801,3.693,0.041,0.115,ANGLE);
   // Three service leads fall away from the west return before reaching
-  // the corner house. Attach the tails to insulators on both walls.
+  // the corner house. Anchor each lead in the masonry below the eaves.
   const wires=out.street?.wires;
   if (!wires) return;
   for (let i=0; i<3; i++) {

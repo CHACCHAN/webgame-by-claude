@@ -5,6 +5,7 @@ import { hash, paint, STUFF, type Paint, type Solids } from './mesh';
 import { bar, pipe } from './shapes';
 import type { Plane } from './shops';
 import { streetFace } from './yanagiSigns';
+import { feet } from './tsunohazuPlan';
 
 const STEEL=paint('#8b9698',STUFF.galv), DARK=paint('#3a3d3b',STUFF.metal);
 const HINGE=paint('#887969',STUFF.rust), HANDLE=paint('#b3b5aa',STUFF.metal);
@@ -65,9 +66,9 @@ function ladder(s: Solids,f: Plane,a: number,y: number,n: number) {
   const b=a+0.466, h=y+0.286*n;
   for (const u of [a,b]) {
     f.box(s,u-0.023,u+0.023,y-0.036,h+0.091,0.033,0.081,STEEL,63);
-    for (const v of [y+0.022,y+0.52*(h-y),h]) {
+    for (const v of [y+0.051,y+0.52*(h-y),h]) {
       f.box(s,u-0.04,u+0.04,v-0.059,v+0.059,-0.014,0.034,DARK);
-      f.box(s,u-0.026,u+0.026,v-0.033,v+0.033,0.028,0.086,HINGE);
+      f.box(s,u-0.033,u+0.033,v-0.033,v+0.033,0.032,0.087,HINGE);
     }
   }
   for (let i=0;i<n;i++) {
@@ -127,25 +128,39 @@ const lip = [
 
 export function platformEdge(out: HouseOut) {
   const s=out.low;
+  for (const {x,z,y} of feet) {
+    s.tube(x/100,z/100,36.056,y/100-0.274,0.339,0.329,10,RETAIN);
+    s.tube(x/100,z/100,y/100-0.417,y/100-0.35,0.351,0.351,10,SOOT);
+  }
+  // Shallow foundation skirt. Lowering the bank exposed the service
+  // building's foot above the newly paved return.
+  const base=[[96.97,20.39],[99.55,19.82],[100.86,25.80],[98.28,26.36]];
+  for (let i=0;i<base.length;i++) {
+    const [x,z]=base[i], [u,v]=base[(i+1)%base.length], f=streetFace(u,v,x,z);
+    f.box(s,-0.004,f.L+0.004,35.773,36.337,-0.03,0.032,RETAIN,27);
+    f.box(s,0.012,f.L-0.012,36.337,36.381,-0.022,0.046,STEEL,27);
+  }
   for (let j=1; j<lip.length; j++) {
     const [x,z,y]=lip[j-1], [u,v,h]=lip[j], f=streetFace(x,z,u,v);
-    const n=Math.max(1,Math.round(f.L/2.158));
+    const n=Math.max(1,Math.round(f.L/2.158)), top=j===1 ? 37.924 : j===2 ? 38.128 : 38.394;
     const b=(a: number)=>y+(h-y)*a/f.L;
-    f.box(s,0.01,f.L-0.01,36.094,37.645,-0.012,0.019,RETAIN,27);
-    f.box(s,0.012,f.L-0.012,37.643,37.733,-0.102,0.042,SOOT,59);
-    f.box(s,0.015,f.L-0.015,37.733,37.779,-0.028,0.025,SEA,59);
+    // The cast sections change direction at the covered movement joints.
+    if (j>1) s.tube(x,z,36.101,top-0.047,0.052,0.052,6,SOOT);
+    f.box(s,0.01,f.L-0.01,36.094,top-0.136,-0.079,0.019,RETAIN,31);
+    f.box(s,0.012,f.L-0.012,top-0.138,top-0.044,-0.102,0.042,SOOT,59);
+    f.box(s,0.015,f.L-0.015,top-0.044,top,-0.028,0.025,SEA,59);
     for (let i=0; i<n; i++) {
       const a=f.L*i/n, d=f.L*(i+1)/n;
       const centre=(a+d)*0.5;
       const ageing=hash(i,j,95);
-      if (j<=3) stain(s,f,centre-0.162,37.621,0.178+ageing*0.24,0.56+ageing*0.57,RETAIN,SOOT,0.026);
-      if (j<=3) stain(s,f,centre+0.202,37.621,0.114,0.376+ageing*0.58,RETAIN,SOOT,0.034);
-      f.box(s,a+0.012,a+0.031,b(a)-0.241,37.64,0.019,0.027,SOOT,8);
-      f.box(s,a+0.023,a+0.068,37.612,39.015,-0.114,0.025,SEA,63);
+      if (j<=3) stain(s,f,centre-0.162,top-0.158,0.178+ageing*0.24,0.56+ageing*0.57,RETAIN,SOOT,0.026);
+      if (j<=3) stain(s,f,centre+0.202,top-0.158,0.114,0.376+ageing*0.58,RETAIN,SOOT,0.034);
+      f.box(s,a+0.012,a+0.031,b(a)-0.241,top-0.159,0.019,0.027,SOOT,8);
+      f.box(s,a+0.023,a+0.068,top-0.167,39.015,-0.114,0.025,SEA,63);
       f.box(s,a+0.017,d+0.005,38.964,39.012,-0.116,-0.052,SEA,63);
       for (const r of [0.22,0.72]) {
         const w=a+r*(d-a);
-        f.box(s,w-0.021,w+0.021,37.401,37.445,0.019,0.037,DARK,59);
+        f.box(s,w-0.021,w+0.021,top-0.378,top-0.334,0.019,0.037,DARK,59);
       }
       // Part of the slatted return and the diagonal wire catch fence.
       if (j>3) continue;

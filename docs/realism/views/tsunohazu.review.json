@@ -79,6 +79,10 @@
     ],
     "above": [
       "線路と駅の間を上から"
+    ],
+    "steel": [
+      "擁壁の折れと金網の高さ",
+      "guard-2025"
     ]
   },
   "sheets": {
@@ -88,7 +92,7 @@
       "dawn-utility",
       "dawn-shed",
       "night-curb",
-      "dawn-fence"
+      "dawn-steel"
     ]
   }
 }

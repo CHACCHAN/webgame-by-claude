@@ -1,13 +1,21 @@
 // The green strip ends beside the three service sheds. Use their
 // positions and the two lips of the railway cut as survey anchors.
 // A shifted wall, platform or building leaves the original plan intact.
-import { KIND, USE, type Tile } from './format';
+import { KIND, PART, USE, type Tile } from './format';
 import type { GroundMesh, Mesh2 } from './ground';
 
 const sheds = [
   [37,360,49,1,1,[9697,2039,9955,1982,10086,2580,9828,2636]],
   [36,362,77,1,2,[9836,3172,10224,3095,10336,3659,9948,3736]],
   [8,363,38,1,1,[10277,4585,10162,4418,10111,4138,10382,4088,10468,4550]],
+] as const;
+
+// The square shoes of the steel masts stop above the lower pavement.
+// Each plinth belongs to the existing 0.36 m post, including the one
+// right at the bend. Do not add one after a new railway survey.
+export const feet = [
+  { x:10751, z:7670, y:3709, angle:67, height:81 },
+  { x:10393, z:4096, y:3724, angle:71, height:79 },
 ] as const;
 
 function same(a: number[] | undefined,b?: readonly number[]) {
@@ -20,6 +28,8 @@ export function matchesRailway(north: Tile, south: Tile) {
     if (!b || b.base !== base || b.height !== height || b.build !== build || b.storeys !== storeys ||
         b.town !== 47 || b.use !== USE.transport || b.roofs.length || !same(b.ring,ring)) return false;
   }
+  if (!feet.every(({x,z,y,angle,height})=>south.parts.some(part=>part.t===PART.mast &&
+      same(part.pts,[x,z,y]) && same(part.p,[angle,height,1])))) return false;
   const lips: [Tile,number,number,number[],number[]?][] = [
     [north,KIND.ballast,KIND.green,[9095,9905,9105,9980],[3745,3745,3745,3745]],
     [north,KIND.ballast,KIND.green,[9105,9980,9625,12800]],
@@ -78,7 +88,7 @@ export function levelApron(m: Mesh2) {
   const cut = new Map<number,number>();
   for (let i=0; i<m.x.length; i++) {
     const x=m.x[i], z=m.z[i];
-    if (z<812 || z>5179 || x<9470+0.184*Math.max(0,z-1520) || x>10600) continue;
+    if (z<812 || z>=5179 || x<9470+0.184*Math.max(0,z-1520) || x>10600) continue;
     const j=profile.findIndex(([v],j)=>j>0 && z<=v);
     const [a,h]=profile[j-1], [b,k]=profile[j];
     cut.set(i,Math.round(h+(k-h)*(z-a)/(b-a))-m.y[i]);

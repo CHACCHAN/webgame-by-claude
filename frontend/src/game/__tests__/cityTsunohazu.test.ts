@@ -12,6 +12,7 @@ import { Solids, STUFF } from '../city/mesh';
 import { Ground, Streets } from '../city/people/ground';
 import { Ways } from '../city/people/ways';
 import { withStations } from '../city/stations';
+import { AT, PUT } from '../city/things/kinds';
 import { levelApron, matchesRailway, paveVerge } from '../city/tsunohazuPlan';
 import { bankFittings, platformEdge } from '../city/tsunohazuWall';
 import { yanagiAt } from '../city/yanagiPlan';
@@ -52,6 +53,7 @@ describe('the railway edge between 柳通り and 角筈ガード',()=>{
       }
     };
     for (const id of [8,36,37]) verify(b.buildings[id].ring);
+    for (const id of [17,19]) { verify(b.parts[id].pts); verify(b.parts[id].p); }
     for (const [tile,ids] of [[a,[120,121,122,123]],[b,[1,31,42,43,44,74,75,76,79,98]]] as const) {
       for (const id of ids) {
         const r=tile.borders[id];
@@ -123,6 +125,16 @@ describe('the railway edge between 柳通り and 角筈ガード',()=>{
       const a=buildNear(before,k,()=>0.3)!, b=buildNear(after,k,()=>0.3)!;
       for (const name of ['stops','gates','kinds','posts','lamps'] as const)
         expect(same(a[name],b[name]),name).toBe(true);
+      // The two planters on the apron may tilt with it. None of the
+      // objects the player can move should slide sideways or disappear.
+      const old=a.loose!, next=b.loose!;
+      expect(old.length).toBeGreaterThan(0);
+      expect(next.length).toBe(old.length);
+      for (let i=0;i<old.length;i++) if (old[i]!==next[i]) {
+        expect(k).toBe(8);
+        expect([AT.y,AT.pitch,AT.roll]).toContain(i%PUT);
+        expect(Math.abs(old[i]-next[i])).toBeLessThan(0.08);
+      }
       for (let i=0;i<a.raise.length;i++) {
         if (a.raise[i]===b.raise[i]) continue;
         expect(k).toBe(8);
