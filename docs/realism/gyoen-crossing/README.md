@@ -61,7 +61,7 @@ bun tools/city/drive.ts hayate,r34 --parks --kmh=35 --via=11330,11322,11321,1132
 
 ## 実機での比較
 
-[交差点の正面と入口の前後比較](../../visuals/city/gyoen-crossing.jpg)、[西側と上空からの比較](../../visuals/city/gyoen-crossing-side.jpg)は改修前後ともゲーム内の画像。[写真と同じ縦画角で見た交差点](../../visuals/city/gyoen-crossing-front.jpg)では元写真の天地を16対9に切った場合の丸屋根の頂部は縦204.4 px相当。実機で横296 px付近の頂部はWebGPUとWebGL 2でともに縦204 px。[シャッターに寄った視点](../../visuals/city/gyoen-crossing-shutter.jpg)でも小屋とシャッターの間に余裕がある。
+[交差点の正面と入口の前後比較](../../visuals/city/gyoen-crossing.jpg)、[西側と上空からの比較](../../visuals/city/gyoen-crossing-side.jpg)は改修前後ともゲーム内の画像。[写真と同じ横画角で見た交差点](../../visuals/city/gyoen-crossing-front.jpg)では元写真の天地を16対9に切った場合の丸屋根の頂部は縦204.4 px相当。実機で横296 px付近の頂部はWebGPUとWebGL 2でともに縦204 px。[シャッターに寄った視点](../../visuals/city/gyoen-crossing-shutter.jpg)でも小屋とシャッターの間に余裕がある。
 
 `frontend` で、APIから切り離した本番ビルドのプレビューを使う。WebGL 2の照合では同じ指定に `QUERY=?webgl=1 ONLY=front,square,shutter,notice,roof,westWall` を追加した。
 
