@@ -31,6 +31,18 @@ function geometry(near: boolean) {
       assert.ok(Math.hypot(u - q[j], v - q[j + 1], w - q[j + 2]) < 0.0001, kind + ' assembly');
       vertices.push([u - x, v - base, w - z]);
     }
+    // Each normal is packed at 1/127. The second triangle of a bent
+    // panel shares its first triangle's normal, including at the crown.
+    const normal = block.attributes.normal.array;
+    for (let j = 0; j < block.index.length; j += 3) {
+      const v = block.index[j], a = vertices[v], c = vertices[block.index[j + 1]], d = vertices[block.index[j + 2]];
+      const ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2];
+      const vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const area2 = Math.hypot(nx, ny, nz);
+      const dot = nx * normal[4 * v] + ny * normal[4 * v + 1] + nz * normal[4 * v + 2];
+      assert.ok(area2 > 0.001 && dot > 0.98 * 127 * area2, kind + ' winding at ' + j / 3);
+    }
     return vertices;
   }
   const walls = out.walls.buffers(), solids = out.solids.buffers();
