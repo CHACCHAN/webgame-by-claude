@@ -16,10 +16,10 @@ interface Lot {
 
 function entrances(o: HouseOut, f: Plane) {
   const s = o.solids, hue = paint('#504f4a', STUFF.metal);
-  const doors = (x: number, width: number, high: number) => {
+  const doors = (x: number, width: number, high: number, open: number) => {
     const a = x - width / 2, b = x + width / 2;
-    room(o, f, a, b, .034, high, .078, HALL.entry, 1.02, width * .77);
-    for (const u of [a, a + .42, x, b - .42, b]) {
+    room(o, f, a, b, .034, high, .078, SHOP.lobby, .783, open);
+    for (const u of [a, x - open / 2, x, x + open / 2, b]) {
       f.box(s, u - .031, u + .031, -.06, high, .039, .134, steel, 43);
     }
     f.box(s, a, b, 2.49, 2.63, .036, .166, alloy, 59);
@@ -27,7 +27,14 @@ function entrances(o: HouseOut, f: Plane) {
       f.box(s, x + dx - .021, x + dx + .021, .814, 1.625, .115, .171, alloy);
     }
     f.box(s, a, b, -.81, .043, -.13, .137, zinc);
-    flat(lit(o), f, a + .26, b - .26, high - .087, high - .017, .188, white);
+    // Recess the white strip in the soffit. Its visible side faces down,
+    // separated from the underside of the metal cornice.
+    const y = high - .14;
+    lit(o).quad(f.p(a + .23, y, .168), f.p(b - .23, y, .168),
+      f.p(b - .23, y, .389), f.p(a + .23, y, .389), white);
+    for (const u of [x - open * .28, x + open * .28]) {
+      flat(lit(o), f, u - .078, u + .078, 1.492, 1.589, .105, dim);
+    }
   };
   const reveal = (a: number, b: number, lo: number, hi: number, d: number) => {
     // The pale surrounds end at the actual skin. Only the deep
@@ -41,11 +48,12 @@ function entrances(o: HouseOut, f: Plane) {
   // mullions and the handles out of the walking line.
   const cases = (a: number, b: number, lo: number, hi: number, count: number, type: number, power: number) => {
     const width = (b - a) / count;
+    const foot = lo < 1;
     for (let i = 0; i < count; i++) {
       const x = a + width * i;
-      room(o, f, x, x + width, lo, hi, .071, type, power * (i % 2 ? .81 : 1));
-      flat(s, f, x + width / 2 - .019, x + width / 2 + .019, lo, hi, .129, zinc);
-      if (i) f.box(s, x - .051, x + .051, lo, hi, .039, .183, hue);
+      room(o, f, x, x + width, lo, hi, foot ? .034 : .071, type, power * (i % 2 ? .81 : 1));
+      flat(s, f, x + width / 2 - .019, x + width / 2 + .019, lo, hi, foot ? .052 : .129, zinc);
+      if (i) f.box(s, x - .051, x + .051, lo, hi, .022, foot ? .078 : .183, hue);
     }
   };
   // Service recess at the corner with the bank.
@@ -58,18 +66,20 @@ function entrances(o: HouseOut, f: Plane) {
   flat(s, f, 4.42, 39.78, -1.2, 9.77, .015, charcoal);
   reveal(4.42, 39.78, -1.15, 9.77, .399);
   cases(4.42, 39.78, 6.61, 9.69, 11, SHOP.clothes, .543);
-  cases(4.42, 12.82, .35, 4.52, 2, SHOP.clothes, .888);
-  doors(15.14, 4.5, 4.52);
-  cases(17.53, 23.82, .35, 4.52, 2, SHOP.clothes, .912);
-  cases(23.92, 27.22, .213, 6.58, 1, HALL.stair, .783);
-  doors(29.78, 4.5, 4.52);
-  cases(32.17, 39.78, .35, 4.52, 2, SHOP.lobby, .769);
-  for (const x of [12.843, 17.486, 23.845, 27.377, 32.098]) f.box(s, x - .083, x + .083, -.35, 4.512, .031, .239, stone);
+  // In front of the store the house props have their own reserved
+  // slots. Open into the free spans, measured on all four tiles.
+  cases(4.42, 10.99, .35, 4.52, 2, SHOP.clothes, .888);
+  doors(13.31, 4.5, 4.52, 3.45);
+  cases(15.72, 23.82, .35, 4.52, 2, SHOP.clothes, .912);
+  cases(23.92, 26.92, .213, 6.58, 1, HALL.stair, .783);
+  doors(28.17, 2.38, 4.52, 1.94);
+  cases(29.58, 39.78, .35, 4.52, 2, SHOP.clothes, .683);
+  for (const x of [11.032, 15.638, 23.845, 26.946, 29.469]) f.box(s, x - .083, x + .083, -.35, 4.512, .019, .064, stone);
   f.box(s, 4.42, 6.29, 4.52, 6.608, .021, .198, alloy);
   f.box(s, 6.29, 23.91, 4.52, 6.608, .022, .256, chalk);
-  f.box(s, 27.24, 39.78, 4.52, 6.608, .013, .256, chalk);
+  f.box(s, 26.94, 39.78, 4.52, 6.608, .013, .256, chalk);
   // A rounded shoulder above the tall shop window between the two doors.
-  const u = 25.583, base = 4.78, radius = 1.673;
+  const u = 25.425, base = 4.78, radius = 1.515;
   for (let k = 0; k < 16; k++) {
     const edge = (i: number) => f.p(u - radius * Math.cos(Math.PI * i / 16), base + radius * Math.sin(Math.PI * i / 16), .253);
     const a = edge(k), b = edge(k + 1);
@@ -78,7 +88,7 @@ function entrances(o: HouseOut, f: Plane) {
       f.p(u - radius * Math.cos(Math.PI * (k + 1) / 16), b[1] - f.zero, .078), b, a, steel);
   }
   f.box(s, 6.29, 23.91, 4.436, 4.52, .058, .473, zinc);
-  f.box(s, 27.24, 39.78, 4.436, 4.52, .058, .473, zinc);
+  f.box(s, 26.94, 39.78, 4.436, 4.52, .058, .473, zinc);
   raisedLabel(o, f, 'ELM', 9.419, 3.24, 5.49, 1.101, .266, sign, .467, .7);
 
   // A second, taller entrance, towards the station.
@@ -88,9 +98,9 @@ function entrances(o: HouseOut, f: Plane) {
   flat(s, f, 48.65, 58.71, 10.11, 10.237, .199, alloy);
   f.box(s, 48.65, 58.71, 4.357, 6.64, .04, .243, chalk);
   for (const x of [48.65, 58.71]) f.box(s, x - .16, x + .16, -1.1, 14.32, .026, .346, stone);
-  doors(51.303, 4.564, 4.367);
-  doors(56.078, 4.57, 4.367);
-  f.box(s, 53.601, 53.776, -.243, 4.372, .063, .241, alloy);
+  cases(48.65, 52.612, .076, 4.367, 1, SHOP.clothes, .712);
+  doors(53.78, 2.24, 4.367, 1.47);
+  cases(54.947, 58.71, .076, 4.367, 1, SHOP.clothes, .832);
   f.box(s, 48.65, 58.71, 4.256, 4.357, .058, .476, zinc);
   raisedLabel(o, f, 'ELM', 53.68, 3.386, 5.519, 1.17, .246, sign, .5, .7);
 }
@@ -117,7 +127,8 @@ const small = [
 
 const milk = paint('#d9d8c4', STUFF.board), gold = paint('#e7c596', STUFF.board);
 const snow = paint('#b1c5da', STUFF.board), flame = paint('#d99467', STUFF.board);
-const crease = paint('#a5a7a5', STUFF.paint), edge = paint('#737e81', STUFF.metal);
+const crease = paint('#a49f9b', STUFF.plaster), edge = paint('#737e81', STUFF.metal);
+const castWall = paint('#e7e6df', STUFF.concrete);
 const returnShade = paint('#737677', STUFF.paint);
 const sign = paint('#636568', STUFF.metal);
 
@@ -133,7 +144,7 @@ function cladding(s: Solids, f: Plane, a: number, b: number, lo: number, hi: num
       const wave = Math.sin(i * 31.98 + j * 5.346) * Math.sin(i * 11.38 - j * 14.1);
       const rise = border ? 0 : .017 * wave;
       const tilt = border ? 0 : .054 * Math.sin(9.24 * i + .48 * j);
-      const k = s.vertex(...f.p(u, y, .272 + rise), f.nx - f.rx * tilt, 1.52 * rise, f.nz - f.rz * tilt, chalk);
+      const k = s.vertex(...f.p(u, y, .272 + rise), f.nx - f.rx * tilt, 1.52 * rise, f.nz - f.rz * tilt, castWall);
       if (i && j) {
         const prev = k - nx - 1;
         s.index.push3(prev - 1, prev, k);
@@ -165,6 +176,7 @@ function opening(o: HouseOut, f: Plane, x: number, y: number, w: number, h: numb
   flat(pane, f, x - half, x + half, y - high, y + high, .318, c);
   const a = x - half, b = x + half, lo = y - high, hi = y + high;
   const s = o.solids, d = depth, t = .316;
+  f.box(s, a - rim, b + rim, lo - rim, hi + rim, .244, d, returnShade, 51);
   s.quad(f.p(a - rim, lo - rim, d), f.p(b + rim, lo - rim, d), f.p(b, lo, t), f.p(a, lo, t), alloy);
   s.quad(f.p(b + rim, lo - rim, d), f.p(b + rim, hi + rim, d), f.p(b, hi, t), f.p(b, lo, t), steel);
   s.quad(f.p(b + rim, hi + rim, d), f.p(a - rim, hi + rim, d), f.p(a, hi, t), f.p(b, hi, t), shadow);
@@ -175,12 +187,17 @@ function addStore(o: HouseOut, f: Plane, near: boolean) {
   const s = o.solids, w = f.L;
   const body = (a: number, b: number, lo: number, hi: number) => {
     if (near) cladding(s, f, a, b, lo, hi);
-    else flat(s, f, a, b, lo, hi, .272, chalk);
+    else flat(s, f, a, b, lo, hi, .272, castWall);
   };
   body(0, 4.42, 5.05, 14.36);
   body(4.42, 39.78, 9.77, 14.36);
-  body(39.78, 48.65, -1.2, 14.36);
-  body(58.71, w, -1.2, 14.36);
+  // Above the display cases the relief panels sit proud of the pale
+  // skirting. Keep the foot of the wall behind the street fixtures.
+  for (const [a, b] of [[39.78, 48.65], [58.71, w]]) {
+    body(a, b, 2.57, 14.36);
+    flat(s, f, a, b, -1.2, 2.57, .012, stone);
+    f.box(s, a, b, 2.473, 2.57, .008, .296, steel, 43);
+  }
   body(0, w, 14.36, 39.42);
   f.box(s, 0, w, 39.42, 39.55, -.22, .398, alloy, 59);
   // Narrow pale reveals on the sides facing the much lower bank
@@ -228,9 +245,16 @@ function office(o: HouseOut, f: Plane, a: number, b: number, side: number) {
         flat(s, f, x + .069, x + pitch - .069, lo + .14, hi - .05, .354, blinds);
       } else if (floor >= 3 && (floor === 4 || floor % 2 === 1 && (j + floor) % 3 === 0)) {
         const c = floor === 5 || floor === 3 ? dim : ceiling;
+        // A ceiling inside lit rooms, behind the mullions. Preserve
+        // a dark band under the sill and gaps on the way to the corners.
         const y = hi - .365 - .11 * ((floor + j + side) % 3);
-        lit(o).quad(f.p(x + .14, y - .146, .362), f.p(x + .74, y + .046, .362),
-          f.p(x + .74, y + .118, .362), f.p(x + .14, y - .074, .362), c);
+        if (pitch > .8) {
+          const light = (floor + j) % 3 === 0 ? cool : warm;
+          flat(lit(o), f, x + .047, x + pitch - .047, lo + .426, hi - .07, .368, light);
+          flat(s, f, x + .068, x + pitch - .09, lo + .482, lo + .575, .389, blinds);
+        }
+        lit(o).quad(f.p(x + .14, y - .146, .392), f.p(x + .74, y + .046, .392),
+          f.p(x + .74, y + .118, .392), f.p(x + .14, y - .074, .392), c);
       }
     }
     if (floor === 2) {
@@ -268,6 +292,10 @@ function counter(o: HouseOut, f: Plane, a: number, b: number, side: number) {
     flat(lit(o), f, start, end, 3.053, 3.22, .276, red);
     if (entrance) {
       for (const x of [mid - 1.09, mid + 1.09]) f.box(s, x - .042, x + .042, 0, 2.605, .124, .207, alloy);
+      flat(s, f, mid - .019, mid + .019, .02, 2.448, .177, steel);
+      for (const x of [mid - .136, mid + .136]) {
+        f.box(s, x - .017, x + .017, .862, 1.35, .148, .209, alloy);
+      }
       f.box(s, start, end, 2.439, 2.78, .126, .249, steel);
       flat(lit(o), f, start + .09, end - .09, 2.48, 2.74, .258, red);
       raisedLabel(o, f, 'ATM', mid, .77, 2.61, .2, .26, white, .064);
@@ -293,11 +321,13 @@ function counter(o: HouseOut, f: Plane, a: number, b: number, side: number) {
     glass(10.967, right, false);
   } else {
     // Separate office lobby on Meiji-dori. The side glazing is frosted.
-    room(o, f, left, left + 2.89, .03, 2.813, .109, HALL.stair, .721, 1.4);
-    for (const x of [left, left + 2.89]) f.box(s, x - .155, x + .155, -1.1, 3.255, .018, .266, stone);
-    f.box(s, left, left + 2.89, 2.813, 3.18, .041, .212, alloy);
-    for (const x of [left + .15, left + 2.095]) flat(s, f, x, x + .63, .084, 2.74, .156, silver);
-    glass(left + 3.23, 13.96, false);
+    glass(left, 4.706, false);
+    const door = 5.036;
+    room(o, f, door, door + 2.89, .03, 2.813, .109, HALL.stair, .721, 1.4);
+    for (const x of [door, door + 2.89]) f.box(s, x - .155, x + .155, -1.1, 3.255, .018, .266, stone);
+    f.box(s, door, door + 2.89, 2.813, 3.18, .041, .212, alloy);
+    for (const x of [door + .15, door + 2.095]) flat(s, f, x, x + .63, .084, 2.74, .156, silver);
+    glass(door + 3.23, 13.96, false);
     glass(14.32, right, false);
   }
 }
@@ -362,7 +392,8 @@ const sill = (floor: number) => floor === 2 ? 4.28 : 8.19 + 3.304 * (floor - 3);
 const height = (floor: number) => floor === 2 ? 2.47 : 1.766;
 const middleGlass = paint('#414c55', STUFF.glass);
 const fascia = paint('#aeb6bf', STUFF.paint);
-const ceiling = paint('#e4e5d5', STUFF.board);
+const cool = paint('#1e2931', STUFF.board), warm = paint('#262828', STUFF.board);
+const ceiling = paint('#c9d1c9', STUFF.board);
 const dim = paint('#716e64', STUFF.board);
 const blinds = paint('#4d5962', STUFF.metal);
 

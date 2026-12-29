@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { buildFar, buildNear } from '../../src/game/city/build';
-import { decodeRoads, decodeSheet, type CityIndex } from '../../src/game/city/format';
+import { PER, SHEET, TILE, decodeRoads, decodeSheet, type CityIndex } from '../../src/game/city/format';
 import { landmarksOf } from '../../src/game/city/landmarks';
 import { asked } from '../../src/game/city/shops';
 import { boardsOf } from '../../src/game/city/signs';
@@ -28,7 +28,7 @@ const hash = (data: NodeJS.ArrayBufferView | string) => createHash('sha256').upd
 // Sidewalk furniture projected onto each doorway, using the actual
 // scaled and rotated footprint. A negative margin overlaps the door's
 // clear width. Keep the nearest item's name to locate it in the views.
-function approaches(fronts: Float32Array, things: Float32Array) {
+function approaches(fronts: Float32Array, things: number[]) {
   const doors = [];
   for (let i = 0; i < fronts.length; i += 12) {
     const width = fronts[i + 11];
@@ -57,6 +57,10 @@ function approaches(fronts: Float32Array, things: Float32Array) {
 }
 
 const rows = [];
+// Some doors (e.g. the one by the crossing) are on the next tile
+// from the building. Project all four sidewalks in the town's frame.
+const furniture: number[][] = [[], []];
+const shopfronts = new Map<number, Float32Array>();
 for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] as const) {
   const sheet = withStations(decodeSheet(read(name)));
   for (const finer of [false, true]) {
@@ -111,10 +115,34 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
     }
     if (!main && near.fronts) fixed.fronts = hash(near.fronts);
     const far = main && !finer ? buildFar(sheet, life, true) : null;
-    const access = southwest && main && near.fronts && near.loose ? approaches(near.fronts, near.loose) : undefined;
+    const access: ReturnType<typeof approaches> | undefined = southwest && main ? [] : undefined;
+    if (southwest) {
+      const x = sheet.i * SHEET + (k % PER) * TILE;
+      const z = sheet.j * SHEET + Math.floor(k / PER) * TILE;
+      if (near.loose) {
+        const all = furniture[Number(finer)];
+        for (let i = 0; i < near.loose.length; i += PUT) {
+          const p = near.loose.slice(i, i + PUT);
+          p[AT.x] += x;
+          p[AT.z] += z;
+          all.push(...p);
+        }
+      }
+      if (main && near.fronts) {
+        const p = near.fronts.slice();
+        for (let i = 0; i < p.length; i += 12) {
+          p[i] += x;
+          p[i + 2] += z;
+        }
+        shopfronts.set(rows.length, p);
+      }
+    }
     rows.push({ name, k, finer, access, fixed, stands, triangles, bytes, fronts: near.fronts?.length, relief: near.relief?.length,
       distant: far && (far.solids.index.length + far.walls.index.length) / 3 });
   }
+}
+for (const [i, fronts] of shopfronts) {
+  rows[i].access = approaches(fronts, furniture[Number(rows[i].finer)]);
 }
 console.log(JSON.stringify(rows, null, 2));
 if (previous) {
