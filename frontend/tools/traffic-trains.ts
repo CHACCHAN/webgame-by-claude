@@ -1,7 +1,7 @@
 /**
  * The town's trains (src/game/city/traffic/trainCars.ts): the game's own train models baked down to a few thousand
  * triangles a car and one picture for all lines. From frontend, after a train was rebuilt with tools/blender-models.cjs:
- *   npx tsx tools/traffic-trains.ts [--sheet <dir>]      (some minutes; the sheet: the picture and its windows as PNG)
+ *   bun tools/traffic-trains.ts [--sheet <dir>]      (a minute and a half, a thread for each line; the sheet: the picture and its windows as PNG)
  * Writes public/models/traffic/trains.bin, trains.webp (colour; alpha: 1 solid … ½ a window with a light behind it) and
  * trains-skin.webp (roughness, metal). The file knows the stamp of the models it was made from; a vitest fails when
  * they have changed without it.
@@ -12,6 +12,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
 import { gzipSync } from 'node:zlib';
 import { NodeIO, type Material, type Node, type Texture } from '@gltf-transform/core';
 import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
@@ -30,12 +31,12 @@ const FINE = 4;
 const FACES = { head: [1900, 1900, 0], mid: [1200, 1700, 340] };
 /**
  * The company's marks on the models (a real one's: none of those in the town), in texels of a part: x, y from … to. What
- * lies left and right of them is drawn over them.
+ * lies left and right of them is drawn over them (what lies left only, where the windscreen ends right of the mark).
  */
-const MARKS: Record<string, [Chart, number, number, number, number][]> = {
+const MARKS: Record<string, [Chart, number, number, number, number, 'fromLeft'?][]> = {
   e235: [['left', 32, 51, 58, 69], ['right', 966, 51, 992, 69]],
-  e233: [['left', 754, 147, 776, 163], ['right', 248, 147, 270, 163], ['mid', 754, 147, 776, 163], ['front', 130, 130, 220, 144]],
-  e231: [['left', 754, 147, 776, 163], ['right', 248, 147, 270, 163], ['mid', 754, 147, 776, 163], ['front', 208, 140, 233, 154]],
+  e233: [['left', 754, 147, 776, 163], ['right', 248, 147, 270, 163], ['mid', 754, 147, 776, 163], ['front', 137, 131, 223, 145, 'fromLeft']],
+  e231: [['left', 754, 147, 776, 163], ['right', 248, 147, 270, 163], ['mid', 754, 147, 776, 163], ['front', 208, 143, 232, 156]],
 };
 /** m ahead of the middle of a leading car where the saloon ends: the cab is dark */
 const CAB: Record<string, number> = { e235: 7.16, e233: 7.16, e231: 7.94 };
@@ -56,6 +57,8 @@ interface Skin {
   rough: number;
   metal: number;
   data: Image | null;
+  /** a pane: how much of what lies behind it it hides (1: not a pane) */
+  cover: number;
 }
 /** a car: 9 numbers a triangle (m, in its own frame), 6 of the texture, its material */
 interface Soup {
@@ -86,7 +89,7 @@ async function load(id: string) {
     return i;
   };
   const list = doc.getRoot().listMaterials(), skins: Skin[] = [];
-  for (const m of list) skins.push({ name: m.getName(), base: m.getBaseColorFactor(), map: await image(m.getBaseColorTexture()), glow: await image(m.getEmissiveTexture()), rough: m.getRoughnessFactor(), metal: m.getMetallicFactor(), data: await image(m.getMetallicRoughnessTexture()) });
+  for (const m of list) skins.push({ name: m.getName(), base: m.getBaseColorFactor(), map: await image(m.getBaseColorTexture()), glow: await image(m.getEmissiveTexture()), rough: m.getRoughnessFactor(), metal: m.getMetallicFactor(), data: await image(m.getMetallicRoughnessTexture()), cover: m.getAlphaMode() === 'BLEND' ? m.getAlpha() : 1 });
   const car = (name: string): Soup => {
     const root = doc.getRoot().listNodes().find((n) => n.getName() === name)!, at = root.getWorldMatrix(), p: number[] = [], uv: number[] = [], skin: number[] = [];
     const walk = (n: Node) => {
@@ -122,7 +125,7 @@ function look(p: Float64Array | Float32Array, n: number, w: number, h: number, t
   const id = new Int32Array(w * h).fill(-1), d = new Float32Array(w * h).fill(-1e9), b = new Float32Array(2 * w * h), q = new Float64Array(3), v = new Float64Array(9);
   for (let i = 0; i < n; i++) {
     if (skip?.(i)) continue;
-    for (let k = 0; k < 3; k++) to(p[9 * i + 3 * k], p[9 * i + 3 * k + 1], p[9 * i + 3 * k + 2], q), v.set(q, 3 * k);
+    for (let k = 0; k < 3; k++) to(p[9 * i + 3 * k], p[9 * i + 3 * k + 1], p[9 * i + 3 * k + 2], q), (v[3 * k] = q[0]), (v[3 * k + 1] = q[1]), (v[3 * k + 2] = q[2]);
     const area = (v[3] - v[0]) * (v[7] - v[1]) - (v[6] - v[0]) * (v[4] - v[1]);
     if (Math.abs(area) < 1e-9) continue;
     const x0 = Math.max(0, Math.ceil(Math.min(v[0], v[3], v[6]) - 0.5)), x1 = Math.min(w - 1, Math.floor(Math.max(v[0], v[3], v[6]) - 0.5)), y0 = Math.max(0, Math.ceil(Math.min(v[1], v[4], v[7]) - 0.5)), y1 = Math.min(h - 1, Math.floor(Math.max(v[1], v[4], v[7]) - 0.5));
@@ -136,16 +139,41 @@ function look(p: Float64Array | Float32Array, n: number, w: number, h: number, t
   return { w, h, id, d, b };
 }
 
-/** the triangles somebody beside the track (or above it) can see */
-function seen(s: Soup): Uint8Array {
+/** the triangles somebody beside the track (or above it) can see, without those left out */
+function seen(s: Soup, skip?: (i: number) => boolean): Uint8Array {
   const out = new Uint8Array(count(s)), scale = 46, w = 1000, h = 420;
   for (let turn = 0; turn < 16; turn++) for (const up of [-0.12, 0.12, 0.5, 1, 1.45]) {
     const a = ((turn + 0.31) / 16) * 2 * Math.PI, ca = Math.cos(a), sa = Math.sin(a), cu = Math.cos(up), su = Math.sin(up);
     const v = look(s.p, count(s), w, h, (x, y, z, o) => {
       const side = x * ca - z * sa, ahead = x * sa + z * ca;
       (o[0] = w / 2 + side * scale), (o[1] = h / 2 - ((y - 2) * cu - ahead * su) * scale), (o[2] = ahead * cu + (y - 2) * su);
-    });
+    }, skip);
     for (const i of v.id) if (i >= 0) out[i] = 1;
+  }
+  return out;
+}
+
+/**
+ * Lamps and displays a hair before the pane they stand behind (the town's panes are painted, one cannot see through
+ * them), or before the glass they lie on: moved the way each triangle faces, ahead or to its side.
+ */
+function before(s: Soup, panes: Soup): Float32Array {
+  const out = Float32Array.from(s.p), scale = 100;
+  const [ahead, left, right] = ([[0, 2, 1], [2, 0, 1], [2, 0, -1]] as const).map(([a, d, sign]) => ({ d, sign, a, view: look(panes.p, count(panes), 2400, 420, (x, y, z, o) => {
+    const q = [x, y, z];
+    (o[0] = 1200 + q[a] * scale), (o[1] = y * scale), (o[2] = q[d] * sign);
+  }) }));
+  for (let f = 0; f < count(s); f++) {
+    const e = (k: number, r: number) => s.p[9 * f + 3 * k + r] - s.p[9 * f + r], nx = e(1, 1) * e(2, 2) - e(1, 2) * e(2, 1), nz = e(1, 0) * e(2, 1) - e(1, 1) * e(2, 0);
+    const { a, d, sign, view } = Math.abs(nz) >= Math.abs(nx) ? ahead : nx > 0 ? left : right;
+    // (one shift for the triangle: what its corners need at the most)
+    let on = 0;
+    for (let k = 0; k < 3; k++) {
+      const at = 9 * f + 3 * k, o = Math.floor(s.p[at + 1] * scale) * 2400 + Math.floor(1200 + s.p[at + a] * scale), gap = (view.d[o] ?? -1e9) - s.p[at + d] * sign;
+      // (what stands far behind a pane is not its lamp)
+      if (gap > on && gap < 0.4) on = gap;
+    }
+    for (let k = 0; k < 3; k++) out[9 * f + 3 * k + d] += sign * (on + 0.004);
   }
   return out;
 }
@@ -232,8 +260,8 @@ const size = BLOCK * SIDE, PLANES = 6, atlas = new Float32Array(size * size * PL
 /** a car's parts seen from one side, painted into their place */
 function paint(square: number, chart: Chart, s: Soup, skins: Skin[], hide: (i: number) => boolean, model: string, cab: number) {
   const [x0, y0, w, h] = CHARTS[chart], W = w * FINE, H = h * FINE, roof = chart === 'roof' || chart === 'midRoof';
-  const sx = W / (roof || h === 256 && w === 1024 ? LONG : WIDE), sy = H / (roof ? WIDE : HIGH), out = new Float64Array(5);
-  const v = look(s.p, count(s), W, H, (x, y, z, o) => {
+  const sx = W / (roof || h === 256 && w === 1024 ? LONG : WIDE), sy = H / (roof ? WIDE : HIGH), out = new Float64Array(5), glass = new Float64Array(5);
+  const flat = (x: number, y: number, z: number, o: Float64Array) => {
     if (roof) (o[0] = W / 2 - z * sx), (o[1] = H / 2 - x * sy), (o[2] = y);
     else {
       o[1] = H - (y - FOOT) * sy;
@@ -242,14 +270,16 @@ function paint(square: number, chart: Chart, s: Soup, skins: Skin[], hide: (i: n
       else if (chart === 'right') (o[0] = W / 2 + z * sx), (o[2] = -x);
       else (o[0] = W / 2 - z * sx), (o[2] = x);
     }
-  }, hide);
+  };
+  // what lies behind the panes, and the panes: a cab is seen through its windscreen, dark as it is in there
+  const pane = (i: number) => skins[s.skin[i]].cover < 1, v = look(s.p, count(s), W, H, flat, (i) => hide(i) || pane(i)), front = look(s.p, count(s), W, H, flat, (i) => !pane(i));
   // how far a place lies back from what is round it (within a hand's breadth or two): it is darker there
   const R = Math.round(0.3 * Math.min(sx, sy)), sum = new Float64Array((W + 1) * (H + 1)), floor = roof ? 3 : chart === 'front' || chart === 'end' ? 9 : 0.4;
   for (let y = 0; y < H; y++) for (let x = 0, row = 0; x < W; x++) (row += Math.max(floor, v.d[y * W + x])), (sum[(y + 1) * (W + 1) + x + 1] = sum[y * (W + 1) + x + 1] + row);
   const info = TRAIN_INFO[model as keyof typeof TRAIN_INFO].lamps!, [from, to] = info.windows!, dark = info.windowLum ?? 0.1;
   const px = new Float32Array(w * h * PLANES), hit = new Float32Array(w * h);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const o = y * W + x, i = v.id[o];
+    const o = y * W + x, i = v.id[o], over = front.id[o] >= 0 && front.d[o] > v.d[o] ? skins[s.skin[front.id[o]]] : null;
     if (i < 0) continue;
     const e1 = v.b[2 * o], e2 = v.b[2 * o + 1], e0 = 1 - e1 - e2, q = 6 * i, m = skins[s.skin[i]], t = (y >> 2) * w + (x >> 2), P = (k: number) => s.p[9 * i + k] * e0 + s.p[9 * i + 3 + k] * e1 + s.p[9 * i + 6 + k] * e2;
     skinAt(m, s.uv[q] * e0 + s.uv[q + 2] * e1 + s.uv[q + 4] * e2, s.uv[q + 1] * e0 + s.uv[q + 3] * e1 + s.uv[q + 5] * e2, out);
@@ -257,7 +287,8 @@ function paint(square: number, chart: Chart, s: Soup, skins: Skin[], hide: (i: n
     const mean = (sum[yb * (W + 1) + xb] - sum[ya * (W + 1) + xb] - sum[yb * (W + 1) + xa] + sum[ya * (W + 1) + xa]) / ((xb - xa) * (yb - ya)), shade = 1 - Math.min(0.8, Math.max(0, mean - v.d[o] - 0.015) * 1.8);
     const lum = 0.2126 * out[0] + 0.7152 * out[1] + 0.0722 * out[2], up = P(1);
     const window = !roof && w === 1024 && hasSaloonGlass(m.name) && lum < dark * 0.65 && up > from - 0.02 && up < to + 0.02 && P(2) < cab ? 1 : 0;
-    for (let k = 0; k < 3; k++) px[t * PLANES + k] += out[k] * shade;
+    if (over) skinAt(over, 0, 0, glass), (out[3] = glass[3]), (out[4] = glass[4]);
+    for (let k = 0; k < 3; k++) px[t * PLANES + k] += over ? glass[k] * over.cover + out[k] * shade * (1 - over.cover) : out[k] * shade;
     (px[t * PLANES + 3] += window), (px[t * PLANES + 4] += out[3]), (px[t * PLANES + 5] += out[4]), hit[t]++;
   }
   for (let t = 0; t < w * h; t++) if (hit[t]) for (let k = 0; k < PLANES; k++) px[t * PLANES + k] /= hit[t];
@@ -268,8 +299,8 @@ function paint(square: number, chart: Chart, s: Soup, skins: Skin[], hide: (i: n
     if (to - x < 5) for (let q = x; q < to; q++) px[(y * w + q) * PLANES + 3] = 0;
     x = to + 1;
   }
-  for (const [c, l, top, r, low] of MARKS[model] ?? []) if (c === chart) for (let y = top; y <= low; y++) for (let x = l; x <= r; x++) for (let k = 0; k < PLANES; k++) {
-    const f = (x - l + 1) / (r - l + 2);
+  for (const [c, l, top, r, low, only] of MARKS[model] ?? []) if (c === chart) for (let y = top; y <= low; y++) for (let x = l; x <= r; x++) for (let k = 0; k < PLANES; k++) {
+    const f = only ? 0 : (x - l + 1) / (r - l + 2);
     px[(y * w + x) * PLANES + k] = px[(y * w + l - 1) * PLANES + k] * (1 - f) + px[(y * w + r + 1) * PLANES + k] * f;
   }
   // beyond the edges a little further on, and dark where there is nothing
@@ -311,13 +342,22 @@ const ids = [...new Set(JR.map((l) => l.model))], stamp = createHash('sha256');
 const out: TrainCars = { stamp: '', liveries: [], lamps: {}, meshes: [] };
 const LAMP = { head: /(?:_lamp|_head)$/, tail: /_tail$/, led: /_led$/ };
 
-for (const [square, id] of ids.entries()) {
-  stamp.update(fs.readFileSync(path.join(MODELS, 'trains', `${id}.glb`)));
-  const model = id.split('-')[0], { skins, head, mid } = await load(id), first = !out.liveries.some((l) => l.model === model), cab = CAB[model];
-  out.liveries.push({ id, model });
+/** what a thread hands back of its line: the meshes (of the first line with that model), its lamps, its square of the picture */
+interface Baked {
+  meshes: CarMesh[];
+  lamps: TrainCars['lamps'];
+  told: string[];
+  square: Float32Array<ArrayBuffer>;
+}
+async function bake(square: number, id: string): Promise<Baked> {
+  const model = id.split('-')[0], { skins, head, mid } = await load(id), first = ids.findIndex((i) => i.split('-')[0] === model) === square, cab = CAB[model];
+  const out: Pick<Baked, 'meshes' | 'lamps' | 'told'> = { meshes: [], lamps: {}, told: [] };
   await displays(square, skins.find((s) => LAMP.led.test(s.name))!.glow!);
   for (const kind of ['head', 'mid'] as const) {
-    const whole = kind === 'head' ? head : mid, visible = seen(whole), all = pick(whole, (i) => visible[i] === 1), name = (i: number) => skins[all.skin[i]].name;
+    const whole = kind === 'head' ? head : mid, pane = (s: Soup) => (i: number) => skins[s.skin[i]].cover < 1;
+    // (what is seen through a pane only is painted onto it: the mesh has the pane)
+    const visible = seen(whole), through = kind === 'head' ? seen(whole, (i) => pane(whole)(i) || whole.p[9 * i + 2] < 5) : visible, all = pick(whole, (i) => (visible[i] || through[i]) === 1), name = (i: number) => skins[all.skin[i]].name;
+    const inside = Uint8Array.from([...visible.keys()].filter((i) => (visible[i] || through[i]) === 1), (i) => 1 - visible[i]);
     // the pantograph: whatever hangs together with something higher than the coolers
     const { root } = pieces(all), high = new Map<number, number>();
     for (let f = 0; f < count(all); f++) high.set(root[f], Math.max(high.get(root[f]) ?? 0, all.p[9 * f + 1], all.p[9 * f + 4], all.p[9 * f + 7]));
@@ -337,8 +377,8 @@ for (const [square, id] of ids.entries()) {
       if (n[1] > 0.62 && c[1] > 3.2) return kind === 'head' ? 'roof' : 'midRoof';
       return kind === 'mid' ? 'mid' : c[0] > 0 ? 'left' : 'right';
     };
-    const is = /side|bay|roof|face|_end$|stain|steel|jamb|sill|rib/, a = pick(all, (i) => !lamp(i) && !panto(i) && is.test(name(i))), b = pick(all, (i) => !lamp(i) && !panto(i) && !is.test(name(i))), c = pick(all, panto);
-    const A = thin(a, shell, 0.03), B = thin(b, gear, 0.05);
+    const is = /side|bay|roof|face|_end$|stain|steel|jamb|sill|rib/, a = pick(all, (i) => !inside[i] && !lamp(i) && !panto(i) && is.test(name(i))), b = pick(all, (i) => !inside[i] && !lamp(i) && !panto(i) && !is.test(name(i))), c = pick(all, (i) => !inside[i] && panto(i));
+    const A = thin(a, shell, 0.03), B = thin(b, gear, 0.07);
     add(o, A.p, A.index, PART.body, chart), add(o, B.p, B.index, PART.body, chart);
     let told = `${id} ${kind}: ${count(whole)} triangles, ${count(all)} seen; shell ${count(a)} -> ${A.index.length / 3} (${(A.off * 1000).toFixed(0)} mm), gear ${count(b)} -> ${B.index.length / 3} (${(B.off * 1000).toFixed(0)} mm)`;
     if (count(c)) {
@@ -349,18 +389,37 @@ for (const [square, id] of ids.entries()) {
     for (const [part, re] of [[PART.head, LAMP.head], [PART.tail, LAMP.tail], [PART.led, LAMP.led]] as const) {
       const s = pick(all, (i) => re.test(name(i)));
       if (!count(s)) continue;
-      // (a hair before the glass they lie on)
-      const p = Float32Array.from(s.p, (v, i) => v + (i % 3 === 2 && part !== PART.led ? 0.004 : 0)), [x0, y0, w, h] = CHARTS.led;
+      const p = before(s, pick(all, pane(all))), [x0, y0, w, h] = CHARTS.led;
       add(o, p, [...Array(3 * count(s)).keys()], part, chart, part === PART.led ? (f, k) => [(x0 + 0.5 + s.uv[6 * f + 2 * k] * (w - 1)) / BLOCK, (y0 + 0.5 + s.uv[6 * f + 2 * k + 1] * (h - 1)) / BLOCK] : undefined);
       if (part === PART.led || kind === 'mid') continue;
       const box = [9, 9, 9, -9, -9, -9];
-      for (let i = 0; i < s.p.length; i += 3) if (s.p[i] > 0) for (let k = 0; k < 3; k++) (box[k] = Math.min(box[k], s.p[i + k])), (box[3 + k] = Math.max(box[3 + k], s.p[i + k]));
+      for (let i = 0; i < p.length; i += 3) if (p[i] > 0) for (let k = 0; k < 3; k++) (box[k] = Math.min(box[k], p[i + k])), (box[3 + k] = Math.max(box[3 + k], p[i + k]));
       const l = (out.lamps[model] ??= { head: [], tail: [] }), of = part === PART.head ? l.head : l.tail;
       of.push(...[(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[5], Math.max(box[3] - box[0], box[4] - box[1]) / 2].map((v) => Math.round(v * 1000) / 1000));
     }
     out.meshes.push(finish(`${model}-${kind}-near`, o));
-    console.log(told, `= ${o.index.length / 3} triangles, ${o.p.length / 3} corners`);
+    out.told.push(`${told} = ${o.index.length / 3} triangles, ${o.p.length / 3} corners`);
   }
+  const own = new Float32Array(BLOCK * BLOCK * PLANES), [bx, by] = [(square % SIDE) * BLOCK, Math.floor(square / SIDE) * BLOCK];
+  for (let y = 0; y < BLOCK; y++) own.set(atlas.subarray(((by + y) * size + bx) * PLANES, ((by + y) * size + bx + BLOCK) * PLANES), y * BLOCK * PLANES);
+  return { ...out, square: own };
+}
+if (!isMainThread) {
+  const { square, id } = workerData as { square: number; id: string }, done = await bake(square, id);
+  parentPort!.postMessage(done, [done.square.buffer]);
+  process.exit();
+}
+const baked = await Promise.all(ids.map((id, square) => new Promise<Baked>((done, fail) => {
+  const w = new Worker(new URL(import.meta.url), { workerData: { square, id } });
+  w.once('message', done), w.once('error', fail), w.once('exit', () => fail(new Error(`${id}: the thread ended without its car`)));
+})));
+for (const [square, id] of ids.entries()) {
+  stamp.update(fs.readFileSync(path.join(MODELS, 'trains', `${id}.glb`)));
+  out.liveries.push({ id, model: id.split('-')[0] });
+  const { meshes, lamps, told, square: own } = baked[square], [bx, by] = [(square % SIDE) * BLOCK, Math.floor(square / SIDE) * BLOCK];
+  out.meshes.push(...meshes), Object.assign(out.lamps, lamps);
+  for (const line of told) console.log(line);
+  for (let y = 0; y < BLOCK; y++) atlas.set(own.subarray(y * BLOCK * PLANES, (y + 1) * BLOCK * PLANES), ((by + y) * size + bx) * PLANES);
 }
 
 /**
