@@ -5,6 +5,8 @@ import { buildNear } from '../city/build';
 import { decodeRoads, decodeSheet, type Building, type Sheet } from '../city/format';
 import { Ground, Streets, BUILT } from '../city/people/ground';
 import { withStations } from '../city/stations';
+import { addTochoDeck, isTochoDeck } from '../city/tochoDeck';
+import { Solids } from '../city/mesh';
 import { raiseTochoLink } from '../city/tochoLink';
 
 const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
@@ -33,6 +35,23 @@ describe('the covered walkway between the two government buildings', () => {
     b.ring[0]++;
     raiseTochoLink(s);
     expect(b.build).toBe(2);
+  });
+
+  it('uses just the two curved deck outlines and puts both floors above the soffit', () => {
+    const s = full();
+    const decks = s.tiles.flatMap(t => t?.buildings.filter(isTochoDeck) ?? []);
+    expect(decks).toEqual([s.tiles[7]!.buildings[5], s.tiles[7]!.buildings[9]]);
+    for (const b of decks) {
+      const v = new Solids();
+      addTochoDeck(v, b.ring.map(x => x / 100));
+      const p = v.buffers().attributes.position.array;
+      const y = Array.from(p).filter((_, i) => i % 3 === 1);
+      expect(Math.min(...y)).toBeCloseTo(link(s).base / 10 + 5);
+      expect(Math.max(...y)).toBeCloseTo(47.83);
+      expect(y.filter(h => h < 46.3)).toHaveLength(b.ring.length / 2 + 2 * (b.ring.length / 2 - 1));
+      b.ring[1]++;
+      expect(isTochoDeck(b)).toBe(false);
+    }
   });
 
   it('keeps the road mesh and removes the four collision walls from the span', () => {
