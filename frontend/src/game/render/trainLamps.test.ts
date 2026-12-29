@@ -10,7 +10,9 @@ import { TRAIN_INFO, TRAIN_ORDER, trainModelKey, trainNoseZ, trainTailZ, type La
  * The glowing lenses are placed by figures (`TrainInfo.lamps`), the lamps themselves are parts of the model: after a
  * change of a cab's model the figures must follow, or the light burns beside its lamp.
  */
-const LENS = /_(head|tail|lamp|reflector)$/;
+const LENS = { head: /_(head|lamp|reflector)$/, tail: /_tail$/ };
+/** (one part holds the E5's white and red lamps, and the L0's: its two lamps of a side are one head, one tail) */
+const SHARED = /_(lamp|tail)$/, sharing = (key: string) => key.startsWith('e5') || key === 'l0';
 const lines = TRAIN_ORDER.flatMap((id) => TRAIN_INFO[id].liveries
   .filter((livery, i, all) => all.findIndex((l) => l.variant === livery.variant) === i)
   .map((livery) => ({ key: trainModelKey(id, livery), train: TRAIN_INFO[id], lamps: livery.lamps ?? TRAIN_INFO[id].lamps! })));
@@ -30,12 +32,12 @@ async function cars(key: string) {
 }
 
 /** The lens parts round a lamp's place, in the car's frame: their extent across the face. */
-function lensAt(car: THREE.Object3D, x: number, y: number, lamp: LampPair) {
+function lensAt(car: THREE.Object3D, x: number, y: number, lamp: LampPair, part: RegExp) {
   const toCar = car.matrixWorld.clone().invert(), box = new THREE.Box2(), at = new THREE.Matrix4();
   const corner = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], middle = new THREE.Vector3();
   car.traverse((o) => {
     const mesh = o as THREE.Mesh<THREE.BufferGeometry, THREE.Material>;
-    if (!mesh.isMesh || !LENS.test(mesh.material.name)) return;
+    if (!mesh.isMesh || !part.test(mesh.material.name)) return;
     const { index, attributes: { position } } = mesh.geometry;
     at.multiplyMatrices(toCar, mesh.matrixWorld);
     for (let i = 0, n = index?.count ?? position.count; i < n; i += 3) {
@@ -58,7 +60,7 @@ describe('the trains\' glowing lenses', () => {
       for (const side of [1, -1]) {
         for (let i = 0; i < (lamp.n ?? 1); i++) {
           const x = side * (lamp.x + i * (lamp.gap ?? 0));
-          const lens = lensAt(car, x, lamp.y, lamp), where = `${key} ${what} ${x.toFixed(3)}`;
+          const lens = lensAt(car, x, lamp.y, lamp, sharing(key) ? SHARED : LENS[what]), where = `${key} ${what} ${x.toFixed(3)}`;
           expect(lens.isEmpty(), where).toBe(false);
           const centre = lens.getCenter(new THREE.Vector2()), size = lens.getSize(new THREE.Vector2());
           expect(Math.abs(centre.x - x), `${where}: across, model ${centre.x.toFixed(3)}`).toBeLessThan(0.02);

@@ -2,13 +2,14 @@
 //   node tools/train-review.cjs <out dir> [dist dir]        (in `gpu`; serves the build itself: no API, no preview needed)
 // Writes <out>/<model key>/<view>.jpg and <out>/report.json (lens places, lamp levels, errors). LINES=e233,tobu90000-…
 // takes some keys only, PART=0/2 every second one (two runs at once), QUERY=?webgl=1 forces WebGL 2, QUALITY (high).
-// SHOTS=night-tail,dawn-front takes some pictures only; PROBE='{"name":"g.exposure = 1"}' each again after such a line (g = the game).
+// SHOTS=night-tail,dawn-front takes some pictures only; PROBE='{"dark":["g.nightLevel = 0","g.nightLevel = 0.5"]}' each again
+// after such a line, and what undoes it (g = the game).
 const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 const { chromium, executablePath } = require('./browser.cjs');
 
-const [out, dist = path.join(__dirname, '../dist')] = process.argv.slice(2);
+const [out, built = path.join(__dirname, '../dist')] = process.argv.slice(2), dist = path.resolve(built);
 const quality = process.env.QUALITY || 'high', query = process.env.QUERY || '';
 const shots = process.env.SHOTS?.split(','), probes = JSON.parse(process.env.PROBE || '{}');
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.wav': 'audio/wav', '.glb': 'model/gltf-binary' };
@@ -136,10 +137,12 @@ function set({ tod, view, first }) {
         if (shots && !shots.includes(name)) continue;
         told[name] = await page.evaluate(set, { tod, view, first: first !== tod });
         first = tod;
-        for (const [probe, line] of [['', ''], ...Object.entries(probes)]) {
-          if (line) await page.evaluate(`{ const g = window.__game; ${line} }`);
+        for (const [probe, [line, undo]] of [['', []], ...Object.entries(probes)]) {
+          const run = (code) => code && page.evaluate(`{ const g = window.__game; ${code} }`);
+          await run(line);
           await page.evaluate(async () => { for (let i = 0; i < 6; i++) await new Promise(requestAnimationFrame); });
           await page.screenshot({ path: path.join(dir, `${name}${probe && '@' + probe}.jpg`), type: 'jpeg', quality: 92, timeout: 120000 });
+          await run(undo);
         }
       }
       console.log(key, Object.values(told)[0]?.tris.join(' '));

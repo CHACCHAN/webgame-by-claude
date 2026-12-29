@@ -235,6 +235,62 @@ function thin(s: Soup, most: number, error: number) {
   return { p, index, off };
 }
 
+/**
+ * A lamp's lit face: the outline of its parts as seen from ahead (diodes, louvres and rings are pieces a finger wide, thinned out
+ * they were slivers), a flat piece for each lamp. The parts of one lamp lie within a hand's breadth.
+ */
+function litFaces(s: Soup, p: Float32Array) {
+  const { root } = pieces(s), box = new Map<number, number[]>();
+  for (let f = 0; f < count(s); f++) {
+    const b = box.get(root[f]) ?? [9, 9, -9, -9];
+    for (let k = 0; k < 3; k++) (b[0] = Math.min(b[0], p[9 * f + 3 * k])), (b[1] = Math.min(b[1], p[9 * f + 3 * k + 1])), (b[2] = Math.max(b[2], p[9 * f + 3 * k])), (b[3] = Math.max(b[3], p[9 * f + 3 * k + 1]));
+    box.set(root[f], b);
+  }
+  // parts whose boxes are less than 3 cm apart are one lamp
+  const lamps: { b: number[]; of: Set<number> }[] = [];
+  for (const [r, b] of box) {
+    const near = lamps.filter((l) => l.b[0] < b[2] + 0.03 && b[0] < l.b[2] + 0.03 && l.b[1] < b[3] + 0.03 && b[1] < l.b[3] + 0.03), one = { b: [...b], of: new Set([r]) };
+    for (const l of near) {
+      for (const k of [0, 1]) (one.b[k] = Math.min(one.b[k], l.b[k])), (one.b[k + 2] = Math.max(one.b[k + 2], l.b[k + 2]));
+      for (const q of l.of) one.of.add(q);
+      lamps.splice(lamps.indexOf(l), 1);
+    }
+    lamps.push(one);
+  }
+  const out: number[] = [], index: number[] = [];
+  for (const { of } of lamps) {
+    const at: number[][] = [];
+    for (let f = 0; f < count(s); f++) if (of.has(root[f])) for (let k = 0; k < 3; k++) at.push([...p.subarray(9 * f + 3 * k, 9 * f + 3 * k + 3)]);
+    at.sort((a, b) => a[0] - b[0] || a[1] - b[1] || b[2] - a[2]);
+    const cross = (a: number[], b: number[], c: number[]) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]), half = (list: number[][]) => {
+      const h: number[][] = [];
+      for (const q of list) {
+        while (h.length > 1 && cross(h[h.length - 2], h[h.length - 1], q) <= 1e-9) h.pop();
+        h.push(q);
+      }
+      return h.slice(0, -1);
+    };
+    const ring = [...half(at), ...half([...at].reverse())];
+    // (ten corners do for a round lamp: the one that takes the least away goes)
+    while (ring.length > 10) {
+      const lost = ring.map((q, i) => Math.abs(cross(ring[(i + ring.length - 1) % ring.length], q, ring[(i + 1) % ring.length])));
+      ring.splice(lost.indexOf(Math.min(...lost)), 1);
+    }
+    if (ring.length < 3) continue;
+    // on a plane through its parts, no part ahead of it
+    const n = at.length, mean = [0, 1, 2].map((k) => at.reduce((a, q) => a + q[k], 0) / n), m = [0, 0, 0, 0, 0];
+    for (const q of at) {
+      const [x, y, z] = q.map((v, k) => v - mean[k]);
+      (m[0] += x * x), (m[1] += x * y), (m[2] += y * y), (m[3] += x * z), (m[4] += y * z);
+    }
+    const det = m[0] * m[2] - m[1] * m[1], lean = det > 1e-12 ? [(m[3] * m[2] - m[4] * m[1]) / det, (m[4] * m[0] - m[3] * m[1]) / det] : [0, 0];
+    const plane = (q: number[]) => mean[2] + lean[0] * (q[0] - mean[0]) + lean[1] * (q[1] - mean[1]), ahead = Math.max(...at.map((q) => q[2] - plane(q))), first = out.length / 3;
+    for (const q of ring) out.push(q[0], q[1], plane(q) + ahead);
+    for (let i = 2; i < ring.length; i++) index.push(first, first + i - 1, first + i);
+  }
+  return { p: Float32Array.from(out), index };
+}
+
 interface Out {
   p: number[];
   n: number[];
@@ -372,7 +428,7 @@ const ids = [...new Set(JR.map((l) => l.model))], stamp = createHash('sha256');
 const out: TrainCars = { stamp: '', liveries: [], lamps: {}, meshes: [] };
 const LAMP = { head: /(?:_lamp|_head)$/, tail: /_tail$/, led: /_led$/ };
 
-/** what a thread hands back of its line: the meshes (of the first line with that model), its lamps, its square of the picture */
+/** what a thread hands back of its line: the meshes (of the first line with that model, or of a car that is not as there), its lamps, its square of the picture */
 interface Baked {
   meshes: CarMesh[];
   lamps: TrainCars['lamps'];
@@ -380,7 +436,9 @@ interface Baked {
   square: Float32Array<ArrayBuffer>;
 }
 async function bake(square: number, id: string): Promise<Baked> {
-  const model = id.split('-')[0], { skins, head, mid } = await load(id), first = ids.findIndex((i) => i.split('-')[0] === model) === square, cab = CAB[model];
+  const model = id.split('-')[0], { skins, head, mid } = await load(id), first = ids.find((i) => i.split('-')[0] === model)!, cab = CAB[model];
+  // the lines of a model share its meshes, where their displays hang at the same places
+  const boards = (list: Skin[], s: Soup) => [...pick(s, (i) => LAMP.led.test(list[s.skin[i]].name)).p].map((v) => Math.round(v * 100)).join(), other = first === id ? null : await load(first);
   const out: Pick<Baked, 'meshes' | 'lamps' | 'told'> = { meshes: [], lamps: {}, told: [] };
   await displays(square, skins.find((s) => LAMP.led.test(s.name))!.glow!);
   for (const kind of ['head', 'mid'] as const) {
@@ -397,7 +455,8 @@ async function bake(square: number, id: string): Promise<Baked> {
     const skip = (i: number) => panto(i) || LAMP.led.test(name(i));
     if (kind === 'head') for (const c of ['left', 'right', 'front', 'roof'] as const) paint(square, c, all, skins, skip, model, cab);
     else for (const c of ['mid', 'midRoof', 'end'] as const) paint(square, c, all, skins, skip, model, 99);
-    if (!first) continue;
+    if (other && boards(skins, whole) === boards(other.skins, other[kind])) continue;
+    const shape = other ? id : model;
 
     // ---- the near mesh
     const o: Out = { p: [], n: [], uv: [], index: [] }, [shell, gear, arms] = FACES[kind], nose = kind === 'head' ? 9.1 : 99;
@@ -425,16 +484,17 @@ async function bake(square: number, id: string): Promise<Baked> {
         add(o, p, [...Array(3 * count(s)).keys()], part, chart, (f, k) => [(x0 + 0.5 + s.uv[6 * f + 2 * k] * (w - 1)) / BLOCK, (y0 + 0.5 + s.uv[6 * f + 2 * k + 1] * (h - 1)) / BLOCK]);
         continue;
       }
-      // (a lamp's reflector and bulbs are in the picture: its shape is a flat piece)
-      const flat = thin({ ...s, p: Float64Array.from(p) }, 24, 0.012);
-      add(o, flat.p, flat.index, part, chart);
+      // (a lamp's reflector and bulbs are in the picture)
+      const lit = litFaces(s, p);
+      add(o, lit.p, lit.index, part, chart);
+      told += `, ${part === PART.head ? 'head' : 'tail'} lamps ${count(s)} -> ${lit.index.length / 3}`;
       if (kind === 'mid') continue;
       const box = [9, 9, 9, -9, -9, -9];
       for (let i = 0; i < p.length; i += 3) if (p[i] > 0) for (let k = 0; k < 3; k++) (box[k] = Math.min(box[k], p[i + k])), (box[3 + k] = Math.max(box[3 + k], p[i + k]));
-      const l = (out.lamps[model] ??= { head: [], tail: [] }), of = part === PART.head ? l.head : l.tail;
+      const l = (out.lamps[shape] ??= { head: [], tail: [] }), of = part === PART.head ? l.head : l.tail;
       of.push(...[(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, box[5], Math.max(box[3] - box[0], box[4] - box[1]) / 2].map((v) => Math.round(v * 1000) / 1000));
     }
-    out.meshes.push(finish(`${model}-${kind}-near`, o));
+    out.meshes.push(finish(`${shape}-${kind}-near`, o));
     out.told.push(`${told} = ${o.index.length / 3} triangles, ${o.p.length / 3} corners`);
   }
   const own = new Float32Array(BLOCK * BLOCK * PLANES), [bx, by] = [(square % SIDE) * BLOCK, Math.floor(square / SIDE) * BLOCK];
@@ -452,8 +512,8 @@ const baked = await Promise.all(ids.map((id, square) => new Promise<Baked>((done
 })));
 for (const [square, id] of ids.entries()) {
   stamp.update(fs.readFileSync(path.join(MODELS, 'trains', `${id}.glb`)));
-  out.liveries.push({ id, model: id.split('-')[0] });
   const { meshes, lamps, told, square: own } = baked[square], [bx, by] = [(square % SIDE) * BLOCK, Math.floor(square / SIDE) * BLOCK];
+  out.liveries.push({ id, model: meshes.some((m) => m.name === `${id}-head-near`) ? id : id.split('-')[0] });
   out.meshes.push(...meshes), Object.assign(out.lamps, lamps);
   for (const line of told) console.log(line);
   for (let y = 0; y < BLOCK; y++) atlas.set(own.subarray(y * BLOCK * PLANES, (y + 1) * BLOCK * PLANES), ((by + y) * size + bx) * PLANES);

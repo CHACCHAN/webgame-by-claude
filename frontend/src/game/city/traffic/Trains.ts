@@ -188,6 +188,8 @@ export class Trains {
   /** by line: its livery's square, its model, and where its cars' meshes for afar are in `far` */
   private readonly square: number[];
   private readonly model: number[];
+  /** by model: its leading and its middle car in `near` */
+  private readonly nearOf: [number, number][] = [];
   private readonly afar: number[];
   /** where a way runs under the ground: nothing is drawn there */
   private readonly deep: Uint8Array[];
@@ -220,22 +222,28 @@ export class Trains {
     const night: N = (uniform(1) as N).onRenderUpdate(() => this.night.value);
     stocks.forEach(({ cars, picture, skin }, i) => {
       const body = new TrainMaterial(map(picture, THREE.SRGBColorSpace), map(skin, THREE.NoColorSpace), night, i ? 1 : SIDE);
-      // (the town's own train has the saloon of the other trains, and is 10 cm narrower)
-      const put = (name: string, from: TrainCars, most: number, model: string, mid: boolean, order: number) => {
-        const b = new Batch(`train-${name}`, geometry(from.meshes.find((m) => m.name === name)!), body, ROOM, most, RECORD), look = i ? 'e233' : model;
+      // (the town's own train is 10 cm narrower)
+      const put = (name: string, from: TrainCars, most: number, look: string, mid: boolean, order: number) => {
+        const b = new Batch(`train-${name}`, geometry(from.meshes.find((m) => m.name === name)!), body, ROOM, most, RECORD);
         // (what the windows look into: the same for every car of a mesh)
         b.mesh.userData.trainWindows = { layout: saloon(look, mid ? 1 : 0, i ? 2.85 : 2.95), ends: saloonEnds(look, mid ? 1 : 0) };
         (b.mesh.renderOrder = order), (b.mesh.receiveShadow = shadows);
         this.group.add(b.mesh);
         return b;
       };
-      for (const m of models[i]) for (const kind of ['head', 'mid']) {
-        const b = put(`${m}-${kind}-near`, cars, FEW, m, kind === 'mid', DRAW_ORDER.vehicle + 0.05);
-        b.mesh.castShadow = shadows;
-        this.near.push(b);
-      }
+      const placed = new Map<string, number>();
+      for (const m of models[i]) this.nearOf.push((['head', 'mid'] as const).map((kind) => {
+        // (a line whose leading car alone is another shares the middle cars)
+        const look = m.split('-')[0], name = [m, look].map((q) => `${q}-${kind}-near`).find((q) => cars.meshes.some((c) => c.name === q))!;
+        if (!placed.has(name)) {
+          const b = put(name, cars, FEW, look, kind === 'mid', DRAW_ORDER.vehicle + 0.05);
+          b.mesh.castShadow = shadows;
+          placed.set(name, this.near.push(b) - 1);
+        }
+        return placed.get(name)!;
+      }) as [number, number]);
       // (from afar all trains have one shape)
-      for (const kind of ['head', 'mid']) this.far.push(put(`${kind}-far`, files.cars, MANY, models[i][0], kind === 'mid', DRAW_ORDER.vehicle + 0.06));
+      for (const kind of ['head', 'mid']) this.far.push(put(`${kind}-far`, files.cars, MANY, models[i][0].split('-')[0], kind === 'mid', DRAW_ORDER.vehicle + 0.06));
       this.trash.push(body);
     });
     const lamps = stocks.flatMap(({ cars }, i) => models[i].map((m) => cars.lamps[m]));
@@ -276,7 +284,7 @@ export class Trains {
         const visible = !camera || _f.intersectsSphere(_s.set(_s.center.set(x, y + 2, z), 10.6)), close = d < NEAR;
         // (a near one out of sight still throws its shadow)
         if (!visible && !(close && near[0].mesh.castShadow)) continue;
-        const l = turn / Math.hypot(ENDS[0] - ENDS[3], ENDS[1] - ENDS[4], ENDS[2] - ENDS[5]), into = close ? near[2 * this.model[t.way] + (head ? 0 : 1)] : far[this.afar[t.way] + (head ? 0 : 1)];
+        const l = turn / Math.hypot(ENDS[0] - ENDS[3], ENDS[1] - ENDS[4], ENDS[2] - ENDS[5]), into = close ? near[this.nearOf[this.model[t.way]][head ? 0 : 1]] : far[this.afar[t.way] + (head ? 0 : 1)];
         const put = (to: Batch) => {
           const o = to.add(), r = to.data;
           if (o < 0) return;
