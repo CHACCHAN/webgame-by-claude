@@ -6,7 +6,7 @@
 //     [--kind=taxi] [--height=metres] [--step=0.5] [--out=/tmp/hits.json]
 import { writeFileSync } from 'node:fs';
 import { TOWN } from '../../src/game/city/traffic/fleet';
-import { courseOf, type Spot } from '../../src/game/city/traffic/paths';
+import type { Spot } from '../../src/game/city/traffic/paths';
 import { Tracks } from '../../src/game/city/traffic/tracks';
 import { World, opt } from './ride-world';
 import { fleetModels, trafficWorld } from './traffic-world';
@@ -24,23 +24,7 @@ const l = Math.max(kind.length / 2, -box[2], box[5]), w = Math.max(kind.width / 
 
 const { web, roads, marks, world } = await trafficWorld();
 const tracks = new Tracks(web, roads, marks), pose: Spot = [0, 0, 0, 1];
-const lengths = roads.streets.map(r => Math.max(1, courseOf(r).length));
 const run = (lane: number) => web.runs[web.runOf[lane]];
-
-// The deck the timetable uses (Schedule.height). A turn takes the deck of the street it enters.
-function place(e: number, s: number) {
-  const lane = e < web.lanes, r = run(lane ? e : web.to[e]), at = lane ? Math.min(s, r.length) : 0;
-  let p = r.pieces[0];
-  for (const q of r.pieces) if (q.at <= at) p = q;
-  const street = p.street, { y } = roads.streets[street];
-  let deck = NaN;
-  if (y.length > 1) {
-    const L = lengths[street], d = p.skip + at - p.at;
-    const u = Math.min(1, Math.max(0, (p.back ? L - d : d) / L)) * (y.length - 1), i = Math.min(y.length - 2, Math.floor(u));
-    deck = (y[i] + (y[i + 1] - y[i]) * (u - i)) / 100;
-  }
-  return { street, deck };
-}
 
 // A path is checked by itself. At the very first metre of ground beyond a
 // bridge the centre of the 50 cm cell can still be under its deck. A turn
@@ -49,7 +33,7 @@ function place(e: number, s: number) {
 const approach = new Float64Array(web.n).fill(NaN);
 const entered = new Uint8Array(web.lanes);
 for (let turn = web.lanes; turn < web.n; turn++) {
-  const from = web.from[turn], to = web.to[turn], { street, deck } = place(from, web.length[from]);
+  const from = web.from[turn], to = web.to[turn], { street, deck } = tracks.deckAt(from, web.length[from]);
   if (roads.streets[street].level > 0) approach[turn] = deck;
   const y = web.length[turn] < 1 ? approach[turn] : NaN;
   if (!entered[to]) approach[to] = y;
@@ -58,7 +42,7 @@ for (let turn = web.lanes; turn < web.n; turn++) {
 }
 
 function surface(e: number, s: number, x: number, z: number, dx: number, dz: number) {
-  const { street, deck } = place(e, s);
+  const { street, deck } = tracks.deckAt(e, s);
   // As in Traffic.knot, use an adjacent deck to set the search height only.
   // Never fill a hole with the height of an earlier street.
   const previous = s === 0 ? approach[e] : lastY;

@@ -273,7 +273,9 @@ export class Schedule {
       (out[2] = dx / m), (out[3] = dz / m);
     }
     this.free = this.web.speed[e];
-    return this.height(e, s);
+    const level = this.tracks.deckAt(e, s);
+    this.under = level.under;
+    return level.deck;
   }
 
   /** Distance still to move over at the beginning of this transition.
@@ -289,30 +291,6 @@ export class Schedule {
       break;
     }
     return by;
-  }
-
-  /** the street's own height where it does not lie on the ground */
-  private height(e: number, s: number) {
-    const { web, roads } = this, lane = e < web.lanes, r = web.runs[web.runOf[lane ? e : web.to[e]]], at = lane ? Math.min(r.length, Math.max(0, s)) : 0;
-    let p = r.pieces[0];
-    for (const q of r.pieces) if (q.at <= at) p = q;
-    const { y, level } = roads.streets[p.street];
-    this.under = y.length > 1 && level < 1 ? 1 : 0;
-    if (y.length < 2) return NaN;
-    const L = this.long(p.street), d = p.skip + at - p.at, q = (Math.min(1, Math.max(0, (p.back ? L - d : d) / L)) * (y.length - 1)), i = Math.min(y.length - 2, Math.floor(q));
-    return (y[i] + (y[i + 1] - y[i]) * (q - i)) / 100;
-  }
-  private readonly longs = new Map<number, number>();
-  /** m of a street's line */
-  private long(street: number) {
-    let l = this.longs.get(street);
-    if (l === undefined) {
-      const { line } = this.roads.streets[street];
-      l = 0;
-      for (let i = 2; i < line.length; i += 2) l += Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1]) / 10;
-      this.longs.set(street, (l = Math.max(1, l)));
-    }
-    return l;
   }
 
   private flags(T: State, c: number) {
