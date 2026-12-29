@@ -1,5 +1,5 @@
 import { AnalyticLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { Break, If, Loop, abs, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, normalWorld, positionWorld, renderGroup, smoothstep, step, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { Break, If, normalView, Loop, abs, ambientOcclusion, cameraViewMatrix, clamp, float, floor, getDistanceAttenuation, int, ivec2, max, min, mix, positionWorld, renderGroup, smoothstep, step, textureLoad, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { cityGlow } from './cityLight';
 import { BEAM_SHAPE, FIELD_LAMPS, LAMP_CUT, LAMP_DECAY, LAMP_LIGHT_DROP, LAMP_REACH, LampField, TOWN_LAMPS, UNDER_LAMPS } from './lampField';
 import { CELLS_ROW, FIELD_SIZE, TABLE_ROW } from './lightAtlas';
@@ -8,8 +8,9 @@ import { lampOcclusion } from './lampDepthNode';
 import { lampShade, takesVehicleShade, vehicleSky } from './vehicleShade';
 import { filmImages, isFilm } from './wetRoad';
 import { rearIrradiance } from './rearGround';
-import { keptByShadow } from './coatGlint';
+import { keptByShadow, oneSided } from './coatGlint';
 import { lightFromTown } from './townLight';
+import { X } from '../x';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -93,48 +94,61 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     const shaded = pool > 0 && takesVehicleShade(material);
     // the moon's shadow is whole where no lamp shines and gone from `MOON_GONE` times the moon's own light on
     const moon = keptByShadow(model), glow: N | null = moon ? float(0).toVar() : null;
-    // (asked for before the `If` that uses it)
-    const lies: N = (normalWorld as N).y.toVar();
-    eachLamp(this.light!, P, this.field, (fixture, tint, id, hall) => {
-      const up: N = fixture.sub(P).toVar();
-      // (a tunnel's lamp hangs over its ceiling: the street that runs a hand over that gets none of it)
-      tint = tint.mul(float(1).sub(step(up.y, 2.6).mul(step(0.4, lies)).mul(hall))).toVar();
-      const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0));
-      const far: N = to.length().toVar();
-      if (this.light!.atlas.lampShadows) {
-        tint = tint.mul(float(1).sub(lampOcclusion(this.light!, to, far, id).mul(this.shadow))).toVar();
-      }
-      const fade: N = getDistanceAttenuation({ lightDistance: soft ? far.mul(far).add(soft * soft).sqrt() : far.max(this.near), cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
-      // (how far below the lamp's horizontal the pixel lies, as a sine)
-      const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
-      const through: N = shaded ? lampShade(P, fixture) : null;
-      if (glow) glow.addAssign(max(max(tint.x, tint.y), tint.z).mul(this.level).mul(fade).mul(cut).mul((normalWorld as N).dot(to).div(far.max(1e-3)).clamp()));
-      if (coat) model.clearcoat = false;
-      const lobes: N[] = glint ? [context.reflectedLight.directSpecular, ...(model.clearcoat ? [model.clearcoatSpecularDirect] : [])] : [], before = lobes.map((lobe) => lobe.toVar());
-      lightsNode.setupDirectLight(builder, this, {
-        lightDirection: (cameraViewMatrix as N).mul(vec4(to, 0)).xyz.normalize(),
-        lightColor: colour.mul(tint).mul(mix(this.round, 1, hall)).mul(through ? fade.mul(cut).mul(through) : fade.mul(cut)),
-      });
-      if (coat) model.clearcoat = true;
-      lobes.forEach((lobe, i) => {
-        const image: N = lobe.sub(before[i]).toVar(), over: N = max(max(image.x, image.y), image.z).div(glint);
-        lobe.assign(before[i].add(image.div(over.mul(over).add(1).sqrt())));
-      });
-      if (pool > 0) {
-        const falls: N = lampPool(up, normalWorld, tint);
-        const light: N = (back ? falls.add(lampPool(up, vec3(0, 1, 0), tint).mul(float(1).sub(abs(lies)).mul(back))) : falls).mul(this.beam.mul(pool));
-        // (the pool is the lamp's own light, not light from around: the occlusion three.js lays on the sum of
-        // `irradiance` afterwards, the vehicles' shade from the sky, is taken out of it again)
-        context.irradiance.addAssign(through ? light.mul(through).div(ambientOcclusion) : light);
-        if (glow) glow.addAssign(max(max(light.x, light.y), light.z));
-      }
+    // The loop goes over up to twelve lamps for every pixel. What it carries from one to the next, and what it works out for a lamp that
+    // gives this pixel nothing, is what the lamps cost: so all is done in view space, where the normal is at hand anyway, and a lamp at the
+    // back of the surface, past its reach or behind a house is left as soon as that is known.
+    const plain = oneSided(model) && !back, sky: N = (cameraViewMatrix as N).element(1).xyz, lies: N = (normalView as N).dot(sky).toVar(), reach = LAMP_REACH + LAMP_LIGHT_DROP;
+    if (!X('lamps0')) eachLamp(this.light!, P, this.field, (fixture, tint, id, hall) => {
+      const up: N = fixture.sub(P).toVar(), seen: N = (cameraViewMatrix as N).mul(vec4(up, 0)).xyz.toVar(), faces: N = (normalView as N).dot(seen).toVar();
+      const lit = () => {
+        // (a tunnel's lamp hangs over its ceiling: the street that runs a hand over that gets none of it)
+        tint = tint.mul(float(1).sub(step(up.y, 2.6).mul(step(0.4, lies)).mul(hall))).toVar();
+        const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0));
+        const far: N = to.length().toVar();
+        if (this.light!.atlas.lampShadows && !X('noocc')) tint = tint.mul(float(1).sub(lampOcclusion(this.light!, to, far, id).mul(this.shadow))).toVar();
+        const shine = () => {
+          const fade: N = getDistanceAttenuation({ lightDistance: soft ? far.mul(far).add(soft * soft).sqrt() : far.max(this.near), cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
+          // (how far below the lamp's horizontal the pixel lies, as a sine)
+          const cut: N = mix(this.spill, 1, smoothstep(0, LAMP_CUT.sine, to.y.div(far.max(1e-3))));
+          const through: N = shaded ? lampShade(P, fixture) : null;
+          if (glow) glow.addAssign(max(max(tint.x, tint.y), tint.z).mul(this.level).mul(fade).mul(cut).mul(faces.sub(lies.mul(LAMP_LIGHT_DROP)).div(far.max(1e-3)).clamp()));
+          if (coat) model.clearcoat = false;
+          const lobes: N[] = glint ? [context.reflectedLight.directSpecular, ...(model.clearcoat ? [model.clearcoatSpecularDirect] : [])] : [], before = lobes.map((lobe) => lobe.toVar());
+          lightsNode.setupDirectLight(builder, this, {
+            lightDirection: seen.sub(sky.mul(LAMP_LIGHT_DROP)).normalize(),
+            lightColor: colour.mul(tint).mul(mix(this.round, 1, hall)).mul(through ? fade.mul(cut).mul(through) : fade.mul(cut)),
+          });
+          if (coat) model.clearcoat = true;
+          lobes.forEach((lobe, i) => {
+            const image: N = lobe.sub(before[i]).toVar(), over: N = max(max(image.x, image.y), image.z).div(glint);
+            lobe.assign(before[i].add(image.div(over.mul(over).add(1).sqrt())));
+          });
+          if (pool > 0) {
+            const falls: N = lampPool(up, faces, tint);
+            const light: N = (back ? falls.add(lampPool(up, up.y, tint).mul(float(1).sub(abs(lies)).mul(back))) : falls).mul(this.beam.mul(pool));
+            // (the pool is the lamp's own light, not light from around: the occlusion three.js lays on the sum of
+            // `irradiance` afterwards, the vehicles' shade from the sky, is taken out of it again)
+            context.irradiance.addAssign(through ? light.mul(through).div(ambientOcclusion) : light);
+            if (glow) glow.addAssign(max(max(light.x, light.y), light.z));
+          }
+        };
+        If(max(max(tint.x, tint.y), tint.z).greaterThan(0), shine);
+      };
+      if (plain) If(up.dot(up).lessThan(reach * reach).and(faces.greaterThan(min(0, lies.mul(LAMP_LIGHT_DROP)))), lit);
+      else lit();
     });
-    if (moon && glow) (context.reflectedLight as unknown as { directDiffuse: N }).directDiffuse.addAssign(moon.light.mul(smoothstep(0, 1, glow.div(moon.full.mul(MOON_GONE).max(1e-4)))));
+    if (moon && glow) {
+      const add = () => {
+        (context.reflectedLight as unknown as { directDiffuse: N }).directDiffuse.addAssign(moon.light().mul(smoothstep(0, 1, glow.div(moon.full().mul(MOON_GONE).max(1e-4)))));
+      };
+      if (moon.share) If(moon.share.greaterThan(0).and(glow.greaterThan(0)), add);
+      else add();
+    }
     if (shaded || material.userData.contactShade) context.irradiance.addAssign(rearIrradiance);
     // (the free mode's town: what its shops and signs throw on everything, `cityLight.ts`; not dimmed by the shade
     // from the sky, as above)
     // (a vehicle on the ground stands in its way as in the sky's: without that every car in the town stood over a lit road)
-    context.irradiance.addAssign((takesVehicleShade(material) ? cityGlow().mul(vehicleSky()) : cityGlow()).div(ambientOcclusion));
+    if (!X('glow0')) context.irradiance.addAssign((takesVehicleShade(material) ? cityGlow().mul(vehicleSky()) : cityGlow()).div(ambientOcclusion));
     // (… and near the player at quality ultra all that light from its real side and shape, `townLight.ts`)
     // (`userData.stands`: whoever stands on the ground is no floor. Shoulders look up as a pavement does, and were in the shade of the body under them)
     lightFromTown(builder, pool > 0 && !userData.stands);
@@ -198,12 +212,12 @@ export function eachLamp(light: LampField, P: N, u: FieldUniforms, visit: (fixtu
 }
 
 /**
- * The pool under a lamp on a surface: `up` leads from the surface to the fixture. Cos² of the angle from straight
- * down, times the surface's own cosine, as a share of `LampField.beam`; nothing far below the lamp.
+ * The pool under a lamp on a surface: `up` leads from the surface to the fixture, `faces` is the surface's normal · `up`. Cos² of the angle
+ * from straight down, times the surface's own cosine, as a share of `LampField.beam`; nothing far below the lamp.
  */
-export function lampPool(up: N, normal: N, tint: N): N {
+export function lampPool(up: N, faces: N, tint: N): N {
   const d2: N = up.dot(up).toVar();
-  const shape: N = max(up.y, 0).mul(max(up.y, 0)).div(d2).mul(max((normal as N).dot(up), 0)).div(d2.sqrt()).mul(BEAM_SHAPE).div(d2.add(4));
+  const shape: N = max(up.y, 0).mul(max(up.y, 0)).div(d2).mul(max(faces, 0)).div(d2.sqrt()).mul(BEAM_SHAPE).div(d2.add(4));
   const here: N = smoothstep(float(14), float(20), up.y).oneMinus();
   return min(tint.mul(shape), vec3(1)).mul(here);
 }

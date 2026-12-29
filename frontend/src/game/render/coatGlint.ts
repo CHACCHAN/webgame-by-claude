@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { DirectionalLightNode, PhongLightingModel, PhysicalLightingModel, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { BRDF_GGX, BRDF_Lambert, clearcoatNormalView, clearcoatRoughness, diffuseColor, diffuseContribution, float, lightPosition, lightTargetDirection, luminance, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
+import { DirectionalLightNode, PhongLightingModel, PhysicalLightingModel, PointLightNode, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
+import { BRDF_GGX, BRDF_Lambert, If, clearcoatNormalView, clearcoatRoughness, diffuseColor, diffuseContribution, float, lightPosition, lightTargetDirection, luminance, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, normalWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
 import { beamBackNode, beamBackOf, beamDetail, beamPartsNode, floodNear, leafGain, spillNode } from './beamPattern';
 import { retroCap, retroFactor, retroOf, type RetroKind } from './retroreflect';
 import { beamShade, takesVehicleShade } from './vehicleShade';
 import type { FarShade } from './farShade';
 import { bakedShade } from './keyShadow';
 import { isFilm } from './wetRoad';
+import { X } from '../x';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -137,13 +138,52 @@ function softGlint(builder: NodeBuilder, light: { coat: CoatGlint }, plain: () =
   model.clearcoatSpecularDirect.addAssign(source.mul(min(lobe.mul(facing), most)).mul(gain));
 }
 
-const kept = new WeakMap<object, { light: N; full: N }>();
+interface Kept {
+  /** the share of the light that the shadow holds back here (set by the key's node, 0 where it does not shine) */
+  share: N;
+  light: () => N;
+  full: () => N;
+}
+const kept = new WeakMap<object, Kept>();
 /**
  * What the sun's or moon's shadow keeps from a surface (its matt light), and how much of that light an open place there gets:
  * for the lamps, which come after it (`LightRig`: the key is the first of the set). Under a lamp nobody sees the moon's
  * shadow: the light in it is a hundredth of the lamp's, where the game's moon has a tenth and more of it.
+ * One number goes through the lamps' loop, the rest is worked out behind it: what is carried through that loop costs every pixel.
  */
 export const keptByShadow = (model: object) => kept.get(model) ?? null;
+
+/**
+ * A light's work only where it falls (`where`), for every material: a spot that is off, the ground behind the lamps, a wall that turns
+ * its back. The whole lighting model stood in the shader once for each of the rig's lights and was gone through for every pixel, lit or not
+ * (12-30: 1.5 to 3 ms of the town's scene pass at 1080p by night). `work` runs when three.js builds the branch, after the lights' own
+ * set-up: it finds the lights' node again there.
+ */
+function whereLit(builder: NodeBuilder, where: N, work: () => void) {
+  const b = builder as unknown as { lightsNode: unknown }, { lightsNode } = b;
+  If(where, () => {
+    const before = b.lightsNode;
+    b.lightsNode = lightsNode;
+    work();
+    b.lightsNode = before;
+  });
+}
+/**
+ * What all lights read, and the sums they add to, are made before the first of them (the key), outside every branch: three.js sets a
+ * value where it is first asked for. Inside a branch that is not taken it stays 0 for all that comes after, and a sum begun in one
+ * branch is begun anew in the next, without what the lights before it gave (`tools/shader-branches.cjs` finds the first, not the second).
+ */
+function madeBefore(builder: NodeBuilder, model: Model) {
+  const { reflectedLight: sums, irradiance } = builder.context as unknown as { reflectedLight: Record<'directDiffuse' | 'directSpecular', N>; irradiance: N }, { clearcoat, sheen, sheenSpecularDirect } = model as Model & { sheen?: boolean; sheenSpecularDirect: N };
+  for (const sum of [sums.directDiffuse, sums.directSpecular, irradiance, ...(clearcoat ? [model.clearcoatSpecularDirect] : []), ...(sheen ? [sheenSpecularDirect] : [])]) sum.addAssign(0);
+  const all: N = vec3(0).toVar();
+  for (const n of [normalView, normalWorld, positionViewDirection, positionWorld, positionView, ...(clearcoat ? [clearcoatNormalView] : [])]) all.assign(n as N);
+}
+/** whether a surface turned away from a light gets nothing of it: three.js' own models without a coat (leaves, skin and hair let some through) */
+export const oneSided = (model: object) => {
+  const { direct, clearcoat, sheen } = model as unknown as { direct: unknown; clearcoat?: boolean; sheen?: boolean };
+  return !clearcoat && !sheen && (direct === PhysicalLightingModel.prototype.direct || direct === PhongLightingModel.prototype.direct);
+};
 
 class KeyLightNode extends DirectionalLightNode {
   static get type() {
@@ -157,13 +197,32 @@ class KeyLightNode extends DirectionalLightNode {
     return (this.seen = direct) as never;
   }
   override setup(builder: NodeBuilder) {
-    softGlint(builder, this.light as unknown as KeyLight, () => super.setup(builder), () => this.seen, undefined, () => (this as unknown as { baseColorNode: N | null }).baseColorNode);
-    // (what a shadow keeps from here: `keptByShadow`)
-    const { baseColorNode: open, colorNode: got } = this as unknown as { baseColorNode: N | null; colorNode: N }, model = (builder.context as unknown as { lightingModel: object }).lightingModel;
-    if (open && open !== got && this.seen && model instanceof PhysicalLightingModel) {
-      const facing: N = (normalView as N).dot(this.seen.lightDirection).clamp();
-      kept.set(model, { light: open.sub(got).max(0).mul(facing).mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution })).toVar(), full: max(max(open.x, open.y), open.z).mul(facing).toVar() });
+    if (X('key0')) return undefined as never;
+    const light = this.light as unknown as KeyLight, self = this as unknown as { baseColorNode: N | null; colorNode: N }, model = (builder.context as unknown as { lightingModel: Model }).lightingModel;
+    if (X('keyold')) {
+      softGlint(builder, light, () => super.setup(builder), () => this.seen, undefined, () => self.baseColorNode);
+      const { baseColorNode: open, colorNode: got } = self;
+      if (open && open !== got && this.seen && model instanceof PhysicalLightingModel) {
+        const facing: N = (normalView as N).dot(this.seen.lightDirection).clamp();
+        const l: N = open.sub(got).max(0).mul(facing).mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution })).toVar(), f: N = max(max(open.x, open.y), open.z).mul(facing).toVar();
+        kept.set(model, { share: null, light: () => l, full: () => f });
+      }
+      return undefined as never;
     }
+    madeBefore(builder, model);
+    const open: N = self.baseColorNode ?? self.colorNode, facing = (): N => (normalView as N).dot(lightTargetDirection(light)), bright = (c: N): N => max(max(c.x, c.y), c.z);
+    // (what a shadow keeps from here: `keptByShadow`)
+    const share: N | null = light.castShadow && builder.object!.receiveShadow && builder.renderer.shadowMap.enabled && model instanceof PhysicalLightingModel ? float(0).toVar() : null;
+    if (share) {
+      share.assign(0);
+      const full = () => bright(open).mul(facing().clamp());
+      kept.set(model, { share, full, light: () => open.mul(share).mul(facing().clamp()).mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution })) });
+    }
+    const shines: N = bright(open).greaterThan(0);
+    whereLit(builder, oneSided(model) ? shines.and(facing().greaterThan(0)) : shines, () => {
+      softGlint(builder, light, () => super.setup(builder), () => this.seen, undefined, () => self.baseColorNode);
+      if (share) share.assign(bright(self.colorNode).div(bright(open)).oneMinus().clamp());
+    });
     return undefined as never;
   }
 }
@@ -260,6 +319,20 @@ class BeamLightNode extends SpotLightNode {
     return (this.seen = { lightColor, lightDirection }) as never;
   }
   override setup(builder: NodeBuilder) {
+    if (X('beams0') || (X('beam1') && !(this.light as unknown as BeamLight).castShadow)) return undefined as never;
+    if (X('beamsold')) return this.shine(builder);
+    const light = this.light as unknown as BeamLight, { material } = builder, model = (builder.context as unknown as { lightingModel: Model }).lightingModel;
+    const self = this as unknown as { baseColorNode: N | null; colorNode: N; cutoffDistanceNode: N; coneCosNode: N; getLightVector(b: NodeBuilder): N };
+    const open: N = self.baseColorNode ?? self.colorNode, to: N = self.getLightVector(builder), far: N = to.length();
+    let where: N = max(max(open.x, open.y), open.z).greaterThan(0).and(self.cutoffDistanceNode.lessThanEqual(0).or(far.lessThan(self.cutoffDistanceNode)));
+    // (past the pattern there is light all round ahead at quality ultra: `BEAM.spill`)
+    if (!beamDetail.sides) where = where.and(to.dot(lightTargetDirection(light)).greaterThan(self.coneCosNode.mul(far)));
+    // (a rough ground sends some back a few degrees past its own horizon: `beamBackNode`)
+    if (oneSided(model) && !retroOf(material) && !(beamDetail.sides && material.userData.foliage)) where = where.and((normalView as N).dot(to).greaterThan(beamBackOf(material) ? far.mul(-0.09) : beamDetail.sides ? far.mul(-0.18) : 0));
+    whereLit(builder, where, () => this.shine(builder));
+    return undefined as never;
+  }
+  private shine(builder: NodeBuilder) {
     this.back = null;
     this.retro = null;
     this.spill = null;
@@ -281,9 +354,24 @@ class BeamLightNode extends SpotLightNode {
   }
 }
 
+/** a small light that is there on few courses (the vending machine's): worked out within its reach, while it is on */
+export class NearLight extends THREE.PointLight {}
+class NearLightNode extends PointLightNode {
+  static get type() {
+    return 'NearLightNode';
+  }
+  override setup(builder: NodeBuilder) {
+    if (X('nearold')) return super.setup(builder);
+    const { colorNode: c, cutoffDistanceNode: most } = this as unknown as { colorNode: N; cutoffDistanceNode: N }, to: N = (this as unknown as { getLightVector(b: NodeBuilder): N }).getLightVector(builder);
+    whereLit(builder, max(max(c.x, c.y), c.z).greaterThan(0).and(to.dot(to).lessThan(most.mul(most))), () => super.setup(builder));
+    return undefined as never;
+  }
+}
+
 /** Tells the renderer what draws the rig's lights (once per renderer, before anything is compiled). */
 export function registerRigLights(renderer: Renderer) {
   const library = renderer.library as unknown as { getLightNodeClass(c: unknown): unknown; addLight(n: unknown, c: unknown): void };
   if (!library.getLightNodeClass(KeyLight)) library.addLight(KeyLightNode, KeyLight);
   if (!library.getLightNodeClass(BeamLight)) library.addLight(BeamLightNode, BeamLight);
+  if (!library.getLightNodeClass(NearLight)) library.addLight(NearLightNode, NearLight);
 }

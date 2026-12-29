@@ -3,6 +3,7 @@ import { Fn, If, abs, clamp, dot, exp, float, floor, fract, ivec2, max, mix, nor
 import { BOUNCE_MOST } from './lampFacts';
 import type { LightAtlas } from './lightAtlas';
 import { townShare } from './townLight';
+import { X } from '../x';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -168,10 +169,13 @@ export function cityLightFrom(atlas: LightAtlas) {
   atlasOf = atlas;
 }
 
+let here: N = null;
+/** both for the surface being drawn: one node for every material, so a shader that asks for the light and for the sky reads the eight texels once */
+const streetLightHere = (): N => (X('glowold') ? streetLight(positionWorld, normalWorld, townShare(positionWorld)) : (here ??= streetLight(positionWorld, normalWorld, townShare(positionWorld))));
 /** what the lamp field adds to a material's irradiance (`LampFieldNode`) */
-export const cityGlow = (): N => streetLight(positionWorld, normalWorld, townShare(positionWorld)).xyz;
+export const cityGlow = (): N => streetLightHere().xyz;
 /** a city material's `aoNode`: the sky between the houses */
-export const citySky = (): N => max(streetLight(positionWorld, normalWorld, townShare(positionWorld)).w, 0.02);
+export const citySky = (): N => max(streetLightHere().w, 0.02);
 /** both for level ground at a point: the light, the share of the sky */
 export const streetLightAt = (P: N): N => streetLight(P, vec3(0, 1, 0), float(0));
 /** 1 under the open sky, 0 in a tunnel: for what has the sky from the game's environment map whatever stands round it (the vehicles) */

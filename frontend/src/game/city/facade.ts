@@ -6,6 +6,7 @@ import {
 } from 'three/tsl';
 import { LAMP_GLINT } from '../render/lampFieldNode';
 import { flatShift, noImage } from '../render/mirrorMotion';
+import { X } from '../x';
 import { perObject } from '../render/ownRefresh';
 import { whileProbing } from '../render/reflectionProbe';
 import { retroreflective } from '../render/retroreflect';
@@ -129,7 +130,7 @@ export function facadeMaterial({ near, signs, rooms, inside, walls = plainWalls(
   else mat.positionNode = positionLocal.add((cameraPosition as N).sub((modelWorldMatrix as N).mul(vec4(positionLocal, 1)).xyz).mul(step(abs((attribute('face', 'vec4') as N).x.sub(FRONT.board)), 0.5).mul(2.5e-4)));
   const mirrors = near && detail >= 2;
   if (mirrors) mat.userData.mirrors = 'at rest';
-  const drawWall = near ? nearWall({ set: walls, signs, rooms: rooms!, detail }) : farWall(walls);
+  const drawWall = near && !X('flat') ? nearWall({ set: walls, signs, rooms: rooms!, detail }) : farWall(walls);
   // (a cell of the rooms' picture in pixels: a shop or an office takes a quarter of its width, a home an eighth)
   const wide = ((rooms?.image as { width?: number } | undefined)?.width ?? 2048) / 4, tall = wide / 2;
 
@@ -210,6 +211,7 @@ export function facadeMaterial({ near, signs, rooms, inside, walls = plainWalls(
     // the wall's own shape stands in the sun's way (by night the headlights' shadows go through here as well)
     if (detail >= 2) (mat as N).receivedShadowNode = (shadow: N): N => shadow.mul(mix(float(1), fract(shape.z), step(0.01, (FACADE.sun as N).y)));
   }
+  if (X('nolight')) (mat as N).lights = false;
   if (mirrors || !near) (mat as N).envNode = new StreetSurroundings(vec4(surface.element(3).yzw, max(surface.element(3).x.negate(), 0)));
   return mat;
 }

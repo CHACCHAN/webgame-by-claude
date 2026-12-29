@@ -4,6 +4,7 @@ import {
 } from 'three/tsl';
 import type { WallSet } from './wallSet';
 import { wetness } from '../render/weather';
+import { X } from '../x';
 import { CLAD, CLADS, LINTEL, OPENINGS, SURFACES, UNDER, openingsOf } from './cladding';
 import { FACADE, ROOM, TABLE, bell, inCell, int4, intoRoom, keyOn, rnd, roomWay, shine, table, townGlow, train } from './facadeKit';
 import { BARE, FANLIGHT, FRONT, HAS, ORDER, SCREEN, STAIRS, orderOf } from './fronts';
@@ -284,7 +285,7 @@ export function nearWall(look: WallLook) {
     const photo: N = (texture(set.colour, at) as N).depth(c0.x.toInt()).grad(gx0, gy0).toVar();
     // (a photograph's own hues only as far as they suit the colour it is given)
     const tones: N = photo.rgb.mul(c4.xyz).toVar(), own: N = mix(vec3(1, 1, 1), mix(vec3(tones.dot(vec3(0.3, 0.5, 0.2))), tones, c5.w), c0.z).toVar(), solid: N = mix(float(1), clamp(photo.a.sub(FLOOR).div(1 - FLOOR), 0, 1), c5.x).toVar();
-    const skin: N = fine ? ((texture(set.surface, at) as N).depth(c0.x.toInt()).grad(gx0, gy0) as N).toVar() : vec4(0.5, 0.5, 0.6, 1);
+    const skin: N = fine && !X('noskin') ? ((texture(set.surface, at) as N).depth(c0.x.toInt()).grad(gx0, gy0) as N).toVar() : vec4(0.5, 0.5, 0.6, 1);
     const bump: N = vec2(0, 0).toVar(), dull: N = (fine ? skin.z : row3.z).mul(c4.w).toVar(), sees: N = float(1).toVar(), dirt: N = float(0).toVar();
     if (fine) bump.assign(skin.xy.mul(2).sub(1).mul(c0.w)), sees.assign(mix(float(1), skin.w, 0.85));
 
@@ -345,7 +346,7 @@ export function nearWall(look: WallLook) {
     albedo.assign(mix(albedo, slatted(albedo).mul(vents.shade), vents.on)), dull.assign(mix(dull, 0.6, vents.on));
     // ---- what the weather made of it
     const G = (x: N, y: N, sx: number, sy: number, l: number): N => (texture(set.surface, vec2(x.div(sx).add(seed.mul(0.371)), y.div(sy).add(seed.mul(0.173)))) as N).depth(l).grad(dx.div(vec2(sx, sy)), dy.div(vec2(sx, sy)));
-    const near0: N = G(u, v, 3.1, 8.3, grime).toVar(), wider: N = (fine ? G(u, v, 13.7, 17.9, grime) : near0).toVar();
+    const near0: N = X('nogrime') ? vec4(0.4, 0, 0.5, 0.3).toVar() : G(u, v, 3.1, 8.3, grime).toVar(), wider: N = (X('nogrime') ? near0 : fine ? G(u, v, 13.7, 17.9, grime) : near0).toVar();
     const runs: N = near0.x.toVar(), cloud: N = near0.z.mul(0.45).add(wider.z.mul(0.55)).toVar();
     const old: N = age.mul(0.8).add(0.2).toVar(), drop: N = H.sub(v).max(0).toVar();
     // from the coping: the first hand's width is black, below it the runs thin out
@@ -405,7 +406,7 @@ export function nearWall(look: WallLook) {
     const office: N = step(2.5, row2.w).toVar();
     const mark: N = float(0).toVar(), shown: N = vec3(0, 0, 0).toVar();
 
-    If(share.greaterThan(0.004), () => {
+    if (!X('nowin')) If(share.greaterThan(0.004), () => {
       const { litShare, lamp, which, known, tint, level, inRoom, dim: leftOn } = tenant(seed, col, bays, storeys, row, row2, office, has(HAS.lively));
       // what is on its panes (`windowFilm.ts`): who has his windows printed is open at night, most of them
       const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), shop: has(HAS.trade), rnd }), film: N = whose.film.toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
@@ -561,7 +562,7 @@ export function nearWall(look: WallLook) {
         const D: N = WIDE.element(gap.toInt()).x.toVar(), back: N = key.z.negate().max(0).toVar(), shops: N = has(HAS.lively).mul(0.7).add(0.3).mul(float(1).sub(house)).toVar();
         // (from sixty metres on a pane is a dozen pixels: the mean of all that will do)
         mirror.assign(meanOpposite(v, H, D, r, back));
-        If(px.lessThan(0.08), () => {
+        if (!X('nomirror')) If(px.lessThan(0.08), () => {
           mirror.assign(mix(mirror, streetOpposite({ u, v, r, D, H, seed, px, key, shops }), smoothstep(0.08, 0.045, px)));
         });
         mirror.mulAssign(pure);
