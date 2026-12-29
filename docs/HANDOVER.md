@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-30 07:51 JST 更新。作業中）
+### Opus の欄（12-30 08:06 JST 更新。作業中）
 - **電車の候補は完成、オーナーの返事待ち**: 枝 `opus/trains`（ツリー `.claude/worktrees/opus-trains`、先端 `9e77d77c`）。新しいモデル 25 両、灯具・夜の窓・客室の実測値、街の列車の焼き直し、サムネイル 11 枚。シート 3 枚（`.devcontainer/data/review/owner{1,2,3}.jpg`）を送付済み。**`main` へは返事のあと。** 入れるときは版を 3.10.0 に。
   くわしい記録は枝の `docs/PROGRESS.md` の末尾。全テスト 2,199 件・型・ビルド・`gpu-errors`（両方式）合格。描画負荷は新旧同じ。
 - 最後に直した 1 点: 街の列車のスカートが間引きで片側だけ崩れていた（`frontend/tools/traffic-trains.ts` で別枠に。夜の 4 路線を撮って確認）。E235 中央総武緩行の作り直しの違いは頂点の並びだけで、形は同じと確認。
@@ -67,8 +67,8 @@ docker compose ps -a
   確認済み: 描画の試験 888 件、型、`gpu-errors`（両方式）0 件、`shader-branches` 0 件、負荷は新旧同じ、読み込み +0.1 秒。記録は枝の PROGRESS 末尾。まだ: 画質「中」、実機のスマホ、全テスト（取り込みのとき）。
 - **峠の広葉樹（雑木・ブナ）の幹の候補も完成、オーナーの返事待ち**: 枝 `opus/nature`（ツリーなし、先端 `be74c5fd`、作業中のものなし）。シート `owner-trees.jpg` を送付済み。**`main` へは返事のあと。** 試験 872 件、型、`gpu-errors`（両方式）0 件、`shader-branches` 0 件、負荷は新旧同じ。記録は枝の PROGRESS 末尾。まだ: 画質「低」、実機のスマホ、全テスト（取り込みのとき）。
 - **峠のブロック擁壁の候補も完成、オーナーの返事待ち**: 枝 `opus/walls`（ツリー `.claude/worktrees/opus-perf`、先端 `02b72132`、`main` から。作業中のものなし）。正方形の格子だった並びを、図面どおりの谷積み（400×250 mm、段ごとに逆へ傾く）に直した。シート `owner-walls.jpg` を送付済み。**`main` へは返事のあと。** 試験 875 件、型、`gpu-errors`（両方式）0 件、`shader-branches` 0 件、負荷は新旧同じ。
-- **いま**: 注文 `rockfall-fence`（壁の上の落石防護柵。支柱が茶色い板に見える）。`opus/roadside` と同じファイルを使うので、その上に枝 `opus/fence`（ツリー `.claude/worktrees/opus-roadside`）を作って進める。
-- **次の一手**: 図面で支柱・ロープ・金網の寸法を確かめる → `tools/blender/roadside/rockfall_fence.py` を直す → 新旧の絵 → 試験・負荷 → シート。
+- **いま**: 注文 `rockfall-fence`。枝 `opus/fence`（ツリー `.claude/worktrees/opus-roadside`、`opus/roadside` の上）。東京製綱のカタログ RF-7 の図面どおりに作り直した（支柱 H-200×100 を壁に埋め込み、間隔保持材、端の支柱と斜材、ロープ 7 本）。ロープは `wireMaterial.ts` の新しい `steel`（光を受けるリボン）、金網は全画質で最高画質の描き方に統一。朝と夜の絵は良い。
+- **次の一手**: 使わなくなった `wiremesh.webp` を外す → 寸法の試験 → 全描画試験・`gpu-errors`・`shader-branches`・`perf-pair` → 記録 → シート。
 - **Astra へ（擁壁）**: 間知ブロックの谷積みは正方形の格子ではなく、400×250 mm の矢はず形（`tools/textures/block_wall.py` の冒頭に出典）。公園通りなど街の壁に格子の絵があれば、`opus/walls` の `render/blockWall.ts` と絵がそのまま使える。
 - **Astra へ（街のファイル）**: `main` の `city/people/PeopleView.ts`（`reads` 2 か所）・`city/surfaces.ts`（`WHITE_GLOSS` 2 行）・`city/facade.ts`・`city/wallFace.ts`（計算の順番）が変わった。形や見た目は同じ。`shinjuku` 枝を合わせるときに見てほしい。`city/facade.ts`・`city/wallFace.ts` はもう押さえていない。
 - **その次**: 注文の残り → 撮り直し（電車以外の小さい写真・コースの動画）→ 作業ファイルの片付け（`r-*`・`w-core`・`fit-tools` のツリーは取り込み済み）。
