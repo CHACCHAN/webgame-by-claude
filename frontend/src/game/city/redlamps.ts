@@ -2,6 +2,7 @@
 // also on the way up, no more than 45 m apart; from 150 m on those on top, and on the masts that stand there, flash
 // slowly, the others burn on. The workers say where they are (`redLamps`), `RedLampsView.ts` draws them. DOM-free.
 import { TOWER } from './cladding';
+import { COCOON, frame, isCocoon } from './cocoonShape';
 import type { Building } from './format';
 import { STUFF, hash, paint, type Solids } from './mesh';
 
@@ -52,6 +53,16 @@ export function addMasts(s: Solids, b: Building) {
 export function redLamps(b: Building, out: number[], dx = 0, dz = 0) {
   const H = heightOf(b);
   if (H <= TOWER || b.build === 3) return;
+  if (isCocoon(b)) {
+    // Only the three frames rise above 60 m. The hall shares the
+    // footprint and would otherwise get airborne lights on its far edge.
+    const when = hash(b.ring[0], b.ring[1]) * 0.999;
+    for (let k = 1; k <= 5; k++) for (let i = 0; i < 3; i++) {
+      const [x, y, z] = frame(i, COCOON.top * k / 5, COCOON.half, 0.35);
+      out.push(x + dx, y + (k === 5 ? 0.18 : 0), z + dz, k === 5 ? when : -1);
+    }
+    return;
+  }
   // (a farm of them flashes together; in a town every house has a clock of its own)
   const base = b.base / 10, when = H >= 150 ? hash(b.ring[0], b.ring[1]) * 0.999 : -1, floors = H > 90 ? Math.ceil(H / 45) : 1, masts = mastsOf(b);
   for (let k = 1; k <= floors; k++) {
