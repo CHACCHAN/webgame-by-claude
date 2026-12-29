@@ -171,6 +171,8 @@ def build_car(m, boxes, name, kind, z_offset, flip):
 
     body = BD.UVPart(f'{name}_body')
     BD.build(body, kind)
+    if RF is not None:
+        RF.form_roof(body)
     if cab:
         BD.cab_fittings(body, boxes)
         BD.skirt(body)
@@ -182,15 +184,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
     if RF is not None:
-        RF.air_conditioner(gear, 0.0)
-        if cab:
-            RF.cab_roof_details(gear, BD.CAB_JOIN + 0.3)
-            RF.roof_details(gear, -BD.END, BD.CAB_JOIN, end_boxes=(-9.35,))
-        else:
-            zc, knee = PANTOGRAPH
-            RF.pantograph(gear, zc, knee=knee)
-            RF.pantograph_gear(gear, zc, knee=knee)
-            RF.roof_details(gear, -BD.END, BD.END)
+        RF.roof_set(gear, cab, VARIANT, BD.END, BD.CAB_JOIN, PANTOGRAPH, flip)
     else:
         gear.box('ph_grey', -0.95, 0.95, 3.60, 4.05, -2.3, 2.3)
     count['roof'] = tris(gear) - n
@@ -236,7 +230,7 @@ def main():
     tex_dir = os.path.join(TEX, VARIANT) if TEX else tempfile.mkdtemp(prefix='e231-tex-')
     m, boxes = materials(tex_dir)
     if RF is not None and hasattr(RF, 'set_roof_profile'):
-        RF.set_roof_profile([(x, y) for x, y, _nx, _ny in BD.half_profile()])
+        RF.set_roof_profile(BD)
     cars = [build_car(m, boxes, *c) for c in CARS]
     print('MATERIALS', len({id(v) for v in _mats_view(m.mats).values()}))
     if OUT:

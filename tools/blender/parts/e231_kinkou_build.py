@@ -129,6 +129,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     count = {}
     body = KB.UVPart(f'{name}_body')
     KB.build(body, kind)
+    RF.form_roof(body)
     if cab:
         KB.cab_fittings(body, boxes)
         KB.skirt(body)
@@ -139,15 +140,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
 
     gear = K.Part(f'{name}_gear')
     n = _tris(gear)
-    RF.air_conditioner(gear, 0.0)
-    if cab:
-        RF.cab_roof_details(gear, KB.CAB_JOIN + 0.3)
-        RF.roof_details(gear, -KB.END, KB.CAB_JOIN, end_boxes=(-9.35,))
-    else:
-        zc, knee = PANTOGRAPH
-        RF.pantograph(gear, zc, knee=knee)
-        RF.pantograph_gear(gear, zc, knee=knee)
-        RF.roof_details(gear, -KB.END, KB.END)
+    RF.roof_set(gear, cab, 'kinkou', KB.END, KB.CAB_JOIN, PANTOGRAPH, flip)
     count['roof'] = _tris(gear) - n
     n = _tris(gear)
     if cab:
@@ -182,7 +175,7 @@ def build(args=None):
     tex = a.get('tex')
     tex_dir = os.path.join(tex, 'kinkou') if tex else tempfile.mkdtemp(prefix='e231-kinkou-tex-')
     m, boxes = materials(tex_dir)
-    RF.set_roof_profile([(x, y) for x, y, _nx, _ny in KB.half_profile()])
+    RF.set_roof_profile(KB)
     cars = [build_car(m, boxes, *c) for c in CARS]
     used = set()
     for car in cars:
