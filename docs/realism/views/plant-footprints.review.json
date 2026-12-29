@@ -1,5 +1,5 @@
 {
-  "title": "新宿　坂道と公園の緑と建物",
+  "title": "新宿　建物に沿う低木と草",
   "before": "391e2d74",
   "quality": "ultra",
   "times": [
@@ -23,16 +23,16 @@
       "線路の東、歩道から"
     ],
     "tiled": [
-      "隣の建物の足元"
+      "建物に沿う斜面"
     ],
     "low": [
-      "通りから庭先へ"
+      "タイル張りの壁と保守扉"
     ],
     "slope": [
-      "隣の地図から続く壁"
+      "坂道の店舗の前"
     ],
     "front": [
-      "西新宿の歩道"
+      "高い歩道の縁"
     ],
     "terrace": [
       "坂の途中の建物"
@@ -41,29 +41,29 @@
       "坂道に沿う塀"
     ],
     "boundary": [
-      "坂を挟んだ向かい側"
+      "通りに面した棟の足元"
     ],
     "hedge": [
-      "公園の端と歩道"
+      "住宅の前の植え込み"
     ],
     "belt": [
-      "街路から公園の縁へ"
+      "並木脇の植栽帯"
     ],
     "bank": [
       "南東の坂"
     ],
     "wing": [
-      "坂道脇に張り出す棟"
+      "坂に沿った住宅の壁"
     ]
   },
   "sheets": {
     "plant-footprints": [
-      "dawn-porch",
       "dawn-west",
-      "dawn-front",
+      "dawn-low",
+      "dawn-tiled",
+      "dawn-belt",
       "dawn-hedge",
-      "dawn-garden",
-      "dawn-bank"
+      "dawn-wing"
     ]
   }
 }

@@ -2,6 +2,7 @@
 //   bun --smol tools/city/plant-audit.ts [--low|--high|--ultra] [--before=<old.jsonl>] >new.jsonl
 // Default: medium. At low there are no shop props. Grass tufts start at high.
 // Compare the same quality and pack. No shadow maps, browser or traffic clock.
+// With --before add --around=x,z,r for individual roots at one bed.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { buildNear, RASTER } from '../../src/game/city/build';
@@ -18,6 +19,11 @@ const args = process.argv.slice(2), file = args.find(a => a.startsWith('--before
 const ultra = args.includes('--ultra'), filter = args.filter(a => /^-?\d+_-?\d+$/.test(a));
 const detailed = ultra || args.includes('--high'), strewn = !args.includes('--low');
 const names = filter.length ? filter : cityIndex.sheets;
+const around = args.find(a => a.startsWith('--around='))?.slice(9).split(',').map(Number);
+if (around && (!file || around.length !== 3 || !around.every(Number.isFinite) || around[2] <= 0)) {
+  throw Error('Use --around=x,z,radius with --before=old.jsonl');
+}
+if (args.filter(a => ['--low', '--high', '--ultra'].includes(a)).length > 1) throw Error('Select a single quality');
 const before = new Map<string, Row>();
 if (file) for (const line of readFileSync(file, 'utf8').split('\n')) if (line.startsWith('tile ')) {
   const row: Row = JSON.parse(line.slice(5));
@@ -86,7 +92,22 @@ const bank = counters(), park = counters(), count = [bank,park];
 const id = ([p,x,z]: Plant) => p + ':' + x + ':' + z;
 const changes = { physics:0, buildings:0, low:0, changedTiles:0, lowDelta:0, totalLow:0 };
 const cell = TILE/RASTER;
-function checkTile(old: Row, now: Row, kinds: Uint8Array, i: number, j: number) {
+// Check the independent wall segments too when inspecting an individual
+// bed. Only the collision lines in this tile are available here.
+function nearestStop(stops: Float32Array, [,x,z,,y]: Plant) {
+  let best = Infinity;
+  for (let q = 0; q < stops.length; q += 6) {
+    if (y + .43 < stops[q+4] || y + .43 > stops[q+5]) continue;
+    const ax = stops[q], az = stops[q+1], dx = stops[q+2] - ax, dz = stops[q+3] - az;
+    const d = dx*dx + dz*dz;
+    if (!d) continue;
+    const u = Math.max(0, Math.min(1, ((x-ax)*dx + (z-az)*dz)/d));
+    best = Math.min(best, Math.hypot(ax+u*dx-x, az+u*dz-z));
+  }
+  return Number.isFinite(best) ? best : null;
+}
+
+function checkTile(old: Row, now: Row, kinds: Uint8Array, stops: Float32Array, i: number, j: number) {
   if (old[2] !== now[2]) changes.physics++;
   if (old[3] !== now[3]) changes.buildings++;
   if (old[4] !== now[4]) changes.low++;
@@ -116,7 +137,16 @@ function checkTile(old: Row, now: Row, kinds: Uint8Array, i: number, j: number) 
   for (const q of old[6]) {
     const c = count[q[0]], reach = visit(q,false);
     c.old++;
-    if (current.has(id(q))) continue;
+    const kept = current.has(id(q));
+    if (around) {
+      const x = i*TILE + q[1], z = j*TILE + q[2];
+      if (Math.hypot(x-around[0], z-around[1]) <= around[2]) {
+        const { inside, nearest } = where(boxes,old[0],old[1],x,z,Math.max(1,reach));
+        console.log('site', JSON.stringify({ sheet:old[0], tile:old[1], x,z, park:!!q[0], kept,inside,
+          reach, wall:nearest, stop:nearestStop(stops,q) }));
+      }
+    }
+    if (kept) continue;
     changed = true;
     const r = (q[0] ? .672 : .42)+.00002;
     const { inside,nearest,rank } = where(boxes,old[0],old[1],i*TILE+q[1],j*TILE+q[2],r);
@@ -169,7 +199,7 @@ for (const key of names) {
     if (file) {
       const pair = before.get(key+'/'+k);
       if (!pair) throw Error('Missing previous tile '+key+'/'+k);
-      checkTile(pair,row,n.kinds,i,j);
+      checkTile(pair,row,n.kinds,n.stops,i,j);
     }
     stats.tiles++;
     console.log('tile',JSON.stringify(row));
