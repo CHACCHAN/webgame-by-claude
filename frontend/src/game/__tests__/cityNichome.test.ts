@@ -129,14 +129,16 @@ describe('新宿二丁目, two cafes and the office beyond them', () => {
   it('provides the two cafes with their own window divisions, canopy heights and roof profile', () => {
     for (const near of [true, false]) {
       inspect(c, 1, near, (f, top, depth) => {
-        expect(top(4.52, -.45)).toBeCloseTo(20.92, 3);
+        expect(top(4.52, -.45)).toBeCloseTo(21.82, 3);
         expect(top(6.71, -3.48)).toBeCloseTo(13.9, 3);
         if (!near) return;
         expect(top(2.86, .36)).toBeGreaterThan(3.75);
         expect(depth(3.48, 1.33)).toBeCloseTo(-.118, 3);
         expect(depth(3.97, 1.33)).toBeCloseTo(-.145, 3);
         expect(depth(5.7, 1.33)).toBeCloseTo(-.117, 3);
-        expect(depth(5.38, 19.64)).toBeCloseTo(-.322, 3);
+        expect(depth(5.38, 20.24)).toBeCloseTo(-.322, 3);
+        expect(depth(5.38, 21.66)).toBeCloseTo(-.352, 3);
+        expect(depth(5.38, 16.75)).toBeCloseTo(-.327, 3);
         for (let i = 1; i < 6; i++) {
           const u = .96 + (f.L - 1.92) * i / 6;
           expect(depth(u, 12.15)).toBeCloseTo(-.063, 3);

@@ -114,24 +114,24 @@ function crown(s: Solids, points: number[], height: number) {
 // The corner's steelwork stands on the low roof, clear of the wedge
 // of the neighbouring shop. The picture uses our own sign sheet.
 function hoarding(o: HouseOut, f: Plane, near: boolean) {
-  const s = o.solids, lo = 16.12, hi = 20.92, d = -.37;
+  const s = o.solids, lo = 16.34, hi = 21.82, d = -.37;
   f.box(s, .96, 8.76, lo, hi, d - .17, d, zinc, 63);
   // A blue field with a white header, a timetable and light lettering.
   // Keep the two fictional tenants in the aspect of their printed cells.
   const lit = lights(o);
   face(lit, f, 1.01, 8.71, lo + .05, hi - .05, blue, d + .018);
-  f.board(o.walls, 'F', 35, 3.04, 8.23, 19.15, 20.44, d + .048, .35);
-  face(lit, f, 1.44, 2.69, 19.63, 19.96, milk, d + .043);
-  for (const y of [19.17, 19.96]) face(lit, f, 1.90, 2.23, y, y + .46, milk, d + .043);
-  face(lit, f, 1.44, 4.26, 16.86, 18.64, milk, d + .043);
-  face(lit, f, 1.01, 8.71, 16.17, 16.49, milk, d + .043);
+  f.board(o.walls, 'F', 35, 3.04, 8.23, 19.82, 21.11, d + .048, .35);
+  face(lit, f, 1.44, 2.69, 20.3, 20.63, milk, d + .043);
+  for (const y of [19.84, 20.63]) face(lit, f, 1.90, 2.23, y, y + .46, milk, d + .043);
+  face(lit, f, 1.44, 4.26, 17.34, 19.12, milk, d + .043);
+  face(lit, f, 1.01, 8.71, lo + .05, 16.94, milk, d + .043);
   if (near) {
-    raisedLabel(o, f, '24h', 6.38, 2.94, 17.78, 1.35, d + .028, milk, .23, .91);
-    for (const y of [17.32, 17.84, 18.34]) face(lit, f, 1.58, 4.12, y, y + .05, blue, d + .067);
+    raisedLabel(o, f, '24h', 6.38, 2.94, 18.26, 1.35, d + .028, milk, .23, .91);
+    for (const y of [17.8, 18.32, 18.82]) face(lit, f, 1.58, 4.12, y, y + .05, blue, d + .067);
     for (let i = 0; i < 6; i++) {
       const x = 1.68 + i * .435;
-      for (const y of [17, 17.51, 18.04]) {
-        if (i === 5 && y < 17.5) continue;
+      for (const y of [17.48, 17.99, 18.52]) {
+        if (i === 5 && y < 17.9) continue;
         face(lit, f, x, x + .155, y, y + .15, i < 5 ? blue : amber, d + .067);
       }
     }
@@ -151,9 +151,9 @@ function hoarding(o: HouseOut, f: Plane, near: boolean) {
     bar(s, f.p(a, 15.97, d - .162), f.p(b, 14.36, d - .162), .028, .028, 4, zinc);
   }
   for (const x of [1.65, 3.7, 5.75, 7.8]) {
-    bar(s, f.p(x, 15.68, d - .23), f.p(x, 15.86, d + 1), .026, .026, 5, zinc);
-    f.box(s, x - .18, x + .18, 15.84, 16.018, d + .87, d + 1.04, slate, 63);
-    face(lights(o), f, x - .146, x + .146, 15.865, 15.99, milk, d + 1.052);
+    bar(s, f.p(x, 15.94, d - .15), f.p(x, lo - .22, d + 1), .026, .026, 5, zinc);
+    f.box(s, x - .18, x + .18, lo - .24, lo - .06, d + .87, d + 1.04, slate, 63);
+    face(lights(o), f, x - .146, x + .146, lo - .215, lo - .09, milk, d + 1.052);
   }
 }
 
