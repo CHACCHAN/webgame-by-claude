@@ -2,6 +2,7 @@
 // Coordinates apply only to the corresponding survey, including the corners
 // of the shops on which the sign boards and service cables are fixed.
 import { KIND, type Building, type Sheet, type Tile } from './format';
+import { matchesRailway } from './tsunohazuPlan';
 
 const anchors = [
   [4,1, 342,61,1,0,11,0,0, [6560,11860,6531,12339,6116,12384,5978,11933]],
@@ -41,6 +42,7 @@ const south: Point[] = [seam,[-931.36,775.93],[-930.44,775.93]];
 export interface Yanagi {
   z0: number;
   bank: Point[];
+  railSide: boolean;
   above?: readonly Building[];
 }
 
@@ -67,6 +69,7 @@ export function openYanagi(s: Sheet) {
   // only 0.32–0.48 m to the opposite doorway.
   const above = [a.buildings[11],a.buildings[21]];
   for (const lot of above) lot.build = 3;
-  plan.set(a.buildings,{ z0:640, bank:north, above });
-  plan.set(b.buildings,{ z0:768, bank:south });
+  const railSide = matchesRailway(a,b);
+  plan.set(a.buildings,{ z0:640, bank:north, above, railSide });
+  plan.set(b.buildings,{ z0:768, bank:south, railSide });
 }
