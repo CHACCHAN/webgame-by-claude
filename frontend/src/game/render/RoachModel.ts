@@ -330,7 +330,9 @@ export function applyLivery(m: THREE.MeshStandardMaterial, b: LiveryBase, liv: L
   m.map = b.map && liv.plain ? blankLike(b.map) : b.map;
   if (liv.plain) m.color.set(liv.plain);
   else m.color.setRGB(b.color.r * (liv.gain?.[0] ?? 1), b.color.g * (liv.gain?.[1] ?? 1), b.color.b * (liv.gain?.[2] ?? 1));
-  m.metalness = liv.metal ? 1 : b.metalness;
+  const metal = liv.metal ? 1 : b.metalness;
+  if ((metal === 0) !== (m.metalness === 0)) m.needsUpdate = true; // (`withoutMetal`)
+  m.metalness = metal;
   m.roughness = liv.metal ? 0.3 : b.roughness;
 }
 

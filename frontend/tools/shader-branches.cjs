@@ -7,6 +7,9 @@
 // found faulty are written there. Exit 1 when there is one.
 // The cure in the TSL: `.toVar()` before the `If` for whatever two branches share; what is used only by `.grad(…)` is not
 // seen by three.js' analysis and must be set by `.assign(…)` there.
+// It also finds the sums of the light (`directDiffuse`, `irradiance`, …) that a branch begins anew at 0: three.js sets such a sum
+// to 0 where it is first used, and in a branch it does so again in each one after it, without what the lights before gave
+// (`madeBefore` in `render/coatGlint.ts` touches them all before the first branch).
 // It also counts what WebGPU allows a fragment shader sixteen of: things handed on from the vertices (every `varying` of
 // the TSL is one, however small, and `front_facing` another) and textures. With one more nothing is drawn, and only a line
 // on the console says so. The same with the samplers (16) and the uniform buffers (12: every `uniformArray` is one).
@@ -16,7 +19,7 @@ const path = require('path');
 const OUT = process.argv[2], URL_ = process.env.URL || 'http://127.0.0.1:4173/';
 const PLACES = (process.env.PLACES || 'garage,oboro-downhill,shinjuku').split(','), TODS = (process.env.TOD || 'night').split(','), CAR = process.env.CAR || 'r34';
 
-/** the reads of a shader's variables that no write leads to: [variable, line, text] */
+/** the reads of a shader's variables that no write leads to, and the sums a branch begins anew: [variable, line, text] */
 function strayReads(code) {
   const lines = code.split('\n'), vars = new Set();
   for (const l of lines) {
@@ -26,7 +29,7 @@ function strayReads(code) {
   const start = lines.findIndex((l) => /^@(fragment|vertex|compute)/.test(l.trim()));
   if (start < 0) return [];
   // a block: what is set in it; `other`: what the branch before an `else` set
-  const blocks = [{ set: new Set(), kind: 'main' }], found = [], told = new Set();
+  const blocks = [{ set: new Set(), kind: 'main' }], found = [], told = new Set(), written = new Set();
   const known = (v) => blocks.some((b) => b.set.has(v));
   const close = (chain) => {
     const b = blocks.pop(), up = blocks[blocks.length - 1];
@@ -68,7 +71,9 @@ function strayReads(code) {
     else if (/^\}[;,]?$/.test(text)) close(false);
     else if ((m = /^([A-Za-z_]\w*)((?:\.\w+|\[[^\]]*\])*)\s*=(?!=)\s*(.*)$/.exec(text))) {
       reads(m[3]);
-      if (vars.has(m[1])) blocks[blocks.length - 1].set.add(m[1]);
+      const [, v, part, value] = m;
+      if (!part && !/^nodeVar\d/.test(v) && /^(?:vec[234]<f32>\( 0\.0(?:, 0\.0)* \)|0\.0);$/.test(value) && blocks.length > 1 && written.has(v) && !blocks.some((b) => b.other && b.other.has(v))) found.push([v, i + 1, `begun anew: ${text}`]);
+      if (vars.has(v)) blocks[blocks.length - 1].set.add(v), written.add(v);
     } else reads(text);
     if (!blocks.length) break;
   }
@@ -130,7 +135,7 @@ async function main() {
     const found = strayReads(code);
     if (!found.length) continue;
     bad++;
-    console.log(`\n${label || '(no name)'}: ${found.length} read before they are set`);
+    console.log(`\n${label || '(no name)'}: ${found.length} read before they are set, or begun anew`);
     for (const [v, line, text] of found.slice(0, 8)) console.log(`  ${v} line ${line}: ${text}`);
     if (OUT) fs.writeFileSync(path.join(OUT, `${bad}-${(label || 'shader').replace(/[^\w-]+/g, '_').slice(0, 60)}.wgsl`), code);
   }

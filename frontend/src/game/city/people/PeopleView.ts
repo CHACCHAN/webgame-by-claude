@@ -406,8 +406,11 @@ interface Flesh {
  * What is added is kept from burning out: a street lamp is a point to this shader and a lantern to who looks at it.
  */
 class FleshModel extends PhysicalLightingModel {
+  /** (`coatGlint.ts` `LightReads`) */
+  readonly reads: N[];
   constructor(private readonly flesh: Flesh) {
     super();
+    this.reads = [flesh.skin, flesh.hair, flesh.eye, flesh.strand, flesh.lustre];
   }
   /** (after all lights: three.js' own specular colour does not reach what a light mirrors at a flat angle) */
   override start(builder: NodeBuilder) {
@@ -703,8 +706,11 @@ function umbrellaGeometry(whole: boolean) {
 }
 /** An umbrella's cloth lets through some of the light that falls on its other side (a black one's hardly any). */
 class CanopyModel extends PhysicalLightingModel {
+  /** (`coatGlint.ts` `LightReads`) */
+  readonly reads: N[];
   constructor(private readonly cloth: N, private readonly below: N) {
     super();
+    this.reads = [cloth, below, normalViewGeometry];
   }
   override direct(...args: Parameters<PhysicalLightingModel['direct']>) {
     const [{ lightDirection, lightColor, reflectedLight }] = args;

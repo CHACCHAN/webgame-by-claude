@@ -1,5 +1,6 @@
 import type * as THREE from 'three';
-import { NodeBuilder, ReferenceBaseNode, ReferenceNode, RendererUtils, WGSLNodeBuilder, type WebGPURenderer } from 'three/webgpu';
+import { MeshStandardNodeMaterial, NodeBuilder, ReferenceBaseNode, ReferenceNode, RendererUtils, WGSLNodeBuilder, type WebGPURenderer } from 'three/webgpu';
+import { float } from 'three/tsl';
 
 type Stored = { buffer?: { destroy(): void } };
 type Backend = {
@@ -393,6 +394,32 @@ export function countBuffers() {
     return uniform;
   };
   proto.getUniformFromNode = Object.assign(counted, { counted: true });
+}
+
+/** what stands in for the uniform in a material without any metal */
+const NO_METAL = float(0);
+
+/**
+ * A surface without any metal says so in its shader. three.js 0.186 reads `metalness` from a uniform, so the compiler cannot know it
+ * is 0 and carries the metal's share along: a colour of its own for the matt light and one for the gloss, each in three numbers, through every
+ * light there is (some ten of the hundred vector registers in which the road's shader must stay to be worked on ten waves at a
+ * time, `docs/realism/round-2.md`). A shader's key tells 0 from every other number (`RenderObject.getMaterialCacheKey`), so
+ * a material with metal never shares one with these. Whoever gives a drawn material metal that had none sets `needsUpdate`.
+ */
+export function withoutMetal() {
+  const proto = MeshStandardNodeMaterial.prototype as unknown as { setupVariants: ((this: MeshStandardNodeMaterial, builder: NodeBuilder) => void) & { bare?: boolean } };
+  const own = proto.setupVariants;
+  if (typeof own !== 'function' || own.bare) return;
+  const variants = function (this: MeshStandardNodeMaterial, builder: NodeBuilder) {
+    const plain = this.metalnessNode === null && this.metalness === 0;
+    if (plain) this.metalnessNode = NO_METAL;
+    try {
+      own.call(this, builder);
+    } finally {
+      if (plain) this.metalnessNode = null;
+    }
+  };
+  proto.setupVariants = Object.assign(variants, { bare: true });
 }
 
 type CompileNodes = {

@@ -5,6 +5,7 @@ import { STEP } from '../track/roadGeometry';
 import { layerTexture } from './surfaceTextures';
 import { hash2, type Float, type Vec2, type Vec3, type Vec4 } from './tslNoise';
 import { wetness } from './weather';
+import { WHITE_GLOSS } from './dielectric';
 import { GROUND_BACK, beamBackPerPixel, groundBack, lineBack } from './beamPattern';
 import { LITTER, litter } from './litter';
 import { dice, layerOf, naturePhotos, photo, type Photo } from './naturePhotos';
@@ -76,6 +77,7 @@ function asphaltScan(at: Vec2) {
 export function roadMaterial(look: RoadLook, detail: 0 | 1 | 2 | 3): MeshPhysicalNodeMaterial {
   const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'road';
+  mat.specularColorNode = WHITE_GLOSS;
   const touge = look.markings === 'touge';
   const paving = look.localPaving ? attribute('paving', 'vec4') : null;
   const road = paving ?? attribute('road', look.seeps ? 'vec4' : touge ? 'vec3' : 'vec2'), st = uv() as unknown as Vec2;
