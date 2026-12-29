@@ -112,7 +112,7 @@ export function omeBodies(x: number, z: number, tile: Tile, put: (ax: number, az
       // The strips are resampled and rounded. Lead the last sample
       // to the middle of the outer walk, so the inside member of a
       // pair has cleared the return *before* the group turns east.
-      [-901.48, 680.25], [-901.22, 682.69], [-900.56, 683.81],
+      [-901.48, 679.92], [-901.22, 682.69], [-900.62, 683.48],
     ] satisfies Point[];
   }
 }
