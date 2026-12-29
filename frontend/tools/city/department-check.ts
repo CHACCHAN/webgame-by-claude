@@ -61,7 +61,8 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
 }
 console.log(JSON.stringify(rows, null, 2));
 if (process.argv[2]) {
-  const before: typeof rows = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-  const stable = ({ name, k, finer, fixed }: (typeof rows)[number]) => ({ name, k, finer, fixed });
+  type Check = { name: string; k: number; finer: boolean; fixed: Record<string, string> };
+  const before: Check[] = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  const stable = ({ name, k, finer, fixed }: Check) => ({ name, k, finer, fixed });
   deepStrictEqual(rows.map(stable), before.map(stable));
 }

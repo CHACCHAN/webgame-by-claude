@@ -513,9 +513,6 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (lot && lot.front !== 'exchange' && !plan) for (let i = sides.length - 1; i >= 0; i--) {
     if (lot.faces.some((j) => sides[i].w === b.walls[j])) sides.splice(i, 1);
   }
-  if (department && !plan) for (let i = sides.length - 1; i >= 0; i--) {
-    if (departmentSide(b.walls.indexOf(sides[i].w))) sides.splice(i, 1);
-  }
   if (!over && relief) {
     relieve({ ...out, relief, hooks: out.hooks ?? [], ties: out.ties ?? [] }, b, l, sides, plan, near, pitches.length ? { eave: -0.15, long: (f) => pitches.some((g) => {
       const v = -(f.x(f.L / 2) - g.x) * g.dz + (f.z(f.L / 2) - g.z) * g.dx, u = (f.x(f.L / 2) - g.x) * g.dx + (f.z(f.L / 2) - g.z) * g.dz, k = Math.abs(-f.nx * g.dz + f.nz * g.dx);

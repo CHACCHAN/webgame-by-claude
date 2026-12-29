@@ -89,8 +89,8 @@ describe.skipIf(!existsSync(pack))('department store at 新宿三丁目交差点
     const far = buildFar(sheet(), () => .3, false);
     const { look, position, tile } = far.solids.attributes;
     const tops = new Map<number, number>();
-    for (let i = 0; i < tile.array.length; i++) if (look.array[i * 4 + 3] === STUFF.board) {
-      const k = tile.array[i];
+    for (let i = 0; i * 4 < tile.array.length; i++) if (look.array[i * 4 + 3] === STUFF.board) {
+      const k = tile.array[4 * i];
       tops.set(k, Math.max(tops.get(k) ?? 0, position.array[i * 3 + 1]));
     }
     expect([...tops.keys()]).toEqual([12]);
