@@ -1,6 +1,8 @@
 // The red lamps of high buildings: over 60 m the aviation law asks for them (航空障害灯). At the roof's corners, over 90 m
 // also on the way up, no more than 45 m apart; from 150 m on those on top, and on the masts that stand there, flash
 // slowly, the others burn on. The workers say where they are (`redLamps`), `RedLampsView.ts` draws them. DOM-free.
+import { chuoTower } from './chuo';
+import { addCenterRoof, centerMasts } from './chuoRoof';
 import { TOWER } from './cladding';
 import { COCOON, frame, isCocoon } from './cocoonShape';
 import type { Building } from './format';
@@ -36,12 +38,14 @@ function corners(b: Building, y: number): [number, number][] {
 
 /** the masts on a high roof: one or two, painted in bands */
 export function mastsOf(b: Building): Mast[] {
+  if (chuoTower(b) === 'center') return centerMasts(b);
   const H = heightOf(b), seed = b.ring[0] * 31 + b.ring[1];
   if (H < 120 || hash(seed, 301) < 0.3) return [];
   const at = corners(b, H - 6), mid = (k: 0 | 1) => at.reduce((s, p) => s + p[k], 0) / 4, x = mid(0), z = mid(1), y0 = b.base / 10 + H - 0.5, two = hash(seed, 302) < 0.55;
   return (two ? [0.3, -0.3] : [0.12]).map((f, i) => ({ x: x + (at[0][0] - x) * f, z: z + (at[0][1] - z) * f, y0, y1: y0 + 8 + 11 * hash(seed, 303 + i) }));
 }
 export function addMasts(s: Solids, b: Building) {
+  if (chuoTower(b) === 'center') return addCenterRoof(s, b);
   const red = paint('#a5321f', STUFF.metal), white = paint('#c9c8c3', STUFF.metal);
   for (const m of mastsOf(b)) for (let k = 0, n = Math.max(3, Math.round((m.y1 - m.y0) / 2.6)); k < n; k++) {
     const at = (i: number) => m.y0 + ((m.y1 - m.y0) * i) / n, r = (i: number) => 0.34 - (0.2 * i) / n;

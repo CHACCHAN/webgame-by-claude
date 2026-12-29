@@ -1,6 +1,6 @@
 // Two surveyed elevations on either side of Higashi-dori. Only the
-// perimeter surfaces are replaced. Roof steps, signs, lamp positions,
-// street fronts, ground and collision still come from the same survey.
+// perimeter surfaces are replaced here. Roof steps, signs, street
+// fronts, ground and collision still come from the same survey.
 import type { Building } from './format';
 import type { Face, HouseOut, pack565 } from './houses';
 import type { Plane } from './shops';
@@ -52,7 +52,9 @@ export const CENTER = {
 const shade = paint('#483d39', STUFF.metal);
 const cap = paint('#887d73', STUFF.concrete);
 const shaft = paint('#252328', STUFF.metal);
-const stone = paint('#897767', STUFF.concrete);
+const stone = paint('#7a7169', STUFF.concrete);
+const grout = paint('#463d3c', STUFF.concrete);
+const metal = paint('#29262a', STUFF.metal);
 
 export function centerLevel(row: number) {
   const { first, pitch, transfer } = CENTER;
@@ -100,19 +102,37 @@ function centerWall(s: Side) {
       solids.quad(a, b, [123.72, y, 37.01], [123.24, y, 37.62], cap);
       solids.quad([123.72, y - 3.1, 37.01], [123.24, y - 3.1, 37.62], [123.24, y, 37.62], [123.72, y, 37.01], stone);
     }
+    // A narrow recessed strip of continuous glass between black reveals.
+    // The existing deep, low-reflection opening lets the office ceilings
+    // show through on the corner facing the northern junction.
+    const jamb = 0.18, recess = -0.12;
+    const panel = (lo: number, hi: number, levels: number, key: number) => {
+      const face = glass(s, key, 1, levels, (hi - lo) / levels, '#222329');
+      face.front = FRONT.concrete;
+      strip(s, jamb, f.L - jamb, lo, hi, face, recess);
+    };
+    for (const u of [0, f.L - jamb]) {
+      const a = u ? recess : 0, b = u ? 0 : recess;
+      solids.quad(f.p(u, first, a), f.p(u + jamb, first, b), f.p(u + jamb, top, b), f.p(u, top, a), metal);
+    }
+    for (const y of [first, top]) {
+      const a = f.p(0, y, 0), b = f.p(f.L, y, 0), c = f.p(f.L - jamb, y, recess), d = f.p(jamb, y, recess);
+      if (y === top) solids.quad(a, d, c, b, shade);
+      else solids.quad(a, b, c, d, cap);
+    }
     let base = first;
     for (let i = 0; i < 4; i++) {
       const end = centerLevel(i * 13 + 11) + pitch / 2;
-      strip(s, 0, f.L, base, end, glass(s, seed + i, 1, 12, (end - base) / 12));
+      panel(base, end, 12, seed + i);
       base = centerLevel(i * 13 + 13) - pitch / 2;
-      strip(s, 0, f.L, end, base, glass(s, seed + i, 1, 1, base - end));
+      panel(end, base, 1, seed + i);
     }
-    strip(s, 0, f.L, base, top, glass(s, seed, 1, 3, (top - base) / 3));
+    panel(base, top, 3, seed);
     return;
   }
   const n = short ? 12 : 19, margin = (f.L - n * bay) / 2;
   const pc: Face = { front: FRONT.office, seed, bays: 1, storeys: 0, ground: pitch, storey: pitch, has: 0,
-    colour: code('#ac9787'), clad: CLAD.slab, gap: 7, age: 2 };
+    colour: code('#93857c'), clad: CLAD.slab, gap: 7, age: 2 };
   strip(s, 0, margin, first, top, pc, 0, fold);
   strip(s, f.L - margin, f.L, first, top, pc, fold, 0);
   // The outer arrises project over the lobby. A triangular soffit at
@@ -128,8 +148,15 @@ function centerWall(s: Side) {
     const p = f.p(a, first, fold), q = f.p(u, first, 0), r = f.p(b, first, fold);
     const l = f.p(a, top, fold), m = f.p(u, top, 0), t = f.p(b, top, fold);
     pc.seed = seed + i;
-    walls.panel([p, q, m, l], 0, 0, bay / 2, H, bay, H, pc);
-    walls.panel([q, r, t, m], bay / 2, 0, bay, H, bay, H, pc);
+    // Butt joints down the arrises. Split the skin at the seal so there
+    // is never a second surface in the same plane, even in a distant tile.
+    const seal = 0.025, depth = fold * (1 - 2 * seal / bay);
+    const a0 = f.p(a + seal, first, depth), b0 = f.p(b - seal, first, depth);
+    const a1 = f.p(a + seal, top, depth), b1 = f.p(b - seal, top, depth);
+    solids.quad(p, a0, a1, l, grout);
+    walls.panel([a0, q, m, a1], seal, 0, bay / 2, H, bay, H, pc);
+    walls.panel([q, b0, b1, m], bay / 2, 0, bay - seal, H, bay, H, pc);
+    solids.quad(b0, r, t, b1, grout);
     edge(a, u, a), edge(u, b, b);
     // Four unpierced bays between the two risers on the ends. The
     // corresponding riser on each long face is three bays from the east.

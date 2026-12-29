@@ -3,6 +3,8 @@ import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { buildFar, buildNear } from '../city/build';
 import { CENTER, addChuoWall, centerLevel, chuoTower } from '../city/chuo';
+import { addPavilionEaves, isChuoPavilion } from '../city/chuoPavilion';
+import { addMasts, mastsOf, redLamps } from '../city/redlamps';
 import { decodeSheet, PER, TILE, type Building, type Sheet } from '../city/format';
 import { FRONT } from '../city/fronts';
 import { Walls, pack565, type HouseOut } from '../city/houses';
@@ -66,10 +68,11 @@ describe.skipIf(!existsSync(dir + '/index.json'))('the towers by Higashi-dori', 
     for (const name of readdirSync(dir)) if (/^-?\d+_-?\d+\.bin$/.test(name)) {
       for (const [i, tile] of read(name).tiles.entries()) for (const b of tile?.buildings ?? []) {
         const which = chuoTower(b);
+        if (isChuoPavilion(b)) found.push(name + '/' + i + '/pavilion');
         if (which) found.push(name + '/' + i + '/' + which);
       }
     }
-    expect(found).toEqual(['-3_1.bin/13/center']);
+    expect(found).toEqual(['-3_1.bin/9/pavilion', '-3_1.bin/13/center']);
     expect(chuoTower({ ...center, ring: center.ring.slice(2) })).toBeNull();
     expect(chuoTower({ ...center, roofs: [] })).toBeNull();
   });
@@ -94,6 +97,45 @@ describe.skipIf(!existsSync(dir + '/index.json'))('the towers by Higashi-dori', 
       // 54 rows, of which 4 are transfer levels.
       const columns = i % 2 === 1 ? 0 : i % 4 === 0 ? 6 : 18;
       expect(windowCorners(walls)).toHaveLength(4 * 50 * columns);
+    }
+  });
+
+  it('keeps the pavilion fascia above the walkway', () => {
+    const hall = sheet.tiles[9]!.buildings.find(isChuoPavilion)!;
+    const s = new Solids(), base = hall.base / 10, ring = hall.ring.map(v => v / 100);
+    addPavilionEaves(s, ring, base);
+    const { attributes: { position, normal } } = s.buffers();
+    const p = position.array;
+    for (let i = 0; i < p.length; i += 3) {
+      let near = Infinity;
+      for (let j = 0; j < ring.length; j += 2) near = Math.min(near, Math.hypot(p[i] - ring[j], p[i + 2] - ring[j + 1]));
+      expect(near).toBeLessThan(p[i + 1] < base + 8.28 ? 0.09 : 0.341);
+    }
+    expect(normal.array[4 * 4 + 1]).toBe(-127);
+    expect(normal.array[4 * 8 + 1]).toBe(127);
+  });
+
+  it('anchors both radio towers and their lamps on the low part of the roof', () => {
+    const towers = mastsOf(center), signals: number[] = [], s = new Solids();
+    redLamps(center, signals);
+    addMasts(s, center);
+    expect(towers).toHaveLength(2);
+    const { position } = s.buffers().attributes;
+    for (const m of towers) {
+      expect(m.y0).toBeCloseTo(39.8 + 212.4);
+      const i = signals.indexOf(m.x);
+      expect(i).toBeGreaterThanOrEqual(0);
+      expect(signals[i + 1]).toBeCloseTo(39.8 + 233.85 + 0.3, 4);
+      expect(signals[i + 2]).toBeCloseTo(m.z);
+      let low = Infinity, high = -Infinity;
+      for (let j = 0; j < position.array.length; j += 3) {
+        const p = position.array;
+        if (Math.hypot(p[j] - m.x, p[j + 2] - m.z) >= 4.1) continue;
+        low = Math.min(low, p[j + 1]);
+        high = Math.max(high, p[j + 1]);
+      }
+      expect(low).toBeCloseTo(m.y0, 3);
+      expect(high).toBeCloseTo(39.8 + 241.2, 3);
     }
   });
 
