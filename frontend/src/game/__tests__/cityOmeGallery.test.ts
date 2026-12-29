@@ -105,6 +105,14 @@ describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿
         ray.far = p.distanceTo(q);
         if (ray.intersectObjects(meshes).length) blocked++;
       }
+      // The joint to the left of this view must not leak sky between
+      // the cut bank and the slightly inset face of the abutment.
+      for (const y of [31.97, 33.07, 34.9]) for (let i = -7; i <= 7; i++) {
+        ray.set(new THREE.Vector3(-906.44 - X, y, 680.12 - Z + offset),
+          new THREE.Vector3(1, 0, -0.647 + i / 1000).normalize());
+        ray.far = 5;
+        if (!ray.intersectObjects(meshes).length) blocked++;
+      }
       // West: look across the forecourt at the foot of the cut. The
       // former bank went diagonally through the jamb here.
       for (const x of [-943.64, -943.41, -943.21]) {

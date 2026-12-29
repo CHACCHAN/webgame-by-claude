@@ -3,7 +3,7 @@
 import type { BridgeOut } from './bridges';
 import { STUFF, paint, type Paint, type V3 } from './mesh';
 import { fanPrint, sculpture } from './omeCraft';
-import { galleryY } from './omePassage';
+import { BANK_CORNER, galleryY } from './omePassage';
 import { FOOT, SEAT, X, Z, type Gallery, type Point } from './omePlan';
 import { bar } from './shapes';
 import { Plane } from './shops';
@@ -45,6 +45,9 @@ export function addGallery(o: Out, [[sw, se], [, ne, nw]]: Gallery, far: boolean
       else o.solids.quad(r, l, p, q, CAP);
     }
   }
+  // At the east end the abutment (structures.ts) is inset 2 cm.
+  // Close that joint where the retaining wall meets it at the bank.
+  o.solids.box(BANK_CORNER[0] / 100, BANK_CORNER[1] / 100, FOOT, 35.91, 0.16, 0.13, 1, 0, CAP);
   if (!far) lintel(o, plane(sw, nw));
   for (const f of [north, south]) {
     cases(o, f, f === south, far);

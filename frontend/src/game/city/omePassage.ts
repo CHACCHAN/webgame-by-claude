@@ -6,7 +6,8 @@
 import { KIND, type Border } from './format';
 import type { Mesh2 } from './ground';
 
-const A = [8430, 4462], B = [8502, 3904], C = [12057, 3818], D = [12478, 4187];
+export const BANK_CORNER = [12057, 3818];
+const A = [8430, 4462], B = [8502, 3904], C = BANK_CORNER, D = [12478, 4187];
 // The old bank has azaleas rooted above the space now occupied by
 // the east mouth. The last row overhangs the new retaining wall.
 export const inEastMouth = (x: number, z: number) => x > 120 && x < 125.55 && z > 37.25 && z < 41.9;
