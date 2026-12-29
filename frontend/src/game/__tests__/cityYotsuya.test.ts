@@ -72,6 +72,42 @@ describe('四谷区民センター and the eastern tunnel fork', () => {
     }
   });
 
+  it('keeps the low sills, planting and stairs inside the vehicle clearance used at the fork', () => {
+    // Include both triangles of the shop and lamp quads. The highest
+    // west entry is at +2.19 m. The road probe allows .12 m up to 4 m
+    // above the pavement. Sample along the edges across concave corners.
+    const walls = b.walls.map((_, i) => side(i)), top = b.base / 10 + 6.28;
+    const clearance = (x: number, z: number) => {
+      let inside = false, best = Infinity;
+      for (const f of walls) {
+        if ((f.az > z) !== (f.bz > z) && x < f.ax + (z - f.az) * (f.bx - f.ax) / (f.bz - f.az)) inside = !inside;
+        const u = Math.min(f.L, Math.max(0, (x - f.bx) * f.rx + (z - f.bz) * f.rz));
+        best = Math.min(best, (f.x(u) - x) ** 2 + (f.z(u) - z) ** 2);
+      }
+      return inside ? 0 : Math.sqrt(best);
+    };
+    for (const near of [false, true]) {
+      const next = model(near, false);
+      let peak = 0;
+      for (const part of [next.solids, next.low, next.walls]) {
+        if (!part.count) continue;
+        const { attributes, index } = part.buffers(), v = attributes.position.array;
+        for (let i = 0; i < index.length; i++) {
+          const a = 3 * index[i], b = 3 * index[i + (i % 3 === 2 ? -2 : 1)];
+          const y = v[a + 1];
+          if (y > top && v[b + 1] > top) continue;
+          const x = v[a], z = v[a + 2], dx = v[b] - x, dz = v[b + 2] - z;
+          const n = Math.max(1, Math.ceil(Math.hypot(dx, dz) / .12));
+          for (let k = 0; k <= n; k++) {
+            const t = k / n;
+            if (y + (v[b + 1] - y) * t <= top) peak = Math.max(peak, clearance(x + dx * t, z + dz * t));
+          }
+        }
+      }
+      expect(peak).toBeLessThanOrEqual(.12);
+    }
+  });
+
   it('leaves the hall aperture open and places the eleven thresholds behind their surveyed edges', () => {
     for (const near of [false, true]) {
       const next = model(near, false), mat = new THREE.MeshBasicMaterial();

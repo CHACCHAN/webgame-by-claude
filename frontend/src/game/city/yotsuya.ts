@@ -16,8 +16,11 @@ const vent = paint('#626464', STUFF.metal), brass = paint('#71634e', STUFF.metal
 const stone = paint('#b0afa7', STUFF.concrete), grey = paint('#92928e', STUFF.concrete);
 const tile = paint('#b3b0a9', STUFF.tile), rubber = paint('#757775', STUFF.membrane);
 const smoke = paint('#30414b', STUFF.glass), low = paint('#475d66', STUFF.glass);
-const lamp = paint('#d7e4ec', STUFF.tube), olive = paint('#555c36', STUFF.paint);
-const reflected = paint('#34424c', STUFF.board), litCeiling = paint('#566372', STUFF.board);
+const lamp = paint('#d7e4ec', STUFF.tube), olive = paint('#475a29', STUFF.leaf), tip = paint('#5a7134', STUFF.leaf);
+// Cool secondary light on the landings. Keep the rear wall below
+// the level of a lit lobby, and the tubes clear of their surroundings.
+const reflected = paint('#242e34', STUFF.board), litCeiling = paint('#343c43', STUFF.board);
+const reflectedWall = paint('#151c20', STUFF.board);
 const H = 59.4, footing = -1.2;
 const bulbs = (out: HouseOut) => out.street?.tall ?? out.solids;
 
@@ -106,11 +109,37 @@ function door(o: HouseOut, f: Plane, p: YotsuyaDoor, a: number, b: number, h: nu
   f.box(bulbs(o), u - w * .43, u + w * .43, h - .053, h - .016, d * .52 - .057, d * .52, lamp, 40);
 }
 
+// Low stone beds at the northwest corner and by the north entrance.
+// Most of the planting is set into the base, behind the line surveyed
+// for the pavement. The stems and stones never block a doorway.
+function bed(s: Solids, f: Plane, a: number, b: number, kerb: number, near: boolean) {
+  const top = kerb + .84;
+  if (!near) {
+    face(s, f, a, b, footing, top, panel);
+    return top;
+  }
+  face(s, f, a, b, kerb, top, grey, -.63);
+  reveal(s, f, a, b, kerb, top, -.63, stone);
+  f.box(s, a, b, footing, kerb, -.63, .103, stone, 27);
+  const n = Math.round((b - a) / 1.04);
+  const h = (i: number) => kerb + .52 + .023 * ((i * 3) % 5);
+  for (let j = 0; j < n; j++) {
+    const u = a + (b - a) * j / n, v = a + (b - a) * (j + 1) / n;
+    const l = h(j), r = h(j + 1);
+    s.quad(f.p(u, kerb, .018), f.p(v, kerb, .018), f.p(v, r, .018), f.p(u, l, .018), olive);
+    s.quad(f.p(u, l, .018), f.p(v, r, .018), f.p(v, r, -.63), f.p(u, l, -.63), tip);
+    if (j && j % 2 === 0) face(s, f, u - .015, u + .015, footing, kerb, seam, .119);
+  }
+  return top;
+}
+
 // Two tall blades flank the north windows. The middle of the upper
 // storeys is open to the park through to the broad southern wall.
 function north(o: HouseOut, sides: Plane[], near: boolean) {
   const s = o.solids, f = sides[7], a = 13.56, b = 26.71;
-  for (const k of [3, 4, 6, 8]) clad(s, sides[k], 0, sides[k].L, footing, H, near);
+  for (const k of [4, 6, 8]) clad(s, sides[k], 0, sides[k].L, footing, H, near);
+  const nw = sides[3];
+  clad(s, nw, 0, nw.L, bed(s, nw, 0, nw.L, 2.49, near), H, near);
   const slot = sides[5];
   face(s, slot, 0, slot.L, footing, YOTSUYA.court.sill, grey);
   reveal(s, slot, 0, slot.L, YOTSUYA.court.sill, 31.9, -1.34, stone);
@@ -125,7 +154,7 @@ function north(o: HouseOut, sides: Plane[], near: boolean) {
 
   clad(s, f, 0, 2.18, footing, 3.54, near);
   door(o, f, YOTSUYA.east, 2.18, 4.64, 3.54, near);
-  clad(s, f, 4.64, a, footing, 3.54, near);
+  clad(s, f, 4.64, a, bed(s, f, 4.64, a, 1.14, near), 3.54, near);
   clad(s, f, 0, a, 3.54, H, near);
   for (let j = 0; j < 12; j++) {
     const y = 5.54 + 4.4 * j, w = j === 8 || j === 11 ? 5.48 : 3.55;
@@ -156,8 +185,13 @@ function west(o: HouseOut, sides: Plane[], near: boolean) {
   const roof = 12.32;
   // The survey follows three gentle bends in the ground floor. The
   // gallery above is straight. The soffit covers the joint.
-  clad(s, corner, 0, corner.L, footing, roof, near);
-  s.tri(corner.p(.82, 2, .048), corner.p(corner.L, 2, .048), corner.p(corner.L, roof, .048), stone);
+  const top = bed(s, corner, 0, corner.L, 2.49, near);
+  clad(s, corner, 0, corner.L, top, roof, near);
+  s.tri(corner.p(1.78, top, .048), corner.p(corner.L, top, .048), corner.p(corner.L, roof, .048), stone);
+  if (near) {
+    corner.box(s, 6.68, 7.58, 3.52, 4.19, .046, .098, truss);
+    for (const u of [7.99, 8.17]) face(s, corner, u - .034, u + .034, top, 11.48, rail, .076);
+  }
   face(s, hall, 0, hall.L, footing, 2.19, grey);
   reveal(s, hall, 0, hall.L, 2.19, roof, -2.48, stone);
   door(o, hall, YOTSUYA.westSide, 0, 2.69, 5.29, near, true, true);
@@ -313,13 +347,15 @@ function south(o: HouseOut, f: Plane, near: boolean) {
   if (near) {
     for (const y of [51.63, 53.01]) f.box(s, 34.14, 46.53, y - .12, y + .12, .09, .26, pearl, 56);
     for (const u of [34.18, 38.23, 42.34, 46.47]) f.box(s, u - .08, u + .08, 51.62, 53.01, .09, .19, panel, 11);
-    for (const u of [a, b]) f.box(s, u - .18, u + .18, 6.13, H, 0, .26, pearl);
+    for (const u of [a, b]) f.box(s, u - .18, u + .18, 6.41, H, 0, .26, pearl);
   }
   for (let i = 1; i <= 26; i++) {
     const y = i * 2.2;
     if (y > 32.6 && y < 46.8) continue;
     const x = i < 11 ? corner : a;
-    if (near) f.box(s, x, b, y - .069, y + .069, 0, .31, i < 11 ? rail : pearl, 56);
+    // Below a lorry's roof keep the sill and the lower rail behind
+    // the same clearance line as the kerbs on the street elevations.
+    if (near) f.box(s, x, b, y - .069, y + .069, 0, i <= 2 ? .11 : .31, i < 11 ? rail : pearl, 56);
     else face(s, f, x, b, y - .11, y + .11, panel, .055);
   }
 }
@@ -327,7 +363,7 @@ function south(o: HouseOut, f: Plane, near: boolean) {
 // Two return flights per storey. On the two lowest flights a driver
 // can see individual treads between the landing and the next screen.
 function flight(o: HouseOut, f: Plane, a: number, b: number, y: number, h: number, d: number, steps: boolean) {
-  const s = o.solids, sign = Math.sign(b - a);
+  const s = o.solids, sign = Math.sign(b - a), sides = steps ? 4 : 3;
   const p = (u: number, z: number, side: number) => f.p(u, z, d + sign * side);
   const n = steps ? 12 : 1;
   for (let k = 0; k < n; k++) {
@@ -339,11 +375,20 @@ function flight(o: HouseOut, f: Plane, a: number, b: number, y: number, h: numbe
   }
   bulbs(o).quad(p(a, y - .09, -.64), p(b, h - .09, -.64), p(b, h - .09, .64), p(a, y - .09, .64), reflected);
   for (const side of [-.64, .64]) {
-    bar(s, p(a, y, side), p(b, h, side), .115, .115, 4, truss);
-    bar(s, p(a, y + 1, side), p(b, h + 1, side), .039, .039, 4, rail);
-    if (steps) for (let k = 1; k < n; k += 2) {
+    bar(s, p(a, y, side), p(b, h, side), .115, .115, sides, truss);
+    bar(s, p(a, y + 1, side), p(b, h + 1, side), .039, .039, sides, rail);
+    if (!steps) {
+      // Up high only the outer face of each rail is legible.
+      const half = .028 * Math.sign(sign * side);
+      for (const t of [.08, .92]) {
+        const u = a + (b - a) * t, v = y + (h - y) * t;
+        face(s, f, u - half, u + half, v, v + 1, rail, d + sign * side);
+      }
+      continue;
+    }
+    for (let k = 1; k < n; k += 2) {
       const x = a + (b - a) * k / n, z = y + (h - y) * k / n;
-      bar(s, p(x, z, side), p(x, z + 1, side), .024, .024, 4, rail);
+      bar(s, p(x, z, side), p(x, z + 1, side), .024, .024, 3, rail);
     }
   }
 }
@@ -366,7 +411,7 @@ function garage(o: HouseOut, f: Plane, near: boolean) {
   door(o, f, YOTSUYA.garage, b, 12.54, h, near);
   face(s, f, 12.54, f.L, footing, h, stone);
   face(s, f, a, b, footing, y, grey);
-  // Leave the first metre straight so the bend clears the two
+  // Leave the first section straight so the bend clears the two
   // recessed doors. The lane marks follow the same cross-sections.
   const p = (u: number, q: number, i: number) => f.p(u + RAMP[i].shift, q === h ? h : RAMP[i].y + q - y, RAMP[i].d);
   for (let t = 0; t < n; t++) {
@@ -399,7 +444,7 @@ function garage(o: HouseOut, f: Plane, near: boolean) {
   f.box(s, a + .2, a + .55, 3.06, 3.53, -2.05, -1.98, truss);
   face(bulbs(o), f, a + .31, a + .44, 3.28, 3.41, paint('#76d8c5', STUFF.tube), -1.959);
   for (const u of [a, b]) f.box(s, u - .083, u + .083, y, h, -1.18, -.046, stone, 11);
-  flight(o, f, 4.7, 10.65, h + .17, 6.38, -1.82, false);
+  flight(o, f, 4.7, 10.65, h + .17, 6.38, -1.82, true);
   f.box(s, 10.65, 12.51, 6.14, 6.38, -2.57, -.44, truss, 63);
   for (const u of [4.63, 7.77, 11.21])
     f.box(s, u - .1, u + .1, 5.88, 6.23, d, -.15, truss, 43);
@@ -420,8 +465,12 @@ function marker(o: HouseOut, f: Plane, near: boolean) {
     face(o.low, f, u, u + .027, 1.03, 3.41, rail, -1.17);
   }
   f.box(s, 2.02, 4.08, footing, 1.09, -.66, .05, tile);
-  f.box(s, 2.26, 3.69, 1.09, 4.48, -.62, -.11, grey);
+  f.box(s, 2.26, 3.69, 1.09, 4.48, -.62, -.11, grey, 15);
   s.quad(f.p(2.26, 4.48, -.11), f.p(3.69, 4.48, -.11), f.p(3.47, 5.17, -.16), f.p(2.59, 4.91, -.16), grey);
+  s.quad(f.p(3.69, 4.48, -.11), f.p(3.69, 4.48, -.62), f.p(3.47, 5.17, -.53), f.p(3.47, 5.17, -.16), grey);
+  s.quad(f.p(3.69, 4.48, -.62), f.p(2.26, 4.48, -.62), f.p(2.59, 4.91, -.53), f.p(3.47, 5.17, -.53), grey);
+  s.quad(f.p(2.26, 4.48, -.62), f.p(2.26, 4.48, -.11), f.p(2.59, 4.91, -.16), f.p(2.59, 4.91, -.53), grey);
+  s.quad(f.p(2.59, 4.91, -.16), f.p(3.47, 5.17, -.16), f.p(3.47, 5.17, -.53), f.p(2.59, 4.91, -.53), grey);
   face(s, f, 2.58, 3.38, 3.46, 4.37, seam, -.093);
   face(s, f, 2.62, 3.34, 3.5, 4.33, grey, -.077);
   for (const u of [2.11, 3.99]) f.box(o.low, u - .025, u + .025, 1.09, 1.71, .055, .098, rail, 11);
@@ -467,7 +516,7 @@ function east(o: HouseOut, sides: Plane[], near: boolean) {
   face(s, b, 76.81, b.L, footing, 6.23, grey);
   const x = b.x(76.81), z = b.z(76.81);
   const inner = new Plane(a.ax, a.az, x, z, a.zero, Math.hypot(a.ax - x, a.az - z));
-  face(bulbs(o), inner, 0, inner.L, 6.23, H, reflected);
+  face(bulbs(o), inner, 0, inner.L, 6.23, H, reflectedWall);
   const rise = (H - 6.23) / 12;
   for (const [f, l, r, left] of [[a, 0, a.L, true], [b, 76.81, b.L, false]] as const) {
     const start = left ? l + 3.03 : l, stop = left ? r : r - 3.03;
@@ -485,7 +534,7 @@ function east(o: HouseOut, sides: Plane[], near: boolean) {
         const u = start + (stop - start) * k / 4;
         face(s, f, u - .019, u + .019, y, h, seam, .064);
       }
-      f.box(s, start, stop, y - .04, y + .19, -1.01, -.19, truss, 63);
+      f.box(s, start, stop, y, y + .19, -1.01, -.19, truss, 55);
       const u = (start + stop) * .5;
       f.box(bulbs(o), u - .86, u + .86, y - .14, y - .06, -.96, -.81, lamp, 47);
     }
@@ -499,7 +548,6 @@ function east(o: HouseOut, sides: Plane[], near: boolean) {
       face(s, end, 0, end.L, mid, mid + .32, truss);
       continue;
     }
-    // End landings and the open vertical steel cage visible head-on.
     // The cool underside and the tube below each landing can be
     // seen through the bracing, even from the head of the fork.
     for (const [l, r, q, h, d, v] of [[0, end.L - .11, y, .26, -2.71, .038], [.59, end.L - .41, mid, .22, -1.57, -.26]]) {
@@ -508,7 +556,7 @@ function east(o: HouseOut, sides: Plane[], near: boolean) {
       if (j || q === mid) end.box(bulbs(o), 1.38, 3.25, q - .14, q - .05, v - .49, v - .34, lamp, 40);
     }
     for (const q of [y, mid]) {
-      bar(s, end.p(0, q + .21, -.15), end.p(end.L, q + 1.96, -.15), .057, .057, 4, rail);
+      bar(s, end.p(0, q + .21, -.15), end.p(end.L, q + 1.96, -.15), .057, .057, 3, rail);
       end.box(s, 0, end.L, q + 1.05, q + 1.12, -.17, -.077, rail, 60);
     }
     a.box(s, 9.26, 12.51, mid, mid + .26, -4, -.34, truss, 31);
