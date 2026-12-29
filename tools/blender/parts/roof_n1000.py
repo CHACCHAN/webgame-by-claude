@@ -452,10 +452,17 @@ P_HEAD = 0.16                   # strip top above the head pivot
 P_LOWERED = 4.050
 
 
-def _insulator(mm, x, z, rotate=False):
+def _bed(x, half, bottom, seated):
+    """Keep the free edge of a foot inside the skin after quantisation."""
+    if not seated:
+        return bottom
+    return min(bottom, roof_profile_y(abs(x) + half) - .004)
+
+
+def _insulator(mm, x, z, rotate=False, *, seated=False):
     """a post insulator standing on the roof at (x, z); returns its top height"""
     y = roof_profile_y(x) - 0.006
-    box(mm, METAL, x - 0.09, x + 0.09, y, y + 0.014, z - 0.055, z + 0.055, skip=('-y',))
+    box(mm, METAL, x - 0.09, x + 0.09, _bed(x, .09, y, seated), y + 0.014, z - 0.055, z + 0.055, skip=('-y',))
     yb = y + 0.014
     prof = [(0.052, 0.0), (0.052, 0.02), (0.042, 0.02), (0.042, 0.027), (0.072, 0.036), (0.072, 0.043),
             (0.044, 0.053), (0.044, 0.063), (0.066, 0.073), (0.066, 0.080), (0.042, 0.090), (0.042, 0.102),
@@ -477,7 +484,7 @@ def _ik(head_u, head_y):
     return P_L1 * math.cos(k), P_SHAFT_Y + P_L1 * math.sin(k)
 
 
-def pantograph(part, zc, height=5.0, knee=1, lowered=False):
+def pantograph(part, zc, height=5.0, knee=1, lowered=False, *, seated=False):
     """
     PT7117-A with its main shaft at z = zc, the knee pointing to +z (knee=+1) or −z (−1), the strips' top at
     `height` (or folded: 4.050 m, the car's height with a lowered pantograph).
@@ -493,7 +500,7 @@ def pantograph(part, zc, height=5.0, knee=1, lowered=False):
     tops = []
     for x in (-0.50, 0.50):
         for u in (-0.70, 0.40):
-            tops.append(_insulator(mm, x, zc + kz * u))
+            tops.append(_insulator(mm, x, zc + kz * u, seated=seated))
     yf0 = max(tops)                  # frame members' underside
     yf1 = yf0 + 0.06
     for x in (-0.30, 0.30):          # side members
@@ -611,12 +618,71 @@ def pantograph(part, zc, height=5.0, knee=1, lowered=False):
 
 # ---------------------------------------------------------------- the gear round a pantograph
 
-def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0):
+def _saddle(mm, x, y, z):
+    """Round clamp over the 48 mm conduit. Feet follow the roof at each
+    edge. Its 8 mm wall and 40 mm width on the Tobu sets are estimates.
+    """
+    r = .032
+    section = [(x-r, roof_profile_y(x-r)-.004)]
+    for k in range(7):
+        a = math.pi*k/6
+        section.append((x-r*math.cos(a), y+r*math.sin(a)))
+    section.append((x+r, roof_profile_y(x+r)-.004))
+    ref = (x, y, z)
+    a, b = [[mm.v((u, h, t)) for u, h in section] for t in (z-.020, z+.020)]
+    for end in (a, b):
+        mm.face(end, METAL, ref=ref)
+    for i in range(1, len(a)):
+        mm.face([a[i-1], b[i-1], b[i], a[i]], METAL, ref=ref)
+
+
+def _junction(mm, point, x, y, u, xe, ye):
+    """Tobu cable entry and folded lid. Path and fittings are estimated.
+    Preserve the original top, footprint and terminal height. Both open
+    ends of the lead must finish inside solids, including at the first
+    bend on the 30000. See fitdata/tobu/supports.cjs.
+    """
+    ref = point(x, y+.055, u)
+    previous = None
+    for h, lip in [(_bed(x, .17, y-.01, True), 0), (y+.105, 0), (y+.109, -.004),
+                   (y+.114, -.004), (y+.114, .005), (y+.125, .005), (y+.130, 0)]:
+        rim = [mm.v(point(x+i*(.17+lip), h, u+j*(.30+lip)))
+               for i, j in ((1, 1), (-1, 1), (-1, -1), (1, -1))]
+        if previous:
+            # The fourth ring is a downward-facing return under the lid.
+            inside = point(x, h+.005, u) if h == y+.114 and lip > 0 else ref
+            for i in range(4):
+                mm.face([previous[i-1], previous[i], rim[i], rim[i-1]], AC, ref=inside)
+        previous = rim
+    mm.face(rim, AC, ref=ref)
+    side = 1 if x > 0 else -1
+    face = x + side*.17
+    port = y+.07
+    cyl(mm, METAL, point(face, port, u), point(face+side*.024, port, u),
+        .019, seg=6, caps=(False, True), smooth=False)
+    # Stay on the straight section of the conduit, clear of its first clamp.
+    t = min(u-.25, -1.67)
+    a = Vector(point(face+side*.025, port, u))
+    b = Vector(point((face+xe)*.5, port, u))
+    c = Vector(point(xe, ye+.140, t))
+    d = Vector(point(xe, ye, t))
+    line = [point(face-side*.014, port, u)]
+    for i in range(9):
+        f = i/8
+        line.append(a*(1-f)**3 + b*(3*f*(1-f)**2) + c*(3*f*f*(1-f)) + d*f**3)
+    tube(mm, DARK, line, .011, seg=6, caps=(False, False))
+
+
+def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0, *,
+                    junction=(-2.30, 0.62), seated=False, conduit_x=1.07, turn_down=False):
     """
     round the pantograph at zc (same zc / knee as `pantograph`): the lightning arrester (horizontal, exposed porcelain
     on the 1st batch) beside the base, the cables from the frame, the high-voltage conduit along the roof's `side`
     (−1: −x) towards the car centre (`z_mid`, where the other pantograph's run meets it) and down into the end wall at
-    the car end, a junction box on that run.
+    the car end, a junction box on that run. The box's centre is (u from the shaft
+    towards the knee, distance from the centre line on the conduit side).
+    A single run can turn down into the roof instead of meeting a second
+    run at z_mid. On the Tobu roofs, bed each bracket in the curved skin.
     """
     mm = _Mesh(part)
     kz = (1 if zc >= 0 else -1) if knee is None else (1 if knee >= 0 else -1)
@@ -631,7 +697,7 @@ def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0):
     xa0, xa1 = -sd * 0.60, -sd * 0.86
     ua = -0.40
     ya = roof_profile_y(0.73) + 0.115
-    yb = roof_profile_y(0.73) - 0.01
+    yb = _bed(.73, .08, roof_profile_y(.73) - .01, seated)
     box(mm, METAL, min(xa0, xa1) + 0.05, max(xa0, xa1) - 0.05, yb, ya - 0.05, *sorted((zc + kz * (ua - 0.05), zc + kz * (ua + 0.05))), skip=('-y',))
     prof = [(0.0, 0.0), (0.058, 0.0), (0.058, 0.03), (0.050, 0.03), (0.050, 0.045), (0.082, 0.06), (0.082, 0.07),
             (0.052, 0.085), (0.052, 0.105), (0.082, 0.12), (0.082, 0.13), (0.052, 0.145), (0.052, 0.165),
@@ -645,32 +711,48 @@ def pantograph_gear(part, zc, knee=None, side=-1, z_end=None, z_mid=0.0):
     # --- cable from the frame down to the conduit's terminal box on the roof
     xt = sd * 0.68
     yt = roof_profile_y(0.68)
-    box(mm, METAL, xt - 0.07, xt + 0.07, yt - 0.01, yt + 0.11, *sorted((zc + kz * -1.02, zc + kz * -0.88)), skip=('-y',))
+    box(mm, METAL, xt - 0.07, xt + 0.07, _bed(xt, .07, yt-.01, seated), yt + 0.11,
+        *sorted((zc + kz * -1.02, zc + kz * -0.88)), skip=('-y',))
     cab = [P(sd * 0.31, 3.78, -0.75), P(sd * 0.45, 3.80, -0.80), P(sd * 0.62, yt + 0.16, -0.92), P(xt, yt + 0.11, -0.95)]
     tube(mm, DARK, cab, 0.014, seg=6)
     # --- conduit to the car centre: out to the roof's edge, along it past the AC
     rp = 0.024
-    xe = sd * 1.07
-    ye = roof_profile_y(1.07) + 0.045
+    xe = sd * conduit_x
+    ye = roof_profile_y(conduit_x) + 0.045
     u_mid = (z_mid - zc) * kz
     path = [P(xt, yt + 0.05, -1.02), P(xt, yt + 0.05, -1.12), P(sd * 0.86, roof_profile_y(0.86) + 0.05, -1.35),
             P(xe, ye, -1.60)]
-    path.append(P(xe, ye, u_mid))
+    if turn_down:
+        # Keep the end of the open tube below the skin. The entering
+        # and exiting tangents of this bend are 90 degrees apart.
+        for k in range(5):
+            a = math.pi*k/8
+            path.append(P(xe, ye-.082*(1-math.cos(a)), u_mid+.082*(1-math.sin(a))))
+        path.append(P(xe, ye-.105, u_mid))
+    else:
+        path.append(P(xe, ye, u_mid))
     tube(mm, AC, path, rp, seg=8, caps=(False, False))
     # saddles holding it every ~1.2 m
     u = -1.75
     while u > u_mid + 0.3:
         z = zc + kz * u
-        nrm = Vector((sd * 0.35, 1, 0)).normalized()
-        obox(mm, METAL, (xe, ye - 0.005, z), nrm.cross(Vector((0, 0, 1))), nrm, (0, 0, 1), 0.04, 0.03, 0.02)
+        if seated:
+            _saddle(mm, xe, ye, z)
+        else:
+            nrm = Vector((sd * 0.35, 1, 0)).normalized()
+            obox(mm, METAL, (xe, ye - 0.005, z), nrm.cross(Vector((0, 0, 1))), nrm, (0, 0, 1), 0.04, 0.03, 0.02)
         u -= 1.2
     # junction box on the run between the AC and the pantograph
-    ub = -2.30
-    xj = sd * 0.62
-    yj = roof_profile_y(0.62)
-    box(mm, AC, min(xj - sd * 0.17, xj + sd * 0.17), max(xj - sd * 0.17, xj + sd * 0.17), yj - 0.01, yj + 0.13,
-        *sorted((zc + kz * (ub - 0.30), zc + kz * (ub + 0.30))), skip=('-y',))
-    tube(mm, DARK, [P(xj + sd * 0.17, yj + 0.07, ub), P(sd * 0.95, yj + 0.05, ub - 0.05), P(xe, ye + 0.02, ub - 0.25)], 0.011, seg=6)
+    ub, offset = junction
+    xj = sd * offset
+    yj = roof_profile_y(offset)
+    if seated:
+        _junction(mm, P, xj, yj, ub, xe, ye)
+    else:
+        box(mm, AC, xj - .17, xj + .17, yj-.01, yj + .13,
+            *sorted((zc + kz * (ub - .30), zc + kz * (ub + .30))), skip=('-y',))
+        tube(mm, DARK, [P(xj + sd * .17, yj + .07, ub), P(sd * .95, yj + .05, ub - .05),
+                        P(xe, ye + .02, ub - .25)], .011, seg=6)
     # --- conduit to the car end, down into the end wall (piping there is built into the body)
     u_end = (z_end - zc) * kz
     ye2 = roof_profile_y(0.68) + 0.05

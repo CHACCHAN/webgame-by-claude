@@ -146,7 +146,7 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
-    RF.roof(gear, kind, style='50000')
+    RF.roof(gear, kind, style='50000', number=number)
     count['roof'] = tris(gear) - n
     n = tris(gear)
     UF.underfloor(gear, kind)

@@ -44,7 +44,8 @@ HW = 1.385              # 2,770 mm Hitachi A-train smooth aluminum body
 BOTTOM = 0.98
 EAVE = 3.34
 SHOULDER = 0.28
-ROOF = 3.68
+SECTION_CROWN = 3.68    # datum of the original shoulder arcs and the face UVs
+ROOF = 3.620            # rail to bare skin, see fitdata/tobu
 SILL = 1.13
 DOOR_TOP = 2.98
 DOOR_W = 1.30
@@ -81,20 +82,19 @@ SASH = (0.11, 0.12, 0.135)
 SIGNS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'textures', 'tobu50000')
 
 
-def _roof_geometry():
-    r = SHOULDER
+def _roof_geometry(r):
     a = HW - r
-    b = EAVE - ROOF
+    b = EAVE - SECTION_CROWN
     rr = (r * r - a * a - b * b) / (2 * b + 2 * r)
-    theta = math.atan2(EAVE - (ROOF - rr), a)
+    theta = math.atan2(EAVE - (SECTION_CROWN - rr), a)
     return rr, theta
 
 
-def half_profile(amp=1.0):
+def half_profile(amp=1.0, *, shoulder=SHOULDER, breaks=TJ_STRIPE):
     pts = []
     for x, y in ((HW - 0.028, BOTTOM), (HW - 0.010, 1.005), (HW - 0.002, 1.035), (HW, 1.07)):
         pts.append((x, y, 1.0, 0.0))
-    ys = {SILL, DOOR_TOP, WIN[0], WIN[1], TJ_STRIPE[0], TJ_STRIPE[1], EAVE}
+    ys = {SILL, DOOR_TOP, WIN[0], WIN[1], *breaks, EAVE}
     for y in np.arange(1.12, EAVE - 0.02, 0.12):
         if all(abs(y - k) > 0.03 for k in ys):
             ys.add(float(y))
@@ -103,8 +103,8 @@ def half_profile(amp=1.0):
     g = GUTTER * amp
     for dx, dy in ((g, 0.004), (g, 0.020), (0.3 * g, 0.026)):
         pts.append((HW + dx, EAVE + dy, 1.0, 0.0))
-    r = SHOULDER
-    rr, theta = _roof_geometry()
+    r = shoulder
+    rr, theta = _roof_geometry(r)
     ns = 8
     y0 = EAVE + 0.026
     for k in range(1, ns + 1):
@@ -117,7 +117,7 @@ def half_profile(amp=1.0):
     for k in range(1, nr + 1):
         a = theta + (math.pi / 2 - theta) * k / nr
         x = rr * math.cos(a)
-        pts.append((0.0 if k == nr else x, ROOF - rr + rr * math.sin(a), math.cos(a), math.sin(a)))
+        pts.append((0.0 if k == nr else x, SECTION_CROWN - rr + rr * math.sin(a), math.cos(a), math.sin(a)))
     return pts
 
 
@@ -127,8 +127,32 @@ def ring(amp=1.0):
     return right + list(reversed(half[:-1]))
 
 
+def skin_height(y, crown):
+    """Retain the cantrail and lamp seats. Ease into the new rise over 80 mm,
+    then scale linearly to keep the curvature of the broad upper sheet.
+    """
+    start, blend = 3.42, .08
+    h = max(0., y-start)
+    rise = h*h/(2*blend) if h < blend else h-blend/2
+    return y + (crown-SECTION_CROWN)*rise/(SECTION_CROWN-start-blend/2)
+
+
+def form_roof(part, crown, cab=None):
+    """Form the skin before adding any fittings. This also takes the radiused
+    ends with it, preserving UVs and keeping the shoulder continuous at the joints.
+    """
+    for v in part.bm.verts:
+        if v.co.z <= 3.42:
+            continue
+        height = crown
+        if cab is not None:
+            join, front = cab
+            height += (front-crown)*K.smoothstep(join, join+.30, -v.co.y)
+        v.co.z = skin_height(v.co.z, height)
+
+
 def roof_half():
-    return [(x, y) for x, y, _nx, _ny in half_profile(1.0)]
+    return [(x, skin_height(y, ROOF)) for x, y, _nx, _ny in half_profile(1.0)]
 
 
 def face_z(x, y):
@@ -202,15 +226,18 @@ class Body:
         self.nose = Nose() if self.cab else None
         self.side_mat = 't5_side'
 
+    opening_layout = DOORS, BAYS, BAY_W, END_WIN
+
     def openings(self):
+        doors, bays, width, end = self.opening_layout
         out = []
-        for zd in DOORS:
+        for zd in doors:
             out.append((zd - DOOR_W / 2, zd + DOOR_W / 2, SILL, DOOR_TOP, DOOR_DEPTH, 'door'))
-        for zb in BAYS:
-            out.append((zb - BAY_W / 2, zb + BAY_W / 2, WIN[0], WIN[1], WIN_DEPTH, 'win'))
-        out.append((-END_WIN[1], -END_WIN[0], WIN[0], WIN[1], WIN_DEPTH, 'win'))
+        for zb in bays:
+            out.append((zb - width / 2, zb + width / 2, WIN[0], WIN[1], WIN_DEPTH, 'win'))
+        out.append((-end[1], -end[0], WIN[0], WIN[1], WIN_DEPTH, 'win'))
         if not self.cab:
-            out.append((END_WIN[0], END_WIN[1], WIN[0], WIN[1], WIN_DEPTH, 'win'))
+            out.append((end[0], end[1], WIN[0], WIN[1], WIN_DEPTH, 'win'))
         return out
 
     def side_uv(self, z, y):
@@ -385,6 +412,18 @@ class Body:
             for za, zb in zip(zl[:-1], zl[1:]):
                 pts = [(x1, ya, za), (x1, yb, za), (x1, yb, zb), (x1, ya, zb)]
                 part.face_uv(pts, self.side_mat, [self.side_uv(p[2], p[1]) for p in pts], smooth=False, out=(side, 0, 0))
+
+
+class Body80000And90000(Body):
+    """80000 and 90000 used the section and opening grid from 23b01d11.
+    Preserve those cuts when the 50000 livery or its side panels change.
+    These are mesh boundaries, distinct from the painted window outlines.
+    """
+    opening_layout = ((-7.23, -2.41, 2.41, 7.23), (-4.82, 0., 4.82), 2.04, (8.55, 9.15))
+
+    @staticmethod
+    def half_profile(amp):
+        return half_profile(amp, shoulder=.30, breaks=(1.54, 1.66))
 
 
 def paint_side(kind, variant='tojo', w=4096, h=512):
@@ -641,6 +680,7 @@ def add_materials(m, tex_dir, variant='tojo'):
 
 def build(part, kind):
     Body(kind).build(part)
+    form_roof(part, ROOF)
 
 
 def _on_face(x, y, lift):
