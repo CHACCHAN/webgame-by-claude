@@ -128,7 +128,7 @@ describe.skipIf(!existsSync(pack))('department store at 新宿三丁目交差点
       tops.set(k, Math.max(tops.get(k) ?? 0, position.array[i * 3 + 1]));
     }
     expect([...tops.keys()]).toEqual([12]);
-    expect(tops.get(12)).toBeCloseTo(36.3 + 38.89 + 3.34, 3);
+    expect(tops.get(12)).toBeCloseTo(36.3 + 38.89 + 3.29, 3);
     const { walls, solids, glows } = make(false);
     expect(walls.count).toBe(0);
     expect(glows).toHaveLength(0);

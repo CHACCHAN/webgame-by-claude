@@ -67,14 +67,15 @@
   },
   "sheets": {
     "department-corner": [
+      "dawn-frontfit",
       "night-frontfit",
-      "dawn-northfit",
-      "night-westfit"
+      "night-northfit",
+      "dawn-westfit"
     ],
     "department-fronts": [
+      "night-north",
+      "night-meiji",
       "dawn-across",
-      "night-toNorth",
-      "night-chase",
       "night-shop"
     ]
   }

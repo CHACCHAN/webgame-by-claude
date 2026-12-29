@@ -230,12 +230,15 @@ function towers(o: HouseOut, south: Plane, east: Plane, near: boolean) {
   const n = near ? 32 : 16;
   const p = (i: number, r: number, offset: number) =>
     front.p(r * Math.cos(2 * Math.PI * i / n), y + r * Math.sin(2 * Math.PI * i / n), offset);
-  const centre = front.p(0, y, .06), pin = front.p(0, y, .342);
+  // Share the perimeter with the brass hoop. An overlap disappears
+  // behind the bevel on the far side when seen from street height.
+  const rim = (i: number) => p(i, 3.29, .173);
+  const centre = front.p(0, y, .173), pin = front.p(0, y, .342);
   for (let i = 0; i < n; i++) {
     s.quad(p(i, 3.61, -.72), p(i + 1, 3.61, -.72), p(i + 1, 3.61, .052), p(i, 3.61, .052), BRONZE);
-    s.quad(p(i, 3.61, .052), p(i + 1, 3.61, .052), p(i + 1, 3.29, .173), p(i, 3.29, .173), GOLD);
+    s.quad(p(i, 3.61, .052), p(i + 1, 3.61, .052), rim(i + 1), rim(i), GOLD);
     s.tri(front.p(0, y, -.72), p(i + 1, 3.61, -.72), p(i, 3.61, -.72), BRONZE);
-    lit(o).tri(centre, p(i, 3.34, .091), p(i + 1, 3.34, .091), CHERRY);
+    lit(o).tri(centre, rim(i), rim(i + 1), CHERRY);
   }
   for (let i = 0; i < 16; i++) {
     const tip = (k: number) => p(k * n / 16, k % 2 ? 1.13 : k % 4 ? 2.29 : 2.87, .214);
