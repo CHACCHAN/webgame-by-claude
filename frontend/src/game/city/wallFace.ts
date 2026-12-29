@@ -337,6 +337,13 @@ export function nearWall(look: WallLook) {
     hole.z.assign(max(hole.z, has(HAS.balcony).mul(upper).mul(1.12)));
     leaning(hole, front, has(HAS.balcony), bw);
     const m0: N = hole.x, m1: N = hole.y, sill: N = hole.z, head: N = hole.w;
+    // (whose sill the water runs from: this one's, over a window the next one's. It is worked out here and not where it is needed: whatever waits meanwhile
+    // takes registers, and from 129 on the card has six waves of this wall's pixels under way instead of eight)
+    const below: N = step(fy, sill).toVar(), its: N = row.add(1).sub(below).toVar();
+    const hers = plan.lay(openingAt(front, seed, col, its, bw, storey, row0, row1), col, its, bw, storey), s0: N = select(below.greaterThan(0.5), m0, hers.at.x).toVar(), s1: N = select(below.greaterThan(0.5), m1, hers.at.y).toVar();
+    const fall: N = select(below.greaterThan(0.5), sill.sub(fy), h.sub(fy).add(hers.at.z)).toVar();
+    const sills: N = step(rnd(cell, plan.key(its), 11), row3.w).mul(step(its, storeys.sub(0.5))).mul(step(select(below.greaterThan(0.5), y0, y0.add(h)).add(hers.at.z).add(0.74), H)).mul(roomy).mul(hers.how.w).mul(yes(main.notEqual(uint(CLAD.curtain)))).toVar();
+    const far0: N = rnd(cell, its, 61).toVar(), far1: N = fract(far0.mul(71.3));
     const has0: N = high.mul(roomy).toVar(), there: N = step(rnd(cell, plan.key(row), 11), row3.w).mul(has0).toVar();
     const blur: N = smoothstep(0.35, 0.9, max(pu.div(bw), pv.div(h))).toVar();
     const mean: N = m1.sub(m0).mul(head.sub(sill)).div(bw.mul(h)).mul(row3.w).mul(has0);
@@ -355,13 +362,8 @@ export function nearWall(look: WallLook) {
     // (under the eaves there is little sky)
     sees.mulAssign(float(1).sub(eaves.mul(exp(drop.div(-0.55))).mul(0.5)));
     // the sills: from their ends one thick run each, thinner ones between them
-    const below: N = step(fy, sill).toVar(), its: N = row.add(1).sub(below).toVar();
-    const hers = plan.lay(openingAt(front, seed, col, its, bw, storey, row0, row1), col, its, bw, storey), s0: N = select(below.greaterThan(0.5), m0, hers.at.x).toVar(), s1: N = select(below.greaterThan(0.5), m1, hers.at.y).toVar();
-    const fall: N = select(below.greaterThan(0.5), sill.sub(fy), h.sub(fy).add(hers.at.z)).toVar();
-    const sills: N = step(rnd(cell, plan.key(its), 11), row3.w).mul(step(its, storeys.sub(0.5))).mul(step(select(below.greaterThan(0.5), y0, y0.add(h)).add(hers.at.z).add(0.74), H)).mul(roomy).mul(hers.how.w).mul(float(1).sub(within(fx, pu, m0, m1).mul(within(fy, pv, sill, head)).mul(there))).mul(yes(main.notEqual(uint(CLAD.curtain)))).toVar();
-    const far0: N = rnd(cell, its, 61).toVar(), far1: N = fract(far0.mul(71.3));
     const run1 = (x: N, long: N): N => bell(x.div(0.028)).add(bell(x.div(0.09)).mul(runs.mul(1.2).add(0.15)).mul(0.6)).mul(exp(fall.div(long.mul(1.3).add(0.35)).negate()));
-    const wash: N = run1(fx.sub(s0).add(0.02), far0).add(run1(fx.sub(s1).sub(0.02), far1)).mul(0.62).add(step(s0, fx).mul(step(fx, s1)).mul(exp(fall.div(-0.9))).mul(smoothstep(0.05, 0.5, runs)).mul(0.7)).mul(sills).toVar();
+    const wash: N = run1(fx.sub(s0).add(0.02), far0).add(run1(fx.sub(s1).sub(0.02), far1)).mul(0.62).add(step(s0, fx).mul(step(fx, s1)).mul(exp(fall.div(-0.9))).mul(smoothstep(0.05, 0.5, runs)).mul(0.7)).mul(sills).mul(float(1).sub(within(fx, pu, m0, m1).mul(within(fy, pv, sill, head)).mul(there))).toVar();
     dirt.addAssign(wash.mul(cloud.mul(0.8).add(0.5)).mul(wears.y));
     // what stands in the storeys' joints creeps out under them
     const joints: N = up.sub(floor(up.div(storey)).mul(storey)), under1: N = storey.sub(joints);
@@ -407,14 +409,6 @@ export function nearWall(look: WallLook) {
     const mark: N = float(0).toVar(), shown: N = vec3(0, 0, 0).toVar();
 
     if (!X('nowin')) If(share.greaterThan(0.004), () => {
-      const { litShare, lamp, which, known, tint, level, inRoom, dim: leftOn } = tenant(seed, col, bays, storeys, row, row2, office, has(HAS.lively));
-      // what is on its panes (`windowFilm.ts`): who has his windows printed is open at night, most of them
-      const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), shop: has(HAS.trade), rnd }), film: N = whose.film.toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
-      const dines = dinerCell(whose.diner.toVar(), col), diner: N = dines.yes, mean: N = (ROOM.mean.element(known).xyz as N).toVar();
-      lamp.assign(max(lamp, step(-0.5, film).mul(step(0.5, FACADE.lit)).mul(step(rnd(seed.mul(97).add(col.sub(inRoom)), row, 26), 0.85))));
-      // (or a place to eat, open all night)
-      lamp.assign(max(lamp, diner.mul(step(0.5, FACADE.lit)))), level.assign(mix(level, level.mul(0.3).add(DINER.level - 0.2), diner)), mean.assign(mix(mean, DINER.light, diner)), tint.assign(mix(tint, vec3(1, 1, 1), diner));
-      const average: N = mix(ROOM.home, OFFICE, office).mul(together(litShare, lamp, level, pu, pv, bw.mul(row2.w), h)).mul(FACADE.room).mul(0.53).add(FACADE.sky.mul(0.03));
       // where the ray meets the pane, set back in the wall; what of the opening is its side
       const deep: N = row1.x.toVar(), back: N = deep.div(d.z).toVar();
       const gx: N = fx.add(d.x.mul(back)).toVar(), gy: N = fy.add(d.y.mul(back)).toVar();
@@ -463,6 +457,16 @@ export function nearWall(look: WallLook) {
       open.assign(mix(open, float(0.82).sub(exp(rim.max(0).div(-0.03)).mul(0.25)), clear));
       const pure: N = clear.mul(float(1).sub(frame)).toVar();
 
+      // ---- who is behind it
+      const { litShare, lamp, which, known, tint, level, inRoom, dim: leftOn } = tenant(seed, col, bays, storeys, row, row2, office, has(HAS.lively));
+      // what is on its panes (`windowFilm.ts`): who has his windows printed is open at night, most of them
+      const whose = filmOf({ seed, col, row, bays, front, street: has(HAS.street), lively: has(HAS.lively), shop: has(HAS.trade), rnd }), film: N = whose.film.toVar(), printed: N = vec4(0, 0, 0, 0).toVar();
+      const dines = dinerCell(whose.diner.toVar(), col), diner: N = dines.yes;
+      lamp.assign(max(lamp, step(-0.5, film).mul(step(0.5, FACADE.lit)).mul(step(rnd(seed.mul(97).add(col.sub(inRoom)), row, 26), 0.85))));
+      // (or a place to eat, open all night)
+      lamp.assign(max(lamp, diner.mul(step(0.5, FACADE.lit)))), level.assign(mix(level, level.mul(0.3).add(DINER.level - 0.2), diner)), tint.assign(mix(tint, vec3(1, 1, 1), diner));
+      const average: N = mix(ROOM.home, OFFICE, office).mul(together(litShare, lamp, level, pu, pv, bw.mul(row2.w), h)).mul(FACADE.room).mul(0.53).add(FACADE.sky.mul(0.03));
+
       // ---- the room behind it: one of the picture's, offices across several bays, a home's behind each window
       // (or a place to eat: `windowFilm.ts`)
       const span: N = mix(row2.w, float(2), diner).mul(bw).toVar(), rx: N = gx.add(mix(inRoom, dines.before, diner).mul(bw)).toVar();
@@ -487,6 +491,7 @@ export function nearWall(look: WallLook) {
       // of the pixel it covers, handed on as the surface's own), and the lamps' comes through from behind it (`from`)
       const held: N = vec4(0, 0, 0, 0).toVar(), aside: N = abs(gx.sub(m0.add(m1).mul(0.5))).div(m1.sub(m0).mul(0.5)).toVar();
       const hang = (colour: N, cover: N) => held.assign(mix(held, vec4(colour, 1), cover));
+      const mean: N = mix(ROOM.mean.element(known).xyz as N, DINER.light, diner).toVar();
       const from: N = mix(vec3(1, 1, 1), mean, 0.6).mul(tint).mul(lampLight).mul(gy.div(h).mul(0.35).add(0.24)).mul(float(1).sub(aside.mul(aside).mul(0.35))).toVar();
       const throw1: N = rnd(cell, row, 41).toVar(), drawn: N = step(throw1, row2.z).mul(float(1).sub(diner)).toVar(), part: N = rnd(cell, row, 42).toVar(), third: N = fract(part.mul(37.7)).toVar();
       if (full) {
