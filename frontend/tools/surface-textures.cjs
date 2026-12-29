@@ -306,28 +306,6 @@ async function roadMarks(size) {
   return sum;
 }
 
-/** rockfall net: eight diamonds of wire across the tile (laid over 1 m by `netMaterial`), alpha = wire */
-async function wireMesh() {
-  const size = 256, n = 8;
-  const rgba = Buffer.alloc(size * size * 4);
-  for (let y = 0; y < size; y++)
-    for (let x = 0; x < size; x++) {
-      const u = (x + 0.5) / size, v = (y + 0.5) / size;
-      const a = (u + v) * n, b = (u - v) * n;
-      const e = Math.min(Math.abs(a - Math.round(a)), Math.abs(b - Math.round(b)));
-      const wire = smooth(0.085, 0.045, e);
-      const o = (y * size + x) * 4;
-      const c = 150 + (hash(x, y, size, 5) - 0.5) * 30;
-      rgba[o] = c * 0.95;
-      rgba[o + 1] = c;
-      rgba[o + 2] = c * 0.97;
-      rgba[o + 3] = Math.round(wire * 255);
-    }
-  const file = path.join(OUT, 'wiremesh.webp');
-  await sharp(rgba, { raw: { width: size, height: size, channels: 4 } }).webp({ quality: 90, alphaQuality: 95 }).toFile(file);
-  return fs.statSync(file).size;
-}
-
 /** macro noise, 256 px: four independent tileable fractal noises (the materials' large-scale variation) */
 async function macroNoise() {
   const size = 256;
@@ -367,7 +345,7 @@ async function own() {
     const marks = await roadMarks(size);
     console.log(`${size}: blockwall ${((wall[0] + wall[1]) / 1024) | 0} KiB, shotcrete normal ${(lumps / 1024) | 0} KiB, roadmarks ${(marks / 1024) | 0} KiB`);
   }
-  console.log(`wiremesh ${((await wireMesh()) / 1024) | 0} KiB, macro ${((await macroNoise()) / 1024) | 0} KiB`);
+  console.log(`macro ${((await macroNoise()) / 1024) | 0} KiB`);
 }
 
 (async () => {

@@ -24,7 +24,7 @@ def build(out):
     # (the U-bolts' nuts, on the inside of the flange the ropes lie against, beside the web)
     for y in R.ROPES:
         for dy in (-0.026, 0.026):
-            R.stud(m, mt['bare'], (0.092, y + dy, 1.524), 0.012, 0.0095)
+            R.stud(m, mt['bare'], (0.092, y + dy, 1.524))
     R.half_spacer(m, mt, 0, 1)
     R.half_spacer(m, mt, 3, -1)
     R.sheet(m, mt['net'], [[(R.NET_X, y, z) for y in (0.02, 1.97)] for z in (0, 1.5, 3)])

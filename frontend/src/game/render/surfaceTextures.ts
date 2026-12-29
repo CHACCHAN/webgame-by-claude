@@ -23,12 +23,12 @@ export type SurfaceName =
  * The layers of the ground and the roadside (textures/terrain/<size>/): `_c` is the colour with the surface's height
  * in alpha (from `HEIGHT_FLOOR` to 1), `_n` its normal map. `cracks`: a road's cracks (r), cell ids (g), grit (b);
  * `roadmarks`: the same in wider cells, for quality low's roads and the town's streets.
- * `macro`: four slow noises. `wiremesh`: a fence's wire net, cut out by its alpha.
+ * `macro`: four slow noises.
  */
 export type LayerName =
   | 'asphalt_c' | 'asphalt_n'
   | 'rock_c' | 'rock_n' | 'floor_c' | 'floor_n' | 'moss_c' | 'moss_n' | 'grass_c' | 'grass_n' | 'gravel_c' | 'gravel_n'
-  | 'shotcrete_c' | 'shotcrete_n' | 'concrete_c' | 'concrete_n' | 'blockwall_c' | 'blockwall_n' | 'cracks' | 'roadmarks' | 'macro' | 'wiremesh'
+  | 'shotcrete_c' | 'shotcrete_n' | 'concrete_c' | 'concrete_n' | 'blockwall_c' | 'blockwall_n' | 'cracks' | 'roadmarks' | 'macro'
   /** the town's asphalt: the same scan without its stains (tools/city/street-texture.cjs) */
   | 'street_c'
   /** Edwards at quality ultra (mojave.ts): the ground underfoot, and the ranges as water has worn them */
@@ -42,7 +42,7 @@ const PLAIN: SurfaceName[] = ['ground_detail', 'ground_normal', 'concrete_albedo
 const ROCKS: SurfaceName[] = ['rock_albedo', 'rock_normal'];
 const BASE = new Set([...ASPHALT, ...PLAIN, ...ROCKS]);
 /** layers that lie beside the two sizes' folders: there is one of each */
-const ONE_SIZE = new Set<SurfaceName>(['macro', 'wiremesh', 'desert_ground', 'desert_ranges']);
+const ONE_SIZE = new Set<SurfaceName>(['macro', 'desert_ground', 'desert_ranges']);
 
 /**
  * Match the inputs of roadMaterial, groundMaterial and the structures built for this course. `scans`: the photographed grounds
@@ -55,12 +55,12 @@ function layersFor(course: CourseInfo, detail: number, scans = false): SurfaceNa
   const touge = course.style === 'touge';
   if (!detail) return touge ? ['asphalt_c', 'asphalt_n', 'macro', 'roadmarks'] : ['asphalt_n', 'macro', 'roadmarks'];
   const grass = !touge || course.landform.treeLine < 1000 ? 'grass' : 'moss';
-  if (scans) return ['macro', 'cracks', 'floor_c', `${grass}_c`, ...(touge ? ['blockwall_c', 'blockwall_n', 'wiremesh'] as const : ['rock_c'] as const)];
+  if (scans) return ['macro', 'cracks', 'floor_c', `${grass}_c`, ...(touge ? ['blockwall_c', 'blockwall_n'] as const : ['rock_c'] as const)];
   const names: SurfaceName[] = [
     'macro', 'cracks', 'rock_c', 'floor_c', 'floor_n', 'gravel_c', `${grass}_c`, `${grass}_n`, 'concrete_c', 'concrete_n',
   ];
   if (detail >= 2) names.push('rock_n', 'gravel_n');
-  if (touge) names.push(...ASPHALT, 'shotcrete_c', 'shotcrete_n', 'blockwall_c', 'blockwall_n', 'wiremesh');
+  if (touge) names.push(...ASPHALT, 'shotcrete_c', 'shotcrete_n', 'blockwall_c', 'blockwall_n');
   else names.push('asphalt_normal'); // the motorway paints its own road atlas
   return names;
 }
@@ -190,7 +190,7 @@ export function layerTexture(name: LayerName | 'asphalt_albedo' | 'asphalt_norma
   const img = images.get(name);
   if (!img && required.length && !required.includes(name)) console.warn(`surface layer ${name} is used but not among the course's own (layersFor)`);
   t = pictureTexture(img);
-  if (name.endsWith('_c') || name === 'asphalt_albedo' || name === 'wiremesh') t.colorSpace = THREE.SRGBColorSpace;
+  if (name.endsWith('_c') || name === 'asphalt_albedo') t.colorSpace = THREE.SRGBColorSpace;
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.anisotropy = name === 'macro' ? 2 : name === 'desert_ground' ? 16 : 8;
   t.needsUpdate = !!img;

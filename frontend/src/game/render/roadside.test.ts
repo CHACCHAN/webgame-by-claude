@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Track } from '../track/Track';
 import { BAY } from '../track/landforms';
 import { gpuBytes } from './gpuBytes';
-import { layBridges, layRoadside, Roadside, Shape, studStations } from './roadside';
+import { FENCE, layBridges, layRoadside, Roadside, Shape, studStations } from './roadside';
 import { loadRoadsideModels, roadsidePart } from './roadsideModels';
 import { METAL } from './structureMaterials';
 
@@ -135,6 +135,43 @@ describe('mountain roadside', () => {
     const post = all.filter((v) => Math.abs(v.z - 2) < 0.06 && v.x > front + 0.08), [left, right] = between('z', post);
     expect(right - left).toBeCloseTo(0.1143, 2), expect(between('x', post)[0] - front).toBeCloseTo(0.083, 2);
     expect(between('y', post)[1]).toBeCloseTo(0.716, 2);
+  });
+
+  it('is the maker\'s rockfall fence RF-7: rolled posts let into the wall, a spacer half way, the ropes where the game draws them', () => {
+    const all = (id: 'rockfall_fence' | 'rockfall_fence_end', name: string) => {
+      const p = roadsidePart(id)!.get(name)!.attributes.position;
+      return Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i));
+    };
+    const box = (points: THREE.Vector3[]) => new THREE.Box3().setFromPoints(points);
+    const size = new THREE.Vector3(), near = (want: number[], b: THREE.Box3) => b.getSize(size).toArray().forEach((v, i) => expect(v).toBeCloseTo(want[i], 2));
+    // H-200 x 100, its flange to the road, 2 m over the wall; H-175 x 175 at the end
+    const post = box(all('rockfall_fence', 'brown').filter((v) => Math.abs(v.z - 1.5) < 0.2)), last = box(all('rockfall_fence_end', 'brown').filter((v) => Math.abs(v.z - 1.5) < 0.09 && Math.abs(v.x) < 0.0876));
+    near([0.2, 2.3, 0.1], post), near([0.175, 2.3, 0.175], last);
+    expect(post.max.y).toBeCloseTo(2, 3), expect(last.max.y).toBeCloseTo(2, 3);
+    // the flat bars are cut in the middle by the joint of two bays: 65 wide together, just before the ropes, 40 mm past the first and the last
+    for (const [id, z] of [['rockfall_fence', 0], ['rockfall_fence', 3], ['rockfall_fence_end', 0]] as const) {
+      const bar = box(all(id, 'brown').filter((v) => Math.abs(v.z - z) < 0.05));
+      expect(bar.max.z - bar.min.z).toBeCloseTo(0.0325, 3), expect(bar.max.x).toBeCloseTo(FENCE.behind - FENCE.thick / 2, 3);
+      expect(bar.min.y).toBeCloseTo(FENCE.first - 0.04, 3), expect(bar.max.y).toBeCloseTo(FENCE.first + (FENCE.ropes - 1) * FENCE.pitch + 0.04, 3);
+    }
+    // seven fittings at the end, each about its rope
+    const bare = all('rockfall_fence_end', 'bare');
+    for (let k = 0; k < FENCE.ropes; k++) {
+      const at = box(bare.filter((v) => v.z > 1 && v.z < 1.2 && Math.abs(v.y - FENCE.first - k * FENCE.pitch) < 0.1));
+      expect((at.min.y + at.max.y) / 2).toBeCloseTo(FENCE.first + k * FENCE.pitch, 2);
+    }
+    expect(roadsidePart('rockfall_fence')!.get('net')!.boundingBox ?? box(all('rockfall_fence', 'net'))).toMatchObject({ min: { x: expect.closeTo(FENCE.net, 3) } });
+  });
+
+  it('stretches a fence\'s ropes from end post to end post, never further than its bays allow, over one kind of wall into the next', () => {
+    const rs = stretch();
+    layRoadside(rs, { left: { valley: new Uint8Array(rs.track.count) }, right: { valley: new Uint8Array(rs.track.count).fill(1) } });
+    const ropes = rs.ropes.filter((r) => r.radius === FENCE.thick / 2 && r.points.length % 2 && r.points.length > 6), half = FENCE.bay / 2;
+    expect(ropes.length).toBeGreaterThan(0), expect(ropes.length % FENCE.ropes).toBe(0);
+    for (const { points, facing } of ropes) {
+      expect(facing!.dot(rs.track.getRight(70))).toBeGreaterThan(0.99);
+      for (let i = 1; i < points.length; i++) expect(Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z)).toBeCloseTo(half, 1);
+    }
   });
 
   it('laps the beams in the direction of the traffic on both sides of the road, one post every four metres', () => {
@@ -291,8 +328,9 @@ describe('mountain roadside', () => {
     expect(steel.filter((m) => m.visible).map((m) => m.name)).toEqual(['roadside-steel-0']);
     update(new THREE.Vector3(0, 0, 1000));
     expect(steel.filter((m) => m.visible).map((m) => m.name)).toEqual(['roadside-steel-far-0']);
-    // (a length of the rail as the standard drawing has it, six bolts a joint: 850 vertices, 20 kB more than the one before it)
-    expect(gpuBytes(group)).toBeLessThan(2_800_000);
+    // (a length of the rail as the standard drawing has it, six bolts a joint: 850 vertices, 20 kB more than the one before it;
+    // a bay of the fence with its spacer and its nuts 3 kB more)
+    expect(gpuBytes(group)).toBeLessThan(2_900_000);
   });
 });
 

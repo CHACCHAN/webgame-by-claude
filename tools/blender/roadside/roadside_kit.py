@@ -176,18 +176,18 @@ def h_post(m, mat, z, depth, width, flange, web, fillet):
     m.prism(mat, [(x, z + dz) for x, dz in section], -LET_IN, 2.0, cap0=False)
 
 
-def stud(m, mat, at, h, r, half=0):
-    """A nut looking at the road: a block without its back. `half`: only what lies on that side (in z) of its middle, open there."""
+def stud(m, mat, at, r=0.0095, half=0):
+    """A nut looking at the road, two or three pixels of the picture: four faces rising 5 mm to its middle, shaded as one round (a block
+    with its own corners took 20 points, three quarters of a whole bay). `half`: only what lies on that side (in z) of its middle."""
     x, y, z = at
     z0, z1 = (z if half > 0 else z - r), (z if half < 0 else z + r)
-    a, b = x - h, x
-    m.quad(mat, [(a, y - r, z0), (a, y - r, z1), (a, y + r, z1), (a, y + r, z0)])
-    m.quad(mat, [(a, y + r, z0), (a, y + r, z1), (b, y + r, z1), (b, y + r, z0)])
-    m.quad(mat, [(b, y - r, z0), (b, y - r, z1), (a, y - r, z1), (a, y - r, z0)])
-    if half >= 0:
-        m.quad(mat, [(a, y - r, z1), (b, y - r, z1), (b, y + r, z1), (a, y + r, z1)])
-    if half <= 0:
-        m.quad(mat, [(b, y - r, z0), (a, y - r, z0), (a, y + r, z0), (b, y + r, z0)])
+    ring = [(x, y - r, z0), (x, y - r, z1), (x, y + r, z1), (x, y + r, z0)]
+    bm = bmesh.new()
+    top, foot = bm.verts.new((x - 0.005, y, z)), [bm.verts.new(p) for p in ring]
+    for k in range(4):
+        if not (half > 0 and k == 3 or half < 0 and k == 1):
+            bm.faces.new((top, foot[k], foot[(k + 1) % 4]))
+    m.add(bm, mat, closed=False)
 
 
 def half_spacer(m, mt, z, way):
@@ -202,4 +202,4 @@ def half_spacer(m, mt, z, way):
         m.quad(mt['brown'], [(x0, y0, edge), (x1, y0, edge), (x1, y1, edge), (x0, y1, edge)], flip=way < 0)
     for k, y in enumerate(ROPES):
         for dy in (-0.026, 0.026):
-            stud(m, mt['bare'], (0.0955 if k < 3 else 0.091, y + dy, z), 0.012, 0.0095, half=way)
+            stud(m, mt['bare'], (0.0955 if k < 3 else 0.091, y + dy, z), half=way)

@@ -97,7 +97,7 @@ describe('course downloads', () => {
   it('matches the medium terrain inputs', async () => {
     const { files, loadSurfaceTextures, layersLoaded, layerTexture } = await pictures();
     await loadSurfaceTextures(oboro, 1, true);
-    expect(files).toHaveLength(18);
+    expect(files).toHaveLength(17);
     expect(files).toContain('terrain/512/moss_n');
     expect(files.some((n) => /grass|rock_n|gravel_n|ground_|1024/.test(n))).toBe(false);
     expect(layersLoaded()).toBe(true);
@@ -107,7 +107,7 @@ describe('course downloads', () => {
   it('leaves out at ultra what the photographed grounds stand in for, unless they did not come', async () => {
     const { files, loadSurfaceTextures, layersLoaded } = await pictures();
     await loadSurfaceTextures(oboro, 3, true, Promise.resolve(true));
-    expect(files.splice(0).sort()).toEqual(['terrain/1024/blockwall_c', 'terrain/1024/blockwall_n', 'terrain/1024/cracks', 'terrain/1024/floor_c', 'terrain/1024/moss_c', 'terrain/macro', 'terrain/wiremesh']);
+    expect(files.splice(0).sort()).toEqual(['terrain/1024/blockwall_c', 'terrain/1024/blockwall_n', 'terrain/1024/cracks', 'terrain/1024/floor_c', 'terrain/1024/moss_c', 'terrain/macro']);
     expect(layersLoaded()).toBe(true);
     await loadSurfaceTextures(oboro, 3, true, Promise.resolve(false));
     expect(files).toContain('terrain/1024/rock_n');
@@ -121,12 +121,11 @@ describe('course downloads', () => {
     expect(files).toHaveLength(13);
     expect(files).toContain('asphalt_normal');
     expect(files).toContain('terrain/1024/grass_c');
-    expect(files.some((n) => /moss|shotcrete|wiremesh|blockwall|asphalt_(albedo|rough)/.test(n))).toBe(false);
+    expect(files.some((n) => /moss|shotcrete|blockwall|asphalt_(albedo|rough)/.test(n))).toBe(false);
     const road = layerTexture('asphalt_normal');
     files.length = 0;
     await loadSurfaceTextures(ridge, 3, true);
-    expect(files).toHaveLength(7);
-    expect(files).toContain('terrain/wiremesh');
+    expect(files).toHaveLength(6);
     expect(files).toContain('asphalt_albedo');
     files.length = 0;
     await loadSurfaceTextures(lake, 3, true);

@@ -98,7 +98,7 @@ Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (32 
 diagonal; the weather on the walls, their weep holes and joints are drawn by `render/weatheredConcrete.ts`, before and
 after in [the courses' sheet](visuals/courses/look-1.jpg)), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
 `roadmarks` (the same in wider cells: quality low's roads, the town's streets),
-`terrain/macro.webp` (slow noises), `terrain/wiremesh.webp` (the rockfall fence's net).
+`terrain/macro.webp` (slow noises).
 Edwards at quality ultra has two of its own, worked out from numbers alone (no source images; fetched for that course
 only): `terrain/desert_ground.webp` (1024 px, 168 kB: cracked clay, desert pavement, blown sand; `frontend/tools/desert-ground.ts`)
 and `terrain/desert_ranges.webp` (2048 px, 329 kB: the far ranges' normals and washes after running water has worn the

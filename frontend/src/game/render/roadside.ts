@@ -14,8 +14,7 @@ import { rootingPoint } from './vegetationPlanting';
 import { lumps, rough, slopeWorks, type SlopeWork, type WorkedSlope } from './slopeWorks';
 import { CAST, FACE, weatheredConcrete } from './weatheredConcrete';
 import type { VergeStrip } from './nearGrass';
-import { cableMesh, type Cable } from './townWires';
-import { wireMaterial } from './wireMaterial';
+import { cableMesh, wireMaterial, type Cable } from './wireMaterial';
 
 /**
  * What is built along the mountain road, for the layered look (quality medium and up; the low setting keeps

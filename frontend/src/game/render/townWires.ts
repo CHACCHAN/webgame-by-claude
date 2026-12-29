@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { KIRIFURI_TOWN as town } from '../track/kirifuriTown';
 import { placeProp, prop } from './props';
 import { SIDEWALK } from './townStreets';
-import { wireMaterial } from './wireMaterial';
+import { cableMesh, type Cable } from './wireMaterial';
 
 /**
  * The outer edge of the footway. The run takes a slight turn by the junction. Orient each
@@ -67,33 +67,6 @@ export function townCables() {
     cables.push({ points: catenary(attachment(post, 0.454, 7.181, 0.164), p, 64), radius: 0.017 });
   });
   return cables;
-}
-
-/** `facing`: for one that takes light and shade (`wireMaterial`'s `steel`), the way the face looks that it lies on: the shadow's filter compares with that */
-export interface Cable { points: THREE.Vector3[]; radius: number; facing?: THREE.Vector3 }
-
-/** One mesh, no per-frame tessellation: ribbons (`wireMaterial`). */
-export function cableMesh(cables: readonly Cable[], material: THREE.Material = wireMaterial()) {
-  const xyz: number[] = [], paths: number[] = [], normals: number[] = [], index: number[] = [];
-  const tangent = new THREE.Vector3();
-  for (const { points, radius, facing } of cables) {
-    for (let i = 0; i < points.length; i++) {
-      tangent.subVectors(points[Math.min(points.length - 1, i + 1)], points[Math.max(0, i - 1)]).normalize();
-      const j = xyz.length / 3;
-      for (const r of [-radius, radius]) {
-        xyz.push(points[i].x, points[i].y, points[i].z);
-        paths.push(tangent.x, tangent.y, tangent.z, r);
-        if (facing) normals.push(facing.x, facing.y, facing.z);
-      }
-      if (i) index.push(j - 2, j, j + 1, j + 1, j - 1, j - 2);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
-  g.setAttribute('wire', new THREE.Float32BufferAttribute(paths, 4));
-  if (normals.length === xyz.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  g.setIndex(index);
-  return new THREE.Mesh(g, material);
 }
 
 export function wireMesh() {
