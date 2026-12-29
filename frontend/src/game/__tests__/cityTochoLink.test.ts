@@ -40,7 +40,7 @@ describe('the covered walkway between the two government buildings', () => {
     const cell = (x: number) => Math.floor(x * RASTER / (TILE * 100));
     const paved = (x: number, z: number) => (surf.kinds[cell(z) * RASTER + cell(x)] & 127) === KIND.pavement;
     for (const p of turned) expect(paved(p.x, p.z)).toBe(true);
-    // The apparent planter is a two-metre long planting strip behind the kerb.
+    // A two-metre hedge behind the kerb, just beyond the loose flower trough.
     const [x, z, u, v] = t.runs[6].pts;
     expect([x, z, u, v]).toEqual([761, 9001, 957, 8961]);
     for (let i = 0; i <= 10; i++) {

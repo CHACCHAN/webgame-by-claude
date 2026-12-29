@@ -1,0 +1,105 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { buildNear } from '../city/build';
+import { decodeRoads, decodeSheet, type Sheet } from '../city/format';
+import { Walls, pack565, type HouseOut } from '../city/houses';
+import { Solids, type Buffers } from '../city/mesh';
+import { BUILT, Ground, Streets } from '../city/people/ground';
+import { withStations } from '../city/stations';
+import { addAssembly } from '../city/tochoAssembly';
+import { assemblyHall, enterAssembly } from '../city/tochoPlan';
+import { PLAZA } from '../city/tochoStone';
+import { crownWall } from '../city/treeCanopy';
+
+const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
+const original = () => decodeSheet(read('-3_2'));
+const hall = (s: Sheet) => s.tiles[0]!.buildings[1];
+const centre = { x: PLAZA.x + 1536, z: PLAZA.z - 1024 };
+const { dx, dz } = PLAZA;
+
+function model(near: boolean) {
+  const b = hall(withStations(original()));
+  const o: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), glows: [], names: new Map(), stops: [] };
+  addAssembly(o, b, b.ring.map(v => v / 100), near, pack565);
+  return [o.walls.buffers(), o.solids.buffers()];
+}
+
+/** Distance to the first triangle along a ray from the plaza. */
+function hit(parts: Buffers[], south: number, h: number) {
+  let first = Infinity;
+  for (const part of parts) {
+    const p = part.attributes.position.array;
+    const point = (i: number) => {
+      const j = part.index[i] * 3, x = p[j] - centre.x, z = p[j + 2] - centre.z;
+      return { e: x * dx + z * dz, s: z * dx - x * dz - south, y: p[j + 1] - h };
+    };
+    for (let i = 0; i < part.index.length; i += 3) {
+      const a = point(i), b = point(i + 1), c = point(i + 2);
+      const u = b.s * c.y - b.y * c.s, v = c.s * a.y - c.y * a.s, w = a.s * b.y - a.y * b.s;
+      const det = u + v + w;
+      if (Math.abs(det) < 1e-8 || Math.min(u / det, v / det, w / det) < -1e-6) continue;
+      const x = (u * a.e + v * b.e + w * c.e) / det;
+      if (x > 0) first = Math.min(first, x);
+    }
+  }
+  return first;
+}
+
+describe('the entrance below the assembly chamber', () => {
+  it('restricts the change to the lower footprint, keeping the survey, tree clearance and neighbours', () => {
+    const s = original(), old = structuredClone(s);
+    enterAssembly(s);
+    const b = hall(s);
+    expect(assemblyHall(b)).toBe(true);
+    expect(b.ring).toHaveLength(2 * b.walls.length);
+    expect(b.ring.slice(0, 4)).toEqual(hall(old).ring.slice(0, 4));
+    expect(crownWall(b)).toEqual(hall(old).ring);
+    expect(b.roofs).toEqual(hall(old).roofs);
+    enterAssembly(s);
+    expect(b).toEqual(hall(withStations(original())));
+    s.tiles[0]!.buildings[1] = hall(old);
+    expect(s.tiles.map(t => t?.buildings)).toEqual(old.tiles.map(t => t?.buildings));
+  });
+  it('falls back on a replacement survey or wrong address', () => {
+    const s = original();
+    enterAssembly({ ...s, j: 0 });
+    const b = hall(s);
+    b.ring[20]++;
+    enterAssembly(s);
+    expect(assemblyHall(b)).toBe(false);
+    expect(b.ring).toHaveLength(54);
+  });
+  it('gives both streamed levels the same open doors, stair bases and piers under the projecting drum', () => {
+    for (const near of [false, true]) {
+      const parts = model(near);
+      const tris = parts.reduce((n, p) => n + p.index.length / 3, 0);
+      expect(tris).toBeLessThan(near ? 5400 : 3000);
+      for (const part of parts) expect(part.attributes.position.array.every(Number.isFinite)).toBe(true);
+      for (const sign of [-1, 1]) {
+        expect(hit(parts, sign * 9.2, 37.42)).toBeCloseTo(56.65, 1);
+        expect(hit(parts, sign * 12.3, 35.83)).toBeCloseTo(60.6, 1);
+        expect(hit(parts, sign * 4.18, 37.42)).toBeCloseTo(65.9, 1);
+        expect(hit(parts, sign * 1.02, 68.42)).toBeCloseTo(52.63, 1);
+      }
+    }
+  });
+  it('makes a pedestrian and both wheels encounter the walls of the same opening', () => {
+    const s = withStations(original()), b = hall(s), t = buildNear(s, 0, () => .4)!;
+    const streets = new Streets(decodeRoads(read('roads')));
+    const ground = new Ground(-3, 2, (i, j) => i === -3 && j === 2 ? s : null, streets);
+    const inside = (x: number, z: number) => ground.kindAt(PLAZA.x - ground.x0 + x * dx - z * dz,
+      PLAZA.z - ground.z0 + x * dz + z * dx) === BUILT;
+    const stops = new Set<string>();
+    for (let k = 0; k < t.stops.length; k += 6) stops.add(Array.from(t.stops.subarray(k, k + 4), x => Math.round(100 * x)).join('/'));
+    for (let i = 0; i < b.ring.length; i += 2)
+      expect(stops.has([0, 1, 2, 3].map(j => b.ring[(i + j) % b.ring.length]).join('/'))).toBe(true);
+    for (const sign of [-1, 1]) {
+      expect(inside(59, sign * 9.22)).toBe(true);
+      expect(inside(58, sign * 12)).toBe(false);
+      expect(inside(63, sign * 12)).toBe(true);
+      expect(inside(62, sign * 4)).toBe(false);
+      expect(inside(68, sign * 4)).toBe(true);
+    }
+  });
+});
