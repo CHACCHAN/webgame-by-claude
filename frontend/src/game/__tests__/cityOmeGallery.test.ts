@@ -9,8 +9,10 @@ import { decodeRoads, decodeSheet, KIND, PER, TILE } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
-import { gradeGallery, inEastMouth } from '../city/omePassage';
-import { omePavement } from '../city/omePlan';
+import { Solids } from '../city/mesh';
+import { addGallery } from '../city/omeGallery';
+import { galleryY, gradeGallery, inEastMouth } from '../city/omePassage';
+import { omePavement, omeWalks } from '../city/omePlan';
 import { THING } from '../city/planting';
 import { Ground, Streets } from '../city/people/ground';
 import { SHINJUKU } from '../city/shinjuku';
@@ -89,6 +91,48 @@ describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿
     }
     material.dispose();
   }, 20000);
+
+  it('seats ten sculptures in the deep apertures and hangs five prints opposite', () => {
+    const g = omeWalks(X, Z, omePavement(sheet().tiles[PER]!, X, Z))!.find((w) => w.gallery)!.gallery!;
+    const out = { solids: new Solids(), low: new Solids(), stops: [] as number[], glows: [] as number[] };
+    addGallery(out, g, false);
+    const material = new THREE.MeshBasicMaterial(), ray = new THREE.Raycaster();
+    const mesh = (s: Solids) => new THREE.Mesh(geometryOf(s.buffers(), new THREE.Vector3()), material);
+    const wall = mesh(out.solids), exhibits = mesh(out.low);
+    const [[sw, se], [, ne, nw]] = g;
+    for (const [a, b, n] of [[sw, se, 10], [ne, nw, 5]] as const) {
+      const dx = a[0] - b[0], dz = a[1] - b[1], l = Math.hypot(dx, dz);
+      const right = new THREE.Vector3(dx / l, 0, dz / l), normal = new THREE.Vector3(-dz / l, 0, dx / l);
+      const towards = normal.clone().negate();
+      for (let j = 0; j < n; j++) {
+        const centre = new THREE.Vector3(b[0] - X, 0, b[1] - Z).addScaledVector(right, l * (j + 0.5) / n);
+        centre.y = galleryY(centre.x + X);
+        const at = (u: number, h: number, m: THREE.Mesh) => {
+          const p = centre.clone().add(normal).addScaledVector(right, u);
+          p.y += h;
+          ray.set(p, towards);
+          return ray.intersectObject(m)[0]?.distance ?? Infinity;
+        };
+        expect(at(0, 1.38, wall)).toBeCloseTo(n === 10 ? 1.85 : 1, 4);
+        for (const r of [-1, 1]) {
+          expect(at(r * 0.51, 1.38, wall)).toBeCloseTo(1, 4);
+          if (n === 10) expect(at(r * 0.44, 1.38, wall)).toBeCloseTo(1.85, 4);
+        }
+        // Several rays through each opening must meet the exhibit
+        // inside it, above the plinth and clear of the frame.
+        let hits = 0;
+        for (let i = -3; i <= 3; i++) for (let k = 0; k <= 6; k++) {
+          const d = at(i * 0.079, 1.04 + k * 0.106, exhibits);
+          if (n === 10 ? d > 1 && d < 1.84 : Math.abs(d - 0.923) < 0.0001) hits++;
+        }
+        expect(hits).toBeGreaterThan(n === 10 ? 3 : 48);
+      }
+    }
+    expect(out.glows.length).toBe(30 * 15);
+    wall.geometry.dispose();
+    exhibits.geometry.dispose();
+    material.dispose();
+  });
 
   it('carries pedestrians through both mouths on the ground drawn under their feet', () => {
     const s = sheet(), data = buildNear(s, PER, () => 0.3, undefined, undefined, true)!;

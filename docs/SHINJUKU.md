@@ -177,7 +177,15 @@ centimetres in tile (−8, 5), sheet `-2_1`. The terrain lattice here follows th
 The ground, wheel support and pedestrian survey all use the new strip. Any internal lattice points in its
 triangulation get the grade of the walk. Changes to the survey that break the ties leave the abutment closed.
 `cityOmeGallery.test.ts` checks both ends, the old road surface and smoothing, and the sight line in both
-levels of detail. Recheck the [twelve cameras](realism/views/ome-gallery.json) after a survey change.
+levels of detail. Recheck the [sixteen cameras](realism/views/ome-gallery.json) after a survey change.
+
+The [ward's facility guide, p. 50](https://www.regasu-shinjuku.or.jp/regasu/wp-content/uploads/2014/11/201710_shisetsuguide.pdf#page=50)
+gives the arrangement and approximate exhibit sizes. Ten cabinets on the road side measure 120 cm high,
+90 cm wide and 85 cm deep. Five frames opposite measure 120 × 85 × 8 cm. The placements within each run,
+the fall of the ceiling, its splayed corners and the two rows of light fittings are estimates. `omeGallery.ts`
+uses the existing street meshes and light grid. `omeCraft.ts` makes the folded birds, pots and fan prints for
+the game. The paper has two sides. All 15 exhibits are checked from the walk, with depth probes through
+each opening.
 
 **Draw calls**: about five a tile, 35–40 near tiles, 30 sheets: ~200. A part that would add one per tile has to be worth
 it; one that would add one per object is out. **Triangles**: 1.0–1.9 M at ultra now.

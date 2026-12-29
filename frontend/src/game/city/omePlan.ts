@@ -37,10 +37,11 @@ const east: Walk[] = [
     rails: [[joint, [-891.65, 738.08, 31.92]]] },
 ];
 
-// At the new passage, stop each corner of the abutment half a metre
-// behind the posted face. The next return rises from the other jamb.
-const innerWest: Point = [-941.96, 684.44], innerEast: Point = [-903.35, 681.70];
-const outerWest: Point = [-942.61, 681.24], outerEast: Point = [-903.91, 678.50];
+// The road-side jamb has to take the 85 cm deep exhibits behind
+// the enamel prints. Carry the two nearly parallel faces between
+// the skewed ends of the railway, leaving about 3 m clear.
+const innerWest: Point = [-942.05, 683.97], innerEast: Point = [-903.43, 681.23];
+const outerWest: Point = [-942.68, 680.86], outerEast: Point = [-903.95, 678.26];
 const gallery: Gallery = [[innerWest, innerEast], [west[0].start!, outerEast, outerWest, west[0].end!]];
 const opened: Walk[] = [{ ...west[0], start: innerEast, end: innerWest, gallery }, west[1]];
 

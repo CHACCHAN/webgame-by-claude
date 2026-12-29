@@ -4,6 +4,7 @@ import type { BridgeOut } from './bridges';
 import { paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
 import { Plane } from './shops';
 import type { Spots } from './things/spots';
+import { addGallery } from './omeGallery';
 import { litRail } from './omeRail';
 import { frieze, portrait } from './omePrints';
 import { FOOT, SEAT, Z, type Point, type Walk } from './omePlan';
@@ -23,9 +24,10 @@ export function addOmeWalk(o: BridgeOut & { glows: number[]; spots?: Spots }, x0
   if (end) face(to, end, FOOT, SEAT, CAST), stop(to, end);
   for (const wall of gallery ?? []) for (let k = 1; k < wall.length; k++) {
     const a = wall[k - 1], b = wall[k];
-    face(a, b, FOOT, SEAT, wall.length === 4 && k !== 2 ? CAST : WHITE);
+    if (wall.length === 4 && k !== 2) face(a, b, FOOT, SEAT, CAST);
     stop(a, b);
   }
+  if (gallery) addGallery(o, gallery, far);
   if (far) {
     face(from, to, FOOT, SEAT, WHITE);
     return;
