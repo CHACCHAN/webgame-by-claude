@@ -25,7 +25,7 @@ const GLASS = paint('#383b49', STUFF.glass), LOUVRE = paint('#302d31', STUFF.met
 const BANNER = paint('#202765', STUFF.paint), CHERRY = paint('#a01925', STUFF.board);
 const CREAM = paint('#dfb26e', STUFF.board), LIGHT = paint('#f7c882', STUFF.board);
 const DIM = paint('#51331c', STUFF.board), SHADE = paint('#120e10', STUFF.board);
-const TWILIGHT = paint('#141725', STUFF.board), COOL = paint('#232533', STUFF.board);
+const TWILIGHT = paint('#151620', STUFF.board), COOL = paint('#202329', STUFF.board);
 const COPPER = paint('#342721', STUFF.board), SOFT = paint('#301e12', STUFF.board);
 const BRASS = paint('#9a6942', STUFF.board), ONYX = paint('#302d2b', STUFF.paint);
 const lit = (o: HouseOut) => o.street?.tall ?? o.solids;
@@ -77,8 +77,8 @@ function upper(o: HouseOut, f: Plane, a: number, b: number, n: number, near: boo
     }
     rect(s, f, l, r, 29.24, 29.47, .14, FRAME);
     rect(s, f, l, r, 30.04, 30.13, .144, JOINT);
-    wash(o, f, l, r, 12.12, 13.985, .162, rich ? DIM : SOFT, SOFT);
-    wash(o, f, l, r, 14.054, 15.724, .163, SOFT, SHADE);
+    wash(o, f, l, r, 12.12, 14.02, .162, rich ? DIM : SOFT, SOFT);
+    wash(o, f, l, r, 14.02, 15.753, .163, SOFT, SHADE);
     f.box(s, l - .055, r + .055, 11.5, 12.125, .09, .476, STONE, 43);
     rect(lit(o), f, l, r, 11.528, 11.612, .507, rich ? CREAM : BRASS);
     // Pierced ornament below the sill and the recessed moulding above
@@ -135,7 +135,10 @@ function display(o: HouseOut, f: Plane, a: number, b: number, count: number, see
   }
   f.box(s, a, b, 7.21, 7.39, .09, .291, BRONZE, 56);
   // Where a broad window turns the corner the upright has two faces.
-  if (a === 0) f.box(s, -.116, .073, base, HEAD, .048, .271, FRAME, 11);
+  if (a === 0) {
+    f.box(s, -.116, .073, base, HEAD, .048, .271, FRAME, 11);
+    f.box(s, -.078, .071, -.18, base, .036, .337, FOOT, 27);
+  }
   if (b === f.L) f.box(s, f.L - .081, f.L + .087, base, HEAD, .039, .243, BRONZE, 11);
   const lamp = rich && (count === 3 || seed === 96 || seed === 97);
   for (let i = 0; i < count; i++) {
@@ -147,9 +150,9 @@ function display(o: HouseOut, f: Plane, a: number, b: number, count: number, see
     if (rich) rosette(o.low, f, m, 5.98, Math.min(.61, .32 * pitch));
     if (lamp) {
       wash(o, f, l + .12, r - .12, 7.46, 9.56, .159, SHADE, BRASS);
-      for (let j = 1; j < 4; j++) {
-        const x = l + pitch * j / 4;
-        rect(o.low, f, x - .038, x + .038, 7.46, 9.56, .21, ONYX);
+      for (let j = 1; j < 3; j++) {
+        const x = l + pitch * j / 3;
+        f.box(o.low, x - .049, x + .049, 7.46, 9.56, .15, .281, ONYX, 11);
       }
     } else rect(s, f, l + .13, r - .13, 7.53, 9.61, .151, GLASS);
   }
@@ -207,16 +210,16 @@ function pier(o: HouseOut, f: Plane, x: number, flag: boolean) {
 function towers(o: HouseOut, south: Plane, east: Plane, near: boolean) {
   // Face the crossing. A disk parallel to the long wall reads as a
   // sliver from 新宿通り. Its box and shaft stand behind the rim.
-  const s = o.solids, u = 63, v = 38.2, y = 38.28;
-  const c = Math.cos(.86), h = Math.sin(.86);
-  const x = south.x(u, -1.88), z = south.z(u, -1.88);
+  const s = o.solids, u = 63, v = 38.2, y = 38.89;
+  const c = Math.cos(.74), h = Math.sin(.74);
+  const x = south.x(u, -.34), z = south.z(u, -.34);
   const front = new Plane(x + c * south.rx - h * south.nx, z + c * south.rz - h * south.nz, x, z, south.zero, 1);
-  const d = 0;
-  front.box(s, -4.2, 4.2, 30.44, 40.16, -7, d - .79, STONE, 31);
+  south.box(s, u - 3.9, u + 3.9, 30.44, 33.22, -7, -.24, STONE, 31);
+  front.box(s, -4.2, 4.2, 33.04, 40.16, -7, -.79, STONE, 63);
   east.box(s, v - 2.25, v + 2.25, 30.37, 37.96, -7, -2.5, STONE, 31);
   if (near) {
     for (const x of [-3.72, -3.05, -2.28, -1.51, 1.51, 2.28, 3.05, 3.72]) {
-      front.box(s, x - .124, x + .124, 31.4, 40.28, d - .76, d - .38, RIB, 27);
+      front.box(s, x - .124, x + .124, 33.05, 40.28, -.83, -.38, RIB, 59);
     }
     for (const x of [-1.8, -1.15, -.5, .5, 1.15, 1.8]) {
       east.box(s, v + x - .14, v + x + .14, 31.4, 38.09, -2.69, -2.18, RIB, 27);
@@ -226,12 +229,12 @@ function towers(o: HouseOut, south: Plane, east: Plane, near: boolean) {
   }
   const n = near ? 32 : 16;
   const p = (i: number, r: number, offset: number) =>
-    front.p(r * Math.cos(2 * Math.PI * i / n), y + r * Math.sin(2 * Math.PI * i / n), d + offset);
-  const centre = front.p(0, y, d + .06), pin = front.p(0, y, d + .342);
+    front.p(r * Math.cos(2 * Math.PI * i / n), y + r * Math.sin(2 * Math.PI * i / n), offset);
+  const centre = front.p(0, y, .06), pin = front.p(0, y, .342);
   for (let i = 0; i < n; i++) {
     s.quad(p(i, 3.61, -.72), p(i + 1, 3.61, -.72), p(i + 1, 3.61, .052), p(i, 3.61, .052), BRONZE);
     s.quad(p(i, 3.61, .052), p(i + 1, 3.61, .052), p(i + 1, 3.29, .173), p(i, 3.29, .173), GOLD);
-    s.tri(front.p(0, y, d - .72), p(i + 1, 3.61, -.72), p(i, 3.61, -.72), BRONZE);
+    s.tri(front.p(0, y, -.72), p(i + 1, 3.61, -.72), p(i, 3.61, -.72), BRONZE);
     lit(o).tri(centre, p(i, 3.34, .091), p(i + 1, 3.34, .091), CHERRY);
   }
   for (let i = 0; i < 16; i++) {

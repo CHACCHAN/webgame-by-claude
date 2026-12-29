@@ -96,6 +96,29 @@ describe.skipIf(!existsSync(pack))('department store at 新宿三丁目交差点
     material.dispose();
   });
 
+  it('clears the parapet around the entire red face as seen from both sides of the crossing', () => {
+    const { solids, tall } = make();
+    const material = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+    const wall = new THREE.Mesh(geometryOf(solids.buffers(), new THREE.Vector3()), material);
+    const { look, position } = tall.buffers().attributes;
+    const samples = new Set<string>();
+    for (let i = 0; i < position.array.length / 3; i++) {
+      const [x, y, z] = position.array.slice(3 * i, 3 * i + 3);
+      if (y < 70 || look.array[4 * i] < 120 || look.array[4 * i + 1] > 50) continue;
+      const point = new THREE.Vector3(x, y, z), key = point.toArray().join(',');
+      if (samples.has(key)) continue;
+      samples.add(key);
+      for (const [a, b, c] of [[-461.7707, 38.45, 1030.6119], [-458.0864, 38.33, 1029.9188]]) {
+        const camera = new THREE.Vector3(a - corner[0], b, c - corner[1]);
+        const ray = new THREE.Raycaster(camera, point.clone().sub(camera).normalize(), 0, point.distanceTo(camera) - .026);
+        expect(ray.intersectObject(wall), key).toHaveLength(0);
+      }
+    }
+    expect(samples.size).toBe(33);
+    wall.geometry.dispose();
+    material.dispose();
+  });
+
   it('keeps the lit roof motif on the distant sheet, above the same parapet', () => {
     const far = buildFar(sheet(), () => .3, false);
     const { look, position, tile } = far.solids.attributes;
@@ -105,7 +128,7 @@ describe.skipIf(!existsSync(pack))('department store at 新宿三丁目交差点
       tops.set(k, Math.max(tops.get(k) ?? 0, position.array[i * 3 + 1]));
     }
     expect([...tops.keys()]).toEqual([12]);
-    expect(tops.get(12)).toBeCloseTo(36.3 + 38.28 + 3.34, 3);
+    expect(tops.get(12)).toBeCloseTo(36.3 + 38.89 + 3.34, 3);
     const { walls, solids, glows } = make(false);
     expect(walls.count).toBe(0);
     expect(glows).toHaveLength(0);
