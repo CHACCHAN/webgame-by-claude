@@ -24,15 +24,30 @@ export const openGallery = (borders: Border[]) =>
  * borders by ordinal: their packing order is immaterial to the survey. */
 export function galleryBorders(borders: Border[]): Border[] {
   const strip = borders.filter(inside), stub = strip.find((b) => starts(b, [12800, 4158]));
-  if (strip.length !== 16 || !stub?.y || stub.pts[4] !== D[0] || stub.pts[5] !== D[1] ||
+  if (strip.length !== 16 || !stub?.y || stub.pts[2] !== 12652 || stub.pts[3] !== 4175 ||
+      stub.pts[4] !== D[0] || stub.pts[5] !== D[1] ||
       !strip.some((b) => starts(b, B)) || !strip.some((b) => starts(b, C)) ||
       !strip.some((b) => b.pts.at(-2) === A[0] && b.pts.at(-1) === A[1])) return borders;
 
   const out = borders.filter((b) => !inside(b));
+  // Run the foot of the railway cutting down to the new forecourt.
+  // The last five samples used to climb almost four metres to meet
+  // the filled passage, leaving a triangle sticking through the jamb.
+  const tail = [7922, 3969, 8265, 3937, 8308, 3931, 8349, 3925, 8388, 3920, ...B];
+  const i = out.findIndex((b) => b.left === KIND.ballast && b.right === KIND.tarred &&
+    b.pts.length >= tail.length && tail.every((v, n) => v === b.pts[b.pts.length - tail.length + n]));
+  const edge = out[i];
+  if (!edge?.y) return borders;
+  const foot = [3220, 3218, 3216, 3213, 3200], levels = edge.y.slice();
+  foot.forEach((v, j) => { levels[levels.length - 2 * (foot.length - j) + 1] = v; });
+  out[i] = { ...edge, y: levels };
+
   // The existing paving meets the new floor at grade. Copy all the
   // knots and *its* side of the heights, including those on reversed
-  // borders. Leave the last 3.23 m to the adjacent sheet untouched.
-  out.push({ ...stub, pts: stub.pts.slice(0, 6), y: stub.y.slice(0, 6) });
+  // borders. Lower the bank opposite the mouth to a seat wall, keeping
+  // both sides of the joint at the adjacent tile at their surveyed y.
+  const lip = 3192;
+  out.push({ ...stub, pts: stub.pts.slice(0, 6), y: [...stub.y.slice(0, 3), 3208, stub.y[4], lip] });
   for (const b of strip) {
     const left = b.left === KIND.pavement;
     if (!left && b.right !== KIND.pavement) continue;
@@ -46,13 +61,13 @@ export function galleryBorders(borders: Border[]): Border[] {
   out.push(
     { left: KIND.tiled, right: KIND.tarred, closed: false,
       pts: [...B, 8097, 4038, 8065, 4150, 8083, 4330, ...A],
-      y: [3200, 3647, 3223, 3223, 3227, 3227, 3225, 3225, 3197, 3197] },
+      y: [3200, 3200, 3223, 3223, 3227, 3227, 3225, 3225, 3197, 3197] },
     { left: KIND.void, right: KIND.tiled, closed: false,
       pts: [...B, 9200, 3955, 10600, 3870, 11800, 3775, ...C],
       y: [3206, 3206, 3186, 3186, 3159, 3159, 3150, 3150, 3150, 3150] },
     { left: KIND.tarred, right: KIND.tiled, closed: false,
       pts: [...C, 12352, 3792, 12465, 3880, ...D],
-      y: [3579, 3144, 3440, 3147, 3395, 3149, 3386, 3144] },
+      y: [3579, 3144, 3308, 3147, 3215, 3149, lip, 3144] },
   );
   return out;
 }
@@ -77,5 +92,12 @@ export function gradeGallery(m: Mesh2, flat = false) {
       m.own[p] = 1;
     }
   }
-  m.raise = (p, k) => k === KIND.tiled ? grade.get(p) ?? old(p, k) : old(p, k);
+  // At the exit the last two inland samples of the bank were over
+  // head height. Ease them into the return. These are ordinary lattice
+  // heights, not steps: keep wheel smoothing unchanged on the tile edge.
+  for (let p = 0; p < m.x.length; p++) {
+    if (m.own[p] || m.x[p] !== 12600 || (m.z[p] !== 3800 && m.z[p] !== 4000)) continue;
+    grade.set(p, (m.z[p] === 3800 ? 3250 : 3210) - (flat ? 10 : 0) - m.y[p]);
+  }
+  m.raise = (p, k) => k === KIND.tiled || k === KIND.tarred ? grade.get(p) ?? old(p, k) : old(p, k);
 }

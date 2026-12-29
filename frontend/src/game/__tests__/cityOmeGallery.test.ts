@@ -50,6 +50,15 @@ describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿
       const old = mesh(before), m = mesh(after);
       gradeGallery(m, flat);
       expect(m.lost).toBe(0);
+      const seam = (r: typeof m) => {
+        const points = new Set<string>();
+        for (let i = 0; i < r.tri.length; i++) {
+          const p = r.tri[i], k = r.kind[Math.floor(i / 3)];
+          if (r.x[p] === TILE * 100) points.add([r.z[p], k, r.y[p] + r.raise(p, k)].join());
+        }
+        return points;
+      };
+      expect(seam(m)).toEqual(seam(old));
       if (flat) continue;
       const a = rasterOf(old, h), b = rasterOf(m, h);
       let changed = 0, cut = 0;
@@ -57,7 +66,8 @@ describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿
         if (a.kinds[i] === b.kinds[i] && a.raise[i] === b.raise[i]) continue;
         const x = X + (i % RASTER + 0.5) * TILE / RASTER, z = Z + (Math.floor(i / RASTER) + 0.5) * TILE / RASTER;
         if ((a.kinds[i] & 127) <= KIND.island || (b.kinds[i] & 127) <= KIND.island ||
-            x < -947 || x > -898 || z < 675 || z > 685) changed++;
+            x < -947 || z < 675 || z > 685 ||
+            x > -898 && ((b.kinds[i] & 127) !== KIND.tarred || z > 682)) changed++;
         if ((a.kinds[i] & 127) === KIND.void && (b.kinds[i] & 127) === KIND.tiled) cut++;
       }
       expect(changed).toBe(0);
@@ -85,6 +95,23 @@ describe.runIf(existsSync(PACK + '/index.json'))('the north passage under 新宿
           ray.far = p.distanceTo(q);
           if (ray.intersectObjects(meshes).length) blocked++;
         }
+      }
+      // At the east end the walk bends onto the pavement. From inside
+      // the mouth an adult should see the street beyond the low wall.
+      for (const h of [32.92, 33.07, 33.28]) for (const z of [680.07, 680.58, 681.09]) {
+        const p = new THREE.Vector3(-906.44 - X, h, 680.12 - Z + offset);
+        const q = new THREE.Vector3(-896.05 - X, h, z - Z + offset);
+        ray.set(p, q.clone().sub(p).normalize());
+        ray.far = p.distanceTo(q);
+        if (ray.intersectObjects(meshes).length) blocked++;
+      }
+      // West: look across the forecourt at the foot of the cut. The
+      // former bank went diagonally through the jamb here.
+      for (const x of [-943.64, -943.41, -943.21]) {
+        const p = new THREE.Vector3(x - X, 32.97, 682 - Z + offset);
+        ray.set(p, new THREE.Vector3(0, 0, -1));
+        ray.far = 2.24;
+        if (ray.intersectObjects(meshes).length) blocked++;
       }
       for (const m of meshes) m.geometry.dispose();
       expect(blocked).toBe(0);
