@@ -8,6 +8,7 @@ import { Solids } from '../city/mesh';
 import { addArcade } from '../city/omoide';
 import { FRONT_NUMBERS } from '../city/rooms/fronts';
 import { SHOP } from '../city/signs';
+import { omePavement, X, Z } from '../city/omePlan';
 import { arcadeOf, columnAt, openArcade, entranceShops } from '../city/omoidePlan';
 import { BODY, BUILT, CELL, Ground, SIDE, Streets } from '../city/people/ground';
 import { Ways } from '../city/people/ways';
@@ -91,6 +92,14 @@ describe.skipIf(!existsSync(dir + 'index.json'))('思い出横丁, from the corn
     };
     expect(rooms(before)).toEqual([]);
     expect(rooms(after)).toEqual([SHOP.izakaya, SHOP.bank]);
+  });
+
+  it('retains the arcade in the resurfaced tile shared with the railway gallery', () => {
+    const tile = after.tiles[4]!, paved = omePavement(tile, X, Z);
+    expect(paved.borders).not.toBe(tile.borders);
+    expect(arcadeOf(paved)?.house).toBe(edge(after));
+    expect(arcadeOf(paved)).toBe(arcadeOf(tile));
+    expect(arcadeOf(structuredClone(tile))).toBeUndefined();
   });
 
   it('joins both edges at the boundary in the near and far meshes', () => {

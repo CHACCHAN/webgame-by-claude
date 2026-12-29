@@ -49,8 +49,11 @@ export interface Arcade {
 const counters = new WeakSet<Building>();
 export const entranceShops = (b: Building) => counters.has(b);
 
-const arcades = new WeakMap<Tile, Arcade>();
-export const arcadeOf = (t: Tile) => arcades.get(t);
+// The gallery below the tracks shares the north tile. Its new paving
+// gives Ground and the distant mesh a copy with new props and borders.
+// The survey's building list is shared by both versions of the tile.
+const arcades = new WeakMap<Tile['buildings'], Arcade>();
+export const arcadeOf = (t: Tile) => arcades.get(t.buildings);
 
 export function openArcade(s: Sheet) {
   if (s.i !== -2 || s.j !== 1) return;
@@ -75,6 +78,6 @@ export function openArcade(s: Sheet) {
   counters.add(pub);
   // Share the span evenly on either side of the bend. The corner
   // under the illuminated sign and the eastern crossing stay open.
-  arcades.set(a, { house: h, z0: 640, frames: north, columns: north.filter((_, i) => i >= 2 && i !== 3 && i !== 5 && i !== 8 && i < north.length - 1) });
-  arcades.set(b, { z0: 768, frames: south, columns: south.slice(1,-1) });
+  arcades.set(a.buildings, { house: h, z0: 640, frames: north, columns: north.filter((_, i) => i >= 2 && i !== 3 && i !== 5 && i !== 8 && i < north.length - 1) });
+  arcades.set(b.buildings, { z0: 768, frames: south, columns: south.slice(1,-1) });
 }
