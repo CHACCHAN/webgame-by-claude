@@ -1,13 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { buildNear } from '../city/build';
 import { geometryOf } from '../city/CityStream';
-import { decodeSheet, KIND, type Building } from '../city/format';
+import { decodeRoads, decodeSheet, KIND, type Building } from '../city/format';
 import { Heights } from '../city/ground';
 import { crossingFront, gyoenCrossing } from '../city/gyoenCrossing';
+import * as crossing from '../city/gyoenCrossing';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { Solids } from '../city/mesh';
+import { decodeParks, withParks } from '../city/parks';
 import { Plane } from '../city/shops';
 
 const sh = decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-1_2.bin')));
@@ -65,6 +68,28 @@ describe('御苑通り, pair on the southeast corner', () => {
       expect(own.glows).toEqual(original.glows);
       expect(own.names).toEqual(original.names);
       expect(own.walls.fronts).toEqual(original.walls.fronts);
+    }
+  });
+
+  it('leaves the streamed roads, walls, lamps, plantings and movable objects byte-for-byte intact', () => {
+    const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
+    const roads = decodeRoads(read('roads')), parks = decodeParks(read('parks'));
+    const build = (finer: boolean) => buildNear(withParks(decodeSheet(read('-1_2')), parks), 5, () => .3,
+      { tops: null, key: [0, 1, 0], depths: false, finer }, undefined, true, true, finer, finer ? { roads } : undefined)!;
+    for (const finer of [false, true]) {
+      const next = build(finer);
+      const skip = vi.spyOn(crossing, 'gyoenCrossing').mockReturnValue(undefined);
+      try {
+        const old = build(finer);
+        expect(next.solids.index.length).not.toEqual(old.solids.index.length);
+        for (const field of ['stops', 'posts', 'feet', 'kinds', 'raise', 'loose', 'lamps', 'things', 'fronts'] as const) {
+          const left = old[field]!, right = next[field]!;
+          expect(Buffer.compare(Buffer.from(left.buffer, left.byteOffset, left.byteLength),
+            Buffer.from(right.buffer, right.byteOffset, right.byteLength)), field).toBe(0);
+        }
+      } finally {
+        skip.mockRestore();
+      }
     }
   });
 

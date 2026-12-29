@@ -390,10 +390,16 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (near && eastStair(out, P, b.base / 10, b.height / 10, near.y)) return;
   if (posts) return addRoof(out, b, posts, b.base / 10, near !== null);
   if (gyoenCentre(out.corner, b)) return addCentre(out, P, b.base / 10, near !== null);
-  const crossing = gyoenCrossing(out.corner, b);
-  if (crossing) return addGyoenCrossing(out, crossing, P, b.base / 10, b.height / 10, near !== null);
   const seed = seedOf(b), l = lookOf(b, seed, life, A);
   const zero = b.base / 10, top = zero + b.height / 10, d = new Dice(seed ^ 0x51ed);
+  const crossing = gyoenCrossing(out.corner, b);
+  if (crossing) {
+    const planes = addGyoenCrossing(out, crossing, P, zero, b.height / 10, near !== null);
+    // The hall takes its original place in the street's deterministic
+    // scatter order. The little cabin was a hut and never had a slot.
+    if (near && crossing === 'hall') out.spots?.houses.push({ b, l, planes, shops: planes.map(() => false), plan: null });
+    return;
+  }
   // (what is no house: a shaft, a shed, a pump room …)
   const hut = hutOf(b, A, b.height / 10, seed);
   if (hut) {

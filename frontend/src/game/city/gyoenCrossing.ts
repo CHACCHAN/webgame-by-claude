@@ -201,4 +201,5 @@ export function addGyoenCrossing(out: HouseOut, kind: 'hall' | 'kiosk', P: numbe
   });
   if (kind === 'hall') twoStoreys(out.solids, sides, near);
   else cabin(out.solids, sides, near);
+  return sides;
 }
