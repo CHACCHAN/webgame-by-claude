@@ -12,6 +12,8 @@ export interface PlantGround {
   houses: Houses;
   /** Optional shared test for the entire tile, including neighbouring wings. */
   occupied?: Interior;
+  /** Accepted roots for the offline survey, before checking other sheets. */
+  survey?: (kind: 'bank' | 'park' | 'grass', x: number, z: number) => void;
 }
 
 // Each bin references whole rings that touch it. Keep the survey's

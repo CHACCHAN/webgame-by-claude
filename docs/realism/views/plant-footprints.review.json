@@ -1,0 +1,69 @@
+{
+  "title": "新宿　坂道と公園の緑と建物",
+  "before": "391e2d74",
+  "quality": "ultra",
+  "times": [
+    "dawn"
+  ],
+  "views": "plant-footprints.json",
+  "names": {
+    "porch": [
+      "京王北側の壁ぎわ"
+    ],
+    "west": [
+      "百貨店の西正面"
+    ],
+    "south": [
+      "甲州街道に面した角"
+    ],
+    "cafe": [
+      "駅西口の二つの入口"
+    ],
+    "east": [
+      "線路の東、歩道から"
+    ],
+    "tiled": [
+      "隣の建物の足元"
+    ],
+    "low": [
+      "通りから庭先へ"
+    ],
+    "slope": [
+      "隣の地図から続く壁"
+    ],
+    "front": [
+      "西新宿の歩道"
+    ],
+    "terrace": [
+      "坂の途中の建物"
+    ],
+    "garden": [
+      "坂道に沿う塀"
+    ],
+    "boundary": [
+      "坂を挟んだ向かい側"
+    ],
+    "hedge": [
+      "公園の端と歩道"
+    ],
+    "belt": [
+      "街路から公園の縁へ"
+    ],
+    "bank": [
+      "南東の坂"
+    ],
+    "wing": [
+      "坂道脇に張り出す棟"
+    ]
+  },
+  "sheets": {
+    "plant-footprints": [
+      "dawn-porch",
+      "dawn-west",
+      "dawn-front",
+      "dawn-hedge",
+      "dawn-garden",
+      "dawn-bank"
+    ]
+  }
+}

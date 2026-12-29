@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { cityIndex, citySheet, surveyHash } from '../../../tools/city/plant-survey';
 import { bankShrubs, parkShrubs } from '../city/bankGreen';
+import { buildNear } from '../city/build';
 import { KIND, PER, TILE, emptyTile, type Building, type Sheet } from '../city/format';
 import { Solids } from '../city/mesh';
 import { plantFootprints } from '../city/plantFootprints';
 import edges from '../city/plantEdges.json';
 import { THING } from '../city/planting';
+import { lifeOf } from '../city/towns';
 import { weeds } from '../city/weeds';
 
 const rectangle = (x0: number, z0: number, x1: number, z1: number, build = 1) =>
@@ -93,6 +95,22 @@ describe('the extra wings cut from adjacent survey sheets', () => {
     expect(edges.license).toBe('ODbL-1.0');
     expect(edges.credit).toContain('© OpenStreetMap contributors');
     expect(edges.credit).toContain('国土交通省 PLATEAU');
+  });
+
+  it('finds a grass-only crossing even when there are no shrub roots under that wing', () => {
+    const sheet = citySheet('5_-1'), houses = sheet.tiles[0]!.buildings;
+    const local = plantFootprints(houses,sheet,0,[]), full = plantFootprints(houses,sheet,0);
+    const life = cityIndex.towns.map(t => lifeOf(t.name)), covered: string[] = [];
+    const tile = (survey?: Parameters<typeof buildNear>[9]) => buildNear(sheet,0,i => life[i] ?? .3,
+      { tops:null, key:[0,1,0], depths:false, finer:false },undefined,true,false,false,{ roads:null },survey)!;
+    const before = tile((kind,x,z) => {
+      if (!local(x,z) && full(x,z)) covered.push(kind);
+    });
+    expect(covered.length).toBeGreaterThan(0);
+    expect(new Set(covered)).toEqual(new Set(['grass']));
+    const after = tile();
+    expect(after.little.index.length).toBeLessThan(before.little.index.length);
+    expect(after.things).toEqual(before.things);
   });
 
   it('keeps the exact north edge of the department store across the sheet boundary', () => {

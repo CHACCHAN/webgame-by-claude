@@ -80,6 +80,7 @@ export function parkShrubs(o: BankPlace, out: number[]): number {
     let free = true;
     for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = Math.hypot(o.posts[p] - x, o.posts[p + 1] - z) > o.posts[p + 2] + 0.3;
     if (!free) continue;
+    o.survey?.('park', x, z);
     // (shrubs planted together are of one height, and wider than high where nobody clips them)
     const size = 1.05 + 0.85 * clump(X, Z, 14, 86) + 0.35 * (hash(i, j, 87) - 0.5), [y, dx, dz] = seated(o.y, x, z, size);
     out.push(PROP.tree, x, y, z, hash(i, j, 88) * 2 * Math.PI, TREE.shrub * 8 + 3, size, 0.95 + 0.3 * hash(i, j, 89), dx + (hash(i, j, 90) - 0.5) * 0.2, dz + (hash(i, j, 91) - 0.5) * 0.2);
@@ -134,6 +135,7 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
     if (((o.y(x + 0.8, z) - o.y(x - 0.8, z)) ** 2 + (o.y(x, z + 0.8) - o.y(x, z - 0.8)) ** 2) / 2.56 < 0.36 * (1 / (up[1] * up[1]) - 1)) continue;
     for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = (o.posts[p] - x) ** 2 + (o.posts[p + 1] - z) ** 2 > (o.posts[p + 2] + 0.45) ** 2;
     if (!free) continue;
+    o.survey?.('bank', x, z);
     // (those of a bed are of one height: it closes to one skin along the bank)
     const size = 0.95 + 0.45 * clump(x0 + x, z0 + z, 8, 68) + 0.3 * hash(X, Z, 65) ** 1.5, [y, dx, dz] = seated(o.y, x, z, size);
     out.push(PROP.tree, x, y, z, hash(X, Z, 66) * 2 * Math.PI, TREE.shrub * 8 + 3, size, 0.98 + 0.2 * hash(X, Z, 67), dx, dz);

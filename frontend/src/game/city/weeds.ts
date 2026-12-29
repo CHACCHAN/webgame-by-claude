@@ -123,6 +123,7 @@ export function weeds(o: WeedPlace, out: Solids): number {
     const wide = clump(x0 + x, z0 + z, 6.5, 81) * 0.6 + more;
     if (wide + 0.4 < least || wide + clump(x0 + x, z0 + z, 1.7, 82) * 0.4 < least) return;
     if (!is(HARD, x, z) || built(x, z) || walked(x, z)) return;
+    o.survey?.('grass', x, z);
     tuft(out, x, o.y(x, z) - 0.008, z, free, (k) => hash(X + 7 * k, Z - 13 * k, 84)), n++;
   };
   const { stops, posts } = o;

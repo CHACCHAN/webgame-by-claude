@@ -435,7 +435,7 @@ and junctions. No model, texture or photograph of any survey is in the game.
 
 The [planting boundaries](../frontend/src/game/city/plantEdges.json) are a small extract of this same city
 database under ODbL 1.0. [plant-edges.ts](../frontend/tools/city/plant-edges.ts) selects PLATEAU building
-outlines crossing a 512 m sheet boundary where shrubs would meet a wall. It converts their coordinates
+outlines crossing a 512 m sheet boundary where shrubs or grass would meet a wall. It converts their coordinates
 to centimetres from the receiving tile. The selection also reflects the street, park and height data
 above. The file carries the same source credit as the map and About screen. [Rebuild and checks](realism/plant-footprints.md).
 

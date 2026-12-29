@@ -1,5 +1,6 @@
 // Full-city comparison, one near tile at a time. See docs/realism/plant-footprints.md.
-//   bun --smol tools/city/plant-audit.ts --ultra [--before=<old.jsonl>] >new.jsonl
+//   bun --smol tools/city/plant-audit.ts [--low|--high|--ultra] [--before=<old.jsonl>] >new.jsonl
+// Default: medium. At low there are no shop props. Grass tufts start at high.
 // Compare the same quality and pack. No shadow maps, browser or traffic clock.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -15,6 +16,7 @@ type Plant = [park: number, x: number, z: number, width: number, y: number];
 type Row = [sheet: string, k: number, physics: string, buildings: string, low: number, trees: number, plants: Plant[]];
 const args = process.argv.slice(2), file = args.find(a => a.startsWith('--before='))?.slice(9);
 const ultra = args.includes('--ultra'), filter = args.filter(a => /^-?\d+_-?\d+$/.test(a));
+const detailed = ultra || args.includes('--high'), strewn = !args.includes('--low');
 const names = filter.length ? filter : cityIndex.sheets;
 const before = new Map<string, Row>();
 if (file) for (const line of readFileSync(file, 'utf8').split('\n')) if (line.startsWith('tile ')) {
@@ -136,7 +138,7 @@ function checkTile(old: Row, now: Row, kinds: Uint8Array, i: number, j: number) 
   if (changed) changes.changedTiles++;
 }
 
-const tops = decodeTops(readCity('tops')), roads = ultra ? decodeRoads(readCity('roads')) : null;
+const tops = decodeTops(readCity('tops')), roads = detailed ? decodeRoads(readCity('roads')) : null;
 const boards = { ...boardsOf(cityIndex), marks: landmarksOf(PACK) }, life = cityIndex.towns.map(t => lifeOf(t.name));
 const stats = { tiles:0, trees:0, shrubs:0, banks:0, parks:0, others:0, peak:0, ms:0 };
 const start = performance.now();
@@ -145,7 +147,7 @@ for (const key of names) {
   for (const [k,t] of s.tiles.entries()) if (t) {
     const i = s.i*PER+k%PER, j = s.j*PER+Math.floor(k/PER);
     const n = buildNear(s,k,q => life[q] ?? .3,{tops,key:[-.5,.45,.6],depths:false,finer:ultra},
-      boards,true,undefined,ultra,ultra ? {roads} : undefined)!;
+      boards,true,strewn,ultra,detailed ? {roads} : undefined)!;
     const points: Plant[] = [], others: number[] = [];
     for (let q=0;q<n.things.length;q+=THING) {
       const a = n.things, p = plantSite(a,q,i*TILE,j*TILE);
