@@ -49,7 +49,7 @@ describe('新宿御苑, the Shinjuku Gate and visitor centre', () => {
       for (const out of [own, control]) addBuilding(out, b, h, .3, land);
       expect(own.stops).toEqual(control.stops);
       expect(own.names).toEqual(control.names);
-      expect(own.stops).toHaveLength(14 * 6);
+      expect(own.stops).toHaveLength(near ? 14 * 6 : 0);
       expect(own.glows).toEqual([]);
       const g = geometryOf(own.solids.buffers(), new THREE.Vector3()), mat = new THREE.MeshBasicMaterial();
       try {

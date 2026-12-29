@@ -181,7 +181,7 @@ export function addCentre(o: HouseOut, ring: number[], zero: number, near: boole
   };
   for (let i = 0; i < n; i++) {
     const f = edge(i), w = f.L;
-    o.stops.push(f.ax, f.az, f.bx, f.bz, zero - 1.2, zero + 4.1);
+    if (near) o.stops.push(f.ax, f.az, f.bx, f.bz, zero - 1.2, zero + 4.1);
     flat(s, f, 0, w, -1.2, 3.52, 0, i === 8 ? plaster : brick);
     flat(s, f, 0, w, 3.52, 4.1, 0, lead);
     if (i === 8) portico(s, f, near);
