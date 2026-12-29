@@ -154,7 +154,7 @@ describe.skipIf(kinds.some((kind) => !existsSync(lots[kind].path)))('the southwe
   it('keeps individual entrance records and glass reflections only in the near view', () => {
     for (const kind of kinds) {
       const { walls, o } = model(kind);
-      const n = kind === 'store' ? 27 : 7;
+      const n = kind === 'store' ? 27 : 5;
       expect(walls.fronts.length).toBe(12 * n);
       expect(o.glows.length).toBe(GLOW * n);
       const entries: number[] = [];
@@ -167,6 +167,18 @@ describe.skipIf(kinds.some((kind) => !existsSync(lots[kind].path)))('the southwe
       const far = model(kind, false);
       expect([far.walls.fronts, far.o.glows, far.o.stops]).toEqual([[], [], []]);
     }
+  });
+
+  it('registers one continuous room behind the cash machines with the sliding doors off-centre', () => {
+    const { planes, walls } = model('bank'), f = planes[1];
+    const p = walls.fronts.slice(-12);
+    expect(p[8]).toBe(SHOP.bank);
+    expect(p[5]).toBeGreaterThan(11);
+    expect(p[10]).toBeGreaterThan(p[5] / 2 + 1);
+    const x = p[0] + p[3] * p[10], z = p[2] + p[4] * p[10];
+    expect(x).toBeCloseTo(f.x(9.021, .14), 4);
+    expect(z).toBeCloseTo(f.z(9.021, .14), 4);
+    expect(p[11]).toBeCloseTo(2.19);
   });
 
   it('contains only finite coordinates and in-range indices and budgets a smaller distant version', () => {

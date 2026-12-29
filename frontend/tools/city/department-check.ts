@@ -29,7 +29,7 @@ const hash = (data: NodeJS.ArrayBufferView | string) => createHash('sha256').upd
 // scaled and rotated footprint. A negative margin overlaps the door's
 // clear width. Keep the nearest item's name to locate it in the views.
 function approaches(fronts: Float32Array, things: number[]) {
-  const doors = [];
+  const doors: [number, number, number, number, string, number | null][] = [];
   for (let i = 0; i < fronts.length; i += 12) {
     const width = fronts[i + 11];
     if (!width) continue;
@@ -150,6 +150,21 @@ if (previous) {
   const before: Check[] = JSON.parse(readFileSync(previous, 'utf8'));
   const stable = ({ name, k, finer, fixed }: Check) => ({ name, k, finer, fixed });
   deepStrictEqual(rows.map(stable), before.map(stable));
+  if (southwest) {
+    // Walk the five openings in the measured frontage order, also
+    // across the tile boundary at x = -512 m. The assigned strip in
+    // front of every door must be clear to at least 1.2 m out.
+    for (const finer of [false, true]) {
+      const doors: ReturnType<typeof approaches> = rows.flatMap((r) => r.finer === finer ? r.access ?? [] : []);
+      for (const [x, z, width] of [[-511.06, 1003.11, 3.45], [-524.07, 995.93, 1.94], [-546.49, 983.56, 1.47],
+        [-496.16, 1042.76, 1.4], [-489.97, 1018.73, 2.19]]) {
+        const hit = doors.filter(([u, v]) => Math.hypot(u - x, v - z) < .05);
+        ok(hit.length === 1 && hit[0][3] === width, `missing door at ${x},${z}`);
+        const [, , , , kind, gap] = hit[0];
+        ok(gap === null || gap >= .15, `${kind} at door ${x},${z} (margin ${gap} m)`);
+      }
+    }
+  }
   for (const [i, row] of rows.entries()) {
     deepStrictEqual(row.stands.map(([j]) => j), before[i].stands.map(([j]) => j));
     for (const [n, [, look]] of row.stands.entries()) {

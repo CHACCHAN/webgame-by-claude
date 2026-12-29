@@ -284,21 +284,25 @@ function counter(o: HouseOut, f: Plane, a: number, b: number, side: number) {
   const left = a + .049, right = b - .049;
   const glass = (start: number, end: number, entrance: boolean) => {
     const mid = (start + end) / 2;
-    const bottom = entrance ? .088 : .605;
-    if (!entrance) flat(s, f, start, end, -1.18, bottom, .21, zinc);
-    room(o, f, start, end, bottom, 3.131, .14, SHOP.bank, .518, entrance ? 2.19 : 0);
+    if (!entrance) {
+      flat(s, f, start, end, -1.18, .605, .21, zinc);
+      f.box(s, start, end, .565, .619, .049, .25, alloy);
+    }
+    if (side !== 1) room(o, f, start, end, .605, 3.131, .14, SHOP.bank, .483);
     f.box(s, start - .069, start + .069, -1.1, 3.255, .045, .245, steel);
     f.box(s, end - .069, end + .069, -1.1, 3.255, .045, .245, steel);
     flat(lit(o), f, start, end, 3.053, 3.22, .276, red);
     if (entrance) {
-      for (const x of [mid - 1.09, mid + 1.09]) f.box(s, x - .042, x + .042, 0, 2.605, .124, .207, alloy);
-      flat(s, f, mid - .019, mid + .019, .02, 2.448, .177, steel);
+      for (const x of [mid - 1.137, mid + 1.137]) f.box(s, x - .042, x + .042, 0, 2.565, .124, .207, alloy);
+      f.box(s, start, end, -.23, .097, .035, .184, alloy);
+      flat(s, f, mid - .019, mid + .019, .075, 2.326, .177, steel);
       for (const x of [mid - .136, mid + .136]) {
         f.box(s, x - .017, x + .017, .862, 1.35, .148, .209, alloy);
       }
-      f.box(s, start, end, 2.439, 2.78, .126, .249, steel);
-      flat(lit(o), f, start + .09, end - .09, 2.48, 2.74, .258, red);
-      raisedLabel(o, f, 'ATM', mid, .77, 2.61, .2, .26, white, .064);
+      f.box(s, start, end, 2.259, 2.682, .126, .253, steel);
+      flat(lit(o), f, start + .09, end - .09, 2.344, 2.637, .281, red);
+      raisedLabel(o, f, 'ATM', mid, .779, 2.49, .21, .282, white, .062);
+      f.box(s, mid - .199, mid + .199, 2.281, 2.322, .197, .293, shadow);
     } else {
       const n = Math.max(1, Math.round((end - start) / 2.16));
       for (let k = 1; k < n; k++) {
@@ -306,6 +310,7 @@ function counter(o: HouseOut, f: Plane, a: number, b: number, side: number) {
         flat(s, f, x - .034, x + .034, .59, 3.053, .181, zinc);
       }
       flat(s, f, start, end, 1.03, 1.586, .189, zinc);
+      f.box(s, start, end, 2.046, 2.171, .113, .204, alloy, 59);
       // Notice cases set into the frosted strip, clear of the handles.
       if (side === 1) for (let j = 0; j < n; j++) {
         const x = start + (end - start) * (j + .5) / n;
@@ -316,6 +321,10 @@ function counter(o: HouseOut, f: Plane, a: number, b: number, side: number) {
     }
   };
   if (side === 1) {
+    // All three sections share one room record so the sill, queue
+    // rail, rear signage and ceiling do not jump at the automatic doors.
+    room(o, f, left, right, .088, 3.131, .14, SHOP.bank, .48, 2.19, 9.021);
+    for (const u of [7.237, 10.802]) f.box(s, u - .154, u + .154, -.86, 3.255, .041, .196, slate);
     glass(left, 7.07, false);
     glass(7.405, 10.637, true);
     glass(10.967, right, false);
@@ -501,11 +510,11 @@ export function addMarue(o: HouseOut, lot: Lot, ring: readonly number[], base: n
 // The shop interior and its light use the same streams as the shops
 // across the road. Door and window widths are local to this facade.
 function room(o: HouseOut, f: Plane, a: number, b: number, lo: number, hi: number, depth: number,
-  style: number, power: number, open = 0) {
+  style: number, power: number, open = 0, door = (a + b) / 2) {
   const mid = (a + b) / 2, w = b - a, h = hi - lo, seed = Math.round(283 + a * 38 + lo * 203);
   o.walls.pane(f.p(a, lo, depth), f.p(b, lo, depth), f.p(b, hi, depth), f.p(a, hi, depth),
-    [0, 0, w, h], w, h, seed, style, PANE.hall, power, [w / 2, open, 0]);
-  frontRoom(o.walls, f, a, lo, depth, w, h, seed, style, power, open ? { u: mid, w: open } : undefined);
+    [0, 0, w, h], w, h, seed, style, PANE.hall, power, [door - a, open, 0]);
+  frontRoom(o.walls, f, a, lo, depth, w, h, seed, style, power, open ? { u: door, w: open } : undefined);
   const color: [number, number, number] = style === SHOP.bank ? [.81, .89, 1] : [1, .76, .48];
   glow(o.glows, f, mid, w / 2, (lo + hi) / 2, depth + .035, color, .22 * w * h * power, h / 2, power, 0);
 }
