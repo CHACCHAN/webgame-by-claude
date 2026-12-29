@@ -265,7 +265,7 @@ export class Schedule {
     }
     const s = T.trailS[i] + o - T.trailOdo[i], L = T.shiftLen[c], q = (o - T.shiftAt[c]) / L;
     // (moving over into its lane; before it began to it was in the middle of the other)
-    const over = q >= 0 && q < 1, shift = over ? T.shiftBy[c] * (1 - q * q * (3 - 2 * q)) : 0, slope = over ? (-T.shiftBy[c] * 6 * q * (1 - q)) / L : 0;
+    const over = q >= 0 && q < 1 && !this.tracks.movedOver(e, s, o - T.shiftAt[c], T.shiftBy[c]), shift = over ? T.shiftBy[c] * (1 - q * q * (3 - 2 * q)) : 0, slope = over ? (-T.shiftBy[c] * 6 * q * (1 - q)) / L : 0;
     this.tracks.pose(e, s, shift, out);
     if (slope) {
       const dx = out[2] - out[3] * slope, dz = out[3] + out[2] * slope, m = Math.hypot(dx, dz);

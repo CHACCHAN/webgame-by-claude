@@ -1,4 +1,4 @@
-// Three short joins flagged by traffic-clear.ts. Check the attitude and
+// Three short joins and a companion lane flagged by traffic-clear.ts. Check the attitude and
 // dimensions that Traffic really gives the car, using the local colliders.
 //   bun --smol tools/city/tocho-turns.ts [--epoch=1498416] [--stress] [--short]
 import { Euler, Quaternion, Vector3 } from 'three';
@@ -17,7 +17,7 @@ const { roads, web, crossings, marks, world } = await trafficWorld();
 const models = fleetModels(), builds = FLEET.map(k => buildFrom(models.find(m => m.id === k.id)!, k));
 const tracks = new Tracks(web, roads, marks), gates = () => crossings.length ? new LevelCrossings(crossings) : null;
 const epoch = +opt('epoch', String(Math.floor(1798099200 / EPOCH))), start = epoch * EPOCH;
-const turns = [10040, 10484, 10829], pose = (e: number, s: number) => tracks.pose(e, s, 0, [0, 0, 0, 1]);
+const turns = [10040, 10484, 10485, 10829], pose = (e: number, s: number) => tracks.pose(e, s, 0, [0, 0, 0, 1]);
 
 // Read the same walls and cylinders as CityPhysics.stand. A wall has
 // two triangles. Check it irrespective of the contact groups of the cars.
@@ -45,19 +45,60 @@ function near(e: number) {
 const groups = new Map(turns.map(e => [e, near(e)]));
 const shapes = FLEET.map((k, i) => new RAPIER.RoundCuboid(k.width / 2 - .12, (builds[i].height - .2) / 2 - .1, k.length / 2 - .12, .1));
 const up = new Quaternion();
+// Compare vehicles replayed on neighbouring lanes at the same tick. Keep
+// real pairs separate from the artificial case of two identical vehicles
+// rounding the mouth side by side. The two cars don't react to one another.
+type Sample = { id: number; e: number; type: number; p: Vector3; q: Quaternion };
+const pairs = new Map<string, Map<number, Sample[]>>();
+const gaps = new Map<string, number>();
+function beside(c: Car, e: number, source: string, tick: number) {
+  const key = source === 'schedule' ? source : source + '-' + c.kind.id;
+  let samples = pairs.get(key);
+  if (!samples) pairs.set(key, (samples = new Map()));
+  const others = samples.get(tick) ?? [];
+  const p = new Vector3(c.x, c.y + .2 + (c.build.height - .2) / 2, c.z);
+  const q = new Quaternion().setFromEuler(new Euler(-c.pitch, c.heading, 0, 'YXZ'));
+  for (const other of others) {
+    if (other.e === e || p.distanceTo(other.p) > 9) continue;
+    const h = shapes[c.type].contactShape(p, q, shapes[other.type], other.p, other.q, 2);
+    if (!h) continue;
+    const a = Math.min(c.id, other.id), b = Math.max(c.id, other.id);
+    const pair = key + '/' + a + '/' + b;
+    gaps.set(pair, Math.min(h.distance, gaps.get(pair) ?? 2));
+    if (h.distance < 0) process.exitCode = 1;
+  }
+  others.push({ id: c.id, e, type: c.type, p, q });
+  samples.set(tick, others);
+}
+
 function sweep(e: number, id: number, seconds: Second[], t: number, source: string) {
   const traffic = new Traffic(world.physics, FLEET, builds, roads.controllers);
   const [x, z] = pose(e, 0), eye = new Vector3(x, 38, z);
   for (const s of seconds) traffic.feed(s);
   const bodies = groups.get(e)!;
-  let min = 2, n = 0, angle = 0, kind = '', worst = '';
+  let tyre = 9, min = 2, n = 0, angle = 0, kind = '', worst = '';
   for (let q = -240; q < 241; q++) {
     const now = t + q / 120;
     traffic.update(now, 1 / 120, eye, []);
     const c = traffic.shown.find((c: Car) => c.id === id);
-    if (!c || Math.hypot(c.x - x, c.z - z) > 4) continue;
+    if (!c) continue;
+    if (e === 10484 || e === 10485) beside(c, e, source, Math.round(now * 120));
+    if (Math.hypot(c.x - x, c.z - z) > 4) continue;
     n++;
     kind = c.kind.id;
+    // Distance from the axes of the nearside tyres to the left kerb
+    // beyond the westbound portal. Use the surveyed kerb, not the
+    // classification of a half-metre cell at the axle centre.
+    if (e === 10484 || e === 10485) {
+      const [x0, z0, u, v] = web.runs[web.runOf[web.to[e]]].from;
+      for (const h of [c.build.front, c.build.rear]) {
+        const ax = c.x + h * Math.sin(c.heading) + c.build.track * Math.cos(c.heading);
+        const az = c.z + h * Math.cos(c.heading) - c.build.track * Math.sin(c.heading);
+        if ((ax - x0) * u + (az - z0) * v < 2.04) continue;
+        const edge = marks.across(ax, az, u, v, 6).find(([, what]) => what === 1);
+        if (edge) tyre = Math.min(tyre, -edge[0]);
+      }
+    }
     const pos = new Vector3(c.x, c.y + .2 + (c.build.height - .2) / 2, c.z);
     const att = new Quaternion().setFromEuler(new Euler(-c.pitch, c.heading, 0, 'YXZ'));
     const [, , dx, dz] = pose(web.to[e], 1);
@@ -70,8 +111,8 @@ function sweep(e: number, id: number, seconds: Second[], t: number, source: stri
       }
     }
   }
-  console.log('sweep', JSON.stringify({ source, e, id, t, kind, n, min, angle, worst }));
-  if (!n || min < 0) process.exitCode = 1;
+  console.log('sweep', JSON.stringify({ source, e, id, t, kind, n, min, tyre, angle, worst }));
+  if (!n || min < 0 || tyre < 0) process.exitCode = 1;
 }
 
 // A movement can be much shorter than the distance driven in a second.
@@ -142,7 +183,7 @@ if (process.argv.includes('--stress')) for (const k of ['truck', 'taxi', 'saloon
       const point = (d: number) => {
         // Timetable.step moves into the new lane from its measured
         // lateral offset. Schedule.pose also turns the heading with it.
-        const off = web.aside[e], span = Math.min(45, Math.max(9 + 3 * Math.abs(off), 3.2 * speed));
+        const off = tracks.movedOver(b, d - len, d - len, web.aside[e]) ? 0 : web.aside[e], span = Math.min(45, Math.max(9 + 3 * Math.abs(off), 3.2 * speed));
         const q = (d - len) / span, over = Math.abs(off) > .05 && q > 0 && q < 1;
         const by = over ? off * (1 - q * q * (3 - 2 * q)) : 0;
         const slope = over ? -off * 6 * q * (1 - q) / span : 0;
@@ -165,3 +206,5 @@ if (process.argv.includes('--stress')) for (const k of ['truck', 'taxi', 'saloon
     }
   }
 }
+
+for (const [name, gap] of gaps) console.log('abreast', name, gap.toFixed(4));

@@ -15,8 +15,8 @@ const NARROW = 2.1, BROAD = 5, REACH = 3.2;
 /** what stands in the streets on a foot of its own (some of it on the road itself, as the poles at an island's tip) */
 const POSTS = new Set<number>([PROP.signal, PROP.walkSignal, PROP.lamp, PROP.pole, PROP.sign, PROP.piece, PROP.guide, PROP.busStop]);
 
-// At 都庁通り north of the plaza and both approaches to 中央通り's
-// east portal, the short link between two straight lanes runs sideways.
+// At 都庁通り north of the plaza and eastbound at 中央通り's
+// portal, the short link between two straight lanes runs sideways.
 // Carry the lane heading through it. A sample aimed across the road
 // otherwise swings even the next second of the Hermite curve into a wall.
 function westJoin(web: Web, e: number) {
@@ -27,8 +27,7 @@ function westJoin(web: Web, e: number) {
   if (from.back || to.back) return false;
   const [x, z] = next.from;
   if (from.street === 14114 && to.street === 14115) return Math.hypot(x + 1628, z - 978) < 6;
-  return ((from.street === 14136 && to.street === 14118) || (from.street === 14573 && to.street === 14122))
-    && Math.hypot(x + 1392, z - 1008) < 9;
+  return from.street === 14573 && to.street === 14122 && Math.hypot(x + 1393, z - 1004) < 4;
 }
 
 /** The painted lines along the roads and the kerbs of the sheets round the eye. */
@@ -266,7 +265,28 @@ export class Tracks {
   /** per way across a junction: m it keeps to the right of its curve because of the kerbs, a place every 1.6 m or so */
   private readonly bent = new Map<number, Float64Array>();
 
+  // At the westbound mouth of the underpass the kerb starts only two
+  // metres past the joint. The normal sideways move after the join would
+  // put the left wheels on the pavement. Bring both lanes over together
+  // inside the tunnel and keep their timetable and rights of way.
+  private readonly mouth = new Map<number, number>();
+  private into = -1;
+  private past = -1;
+
   constructor(private readonly web: Web, private readonly roads: Roads, private readonly marks: Marks) {
+    for (let e = web.lanes; e < web.n; e++) {
+      if (web.length[e] > .3) continue;
+      const a = web.from[e], b = web.to[e], r = web.runs[web.runOf[a]], t = web.runs[web.runOf[b]];
+      const p = r.pieces.at(-1)!, q = t.pieces[0];
+      if (p.street !== 14136 || q.street !== 14118 || p.back || q.back || r.lanes !== 2 || t.lanes !== 2 ||
+          web.slotOf[a] !== web.slotOf[b] || Math.hypot(t.from[0] + 1390.7, t.from[1] - 1012.9) > .5) continue;
+      this.mouth.set(b, e);
+    }
+    if (this.mouth.size === 2) {
+      const [b, e] = this.mouth.entries().next().value!;
+      this.into = web.runOf[web.from[e]];
+      this.past = web.runOf[b];
+    } else this.mouth.clear();
     const driven = new Set<number>();
     for (const r of web.runs) for (const p of r.pieces) if (roads.streets[p.street].level === 0) driven.add(p.street);
     for (const i of driven) {
@@ -420,14 +440,44 @@ export class Tracks {
     if (close) more.forEach((m, u) => round(m, Math.max(1, Math.round(5 / step))).forEach((by, i) => (o[u][i] += by)));
     // off the taxis that wait at its kerb (all along it: nobody weaves in and out between them)
     if (ranks.some((v) => v)) smooth(ranks, 2).forEach((by, i) => o.forEach((q) => (q[i] += by)));
+    if (run === this.into || run === this.past) {
+      // Relative to the surveyed centre at the mouth: kerb at −1.31 m,
+      // divider at +3.84 m, two tracks 2.50 m apart. Ease into this gap
+      // over the last 28 m and return to the paint 16 m beyond it.
+      for (let i = 0; i < n; i++) {
+        const d = run === this.into ? r.length - i * step : i * step;
+        const q = Math.min(1, Math.max(0, (d - 4) / (run === this.into ? 24 : 12)));
+        if (q === 1) continue;
+        const w = q * q * (3 - 2 * q);
+        for (let k = 0; k < 2; k++) o[k][i] = o[k][i] * w + (k ? 2.47 : -.03) * (1 - w);
+      }
+    }
     this.laid.set(run, (l = { step, x: sx, z: sz, dx, dz, o }));
     return l;
+  }
+
+  /** The offset from this particular join is already in the approach.
+   * Keep any other shift on the same lane (a genuine lane change). */
+  movedOver(e: number, s: number, since: number, by: number) {
+    if (this.web.runOf[e] !== this.past || Math.abs(s - since) > 1e-5) return false;
+    const way = this.mouth.get(e);
+    return way !== undefined && by === this.web.aside[way];
   }
 
   /** The middle of a lane or way, `s` m along it (`shift` m to the right of it), and the direction there. */
   pose(e: number, s: number, shift: number, out: Spot): Spot {
     const { web } = this;
     if (e < web.lanes) return this.onLane(e, s, shift, out);
+    if (this.mouth.get(web.to[e]) === e) {
+      const a = web.from[e], p = this.onLane(a, web.length[a], shift, out);
+      const q = this.onLane(web.to[e], 0, shift, [0, 0, 0, 1]);
+      const w = Math.max(0, Math.min(1, s / (web.length[e] || 1)));
+      for (let k = 0; k < 4; k++) p[k] += (q[k] - p[k]) * w;
+      const len = Math.hypot(p[2], p[3]);
+      p[2] /= len;
+      p[3] /= len;
+      return p;
+    }
     const { way } = web, a = way.at[e], b = way.at[e + 1], L = web.length[e], A = this.end(web.from[e], 1), B = this.end(web.to[e], 0);
     const at = (q: number): [number, number] => {
       const t = Math.min(L, Math.max(0, q));
