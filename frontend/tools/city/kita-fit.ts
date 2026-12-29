@@ -1,7 +1,7 @@
 // Fit the outlines below the ring in C05. Project the western and eastern
 // faces produced by addBuilding in both detail levels. No image is read.
 // From frontend/ run bun tools/city/kita-fit.ts.
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { decodeSheet } from '../../src/game/city/format';
 import { tileOf } from '../../src/game/city/ground';
@@ -32,6 +32,7 @@ const profiles = [
   ] },
 ];
 
+const caps = new Map<number, number[][]>();
 const file = new URL('../../public/city/shinjuku/-3_1.bin', import.meta.url);
 const sheet = withStations(decodeSheet(gunzipSync(readFileSync(file))));
 const h = tileOf(sheet, 9)!.h;
@@ -43,6 +44,15 @@ for (const near of [false, true]) for (const kiosk of [true, false]) {
       glows: [], stops: [], names: new Map(), corner: kiosk ? undefined : [-1408, 768] };
     const building = sheet.tiles[9]!.buildings[id];
     addBuilding(out, building, h, .3, near ? land : null);
+    if (near && !kiosk && !caps.has(id)) {
+      const p = out.solids.buffers().attributes.position.array;
+      const y = Math.max(...p.filter((_, i) => i % 3 === 1)), roof = new Map<string, number[]>();
+      for (let k = 0; k < p.length; k += 3) {
+        if (p[k + 1] === y) roof.set(p[k] + '/' + p[k + 2], [p[k], p[k + 2], y]);
+      }
+      if (roof.size !== 4) throw Error('Expected four corners at the top');
+      caps.set(id, Array.from(roof.values()));
+    }
     const r = building.ring, o = east ? 0 : 4;
     const dx = r[o + 2] - r[o], dz = r[o + 3] - r[o + 1];
     const hits = readings.map(() => [] as number[]);
@@ -70,6 +80,9 @@ for (const near of [false, true]) for (const kiosk of [true, false]) {
     const max = Math.max(...diff.map(Math.abs));
     console.log(' ', name, diff.length + '/' + readings.length, 'RMS', rms.toFixed(2), 'max', max.toFixed(2), 'px');
     if (process.argv.includes('--residuals')) console.log('   ', diff.map(n => n.toFixed(1)).join(' '));
-    if (!kiosk && (diff.length !== readings.length || max > 5.5 || !Number.isFinite(rms))) process.exitCode = 1;
+    if (!kiosk && (diff.length !== readings.length || max > 3 || !Number.isFinite(rms))) process.exitCode = 1;
   }
 }
+
+const path = process.argv.find(arg => arg.startsWith('--caps='))?.slice(7);
+if (path) writeFileSync(path, JSON.stringify({ west: caps.get(3), east: caps.get(2) }) + '\n');

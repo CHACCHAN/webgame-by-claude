@@ -87,7 +87,7 @@ describe('Kita-dori, the folded hoods below the ring', () => {
       expect((near.low.index.length + near.mesh.index.length) / 3).toBeLessThan(210);
       checkShell(near.mesh);
       const y = near.mesh.attributes.position.array.filter((_, j) => j % 3 === 1);
-      expect(Math.max(...y)).toBeCloseTo(i === 2 ? 46.14 : 45.68, 4);
+      expect(Math.max(...y)).toBeCloseTo(46.14, 4);
     }
   });
 

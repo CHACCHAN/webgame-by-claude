@@ -1,0 +1,104 @@
+"""Compare both rooflines with NM04 and NM05 from docs/realism/nomura.md.
+
+In frontend run bun tools/city/kita-fit.ts --caps=/path/to/caps.json, then
+in fit run "$PY" tools/city/kita-roof.py /path/to/caps.json. Coordinates
+come from the game. Only readings, no source images, are needed here.
+"""
+import json
+import runpy
+import sys
+from pathlib import Path
+
+import numpy as np
+from scipy.optimize import least_squares
+
+nomura = runpy.run_path(str(Path(__file__).with_name('nomura-fit.py')))
+project = nomura['project']
+
+# x on the beam, top and bottom in the near arc, then the same along
+# the opposite arc. Gaps avoid the street furniture and tree canopies.
+BEAM = {
+    'NM04': ([80, 200, 330, 430, 510, 605, 735], [1426, 1420, 1417, 1416, 1417, 1418, 1421],
+             [1463, 1460, 1456, 1456, 1458, 1458, 1462],
+             [185, 315, 405, 535, 660, 720], [1528, 1536, 1540, 1542, 1542, 1542],
+             [1543, 1550, 1553, 1556, 1555, 1555]),
+    'NM05': ([180, 355, 435, 510, 620, 750, 990], [1453, 1453, 1453, 1454, 1455, 1458, 1469],
+             [1485, 1484, 1483, 1484, 1486, 1488, 1498],
+             [166, 260, 365, 505, 625, 695], [1513, 1518, 1522, 1526, 1527, 1527],
+             [1527, 1531, 1535, 1539, 1539, 1539]),
+}
+# The bright edge in front of the last vertical windows. Keep these
+# points out of the camera fit. The ends are behind the leaves.
+TOP = {
+    'NM04': {'west': [(642, 1529), (650, 1530), (658, 1531)],
+             'east': [(694, 1529), (702, 1530), (710, 1530)]},
+    'NM05': {'west': [(642, 1513), (650, 1513), (654, 1514)],
+             'east': [(686, 1513), (690, 1513), (694, 1513)]},
+}
+
+
+def trace(cam, u, radius, y, far):
+    """A column of pixels defines a plane through the eye. At a fixed
+    height its trace cuts the circle of the sign ring in two points.
+    """
+    x, z, eye, a, t, r, f, _ = cam
+    ux = (u - 533.5) / f
+    factor = np.sin(t) * np.sin(r) + np.cos(t) * ux
+    nx = -np.sin(a) * np.cos(r) - np.cos(a) * factor
+    nz = np.cos(a) * np.cos(r) - np.sin(a) * factor
+    cx, cz = -1.85, 52.7
+    h = (cx - x) * nx + (cz - z) * nz + (y - eye) * (np.cos(t) * np.sin(r) - ux * np.sin(t))
+    n = np.hypot(nx, nz)
+    h /= n
+    dist = np.sqrt(np.maximum(0, radius**2 - h**2))
+    x0, z0 = cx - nx * h / n, cz - nz * h / n
+    if far:
+        dist = -dist
+    points = np.c_[x0 - nz * dist / n, z0 + nx * dist / n, np.full(len(u), y)]
+    return project(points, cam)[:, 1]
+
+
+def survey(source):
+    a, top, bottom, b, high, low = map(np.asarray, BEAM[source])
+
+    def residual(cam):
+        return np.r_[nomura['constraints'](cam),
+                     trace(cam, a, 27.31, 44.5, False) - top,
+                     trace(cam, a, 26.69, 43.72, False) - bottom,
+                     trace(cam, b, 26.69, 44.5, True) - high,
+                     trace(cam, b, 27.31, 43.72, True) - low]
+
+    if source == 'NM05':
+        nomura['CORNERS'][:, 3:] = [[411, 352], [627, 28], [815, 206], [690, 78],
+                                   [759, 156], [720, 213], [780, 267]]
+        nomura['EDGES'][:] = [384, 634, 847, 705, 735, 805]
+    result = least_squares(residual, [-50, 110, 40, -.56, .24, 0, 1650, 320], loss='soft_l1', f_scale=4)
+    # The three values between them are priors on eye height, roll and shift.
+    print(source, 'tower', nomura['error'](result.fun[:20]), 'beam', nomura['error'](result.fun[23:]))
+    return result.x
+
+
+def height_at(points, x):
+    """Highest edge seen in this column of the projected top rectangle."""
+    hits = []
+    for i, (u, v) in enumerate(points):
+        s, t = points[i - 1]
+        if min(u, s) <= x <= max(u, s) and u != s:
+            hits.append(v + (t - v) * (x - u) / (s - u))
+    return min(hits)
+
+
+def main(file):
+    caps = json.loads(Path(file).read_text())
+    for source in ('NM04', 'NM05'):
+        cam = survey(source)
+        for name, readings in TOP[source].items():
+            cap = np.asarray(caps[name])
+            x, z = (cap[:, :2] - cap[:, :2].mean(axis=0)).T
+            q = project(cap[np.argsort(np.arctan2(z, x))], cam)
+            diff = np.array([height_at(q, u) - v for u, v in readings])
+            print(source, name, 'roof', nomura['error'](diff), 'px')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1])

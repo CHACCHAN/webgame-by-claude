@@ -36,7 +36,7 @@ export function kitaTower(corner: readonly [number, number] | undefined, p: read
   return {
     mouth: 3,
     rings: [...foot, ring(40.55, .49, .8), ring(43.03, .49, .8),
-      ring(44.18, .49, -.45, .49, .04), ring(45.68, 1.96, .99, 1.96, 1.49)],
+      ring(44.18, .49, -.45, .49, .04), ring(46.14, 2.38, .99, 2.18, 1.18)],
   };
 }
 
