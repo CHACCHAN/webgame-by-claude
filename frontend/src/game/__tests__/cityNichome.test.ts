@@ -64,14 +64,14 @@ describe('新宿二丁目, two cafes and the office beyond them', () => {
     }
   });
 
-  it('preserves all 17 survey edges and all shop name draws, and provides four double doors', () => {
+  it('preserves all 17 survey edges and all shop name draws, and provides eight double doors', () => {
     for (const b of [c, n, o]) for (const near of [false, true]) for (const plain of [false, true]) {
       const own = model(b, near, plain), original = model(b, near, plain, false);
       expect(own.stops).toEqual(original.stops);
       expect(own.stops).toHaveLength(near ? b.ring.length * 3 : 0);
       expect(own.names).toEqual(original.names);
       const widths = own.walls.fronts.filter((w, i) => i % 12 === 11 && w > 0);
-      expect(widths).toEqual(!near ? [] : b === o ? [1.669, 1.78] : b === c ? [1.72] : [1.26]);
+      expect(widths).toEqual(!near ? [] : b === o ? [1.92, 1.92, 1.91, 2.16, 1.54] : b === c ? [1.81, 1.84] : [1.64]);
       const buffers = own.solids.buffers();
       expect(buffers.index.length / 3).toBeLessThan(near ? 3650 : 540);
       expect(buffers.attributes.position.array.every(Number.isFinite)).toBe(true);
@@ -114,7 +114,7 @@ describe('新宿二丁目, two cafes and the office beyond them', () => {
         expect(top(1.71, -1.4)).toBeCloseTo(9.8, 3);
         if (!near) return;
         expect(top(1.78, .29)).toBeGreaterThan(3.08);
-        for (let i = 1; i < 3; i++) expect(depth(.27 + (f.L - .44) * i / 3, 4.62)).toBeCloseTo(-.133, 3);
+        for (let i = 1; i < 3; i++) expect(depth(.27 + (f.L - .44) * i / 3, 4.62)).toBeCloseTo(-.233, 3);
       });
     }
   });
@@ -127,6 +127,7 @@ describe('新宿二丁目, two cafes and the office beyond them', () => {
       expect(depth(9.83, 10.07)).toBeCloseTo(0, 3);
       if (!near) return;
       expect(depth(11.4, 2.94)).toBeCloseTo(-.896, 3);
+      expect(depth(3.25, 2.32)).toBeCloseTo(-2.7, 3);
       for (let i = 0; i < 6; i++) for (let j = 0; j < 7; j++) {
         if (!j && (i === 2 || i === 3)) continue;
         const u = 2.077 + 3.35 * i, y = 9.58 + 3.29 * j;

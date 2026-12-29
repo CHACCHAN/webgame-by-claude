@@ -4,7 +4,7 @@
 import { frontRoom, PANE } from './glazing';
 import type { HouseOut } from './houses';
 import { ears, paint, STUFF, type Paint, type Solids } from './mesh';
-import type { Nichome } from './nichomeLot';
+import { NICHOME, type Nichome } from './nichomeLot';
 import { bar, disc } from './shapes';
 import { Plane, glow } from './shops';
 import { HALL, SHOP, type Region } from './signs';
@@ -21,6 +21,7 @@ const green = paint('#254d4d', STUFF.paint), blue = paint('#33528b', STUFF.paint
 const rubber = paint('#676765', STUFF.membrane), zinc = paint('#959a9c', STUFF.galv);
 const warm = paint('#d5a26b', STUFF.board), amber = paint('#ab703a', STUFF.board);
 const ivory = paint('#b7a78a', STUFF.board), milk = paint('#bcbfc3', STUFF.board);
+const laurel = paint('#526639', STUFF.paint), privet = paint('#899757', STUFF.paint);
 
 function face(s: Solids, f: Plane, a: number, b: number, lo: number, hi: number, c: Paint, d = 0) {
   s.quad(f.p(a, lo, d), f.p(b, lo, d), f.p(b, hi, d), f.p(a, hi, d), c);
@@ -140,19 +141,18 @@ function chamfer(o: HouseOut, sides: Plane[], near: boolean) {
   for (const i of [0, 1]) {
     const f = sides[i], front = i === 1, w = f.L, l = front ? .96 : .21, r = front ? w - .96 : w - 2.32;
     const a = front ? 1.38 : .31, b = front ? w - 1.1 : r;
-    const sill = front ? .21 : .33, head = 3.42;
+    const entry = front ? NICHOME.main : NICHOME.side, { sill } = entry, head = 3.42;
     face(s, f, 0, a, -1.2, head, cream);
     face(s, f, b, w, -1.2, head, cream);
     face(s, f, a, b, -1.2, sill, grey);
-    room(o, f, a, b, sill, head, -.145, SHOP.cafe, .92, near, front ? 5.24 : 0, front ? 1.72 : 0);
+    room(o, f, a, b, sill, head, -entry.depth, SHOP.cafe, .92, near, entry.u, entry.width);
     if (near) {
       // Two bicycles park close to the glass on Gyoen-dori, with
       // the walk signal 36 cm from the chamfer. Do not cover them.
-      if (!front) for (let i = 1; i < 5; i++) {
-        const x = a + i * (b - a) / 5;
+      if (!front) for (const x of [4.55, 5.736, 6.952]) {
         f.box(s, x - .023, x + .023, sill, head, -.102, -.047, bronze, 11);
       }
-      pendants(o, f, front ? [1.98, 3.04, 4.12, 6.68] : [1, 2.45, 3.9, 5.35, 6.8], head, -.051);
+      pendants(o, f, front ? [2.34, 3.89, 6.68] : [1, 4.03, 5.35, 6.8], head, -.049);
       awning(o, f, a - .07, b + .07, front ? 3.75 : 3.21, front ? .83 : .67, green);
       for (const x of [a - .217, b + .217]) {
         f.box(s, x - .096, x + .096, 2.59, 2.65, -.024, .141, bronze);
@@ -165,8 +165,11 @@ function chamfer(o: HouseOut, sides: Plane[], near: boolean) {
       face(s, f, 0, w, y, lo, cream);
       face(s, f, 0, l, lo, hi, cream);
       face(s, f, r, w, lo, hi, cream);
-      panes(o, f, l, r, lo, hi, -.12, front ? 6 : 8, near, j === 2 ? blind : dark, j !== 2);
-      if (near && !j) pendants(o, f, Array.from({ length: front ? 6 : 8 }, (_, k) => l + (k + .5) * (r - l) / (front ? 6 : 8)), hi, -.045);
+      panes(o, f, l, r, lo, hi, j === 2 ? -.12 : -.31, front ? 6 : 8, near, j === 2 ? blind : dark, j !== 2);
+      if (near && !j) {
+        const pairs = front ? 3 : 4;
+        pendants(o, f, Array.from({ length: pairs }, (_, k) => l + (k + .5) * (r - l) / pairs), hi, -.16);
+      }
       if (near) {
         f.box(s, .004, w - .004, lo - .062, lo, -.012, .039, buff, 56);
         f.box(s, .004, w - .004, hi, hi + .059, -.012, .046, buff, 56);
@@ -179,6 +182,11 @@ function chamfer(o: HouseOut, sides: Plane[], near: boolean) {
       sign(o, f, 'H', 8, 1.72, 6.96, 4.104, 4.872, .176, .9);
       sign(o, f, 'N', 117, .42, w - .42, 13.343, 14.409, .14, .36, silver);
       hoarding(o, f, near);
+      if (near) for (const u of [1.271, 7.143]) {
+        bar(o.low, f.p(u, 4.41, 0), f.p(u, 4.609, .467), .022, .025, 6, silver);
+        bar(o.low, f.p(u, 4.631, .467), f.p(u, 4.464, .473), .09, .126, 9, zinc);
+        lights(o).tube(f.x(u, .476), f.z(u, .476), f.zero + 4.432, f.zero + 4.464, .095, .095, 8, ivory);
+      }
     } else {
       sign(o, f, 'H', 8, 2.02, 5.9, 3.64, 4.54, .134, .85);
       sign(o, f, 'H', 8, 1.12, 5, 7.2, 8.01, .134, .75);
@@ -195,10 +203,11 @@ function narrow(o: HouseOut, sides: Plane[], near: boolean) {
   }
   face(s, f, 0, a, -1.2, 7.28, teak);
   face(s, f, b, f.L, -1.2, 7.28, black);
-  face(s, f, a, b, -1.2, .2, grey);
-  room(o, f, a, b, .2, 3.04, -.31, SHOP.cafe, .94, near, 1.68, 1.26);
+  const entry = NICHOME.narrow;
+  face(s, f, a, b, -1.2, entry.sill, grey);
+  room(o, f, a, b, entry.sill, 3.04, -entry.depth, SHOP.cafe, .94, near, entry.u, entry.width);
   face(s, f, a, b, 3.04, 3.76, black);
-  panes(o, f, a, b, 3.76, 6.28, -.19, 3, near, ocean, true);
+  panes(o, f, a, b, 3.76, 6.28, -.29, 3, near, ocean, true);
   face(s, f, a, b, 6.28, 7.28, black);
   sign(o, f, 'H', 9, .174, f.L - .076, 6.36, 7.145, .164, 1);
   face(s, f, 0, f.L, 7.28, 7.76, slate);
@@ -208,7 +217,7 @@ function narrow(o: HouseOut, sides: Plane[], near: boolean) {
   face(s, f, 0, f.L, 9.075, 9.8, slate);
   if (!near) return;
   awning(o, f, a - .08, b + .062, 3.08, .55, black);
-  pendants(o, f, [.68, 1.68, 2.69], 6.26, -.133);
+  pendants(o, f, [.68, 1.68, 2.69], 6.26, -.147);
   for (let i = 0; i < 16; i++) {
     const h = .37 + i * .395;
     face(o.low, f, .015, a, h, h + .009, black, .006);
@@ -322,17 +331,46 @@ function pediment(o: HouseOut, f: Plane, near: boolean) {
   raisedLabel(o, f, 'G', centre, .684, 8.575, .685, .306, chalk, .26, .7);
 }
 
+function entranceFinish(o: HouseOut, f: Plane) {
+  const s = o.low, y = NICHOME.lobby.sill + .006;
+  // Dark diamond inserts in the stone, and the three light panels
+  // along the ceiling leading to the pair of glazed doors.
+  for (let k = 0; k < 9; k++) {
+    const u = 6.647 + k * .8;
+    s.quad(f.p(u - .071, y, -.46), f.p(u, y, -.386), f.p(u + .071, y, -.46), f.p(u, y, -.534), slate);
+    f.box(s, u - .004, u + .004, y - .004, y - .002, -.94, 0, grey, 16);
+  }
+  for (const x of [7.18, 8.143, 9.104]) {
+    f.box(s, x - .479, x + .479, 3.289, 3.394, -.905, -.181, black);
+    f.box(lights(o), x - .428, x + .428, 3.274, 3.293, -.885, -.24, ivory, 32);
+  }
+  f.box(s, 6.304, 6.559, 1.237, 1.902, -.902, -.831, silver, 11);
+  for (let k = 0; k < 7; k++) {
+    const bottom = 1.27 + k * .09;
+    face(s, f, 6.331, 6.531, bottom, bottom + .056, k === 5 ? amber : grey, -.822);
+  }
+  // Planting in the slim vertical reveal, in lapped sprays.
+  for (let i = 0; i < 35; i++) {
+    const h = .545 + .159 * i, x = 11.582 + ((i * 17) % 7 - 3) * .073, d = -.839 + (i % 4) * .015;
+    const sign = x > 11.58 ? -1 : 1, leaf = i % 3 ? laurel : privet;
+    s.tri(f.p(x - .086, h + .15, d), f.p(x + .273 * sign, h - .161, d + .049), f.p(x + .087, h + .132, d), leaf);
+    s.tri(f.p(x - .082, h + .094, d), f.p(x - .099 * sign, h - .195, d + .096), f.p(x + .068, h + .125, d), laurel);
+  }
+}
+
 function officeEntrance(o: HouseOut, f: Plane, near: boolean) {
-  const s = o.solids, a = 6.276, b = 13.428, sill = .225;
+  const s = o.solids, a = 6.276, b = 13.428;
+  const { lobby, pharmacy } = NICHOME, { sill } = lobby;
   // Recessed lobby and a tall split panel by its planting.
   face(s, f, a, b, -1.2, sill, grey);
   if (near) {
     reveal(s, f, a, b, sill, 6.27, -.94, grey);
     face(s, f, a, a + .397, sill, 6.27, black, -.94);
-    room(o, f, a + .397, 9.585, sill, 3.282, -1.094, HALL.stone, .57, near, 8.126, 1.669, -.94);
+    room(o, f, a + .397, 9.585, sill, 3.282, -lobby.depth, HALL.stone, .57, near, lobby.u, lobby.width, -.94);
     face(s, f, a + .397, 9.585, 3.282, 6.27, black, -.94);
     face(s, f, 9.585, b, sill, 6.27, black, -.94);
     face(s, f, 11.228, 11.932, .43, 6.171, green, -.896);
+    entranceFinish(o, f);
     for (const x of [7.18, 8.143, 9.104]) face(lights(o), f, x - .431, x + .431, 3.295, 3.546, ivory, -.905);
     for (const x of [10.596, 12.45]) face(s, f, x, x + .023, sill, 6.27, bronze, -.919);
   } else face(s, f, a, b, sill, 6.27, dark);
@@ -354,17 +392,20 @@ function officeEntrance(o: HouseOut, f: Plane, near: boolean) {
     disc(lights(o), f.x(m, .165), f.zero + 5.082, f.z(m, .165), f.nx, f.nz, .197, 10, warm);
   }
   const left = 1.025, right = 5.302;
-  face(s, f, left, right, -1.2, 6.27, slate, -.415);
+  face(s, f, left, right, -1.2, .221, grey);
+  face(s, f, left, right, .221, 4.513, slate, near ? -2.7 : 0);
+  face(s, f, left, right, 4.513, 6.27, stone);
   if (near) {
-    reveal(s, f, left, right, -1.2, 6.27, -.415, grey);
+    reveal(s, f, left, right, .221, 4.513, -2.7, grey);
+    for (const d of [-.89, -2.07]) f.box(lights(o), 2.58, 3.81, 4.466, 4.511, d - .094, d + .094, ivory, 59);
     for (let i = 0; i < 23; i++) {
       const v = .415 + i * .172;
-      face(o.low, f, left, right, v, v + .024, black, -.382);
+      face(o.low, f, left, right, v, v + .024, black, -2.678);
     }
   }
   const l = 14.425, r = 20.117;
-  face(s, f, l, r, -1.2, .282, grey);
-  room(o, f, l, r, .282, 3.62, -.189, SHOP.drugs, 1, near, 17.624, 1.78);
+  face(s, f, l, r, -1.2, pharmacy.sill, grey);
+  room(o, f, l, r, pharmacy.sill, 3.62, -pharmacy.depth, SHOP.drugs, 1, near, pharmacy.u, pharmacy.width);
   face(s, f, l, r, 3.62, 4.871, black);
   sign(o, f, 'H', 3, l + .018, r - .018, 3.654, 4.848, .128, .9);
   panes(o, f, l, r, 4.871, 6.27, -.094, 3, near, dark);
@@ -377,7 +418,19 @@ function office(o: HouseOut, sides: Plane[], near: boolean) {
   facade(o, f, near, false);
   face(s, side, 0, side.L, -1.2, 8.1, grey);
   facade(o, side, near, true);
-  for (const p of sides.slice(1, 7)) face(s, p, 0, p.L, -1.2, 31.75, grey);
+  for (const p of sides.slice(1, 6)) face(s, p, 0, p.L, -1.2, 31.75, grey);
+  const back = sides[6];
+  face(s, back, 0, back.L, 2.65, 31.75, grey);
+  let edge = 0;
+  for (const entry of [NICHOME.rear, NICHOME.delivery, NICHOME.stair]) {
+    const a = entry.u - entry.width / 2 - .16, b = entry.u + entry.width / 2 + .16;
+    face(s, back, edge, a, -1.2, 2.65, grey);
+    face(s, back, a, b, -1.2, entry.sill, slate);
+    room(o, back, a, b, entry.sill, 2.65, -entry.depth, HALL.stone, .19, near, entry.u, entry.width);
+    if (near) back.box(s, a, b, 2.65, 2.76, 0, .406, zinc);
+    edge = b;
+  }
+  face(s, back, edge, back.L, -1.2, 2.65, grey);
   // The last storey steps back from both cornices. The survey gives
   // the ridge height. Glass occupies the upper part of its dark walls.
   f.box(s, .572, f.L - .59, 31.75, 34.9, -30.107, -.675, slate, 31);

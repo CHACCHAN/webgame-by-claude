@@ -9,6 +9,7 @@ import { CLOSED } from '../traffic/fleet';
 import { oiwakePosts } from '../southeastLot';
 import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
 import { gyoenIsland, islandRail } from '../gyoenIslandLot';
+import { nichome, NICHOME } from '../nichomeLot';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
@@ -447,6 +448,24 @@ export class Ground {
     let x = 0, z = 0;
     for (let i = 0; i < n; i++) (x += p[2 * i]), (z += p[2 * i + 1]);
     return [x / (100 * n) + this.corner[2 * house], z / (100 * n) + this.corner[2 * house + 1]];
+  }
+  /** Where the cut-out doorway actually stands on a modelled front. */
+  threshold(k: number, x: number, z: number) {
+    const h = this.house[k], b = this.houses[h];
+    if (b.town !== 49) return;
+    const kind = nichome([this.x0 + this.corner[2 * h], this.z0 + this.corner[2 * h + 1]], b);
+    if (!kind) return;
+    const i = 5 * k, bx = this.body[i + 2], bz = this.body[i + 3];
+    const dx = this.body[i] - bx, dz = this.body[i + 1] - bz, length = far(dx, dz);
+    const u = ((x - bx) * dx + (z - bz) * dz) / length;
+    let best = Infinity, at;
+    for (const door of Object.values(NICHOME)) {
+      if (door.house !== kind || door.wall !== this.wall[k] || Math.abs(u - door.u) >= best) continue;
+      best = Math.abs(u - door.u);
+      const ux = -dz / length, uz = dx / length;
+      at = { x: bx + uz * door.u - ux * door.depth, z: bz - ux * door.u - uz * door.depth, ux, uz, depth: door.depth };
+    }
+    return at;
   }
   /** KIND or BUILT at a place (m from the window's corner), −1 outside */
   kindAt(x: number, z: number) {
