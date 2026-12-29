@@ -10,6 +10,7 @@ import type { CarSpec } from '../vehicle/carSpecs';
 import { TrainPath, TrainPoint } from './TrainPath';
 import { liverySwatch, trainBogiePath, trainCars, trainModelKey, trainNoseZ, trainTailZ, type LampPair, type Livery, type TrainInfo } from '../vehicle/trains';
 import { createCarMaterials, type CarRig } from './CarModel';
+import { DIODE_PITCH } from './lampGlass';
 import type { HullSource } from './shadowHull';
 import { sharedVehicleTextures } from './sharedTextures';
 import { loadTrainFile } from './trainDelivery';
@@ -396,6 +397,29 @@ function weathered(src: THREE.Material): THREE.Material {
   return mat as unknown as THREE.Material;
 }
 
+/** the cab's panes and the clear covers over its lamps */
+const PANE = /glass$|_cover$|_lens$/;
+/**
+ * How bright a street lamp's image in such a pane is at most. Two faces of glass send back about 6 % of the lamp's lens (22), and the
+ * pane's own alpha (about 0.4) takes its share of this.
+ */
+const PANE_GLINT = 3;
+/**
+ * A train's own copy of a pane. What it mirrors lies in a clear coat, as on the cars' panes: there the moon, the sun and the lamps are
+ * images of a size and a strength (`coatGlint.ts`). As a plain material's highlight the moon stood on the windscreen as a white ball.
+ */
+function pane(src: THREE.Material): THREE.Material {
+  if (!(src as THREE.MeshStandardMaterial).isMeshStandardMaterial) return src.clone();
+  const mat = new MeshPhysicalNodeMaterial();
+  THREE.MeshStandardMaterial.prototype.copy.call(mat, src as THREE.MeshStandardMaterial);
+  Object.assign(mat, { specularIntensity: 0, clearcoat: 1, clearcoatRoughness: 0.05 });
+  mat.userData.lampGlint = PANE_GLINT;
+  // (the lights read the limit while the shader is built: it belongs to the shader's key)
+  const key = mat.customProgramCacheKey.bind(mat);
+  mat.customProgramCacheKey = () => `${key()}|glint:${PANE_GLINT}`;
+  return mat as unknown as THREE.Material;
+}
+
 interface Lens {
   position: THREE.Vector3;
   normal: THREE.Vector3;
@@ -436,6 +460,9 @@ export function fitLamps(car: THREE.Object3D, pair: LampPair, end: number, reach
     cache?.set(key, sides);
   }
   const geo = pair.round ? new THREE.CircleGeometry(0.5, 20).scale(pair.w, pair.h, 1) : new THREE.PlaneGeometry(pair.w, pair.h);
+  // (whole diodes across and up: `lampGlass.ts`)
+  const count = geo.getAttribute('uv'), across = Math.max(1, Math.round(pair.w / DIODE_PITCH)), up = Math.max(1, Math.round(pair.h / DIODE_PITCH));
+  for (let i = 0; i < count.count; i++) count.setXY(i, count.getX(i) * across, count.getY(i) * up);
   const out: THREE.Vector3[] = [];
   for (const side of sides) {
     const centre = new THREE.Vector3();
@@ -505,7 +532,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
         const own = m.material as THREE.Material;
         const glazed = lamps && hasSaloonGlass(own.name);
         let copy = copies.get(own);
-        if (!copy) copies.set(own, (copy = glazed ? lightWindows(own) : probing() && ROOF.test(own.name) ? weathered(own) : own.clone()));
+        if (!copy) copies.set(own, (copy = glazed ? lightWindows(own) : PANE.test(own.name) ? pane(own) : probing() && ROOF.test(own.name) ? weathered(own) : own.clone()));
         m.material = copy;
         if (glazed) {
           const toCar = m.matrixWorld.clone();

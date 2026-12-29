@@ -14,6 +14,9 @@ const lines = TRAIN_ORDER.flatMap((id) => TRAIN_INFO[id].liveries
   .filter((livery, i, all) => all.findIndex((l) => l.variant === livery.variant) === i)
   .map((livery) => ({ key: trainModelKey(id, livery), train: TRAIN_INFO[id], lamps: livery.lamps ?? TRAIN_INFO[id].lamps! })));
 
+/** how much wider than the model's red parts a lit lamp may be: the Keikyu's are two bulbs behind one pane, and that half of the pane is lit */
+const WIDER: Record<string, number> = { 'keikyu1000 tail': 3.2 };
+
 async function cars(key: string) {
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   loader.register((parser) => {
@@ -59,8 +62,8 @@ describe('the trains\' glowing lenses', () => {
           const centre = lens.getCenter(new THREE.Vector2()), size = lens.getSize(new THREE.Vector2());
           expect(Math.abs(centre.x - x), `${where}: across, model ${centre.x.toFixed(3)}`).toBeLessThan(0.02);
           expect(Math.abs(centre.y - lamp.y), `${where}: up, model ${centre.y.toFixed(3)}`).toBeLessThan(0.02);
-          expect(lamp.w, `${where}: width, model ${size.x.toFixed(3)}`).toBeLessThan(size.x * 1.6);
-          expect(lamp.h, `${where}: height, model ${size.y.toFixed(3)}`).toBeLessThan(size.y * 1.6);
+          expect(lamp.w, `${where}: width, model ${size.x.toFixed(3)}`).toBeLessThan(size.x * (WIDER[`${key} ${what}`] ?? 1.6));
+          expect(lamp.h, `${where}: height, model ${size.y.toFixed(3)}`).toBeLessThan(size.y * (WIDER[`${key} ${what}`] ?? 1.6));
         }
       }
     }
