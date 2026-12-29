@@ -14,7 +14,8 @@ import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
  * `near`, `far` (m from the eye): it comes up between the first two (a wire just before the lens is a black bar across
  * the picture) and is gone between the last two (where the mesh it is in stops being drawn). `twist`: a thick one is what
  * it is, three cables wound round each other: light and dark by turns along it, a little thicker and thinner, as long as a turn is wider than a few pixels.
- * `steel`: not black against the sky but a zinc-coated rope before a slope (colour, metalness, roughness): lit like any steel, round across.
+ * `steel`: not black against the sky but a zinc-coated rope before a slope (colour, metalness, roughness): lit like any steel, round across. The mesh then
+ * has the attributes `normal` and `tone` (`Cable`).
  */
 export function wireMaterial({ unit = 1, near, far, twist = false, steel }: { unit?: number; near?: readonly [number, number]; far?: readonly [number, number]; twist?: boolean; steel?: readonly [r: number, g: number, b: number, metalness: number, roughness: number] } = {}) {
   const look = { transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } as const;
@@ -51,7 +52,7 @@ export function wireMaterial({ unit = 1, near, far, twist = false, steel }: { un
     const up = varying(vec4(inView(over), extent.div(radius.add(pixel.mul(0.5))))) as unknown as Vec4, front = varying(inView(cross(path.xyz, over) as unknown as Vec3)) as unknown as Vec3;
     const x = clamp(up.w, -0.97, 0.97);
     m.normalNode = up.xyz.mul(x).add(front.mul(float(1).sub(x.mul(x)).sqrt())).normalize() as unknown as typeof m.normalNode;
-    m.colorNode = vec4(steel[0], steel[1], steel[2], 1);
+    m.colorNode = vec4(vec3(steel[0], steel[1], steel[2]).mul(attribute('tone', 'float') as unknown as Float), 1);
     m.userData.lampBeam = 1;
     return m;
   }
@@ -60,21 +61,22 @@ export function wireMaterial({ unit = 1, near, far, twist = false, steel }: { un
   return m;
 }
 
-/** `facing`: for one that takes light and shade (`wireMaterial`'s `steel`), the way the face looks that it lies on: the shadow's filter compares with that */
-export interface Cable { points: THREE.Vector3[]; radius: number; facing?: THREE.Vector3 }
+/** `facing`: for one that takes light and shade (`wireMaterial`'s `steel`), the way the face looks that it lies on: the shadow's filter compares with that;
+ * `tone`: how much of the steel's colour the weather has left it */
+export interface Cable { points: THREE.Vector3[]; radius: number; facing?: THREE.Vector3; tone?: number }
 
 /** One mesh, no per-frame tessellation: ribbons (`wireMaterial`). */
 export function cableMesh(cables: readonly Cable[], material: THREE.Material = wireMaterial()) {
-  const xyz: number[] = [], paths: number[] = [], normals: number[] = [], index: number[] = [];
+  const xyz: number[] = [], paths: number[] = [], normals: number[] = [], tones: number[] = [], index: number[] = [];
   const tangent = new THREE.Vector3();
-  for (const { points, radius, facing } of cables) {
+  for (const { points, radius, facing, tone = 1 } of cables) {
     for (let i = 0; i < points.length; i++) {
       tangent.subVectors(points[Math.min(points.length - 1, i + 1)], points[Math.max(0, i - 1)]).normalize();
       const j = xyz.length / 3;
       for (const r of [-radius, radius]) {
         xyz.push(points[i].x, points[i].y, points[i].z);
         paths.push(tangent.x, tangent.y, tangent.z, r);
-        if (facing) normals.push(facing.x, facing.y, facing.z);
+        if (facing) normals.push(facing.x, facing.y, facing.z), tones.push(tone);
       }
       if (i) index.push(j - 2, j, j + 1, j + 1, j - 1, j - 2);
     }
@@ -82,7 +84,10 @@ export function cableMesh(cables: readonly Cable[], material: THREE.Material = w
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
   g.setAttribute('wire', new THREE.Float32BufferAttribute(paths, 4));
-  if (normals.length === xyz.length) g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  if (normals.length === xyz.length) {
+    g.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+    g.setAttribute('tone', new THREE.Float32BufferAttribute(tones, 1));
+  }
   g.setIndex(index);
   return new THREE.Mesh(g, material);
 }

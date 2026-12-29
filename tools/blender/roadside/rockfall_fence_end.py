@@ -41,7 +41,7 @@ def build(out):
     for side in (-1, 1):
         def at(t, w, u):
             return (side * (0.0875 + u), BRACE + down[0] * t + across[0] * w, POST + down[1] * t + across[1] * w)
-        m.loft(mt['brown'], [[at(t, w, u) for w, u in channel] for t in (-0.10, (BRACE + 0.1) / math.cos(a))], cap0=True, cap1=False)
+        m.loft(mt['brace'], [[at(t, w, u) for w, u in channel] for t in (-0.10, (BRACE + 0.1) / math.cos(a))], cap0=True, cap1=False)
         for t in (-0.045, 0.045):
             m.cyl(mt['bare'], at(t, 0, 0.006), at(t, 0, 0.021), 0.017, seg=6, caps=(False, True))
 

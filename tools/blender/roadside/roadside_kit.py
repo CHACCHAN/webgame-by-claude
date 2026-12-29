@@ -23,6 +23,7 @@ def mats():
         post_white=K.material('post_white', '#e0e0db', roughness=0.48),
         reflector=K.material('reflector', '#ff9a20', roughness=0.25),
         brown=K.material('brown', '#46382f', metallic=0.3, roughness=0.6),
+        brace=K.material('brace', '#46382f', metallic=0.3, roughness=0.65),     # (the same paint; a number apart, or the optimiser makes one of the two)
         pit=K.material('pit', '#050505', roughness=1.0),
         net=K.material('net', '#727775', metallic=0.45, roughness=0.6),
     )

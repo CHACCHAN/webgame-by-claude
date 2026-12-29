@@ -450,7 +450,7 @@ export class Roadside {
    * road. `sink` says which shape takes the triangles of a material (null: left out). `rail`: it is a length of the guardrail or its end,
    * which says in its uv where the bolts are (`SPAN`); `scuff`: how far the paint is off it, at z.
    */
-  bake(part: RoadsidePart, sink: (material: string) => Shape | null, s0: number, side: number, dz: 1 | -1, base: number | ((s: number) => number), lift: number | ((s: number) => number) = 0, rail?: 'length' | 'end', scuff?: (z: number) => number) {
+  bake(part: Iterable<readonly [string, THREE.BufferGeometry]>, sink: (material: string) => Shape | null, s0: number, side: number, dz: 1 | -1, base: number | ((s: number) => number), lift: number | ((s: number) => number) = 0, rail?: 'length' | 'end', scuff?: (z: number) => number) {
     const code = (dz > 0 ? SPAN.on : SPAN.back) + (rail === 'end' ? SPAN.end : 0), rough = METAL.galvanised[4];
     const tr = this.track;
     const p = this.p, q = this.q, n = new THREE.Vector3();
@@ -1137,15 +1137,17 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       const base = (x: number) => topOut(x) + 0.13, lift = (x: number) => hAt(x) + 0.16;
       // one fence is painted, the next as it left the zinc bath
       const paint = (slope.dice * 7) % 1 < 0.5 ? 'brown' : 'zinc';
-      const painted = (part: RoadsidePart | null) => part && new Map([...part].map(([name, geo]) => [name === 'brown' ? paint : name, geo] as const));
+      const painted = (part: RoadsidePart | null) => part && [...part].map(([name, geo]) => [name === 'brown' || name === 'brace' ? paint : name, geo] as const);
       const bay = painted(parts.rockfall_fence), end = painted(parts.rockfall_fence_end);
+      // (where one length of rope ends and the next begins, the post is braced on one side only)
+      const plain = end?.filter((_, i) => [...parts.rockfall_fence_end!.keys()][i] !== 'brace');
       // the ropes are stretched over fifty metres at most, from one end post to the next
       const parted = Math.ceil(bays / FENCE.most), ends = new Set(Array.from({ length: parted + 1 }, (_, k) => Math.round((k * bays) / parted)));
       for (let k = 0; k <= bays; k++) {
         const s = s0 + k * FENCE.bay, last = ends.has(k), part = last ? end : bay;
         if (part) for (const way of last ? [-1, 1] as const : [1] as const) {
           if (last && k === (way < 0 ? bays : 0)) continue;
-          rs.bake(part, steelSink(s), s - way * half, side, way, base, lift);
+          rs.bake(way < 0 && k > 0 && plain ? plain : part, steelSink(s), s - way * half, side, way, base, lift);
         }
         const o = base(s), h = lift(s), w = last ? 0.0875 : 0.05, d = last ? 0.0875 : 0.1;
         rs.box((part ? rs.steel(s).far : rs.steel(s).near).use(paint), s - w, s + w, side, o - d, o + d, h, h + 2, 'fse');
@@ -1229,7 +1231,7 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       rs.net.idx.push(a0, a0 + 1, c0, a0 + 1, c0 + 1, c0);
     }
     // its ropes: upright ones every fourth metre, level ones every other row
-    const rope = (points: THREE.Vector3[]) => rs.ropes.push({ points: points.map((p) => p.clone().addScaledVector(face, 0.02)), radius: FENCE.thick / 2, facing: face });
+    const rope = (points: THREE.Vector3[]) => rs.ropes.push({ points: points.map((p) => p.clone().addScaledVector(face, 0.02)), radius: FENCE.thick / 2, facing: face, tone: 0.5 });
     for (let r = 0; r < stations.length; r += 2) rope(net.slice(r * wide, (r + 1) * wide));
     for (let k = 0; k < high; k += 2) rope(stations.map((_, r) => net[r * wide + k]));
   };

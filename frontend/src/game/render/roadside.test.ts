@@ -69,7 +69,7 @@ describe('mountain roadside', () => {
       const part = roadsidePart(id)!;
       expect(part?.size, id).toBeGreaterThan(0);
       for (const [name, g] of part) {
-        expect(name in METAL || name === 'reflector' || name === 'net', name).toBe(true);
+        expect(name in METAL || ['reflector', 'net', 'brace'].includes(name), name).toBe(true);
         const { position, uv, normal } = g.attributes;
         const at = (i: number) => new THREE.Vector3().fromBufferAttribute(position, i);
         const st = (i: number) => new THREE.Vector2(uv.getX(i), uv.getY(i));
