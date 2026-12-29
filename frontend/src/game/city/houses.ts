@@ -28,6 +28,8 @@ import { addCornerStore, isCornerStore } from './oiwake';
 import { addCentre } from './gyoen';
 import { gyoenCentre } from './gyoenLot';
 import { addGyoenCrossing, gyoenCrossing } from './gyoenCrossing';
+import { addNichome } from './nichome';
+import { nichome } from './nichomeLot';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { Plane, frontSigns, hasFront, streetFront, type FrontOut } from './shops';
@@ -423,7 +425,8 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
   const lot = yasukuniLot(out.corner, b), department = isDepartment(out.corner, b), cornerStore = isCornerStore(out.corner, b);
   const southwest = marueLot(out.corner, b), southeast = southeastFaces(out.corner, b);
-  const tailored = southwest?.faces ?? southeast;
+  const cafe = nichome(out.corner, b);
+  const tailored = cafe ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast;
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -461,6 +464,19 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);
+  if (cafe) {
+    // Keep the survey's contacts and the next shop's name and street
+    // furniture in their original order. Model the complete envelopes.
+    addNichome(out, cafe, P, zero, near !== null);
+    if (near) {
+      for (const f of planes) out.stops.push(f.ax, f.az, f.bx, f.bz, foot, top);
+      // The walk signal stands just 36 cm from the chamfer. Leave the
+      // paving clear from there to the double door, as before.
+      if (cafe === 'chamfer') out.spots?.keep(planes[1], 0, planes[1].L, 1.25);
+      out.spots?.houses.push({ b, l, planes, shops, plan: null });
+    }
+    return;
+  }
   // (what a side wall shows over the neighbour's roof, seen along the avenue)
   if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
     if (lot?.faces.includes(i) || (department && departmentSide(i)) || (cornerStore && i < 3) || tailored?.includes(i)) continue;
