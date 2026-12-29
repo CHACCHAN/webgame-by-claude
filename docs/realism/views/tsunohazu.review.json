@@ -1,0 +1,94 @@
+{
+  "title": "新宿　柳通りから角筈ガード西側へ",
+  "before": "c89082c7",
+  "views": "tsunohazu.json",
+  "names": {
+    "rail": [
+      "柳通りの壁と吊り灯",
+      "yanagi"
+    ],
+    "diner": [
+      "大ガード側から駅へ",
+      "yanagi"
+    ],
+    "up": [
+      "横丁側へ戻る"
+    ],
+    "station": [
+      "壁の南端"
+    ],
+    "last": [
+      "駅から柳通りへ"
+    ],
+    "passage": [
+      "高架側から横丁の西を望む",
+      "passage"
+    ],
+    "east": [
+      "柳通りの案内に近づく",
+      "passage"
+    ],
+    "notice": [
+      "小路の入口",
+      "passage"
+    ],
+    "festoons": [
+      "路肩の配電盤と吊り灯",
+      "yanagi"
+    ],
+    "service": [
+      "仲通りの渡り廊下"
+    ],
+    "pivot": [
+      "配電盤の正面"
+    ],
+    "cubicle": [
+      "線路沿いから見下ろす"
+    ],
+    "kitchen": [
+      "角の店と上階の設備",
+      "passage"
+    ],
+    "utility": [
+      "最初の建物の脇"
+    ],
+    "shed": [
+      "線路ぎわの排水口"
+    ],
+    "curb": [
+      "通気棟の手前"
+    ],
+    "spur": [
+      "駅への折れ道",
+      "west25"
+    ],
+    "tracks": [
+      "線路沿いの道",
+      "guard-2025"
+    ],
+    "fence": [
+      "角筈ガード西側",
+      "guard-2025"
+    ],
+    "back": [
+      "西口側から北へ"
+    ],
+    "step": [
+      "金網の足元",
+      "guard-2025"
+    ],
+    "above": [
+      "線路と駅の間を上から"
+    ]
+  },
+  "sheets": {
+    "tsunohazu": [
+      "dawn-festoons",
+      "night-notice",
+      "dawn-utility",
+      "dawn-shed",
+      "night-curb",
+      "dawn-fence"
+    ]
+  }
+}

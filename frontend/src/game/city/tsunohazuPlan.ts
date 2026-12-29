@@ -71,12 +71,14 @@ export function pavedBank(north: boolean,kindAt: (x:number,z:number)=>number) {
 // of the railway: a 1.39 m fin across a drain. Limit the street side to
 // the profile of the service doors and kerb. X, Z and elevations in cm.
 export function levelApron(m: Mesh2) {
-  const profile = [[1520,3599],[1967,3604],[2450,3618],[2850,3627],
+  // Run out the correction under the closed 9 m shed before the first
+  // gap. A step right at its end would leave a wedge by the downpipe.
+  const profile = [[812,3745],[1190,3672],[1520,3599],[1967,3604],[2450,3618],[2850,3627],
     [3750,3646],[4300,3649],[5179,3636]];
   const cut = new Map<number,number>();
   for (let i=0; i<m.x.length; i++) {
     const x=m.x[i], z=m.z[i];
-    if (z<1520 || z>5179 || x<9470+0.184*(z-1520) || x>10600) continue;
+    if (z<812 || z>5179 || x<9470+0.184*Math.max(0,z-1520) || x>10600) continue;
     const j=profile.findIndex(([v],j)=>j>0 && z<=v);
     const [a,h]=profile[j-1], [b,k]=profile[j];
     cut.set(i,Math.round(h+(k-h)*(z-a)/(b-a))-m.y[i]);

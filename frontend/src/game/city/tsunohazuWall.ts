@@ -83,15 +83,15 @@ export function bankFittings(s: Solids,f: Plane,ground: Height,j: number,north: 
   for (let i=0;i<n;i++) {
     const u=(i+0.14)*f.L/n, seed=Math.round(f.az*10);
     const w=0.072+hash(i,seed,4)*0.26, streak=0.43+hash(i,seed,5)*1.22;
-    stain(s,f,u,37.585,w,streak,CEMENT,DAMP,0.012);
-    stain(s,f,u+0.24,37.585,0.073,streak*0.72,CEMENT,DAMP,0.018);
+    stain(s,f,u,37.585,w,streak,CEMENT,DAMP,0.021);
+    stain(s,f,u+0.24,37.585,0.073,streak*0.72,CEMENT,DAMP,0.028);
     const a=(i+0.45)*f.L/n;
     for (let h=37.181; h>y(a)+0.42; h-=0.98) {
       f.box(s,a-0.02,a+0.02,h-0.019,h+0.019,0.002,0.008,SHADOW,8);
     }
   }
   if (north && j===2) {
-    ladder(s,f,1.52,y(1.76)+0.178,10);
+    ladder(s,f,1.72,y(1.95)+0.178,6);
     cubicle(s,f,2.36,3.747,y(3),1.798);
     cubicle(s,f,8.516,9.412,y(8.92),1.653);
     // Down pipes, then the conduits that turn into the larger cabinet.
@@ -138,8 +138,8 @@ export function platformEdge(out: HouseOut) {
       const a=f.L*i/n, d=f.L*(i+1)/n;
       const centre=(a+d)*0.5;
       const ageing=hash(i,j,95);
-      stain(s,f,centre-0.162,37.621,0.178+ageing*0.24,0.56+ageing*0.57,RETAIN,SOOT,0.026);
-      stain(s,f,centre+0.202,37.621,0.114,0.376+ageing*0.58,RETAIN,SOOT,0.034);
+      if (j<=3) stain(s,f,centre-0.162,37.621,0.178+ageing*0.24,0.56+ageing*0.57,RETAIN,SOOT,0.026);
+      if (j<=3) stain(s,f,centre+0.202,37.621,0.114,0.376+ageing*0.58,RETAIN,SOOT,0.034);
       f.box(s,a+0.012,a+0.031,b(a)-0.241,37.64,0.019,0.027,SOOT,8);
       f.box(s,a+0.023,a+0.068,37.612,39.015,-0.114,0.025,SEA,63);
       f.box(s,a+0.017,d+0.005,38.964,39.012,-0.116,-0.052,SEA,63);
