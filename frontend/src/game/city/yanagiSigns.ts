@@ -86,7 +86,12 @@ function gate(out: HouseOut, f: Plane, y: number, guide: boolean, station = fals
   for (const v of [top-0.05,bottom+0.054]) {
     f.box(s,-0.16,w+0.16,v-0.038,v+0.038,-0.26,-0.161,ANGLE,63);
     for (const u of [0,w]) {
-      bar(s,f.p(u,v,-0.21),f.p(u?u+0.22:-0.22,v,-0.78),0.041,0.041,4,ANGLE);
+      // The southern end of the west case has no party wall below
+      // the lean-to. Both braces terminate on its steel edge at 37.87 m.
+      const end = !guide ? f.p(u ? w+0.46 : -0.46,v,-0.78)
+        : !station && u !== 0 ? f.p(w+0.06,37.87-f.zero,-0.78)
+        : f.p(u ? w+0.22 : -0.22,v,-0.78);
+      bar(s,f.p(u,v,-0.21),end,0.041,0.041,4,ANGLE);
     }
   }
   for (const u of [-0.076,w+0.076]) {
@@ -106,12 +111,17 @@ function gate(out: HouseOut, f: Plane, y: number, guide: boolean, station = fals
   }
 }
 
+// The two long fascias beside the cross alley sit up to 30 cm
+// proud of the wall. Keep the western case out in front of their ends,
+// and fit the other one between them at the narrower eastern end.
+export function alleySigns() {
+  return [
+    { face:streetFace(60.63,123.88,60.36,126.12,34.65), y:3.23, guide:true },
+    { face:streetFace(81.60,123.41,81.24,120.82,34.42), y:3.36, guide:false },
+  ];
+}
+
 export function entrances(out: HouseOut, north: boolean) {
-  if (north) {
-    // The covered walk is immediately behind the viewer. A sign the
-    // full width between the façades would be hidden by its soffit.
-    // Hang it between the chamfer and the first lean-to instead.
-    gate(out,streetFace(61.54,123.87,61.27,126.11,34.65),3.23,true);
-    gate(out,streetFace(81.34,123.59,80.89,120.34,34.42),3.36,false);
-  } else gate(out,streetFace(78.69,42.0,81.61,42.31,36.1),3.73,true,true);
+  if (!north) gate(out,streetFace(78.69,42.0,81.61,42.31,36.1),3.73,true,true);
+  else for (const {face,y,guide} of alleySigns()) gate(out,face,y,guide);
 }

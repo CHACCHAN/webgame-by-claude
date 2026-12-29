@@ -10,6 +10,7 @@ import { BODY, BUILT, CELL, Ground, SIDE, Streets } from '../city/people/ground'
 import { withStations } from '../city/stations';
 import { addYanagi } from '../city/yanagi';
 import { openYanagi, yanagiAt } from '../city/yanagiPlan';
+import { alleySigns } from '../city/yanagiSigns';
 
 const bytes = (name:string) => gunzipSync(readFileSync('public/city/shinjuku/'+name+'.bin'));
 const tiles = [4,8] as const;
@@ -106,6 +107,34 @@ describe('the way across 思い出横丁 and the railway side of 柳通り', () 
           }
           expect(hits,'tile '+k+', leg '+i).toBe(0);
         }
+      }
+    }
+  });
+
+  it('keeps both directions and the place names clear of the neighbouring shop signs', () => {
+    // Test each fascia and a strip in front of it against the actual
+    // neighbours. Looking only for coplanar faces missed the metal end
+    // of a shop sign protruding through 青梅街道 at the west entrance.
+    const streets=buildNear(before,4,()=>0.3)!;
+    const triangle=new Triangle();
+    for (const {face:f,y,guide} of alleySigns()) {
+      const lower = guide ? y-0.124-0.325*f.L : y;
+      const upper = y+(guide ? 0.32 : 0.261)*f.L;
+      const panel=new Box3(new Vector3(0,lower,-0.16),new Vector3(f.L,upper,0.44));
+      for (const mesh of ['walls','solids','little','tall'] as const) {
+        const {attributes:{position:{array:p}},index}=streets[mesh];
+        const point = (t:Vector3,id:number) => {
+          const x=p[3*id]-f.bx, z=p[3*id+2]-f.bz;
+          t.set(x*f.rx+z*f.rz,p[3*id+1]-f.zero,x*f.nx+z*f.nz);
+        };
+        let hits=0;
+        for (let j=0; j<index.length; j+=3) {
+          point(triangle.a,index[j]);
+          point(triangle.b,index[j+1]);
+          point(triangle.c,index[j+2]);
+          if (panel.intersectsTriangle(triangle)) hits++;
+        }
+        expect(hits,(guide?'west ':'east ')+mesh).toBe(0);
       }
     }
   });
