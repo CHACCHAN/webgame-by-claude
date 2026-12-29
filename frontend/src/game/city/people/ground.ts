@@ -153,6 +153,7 @@ export class Ground {
   /** the corner of each house's tile (x, z) */
   private readonly corner: number[] = [];
   readonly edges: Edge[] = [];
+  readonly passages: Pick<Edge, 'x' | 'z'>[] = [];
   readonly zebras: Zebra[] = [];
   readonly lights: Light[] = [];
   readonly stairs: Stairs[] = [];
@@ -317,8 +318,12 @@ export class Ground {
   }
   /** What stands on a tile. */
   private stand(t: Tile, X: number, Z: number, signs: number[], stops: number[], bars: number[]) {
-    omeBodies(this.x0 + X, this.z0 + Z, t, (ax, az, bx, bz, r, rail) => {
+    const passage = omeBodies(this.x0 + X, this.z0 + Z, t, (ax, az, bx, bz, r, rail) => {
       this.put(rail ? BODY.rail : BODY.step, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);
+    });
+    if (passage) this.passages.push({
+      x: Float64Array.from(passage, ([x]) => x - this.x0),
+      z: Float64Array.from(passage, ([, z]) => z - this.z0),
     });
     for (const r of t.runs) {
       if (r.level !== LEVEL.ground || r.t === RUN.wires) continue;
@@ -441,7 +446,7 @@ export class Ground {
   }
   /** Lets go of what is only needed to find the ways and the doors (with it the sheets it came from). */
   forget() {
-    for (const a of [this.houses, this.house, this.wall, this.corner, this.edges, this.zebras, this.lights, this.stairs]) a.length = 0;
+    for (const a of [this.houses, this.house, this.wall, this.corner, this.edges, this.passages, this.zebras, this.lights, this.stairs]) a.length = 0;
   }
   /** the middle of a house (m from the window's corner) */
   middle(house: number): [number, number] {

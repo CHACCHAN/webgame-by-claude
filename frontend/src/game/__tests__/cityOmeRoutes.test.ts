@@ -6,8 +6,8 @@ import { decodeRoads, decodeSheet, KIND, PER, type Sheet } from '../city/format'
 import { tileOf, triangulate } from '../city/ground';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
-import { Ground, Streets } from '../city/people/ground';
-import { LINK, Ways } from '../city/people/ways';
+import { CELL, Ground, SIDE, Streets } from '../city/people/ground';
+import { LINK, SORT, Ways } from '../city/people/ways';
 import { withStations } from '../city/stations';
 
 const pack = 'public/city/shinjuku/';
@@ -22,14 +22,15 @@ const sheet = (i: number, j: number) => {
 describe.runIf(existsSync(pack + 'index.json'))('the approaches to the walks under 新宿大ガード', () => {
   let streets: Streets;
   const survey = (i: number) => new Ways(new Ground(i, 1, sheet, streets), streets);
-  let east: Ways;
+  let east: Ways, west: Ways;
   beforeAll(() => {
     streets = new Streets(decodeRoads(bytes('roads')));
     east = survey(-2);
+    west = survey(-3);
   }, 15000);
 
   it('leaves room for the crossing over the west side street in both walking surveys', () => {
-    for (const w of [east, survey(-3)]) {
+    for (const w of [east, west]) {
       const { x0, z0 } = w.ground;
       const routes = w.links.filter(l => l.kind === LINK.mouth &&
         Math.hypot(x0 + l.ax + 958.8, z0 + l.az - 685.62) < 1 &&
@@ -44,6 +45,62 @@ describe.runIf(existsSync(pack + 'index.json'))('the approaches to the walks und
       }
       expect(clear).toBeGreaterThan(0.55);
     }
+  }, 15000);
+
+  it('joins the gallery between its two walls to the town at both ends, clear of traffic', () => {
+    for (const w of [east, west]) {
+      const { ground: g } = w;
+      expect(g.passages).toHaveLength(1);
+      // Locate the open strip by its midpoint in the actual tiled passage.
+      const q = w.x.findIndex((x, k) => !w.gap(k) && Math.abs(x + g.x0 + 923) < 0.6 && Math.abs(w.z[k] + g.z0 - 680.72) < 0.25);
+      expect(q).toBeGreaterThanOrEqual(0);
+      const r = w.ring[q], a = w.at[r], b = w.at[r + 1] - 1;
+      expect(w.round[r]).toBe(0);
+      expect(b - a).toBeGreaterThan(44);
+      const links = w.links.filter(l => w.ring[l.g] === r || w.ring[l.h] === r);
+      expect(links.map(l => [l.kind, l.g, l.out])).toEqual([[LINK.end, a, -1], [LINK.end, b, 1]]);
+      let unsafe = 0, least = Infinity;
+      const check = (x: number, z: number) => {
+        least = Math.min(least, g.clear(x, z));
+        const k = g.kindAt(x, z);
+        if (g.inUse(x, z) || !(k === KIND.tiled || k === KIND.pavement || k === KIND.tarred || k === KIND.road)) unsafe++;
+      };
+      for (const l of links) {
+        expect(w.ring[l.h]).toBeLessThan(w.twins);
+        expect(w.gap(l.h)).toBe(false);
+        for (let j = 0; j <= 32; j++) check(l.ax + (l.bx - l.ax) * j / 32, l.az + (l.bz - l.az) * j / 32);
+      }
+      for (let k = a; k < b; k++) {
+        expect(w.gap(k)).toBe(false);
+        expect(w.sort[k]).toBe(SORT.pavement);
+        expect(w.twin[k]).toBe(-1);
+        for (const d of [-1, -0.5, 0, 0.5, 1]) {
+          const p = (m: number) => [w.x[m] + w.nx[m] * d * w.b[m], w.z[m] + w.nz[m] * d * w.b[m]];
+          const [x, z] = p(k), [u, v] = p(k + 1);
+          for (let j = 0; j <= 8; j++) check(x + (u - x) * j / 8, z + (v - z) * j / 8);
+        }
+      }
+      expect(unsafe).toBe(0);
+      expect(least).toBeGreaterThan(0.35);
+    }
+  });
+
+  it('retains the kerb survey and drops both connections if the passage is obstructed', () => {
+    const g = new Ground(-2, 1, sheet, streets);
+    const p = g.passages.pop()!;
+    const kerbs = new Ways(g, streets);
+    expect(east.twins).toBe(kerbs.twins);
+    expect(east.links.slice(0, -2)).toEqual(kerbs.links);
+    expect(east.n).toBeGreaterThan(kerbs.n);
+    // An obstruction at the east mouth. No changes to the original
+    // survey, just the cells at the end of the new set of waypoints.
+    g.passages.push(p);
+    const x = p.x[p.x.length - 1], z = p.z[p.z.length - 1];
+    for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++)
+      g.kinds[(Math.floor(z / CELL) + j) * (SIDE / CELL) + Math.floor(x / CELL) + i] = KIND.void;
+    const closed = new Ways(g, streets);
+    for (let k = kerbs.n; k < closed.n; k++) expect(closed.gap(k)).toBe(true);
+    expect(closed.links.some(l => l.g >= kerbs.n || l.h >= kerbs.n)).toBe(false);
   }, 15000);
 
   it('takes the SE bend past the pointed strip on the same paving as the rendered ground', () => {

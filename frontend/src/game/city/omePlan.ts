@@ -84,4 +84,17 @@ export function omeBodies(x: number, z: number, tile: Tile, put: (ax: number, az
     for (let i = 0; i < n; i++)
       put(ax + i * dx, az + i * dz, ax + (i + 1) * dx, az + (i + 1) * dz, a + (b - a) * (i + 1) / n);
   }
+  // There is no kerb to follow between the walls. Lead through their
+  // midpoints, turning out round the east jamb onto the outside walk.
+  // Start on the west pavement before the undriven lane, where those
+  // headed east can choose either walk. Pass north of the pole at
+  // (−952.07, 684.34), leaving the trafficked corner well clear.
+  if (paths[0].gallery) {
+    const middle = (a: Point, b: Point): Point => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    return [
+      [-960.60, 685.10], [-951.60, 682.10], [-950.10, 683.40],
+      [-946.55, 682.15], middle(innerWest, outerWest), middle(innerEast, outerEast),
+      [-901.42, 679.73], [-900.95, 680.75], [-900.95, 682.70],
+    ] satisfies Point[];
+  }
 }

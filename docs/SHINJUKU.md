@@ -408,6 +408,10 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   has to be told there too, or people walk through it. Over rails on which trains run people go only at the level
   crossings that `cityline` shuts (`Region.barred` in `trips.ts`): whoever would step onto one after its bell has begun waits
   outside the arms until they are up, whoever is on it by then walks on and is over long before the train.
+  The tiled walk behind the north wall of 新宿大ガード has no kerb. Its survey follows the gap between the walls
+  (`omePlan.ts`) and starts before the little street on the west. `Ways.passage` adds the strip after the kerbs
+  and joins both ends to them, only if the width is clear throughout. The street at its west end has no through
+  traffic. The regular kerb walk in front of the exhibits stays open as well.
   A wide crossing with an island has a light for each half: that of the lamp at the far end of the half. No crossing lets
   people over while vehicles that go straight on have green there (`crosswalks.test.ts`, over the whole ward): the 32 of
   1437 at which the survey's signals would do that (big junctions whose halves are not told apart, pairs of junctions with
@@ -464,6 +468,10 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   `bun tools/city/people-route.ts guard,arcade,ichiban,east,ring night 1798099792 20 37`.
   `hit` counts plans crossing each section. `both` counts plans that pass through all three in one direction or the other.
   These are the worker's plans before anyone on the page steps aside for a car.
+  For trips through the gallery itself, run `bun tools/city/people-gallery.ts night 1798099792 3600 --ticks`.
+  Each party counts once when its leader walks through three sections and reaches the centre within this hour.
+  The tool measures all party members at half-second intervals before giving way. With `--ticks` it also checks
+  for each leader inside the passage in the worker's output at the time they pass the middle.
 
   Tests: `figures.test.ts`, `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people
   may go, in no wall, through no pole, the same answer from any second), `crosswalks.test.ts` (the lights, over the whole
