@@ -1,10 +1,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { buildNear } from '../city/build';
 import { fitEastRoads } from '../city/eastRoads';
-import { decodeRoads, decodeSheet, encodeRoads, readRoadSurvey } from '../city/format';
+import { decodeRoads, decodeSheet, encodeRoads, encodeSheet, PART, readRoadSurvey } from '../city/format';
 import { fitHatsudai } from '../city/hatsudai';
 import { withStations } from '../city/stations';
+import { closeYamateRamp } from '../city/yamateRamp';
 import { CLOSED, NIGHT } from '../city/traffic/fleet';
 import { weave } from '../city/traffic/paths';
 import { Marks, Tracks } from '../city/traffic/tracks';
@@ -39,6 +41,56 @@ describe.runIf(existsSync(pack + '/index.json'))('surface streets beside the ram
     const original = encodeRoads(roads);
     fitHatsudai(roads);
     expect(Buffer.from(original).equals(encodeRoads(roads))).toBe(true);
+  });
+
+  it('fits the foot of deck 7 once, and only on its surveyed pair of tiles', () => {
+    const bytes = read('-4_4'), s = decodeSheet(bytes);
+    for (const k of [4, 8]) {
+      const next = decodeSheet(bytes);
+      next.tiles[k]!.floors.find(f => f.id === 7)!.borders[0].pts[0]++;
+      const before = Buffer.from(encodeSheet(next));
+      closeYamateRamp(next);
+      expect(before.equals(encodeSheet(next))).toBe(true);
+    }
+    const earlier = Buffer.from(encodeSheet(s));
+    closeYamateRamp(s);
+    const once = Buffer.from(encodeSheet(s));
+    closeYamateRamp(s);
+    expect(once.equals(encodeSheet(s))).toBe(true);
+    for (const k of [4, 8]) {
+      const piece = s.tiles[k]!.parts.pop()!;
+      expect(piece.t).toBe(PART.bank);
+      expect(piece.p[0]).toBe(7);
+      expect(piece.pts[1]).toBe(12511 - (k === 8 ? 12800 : 0));
+    }
+    expect(earlier.equals(encodeSheet(s))).toBe(true);
+  });
+
+  it('supports the west edge down to street level and leaves the turn to the north open', () => {
+    const sheet = withStations(decodeSheet(read('-4_4')));
+    const walls: number[][] = [];
+    for (const k of [4, 8]) {
+      const { stops } = buildNear(sheet, k, () => .3)!;
+      for (let i = 0; i < stops.length; i += 6) {
+        const [x, z, u, v, lo, hi] = stops.subarray(i, i + 6);
+        if (lo < 38.25 && hi > 40.4) walls.push([x, z + 32 * k, u, v + 32 * k]);
+      }
+    }
+    // A 6.8 m transverse abutment facing north, then two sides.
+    const end = walls.filter(([x, z, u, v]) => Math.abs((x + u) / 2 - 101.61) < .1 && Math.abs((z + v) / 2 - 253.11) < .1);
+    expect(end).toHaveLength(1);
+    const [x, z, u, v] = end[0];
+    expect(Math.hypot(u - x, v - z)).toBeCloseTo(6.8, 3);
+    const at = (z: number, left: number, right: number) => walls.some(([a, b, c, d]) => {
+      if (b === d || (b - z) * (d - z) > 0) return false;
+      const x = a + (c - a) * (z - b) / (d - b);
+      return x >= left && x <= right;
+    });
+    for (let i = 0; i <= 276; i++) {
+      const z = 253.5 + i / 10;
+      expect(at(z, 92.4, 98.6)).toBe(true);
+    }
+    expect(at(218, 102, 107)).toBe(false);
   });
 
   it('keeps the two eastbound lanes together and turns past the nose of the wall', () => {
