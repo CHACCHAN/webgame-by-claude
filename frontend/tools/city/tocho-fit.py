@@ -105,9 +105,42 @@ def heights(camera, size, east, u, readings):
     return np.array([invert(v) for v in readings])
 
 
+def plaza_entry(west):
+    # TP02. The photographed column bases lie around the original plaza
+    # arc (measured independently from 32 plan vertices, sigma = .434 m).
+    feet = [(167, 1325), (360, 1312), (536, 1298), (699, 1290), (842, 1283),
+            (1650, 1284), (1800, 1289), (1960, 1300), (2145, 1312), (2335, 1325)]
+
+    def point(uv, z):
+        return least_squares(lambda p: project([*p, z], west, SIZE[1]) - uv, [58, 0]).x
+
+    # A side-to-side term absorbs the residual camera roll. This is
+    # a photographic datum only and does not alter the game terrain.
+    def rim(uv, p):
+        z, tilt = p
+        return least_squares(lambda q: project([*q, z + q[1] * tilt], west, SIZE[1]) - uv, [58, 0]).x
+
+    def radii(p):
+        return np.array([np.linalg.norm(rim(uv, p)) for uv in feet])
+
+    params = least_squares(lambda p: radii(p) - 58.507, [35.2, 0]).x
+    z = params[0]
+    rms = np.sqrt(np.mean((radii(params) - 58.507) ** 2))
+    print('Plaza reference plane', params, 'column base RMS in plan (m)', rms)
+    assert rms < .8
+    for label, picks in [('jambs', [(863, 1282), (1622, 1282)]),
+                          ('columns', [(1023, 1279), (1472, 1279)]),
+                          ('doors', [(1082, 1248), (1417, 1248)])]:
+        print(label, np.array([rim(uv, params) for uv in picks]))
+    # Allow for uncertainty of a plinth under the doors or a sloping apron.
+    for h in (z - .25, z, z + .25):
+        print('Centreline east at door feet, reference plane %+.2f m' % (h-z), point((1244, 1248), h)[0])
+
+
 if __name__ == '__main__':
     np.set_printoptions(suppress=True, precision=3)
     e, w, k = cameras()
+    plaza_entry(w)
     print('East oculus and parapet', heights(e, SIZE[0], 91.37, 1014, [447, 478, 553]))
     print('West oculus and soffit', heights(w, SIZE[1], 52.63, 1241, [538, 561, 585, 620]))
     print('West glazing', heights(w, SIZE[1], 58.5, 1244,

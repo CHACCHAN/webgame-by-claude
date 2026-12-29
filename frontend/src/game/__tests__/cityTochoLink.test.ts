@@ -1,13 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { buildNear } from '../city/build';
-import { decodeRoads, decodeSheet, type Building, type Sheet } from '../city/format';
+import { buildNear, RASTER } from '../city/build';
+import { decodeRoads, decodeSheet, KIND, TILE, PROP, type Building, type Sheet } from '../city/format';
 import { Ground, Streets, BUILT } from '../city/people/ground';
 import { withStations } from '../city/stations';
-import { addTochoDeck, isTochoDeck } from '../city/tochoDeck';
+import { addTochoDeck } from '../city/tochoDeck';
 import { Solids } from '../city/mesh';
-import { raiseTochoLink } from '../city/tochoLink';
+import { isTochoDeck, raiseTochoLink } from '../city/tochoLink';
 
 const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
 const link = (s: Sheet) => s.tiles[7]!.buildings[8];
@@ -23,6 +23,25 @@ describe('the covered walkway between the two government buildings', () => {
     link(before).build = 3;
     expect(s.tiles.map(t => t?.buildings)).toEqual(before.tiles.map(t => t?.buildings));
     expect(link(full())).toEqual(link(s));
+  });
+
+  it('keeps the light posts and the short hedge on the pavement, and turns only those two arms', () => {
+    const s = file(), t = s.tiles[7]!;
+    const old = t.props.map(p => ({ ...p }));
+    raiseTochoLink(s);
+    const turned = t.props.filter((p, i) => p.a !== old[i].a);
+    expect(turned.map(p => [p.t, p.x, p.z, p.a])).toEqual([[PROP.lamp, 1371, 11005, 160], [PROP.lamp, 1050, 8910, 240]]);
+    expect(t.props.map((p, i) => ({ ...p, a: old[i].a }))).toEqual(old);
+    const surf = buildNear(s, 7, () => .4)!;
+    const cell = (x: number) => Math.floor(x * RASTER / (TILE * 100));
+    const paved = (x: number, z: number) => (surf.kinds[cell(z) * RASTER + cell(x)] & 127) === KIND.pavement;
+    for (const p of turned) expect(paved(p.x, p.z)).toBe(true);
+    // The apparent planter is a two-metre long planting strip behind the kerb.
+    const [x, z, u, v] = t.runs[6].pts;
+    expect([x, z, u, v]).toEqual([761, 9001, 957, 8961]);
+    for (let i = 0; i <= 10; i++) {
+      for (const side of [-1, 1]) expect(paved(x + (u - x) * i / 10 + 7 * side, z + (v - z) * i / 10 + 35 * side)).toBe(true);
+    }
   });
 
   it('does nothing for another sheet, an absent tile or a replacement building', () => {
@@ -46,9 +65,10 @@ describe('the covered walkway between the two government buildings', () => {
       addTochoDeck(v, b.ring.map(x => x / 100));
       const p = v.buffers().attributes.position.array;
       const y = Array.from(p).filter((_, i) => i % 3 === 1);
-      expect(Math.min(...y)).toBeCloseTo(link(s).base / 10 + 5);
+      const soffit = link(s).base / 10 + 5;
+      expect(Math.min(...y)).toBeCloseTo(soffit - .03);
       expect(Math.max(...y)).toBeCloseTo(47.83);
-      expect(y.filter(h => h < 46.3)).toHaveLength(b.ring.length / 2 + 2 * (b.ring.length / 2 - 1));
+      expect(y.filter(h => Math.abs(h - soffit) < .001)).toHaveLength(b.ring.length / 2 + 2 * (b.ring.length / 2 - 1));
       b.ring[1]++;
       expect(isTochoDeck(b)).toBe(false);
     }

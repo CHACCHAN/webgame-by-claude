@@ -18,7 +18,8 @@ import { buried, dress, homely, machineAt, planHome, vending, type Land, type Si
 import { addMasts } from './redlamps';
 import { isCocoon } from './cocoonShape';
 import { addCocoon } from './cocoon';
-import { addTochoDeck, isTochoDeck } from './tochoDeck';
+import { addTochoDeck } from './tochoDeck';
+import { isTochoDeck } from './tochoLink';
 import { addChuoWall, chuoTower } from './chuo';
 import { addPavilionEaves, isChuoPavilion, pavilionPane, pavilionRoof } from './chuoPavilion';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';

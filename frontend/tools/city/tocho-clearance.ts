@@ -96,6 +96,32 @@ function section(block: Buffers, x0: number, z0: number) {
   };
 }
 
+// The west deck is convex in plan. A positive margin means one of its
+// supporting lines separates a whole arm triangle from the stone, even
+// if the triangle crosses the soffit between two vertices.
+function lampClearance(buffers: Buffers[], x: number, z: number) {
+  const r = sheet.tiles[7]!.buildings[9].ring.map(a => a / 100);
+  let gap = Infinity, inside = 0;
+  for (const mesh of buffers) {
+    const v = mesh.attributes.position.array;
+    for (let k = 0; k < mesh.index.length; k += 3) {
+      const a = 3 * mesh.index[k], b = 3 * mesh.index[k + 1], c = 3 * mesh.index[k + 2];
+      if (Math.hypot(v[a] - x, v[a + 2] - z) > 2.3 ||
+          Math.max(v[a+1], v[b+1], v[c+1]) < 46.17 || Math.min(v[a+1], v[b+1], v[c+1]) > 47.83) continue;
+      let best = -Infinity, vertex = -Infinity;
+      for (let i = 0; i < r.length; i += 2) {
+        const j = (i + 2) % r.length, dx = r[j] - r[i], dz = r[j+1] - r[i+1];
+        const outside = (k: number) => (v[k] - r[i]) * dz - (v[k + 2] - r[i + 1]) * dx;
+        vertex = Math.max(vertex, outside(a));
+        best = Math.max(best, Math.min(outside(a), outside(b), outside(c)) / Math.hypot(dx, dz));
+      }
+      if (vertex < 0 && v[a+1] >= 46.2 && v[a+1] <= 47.83) inside++;
+      gap = Math.min(gap, best);
+    }
+  }
+  return { gap, inside };
+}
+
 const boards = { ...boardsOf(index), marks: landmarksOf(dir) };
 const towns = index.towns.map(t => lifeOf(t.name)), life = (n: number) => towns[n] ?? .3;
 const top = decodeTops(read('tops'));
@@ -111,6 +137,19 @@ for (const mode of ['near', 'ultra', 'far'] as const) {
     { tops: top, key: [-0.5, 0.45, 0.6], depths: true, finer: ultra },
     boards, undefined, undefined, ultra, ultra ? { roads } : undefined);
   if (near) physics.add({ x: x0, z: z0, sheet: '-4_2', k: 7, data: near } as unknown as Near);
+  if (near) {
+    const original = structuredClone(sheet);
+    original.tiles[7]!.props[6].a = 136;
+    original.tiles[7]!.props[10].a = 8;
+    const upright = buildNear(original, 7, life, undefined, boards)!;
+    for (const [x, z] of [[13.71, 110.05], [10.5, 89.1]]) {
+      const before = lampClearance([upright.tall, upright.little], x, z);
+      console.log('old arm', x, z, 'minimum plan margin', close(before.gap), 'inside', before.inside);
+      const { gap: dist } = lampClearance([near.tall, near.little], x, z);
+      console.log(mode, 'lamp at', x, z, 'clear by at least', close(dist), 'm');
+      assert.ok(Number.isFinite(dist) && dist > .2);
+    }
+  }
   const mesh = near ?? buildFar(sheet, life);
   const surface = (b: Buffers) => section(b, near ? x0 : X, near ? z0 : Z);
   const cover = surface(mesh.solids), ground = surface(mesh.ground);
