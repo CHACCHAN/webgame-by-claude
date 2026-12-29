@@ -1,4 +1,4 @@
-// bun tools/city/department-check.ts [--marue] [before.json] > after.json
+// bun tools/city/department-check.ts [--marue|--southeast] [before.json] > after.json
 // Use the same copy of this tool on the two builds, in frontend.
 import { deepStrictEqual, ok } from 'node:assert';
 import { createHash } from 'node:crypto';
@@ -13,10 +13,12 @@ import { withStations } from '../../src/game/city/stations';
 import { AT, KINDS, PUT, THING } from '../../src/game/city/things/kinds';
 import { lifeOf } from '../../src/game/city/towns';
 
-// --marue checks the two southwest lots. In this case keep every
-// loose sign identical, including its artwork, on all four tiles.
+// --marue checks the two southwest lots, --southeast checks the other
+// chamfer. Keep all loose signs identical on all four tiles.
 const southwest = process.argv.includes('--marue');
-const previous = process.argv.slice(2).find((item) => item !== '--marue');
+const southeast = process.argv.includes('--southeast');
+const shops = southwest || southeast;
+const previous = process.argv.slice(2).find((item) => !item.startsWith('--'));
 const base = 'public/city/shinjuku';
 const index: CityIndex = JSON.parse(readFileSync(base + '/index.json', 'utf8'));
 const read = (name: string) => gunzipSync(readFileSync(base + '/' + name + '.bin'));
@@ -78,8 +80,8 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
       const a = near[key];
       if (a) fixed[key] = hash(a);
     }
-    const department = !southwest && name === '-1_1' && k === 12;
-    const main = southwest ? name !== '-1_1' : department;
+    const department = !shops && name === '-1_1' && k === 12;
+    const main = southeast ? name === '-1_2' : southwest ? name !== '-1_1' : department;
     const stands: number[][] = [];
     if (near.loose) {
       const a = near.loose.slice(), ring = department ? sheet.tiles[k]!.buildings[1].ring : [];
@@ -115,8 +117,8 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
     }
     if (!main && near.fronts) fixed.fronts = hash(near.fronts);
     const far = main && !finer ? buildFar(sheet, life, true) : null;
-    const access: ReturnType<typeof approaches> | undefined = southwest && main ? [] : undefined;
-    if (southwest) {
+    const access: ReturnType<typeof approaches> | undefined = shops && main ? [] : undefined;
+    if (shops) {
       const x = sheet.i * SHEET + (k % PER) * TILE;
       const z = sheet.j * SHEET + Math.floor(k / PER) * TILE;
       if (near.loose) {
@@ -150,14 +152,17 @@ if (previous) {
   const before: Check[] = JSON.parse(readFileSync(previous, 'utf8'));
   const stable = ({ name, k, finer, fixed }: Check) => ({ name, k, finer, fixed });
   deepStrictEqual(rows.map(stable), before.map(stable));
-  if (southwest) {
-    // Walk the five openings in the measured frontage order, also
+  if (shops) {
+    // Walk the openings in the measured frontage order, also
     // across the tile boundary at x = -512 m. The assigned strip in
     // front of every door must be clear to at least 1.2 m out.
     for (const finer of [false, true]) {
       const doors: ReturnType<typeof approaches> = rows.flatMap((r) => r.finer === finer ? r.access ?? [] : []);
-      for (const [x, z, width] of [[-511.06, 1003.11, 3.45], [-524.07, 995.93, 1.94], [-546.49, 983.56, 1.47],
-        [-496.16, 1042.76, 1.4], [-489.97, 1018.73, 2.19]]) {
+      const entries = southeast ?
+        [[-470.13, 1043.09, 2.2], [-464.95, 1037.01, 1.6], [-447.2, 1036.68, 1.64]] :
+        [[-511.06, 1003.11, 3.45], [-524.07, 995.93, 1.94], [-546.49, 983.56, 1.47],
+          [-496.16, 1042.76, 1.4], [-489.97, 1018.73, 2.19]];
+      for (const [x, z, width] of entries) {
         const hit = doors.filter(([u, v]) => Math.hypot(u - x, v - z) < .05);
         ok(hit.length === 1 && hit[0][3] === width, `missing door at ${x},${z}`);
         const [, , , , kind, gap] = hit[0];
