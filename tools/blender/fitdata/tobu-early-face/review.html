@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ja">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>東武 30000・50000 系 先頭と車間の比較 | 朧峠</title>
+<style>
+  * {box-sizing:border-box}
+  :root {color-scheme:dark; --mint:#80e7d1; --muted:#b6c6d8}
+  body {margin:auto; padding:clamp(12px,3vw,32px); max-width:1390px; color:#f4f8fd; background:#0d1824; font:16px/1.55 system-ui,sans-serif}
+  h1 {font-size:clamp(21px,3vw,32px); line-height:1.4; margin:0}
+  h1 b {color:#78d6ff; margin-right:.6em}
+  a {color:var(--mint); text-underline-offset:4px}
+  a:hover {color:white}
+  :focus-visible {outline:3px solid #89d6ff; outline-offset:2px}
+  header, nav, .row, footer, .links {display:flex; align-items:center; flex-wrap:wrap; gap:10px}
+  header, footer {justify-content:space-between}
+  .links {gap:18px; font-size:14px}
+  nav {margin:18px 0 12px; gap:6px}
+  p {margin:10px 0; font-size:14px; color:var(--muted)}
+  #note {margin-bottom:14px}
+  button, select {min-height:44px; padding:6px 12px; max-width:100%; border:1px solid #435979; border-radius:6px; background:#1a293e; color:inherit; font:inherit; cursor:pointer}
+  button:hover, select:hover {border-color:var(--mint)}
+  nav button {flex:1 1 auto; font-weight:650; min-width:70px}
+  button[aria-pressed=true] {color:#0d1824; background:var(--mint); border-color:transparent}
+  #view {flex:1; min-width:180px}
+  #count {min-width:52px; text-align:center; color:var(--muted); font-size:14px; font-variant-numeric:tabular-nums}
+  #stage {margin:auto; position:relative; overflow:hidden; isolation:isolate; background:#070e15; --cut:50%}
+  #stage img {width:100%; height:100%; object-fit:fill; display:block; transform:translate(var(--x,0px),var(--y,0px)) scale(var(--mag,1)); pointer-events:none; user-select:none}
+  #left, #right, input {position:absolute; inset:0}
+  #left {clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+  #stage::after {position:absolute; top:0; bottom:0; left:var(--cut); content:""; width:2px; pointer-events:none; background:white; box-shadow:0 0 4px #172031}
+  #stage span {position:absolute; background:#0d1824e8; padding:3px 9px; top:8px; border-radius:4px; font-size:13px; pointer-events:none}
+  #aName {left:8px}
+  #bName {right:8px; color:var(--mint)}
+  input {margin:0; appearance:none; width:100%; height:100%; background:none; cursor:ew-resize; touch-action:pan-y}
+  input:focus-visible {outline-offset:-3px}
+  input::-webkit-slider-thumb {appearance:none; width:18px; height:42px; background:white; border:4px solid #1b3548; border-radius:6px}
+  input::-moz-range-thumb {width:14px; height:35px; background:white; border:4px solid #1b3548; border-radius:6px}
+  .magnified {touch-action:none; cursor:grab}
+  .magnified:active {cursor:grabbing}
+  .magnified input {clip-path:inset(0 calc(100% - var(--cut) - 24px) 0 calc(var(--cut) - 24px))}
+  .magnified img {image-rendering:pixelated}
+  footer {font-size:14px; padding-top:12px}
+  #status {color:#ffcab4}
+  @media(max-width:620px) {
+    body {font-size:14px}
+    nav {margin-top:13px}
+    .row {gap:6px}
+    button, select {padding:6px 9px}
+    #view {flex-basis:100%}
+    #zoom {margin-left:auto}
+    #stage span {font-size:12px}
+    footer {justify-content:start}
+  }
+</style>
+<header>
+  <h1><b>東武 30000・50000 系</b>先頭と車間の比較</h1>
+  <div class="links">
+    <a href="game.jpg" target="_blank" rel="noopener">実機の一覧 ↗</a>
+    <a href="lamps.jpg" target="_blank" rel="noopener">灯火の一覧 ↗</a>
+    <a href="private.jpg" target="_blank" rel="noopener">実車と正面 ↗</a>
+    <a href="side.jpg" target="_blank" rel="noopener">実車と側面 ↗</a>
+  </div>
+</header>
+<main>
+  <nav aria-label="比較の種類"></nav>
+  <div class="row">
+    <select aria-label="視点" id="view"></select>
+    <button id="prev" aria-label="前の画像">← 前</button>
+    <span id="count" aria-live="polite"></span>
+    <button id="next" aria-label="次の画像">次 →</button>
+    <select id="zoom" aria-label="拡大">
+      <option value="0">全体表示</option>
+      <option value="1">原寸</option>
+      <option value="2">原寸の2倍</option>
+    </select>
+  </div>
+  <p id="note"></p>
+  <div id="stage" role="group" aria-label="同じ範囲を左右で比較" tabindex="-1">
+    <div id="right"><img id="b" alt=""></div>
+    <div id="left"><img id="a" alt=""></div>
+    <span id="aName"></span><span id="bName"></span>
+    <input id="split" type="range" aria-label="左右の境界" min="0" max="100" step="0.5" value="50">
+  </div>
+  <footer>
+    <a id="first" target="_blank" rel="noopener"></a>
+    <a id="second" target="_blank" rel="noopener"></a>
+    <a id="sheet" target="_blank" rel="noopener" hidden>この編成の新旧と実車 ↗</a>
+    <a id="source" target="_blank" rel="noopener" hidden></a>
+  </footer>
+  <p id="how"></p>
+  <p id="status" role="alert"></p>
+  <p>実車写真と比べるときは、同じ写真を選んだまま「実車」と「造形」を切り替えられます。カメラの位置と奥行きは写真からの推定です。50090 型のラッピング車は、窓と裾の形を比較するために使いました。写真とそれを含む比較シートは手元での確認専用です。</p>
+</main>
+<script>
+  const groups = /*DATA*/;
+  const el = id => document.getElementById(id);
+  const stage = el('stage'), view = el('view'), split = el('split'), zoom = el('zoom');
+  let key, active, frame, drag, dx=0, dy=0;
+  const controls = {};
+  const clamp = (x, size) => Math.min(size, Math.max(-size, x));
+
+  function divide() {
+    const fraction = Number(split.value)/100;
+    stage.style.setProperty('--cut', split.value+'%');
+    split.setAttribute('aria-valuetext', active.left+' '+split.value+'%、'+active.right+' '+(100-Number(split.value))+'%');
+    for (const [id,share] of [['aName', fraction],['bName', 1-fraction]]) {
+      const badge = el(id);
+      badge.style.visibility = badge.offsetWidth+14 <= stage.clientWidth*share ? 'visible' : 'hidden';
+    }
+  }
+
+  function resize() {
+    const {width, height} = stage.getBoundingClientRect();
+    const mag = Math.max(1, Number(zoom.value) * frame.w / width);
+    stage.style.setProperty('--mag', mag);
+    dx = clamp(dx, width*(mag-1)/2);
+    dy = clamp(dy, height*(mag-1)/2);
+    divide();
+    stage.style.setProperty('--x', dx+'px');
+    stage.style.setProperty('--y', dy+'px');
+    stage.classList.toggle('magnified', mag > 1);
+    stage.tabIndex = mag > 1 ? 0 : -1;
+    el('how').textContent = mag > 1
+      ? '境界の近くで比率を変えます。ほかの場所をドラッグするか、画像を選んで矢印キーで移動できます。'
+      : '境界を左右に動かして比較できます。境界を選び Home で右の画像、End で左の画像だけを表示します。';
+  }
+
+  function show(reset=true) {
+    const index = view.selectedIndex;
+    frame = active.frames[index];
+    el('status').textContent = '';
+    el('count').textContent = (index+1)+' / '+active.frames.length;
+    stage.style.aspectRatio = frame.w+'/'+frame.h;
+    stage.style.maxWidth = 'min(100%, '+frame.w+'px, '+Math.max(54, 70*frame.w/frame.h)+'vh)';
+    for (const [id, link, label] of [['a','first',active.left],['b','second',active.right]]) {
+      el(id).alt = frame.title+'　'+label;
+      el(id).src = frame[id];
+      el(link).href = id === 'a' && frame.source ? frame.source.image : frame[id];
+      el(link).textContent = label+'を原寸で開く ↗';
+      el(id+'Name').textContent = label;
+    }
+    const source = el('source');
+    const sheet = el('sheet');
+    source.hidden = sheet.hidden = !frame.source;
+    if (frame.source) {
+      sheet.href = frame.source.sheet;
+      source.href = frame.source.source;
+      source.textContent = '撮影　'+frame.source.author+'　'+frame.source.license+' ↗';
+    }
+    if (reset) dx = dy = 0;
+    resize();
+  }
+
+  function mode(next) {
+    const prev = frame?.name;
+    const name = key === 'photo' && next === 'model' ? 'photo_'+prev
+      : key === 'model' && next === 'photo' ? prev.replace(/^photo_/, '') : prev;
+    key = next;
+    for (const [k, btn] of Object.entries(controls)) btn.setAttribute('aria-pressed', k===key);
+    active = groups[key];
+    el('note').textContent = active.note;
+    view.replaceChildren(...active.frames.map(f=>new Option(f.title, f.name)));
+    view.selectedIndex = Math.max(0, active.frames.findIndex(f=>f.name===name));
+    show(view.value !== name);
+  }
+
+  for (const [k, g] of Object.entries(groups)) {
+    const button = controls[k] = document.createElement('button');
+    button.textContent = g.label;
+    button.onclick = () => mode(k);
+    document.querySelector('nav').appendChild(button);
+  }
+  for (const i of document.images) i.onerror = () => el('status').textContent = '読み込めません　'+i.getAttribute('src');
+  view.onchange = () => show();
+  for (const [id, delta] of [['prev',-1], ['next',1]]) el(id).onclick = () => {
+    view.selectedIndex = (view.selectedIndex + view.length + delta) % view.length;
+    show();
+  };
+  zoom.onchange = () => { dx = dy = 0; resize() };
+  split.oninput = divide;
+  stage.onpointerdown = e => {
+    if (e.target === split || stage.tabIndex < 0 || !e.isPrimary) return;
+    stage.setPointerCapture(e.pointerId);
+    drag = {id:e.pointerId, x:e.clientX-dx, y:e.clientY-dy};
+  };
+  stage.onpointermove = e => {
+    if (e.pointerId !== drag?.id) return;
+    dx = e.clientX-drag.x;
+    dy = e.clientY-drag.y;
+    resize();
+  };
+  stage.onlostpointercapture = () => {drag=null};
+  stage.onkeydown = e => {
+    if (e.target !== stage || !e.key.startsWith('Arrow')) return;
+    e.preventDefault();
+    dx += e.key==='ArrowLeft' ? 48 : e.key==='ArrowRight' ? -48 : 0;
+    dy += e.key==='ArrowUp' ? 48 : e.key==='ArrowDown' ? -48 : 0;
+    resize();
+  };
+  mode('game');
+  window.addEventListener('resize', resize);
+</script>
+</html>

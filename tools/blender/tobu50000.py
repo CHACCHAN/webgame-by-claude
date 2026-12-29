@@ -13,10 +13,12 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
 import train_kit as K  # noqa: E402
 import tobu50000_body as BD  # noqa: E402
+import tobu50000_cab as cab_front  # noqa: E402
+import tobu35_pilot as pilot  # noqa: E402
+import tobu35_side as side  # noqa: E402
+from tobu35_shape import Shape  # noqa: E402
 import tobu30000_bogie as BG  # noqa: E402
 import tobu30000_coupler as CP  # noqa: E402
-import coupler_n1000 as CN  # noqa: E402
-import roof_n1000 as RN  # noqa: E402
 import tobu_modern_roof as RF  # noqa: E402
 import tobu30000_underfloor as UF  # noqa: E402
 
@@ -38,7 +40,7 @@ assert VARIANT in ('tojo', 'isesaki', 'tj'), VARIANT
 
 CAR_LENGTH = 20.0
 BOGIE_Z = 6.90
-COUPLER_FACE = 10.06
+SHAPE = Shape(BD, VARIANT)
 
 NUMS = {
     'tojo':    ('51007', '52007', '50007'),
@@ -55,7 +57,7 @@ CARS = (
 
 def materials(tex_dir):
     m = K.Materials()
-    boxes = BD.add_materials(m, tex_dir, VARIANT)
+    boxes = BD.add_materials(m, tex_dir, SHAPE)
     for mod in (RF, UF, BG, CP):
         mod.add_materials(m)
     return m, boxes
@@ -84,53 +86,6 @@ def tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
-def _face_out(part, pts, mat, out, smooth=False):
-    from mathutils import Vector
-    f = part.face(pts, mat, smooth=smooth)
-    f.normal_update()
-    if Vector(K.G(f.normal)).dot(Vector(out)) < 0:
-        f.normal_flip()
-    return f
-
-
-def tobu50000_skirt(part, z_face):
-    """Photo-matched Tobu 50000 curved U-shaped integrated grey skirt (51001/50001/51007/51051/51094):
-    smooth curved-corner lower beam (y=0.22..0.40) wrapping cleanly under the aluminum nose corners,
-    slanted corner skirts, twin slim vertical inner struts flanking the Shibata coupler, and recessed
-    under-nose equipment boxes ('連結器格納箱' grey box + red box on left)."""
-    mm = RN._Mesh(part)
-    # Smooth multi-segment curved bottom U-skirt beam wrapping cleanly around both corners!
-    stations = (
-        (-1.33, 9.18, 0.28, 0.56),
-        (-1.30, 9.48, 0.24, 0.52),
-        (-1.16, 9.64, 0.22, 0.44),
-        (-0.96, 9.72, 0.22, 0.38),
-        (0.0,   9.74, 0.22, 0.37),
-        (0.96,  9.72, 0.22, 0.38),
-        (1.16,  9.64, 0.22, 0.44),
-        (1.30,  9.48, 0.24, 0.52),
-        (1.33,  9.18, 0.28, 0.56),
-    )
-    thick = 0.022
-    for (x0, z0, b0, t0), (x1, z1, b1, t1) in zip(stations[:-1], stations[1:]):
-        _face_out(part, [(x0, b0, z0), (x1, b1, z1), (x1, t1, z1), (x0, t0, z0)], 't5_skirt', (0, 0, 1), smooth=True)
-        _face_out(part, [(x1, b1, z1 - thick), (x0, b0, z0 - thick), (x0, t0, z0 - thick), (x1, t1, z1 - thick)], 't5_skirt', (0, 0, -1), smooth=True)
-        _face_out(part, [(x0, t0, z0), (x1, t1, z1), (x1, t1, z1 - thick), (x0, t0, z0 - thick)], 't5_skirt', (0, 1, 0))
-        _face_out(part, [(x1, b1, z1), (x0, b0, z0), (x0, b0, z0 - thick), (x1, b1, z1 - thick)], 't5_skirt', (0, -1, 0))
-    for s in (-1, 1):
-        # Vertical outer corner cheek plate & inner coupler-bay post
-        RN.box(mm, 't5_skirt', *sorted((s * 1.18, s * 1.28)), 0.44, 0.96, 9.46, 9.56)
-        RN.box(mm, 't5_skirt', *sorted((s * 0.44, s * 0.54)), 0.35, 0.96, 9.58, 9.69)
-    # Coupler carrier bar & recessed equipment behind openings (grey '連結器格納箱' box + red box on left!)
-    RN.box(mm, 't5_skirt', -0.48, 0.48, 0.64, 0.74, 9.54, 9.64)
-    RN.box(mm, 'tu_light', -1.00, -0.60, 0.42, 0.74, 9.38, 9.60)
-    RN.box(mm, 'tc_red', -0.96, -0.78, 0.77, 0.91, 9.46, 9.62)
-    RN.box(mm, 'tg_dark', 0.60, 1.00, 0.44, 0.78, 9.36, 9.58)
-    RN.box(mm, 't5_black', -1.26, 1.26, 0.38, 0.98, 9.02, 9.18)
-    CN._head(part, z_face, 0.88, 0.10)
-    CN._draft_gear(part, z_face, 0.88)
-
-
 def build_car(m, boxes, name, kind, z_offset, flip, number):
     cab = kind == 'cab'
     root = K.car_empty(name, z_offset)
@@ -138,11 +93,11 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
         root.rotation_euler = (0, 0, math.pi)
     count = {}
     body = BD.UVPart(f'{name}_body')
-    BD.build(body, kind)
-    if cab:
-        BD.cab_fittings(body, boxes, number, VARIANT)
-    BD.side_fittings(body, boxes, kind, number)
+    side.build(body, SHAPE, boxes, kind, number)
     count['body'] = tris(body)
+    if cab:
+        cab_front.build(body, SHAPE, boxes, number, flip)
+        count['cab'] = tris(body) - count['body']
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
@@ -157,13 +112,23 @@ def build_car(m, boxes, name, kind, z_offset, flip, number):
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if cab:
-        tobu50000_skirt(gear, COUPLER_FACE)
+        pilot.build(body, gear, SHAPE, flip)
+        count['apron'] = tris(body) - count['body'] - count['cab']
     if name != 'car2':
         CP.intercar_coupler(gear, -CAR_LENGTH / 2)
+        side.jumpers(gear, SHAPE)
     count['couplers+skirt'] = tris(gear) - n
 
     merge_slots(gear, GEAR_MERGE)
-    body.build(root, m.mats)
+    # This fascia uses the lower half of the shared atlas layout.
+    # The upper (silver 30000 paint) half is omitted from the texture.
+    for face in body.bm.faces:
+        if body.slots[face.material_index] == 't5_face':
+            for loop in face.loops:
+                loop[body.uv].uv.y *= 2.
+    shell = body.build(root, m.mats)
+    if cab:
+        cab_front.polish(shell, SHAPE)
     gear.build(root, m.mats)
     mats = {s.material.name for o in root.children for s in o.material_slots if s.material}
     print(f'TRIS {name}: {sum(count.values())} ' + ' '.join(f'{k} {v}' for k, v in count.items()) + f' (materials {len(mats)})')
@@ -182,7 +147,7 @@ def main():
     K.clear_scene()
     tex_dir = TEX or tempfile.mkdtemp(prefix='tobu50000-tex-')
     m, boxes = materials(tex_dir)
-    RF.set_roof_profile(BD.roof_half())
+    RF.set_roof_profile([(x, y) for x, y, _, _ in SHAPE.profile()])
     cars = [build_car(m, boxes, *c) for c in CARS]
     used = set()
     for c in cars:
