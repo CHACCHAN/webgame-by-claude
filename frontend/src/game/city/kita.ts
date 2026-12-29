@@ -1,5 +1,5 @@
 import type { HouseOut } from './houses';
-import { kitaFaces } from './kitaPlan';
+import { kitaFaces, type KitaTower } from './kitaPlan';
 import { paint, STUFF, type Solids, type V3 } from './mesh';
 
 const stone = paint('#c6c4be', STUFF.concrete), foot = paint('#999790', STUFF.concrete);
@@ -17,7 +17,11 @@ function mouth(s: Solids, low: Solids, a: V3, b: V3, c: V3, d: V3, near: boolean
     q[1] += recess;
     return q;
   };
-  const frame = [a, b, c, d], opening = [p(.064, .06, 0), p(.936, .06, 0), p(.936, .94, 0), p(.064, .94, 0)];
+  // The thicker rim at the upper edge leaves room for the back of
+  // the recess below the pitched roof, even at the narrower cheek.
+  const start = .06, end = .89, pitch = (end - start) / 12;
+  const frame = [a, b, c, d];
+  const opening = [p(.064, start, 0), p(.936, start, 0), p(.936, end, 0), p(.064, end, 0)];
   const back = opening.map(([x, y, z]): V3 => [x, y + .14, z]);
   for (let i = 0; i < 4; i++) {
     const j = (i + 1) % 4;
@@ -27,12 +31,12 @@ function mouth(s: Solids, low: Solids, a: V3, b: V3, c: V3, d: V3, near: boolean
   s.quad(back[0], back[1], back[2], back[3], voids);
   if (!near) return;
   for (let i = 0; i < 12; i++) {
-    const v = .064 + .073 * i;
-    low.quad(p(.064, v, .137), p(.936, v, .137), p(.936, v + .067, .068), p(.064, v + .067, .068), steel);
-    low.quad(p(.064, v + .067, .068), p(.936, v + .067, .068), p(.936, v + .067, .052), p(.064, v + .067, .052), lid);
+    const v = start + pitch * (i + .04), top = v + .91 * pitch;
+    low.quad(p(.064, v, .125), p(.936, v, .125), p(.936, top, .056), p(.064, top, .056), steel);
+    low.quad(p(.064, top, .04), p(.936, top, .04), p(.936, top, .056), p(.064, top, .056), lid);
   }
   for (const u of [.35, .65])
-    low.quad(p(u - .006, .06, .04), p(u + .006, .06, .04), p(u + .006, .94, .04), p(u - .006, .94, .04), steel);
+    low.quad(p(u - .006, start, .03), p(u + .006, start, .03), p(u + .006, end, .03), p(u - .006, end, .03), steel);
 }
 
 function joints(low: Solids, a: V3, b: V3, c: V3, d: V3) {
@@ -48,8 +52,8 @@ function joints(low: Solids, a: V3, b: V3, c: V3, d: V3) {
   }
 }
 
-export function addKitaTower({ solids, low }: HouseOut, rings: V3[][], near: boolean) {
-  const lip = rings.length - 2, outer = rings.length === 7 ? 1 : 3;
+export function addKitaTower({ solids, low }: HouseOut, { rings, mouth: outer }: KitaTower, near: boolean) {
+  const lip = rings.length - 2;
   kitaFaces(rings, (a, b, c, d, k, side) => {
     if (k === lip && side === outer) return mouth(solids, low, a, b, c, d, near);
     const gable = side === 0 || side === 2;

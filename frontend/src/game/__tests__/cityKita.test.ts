@@ -6,7 +6,7 @@ import { tileOf } from '../city/ground';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { kitaTower } from '../city/kitaPlan';
 import { FINE, rasterOf } from '../city/light';
-import { Solids, type Buffers } from '../city/mesh';
+import { Solids, STUFF, type Buffers } from '../city/mesh';
 import { withStations } from '../city/stations';
 
 const sheet = withStations(decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-3_1.bin'))));
@@ -88,6 +88,24 @@ describe('Kita-dori, the folded hoods below the ring', () => {
       checkShell(near.mesh);
       const y = near.mesh.attributes.position.array.filter((_, j) => j % 3 === 1);
       expect(Math.max(...y)).toBeCloseTo(i === 2 ? 46.14 : 45.68, 4);
+    }
+  });
+
+  it('keeps the entire recess and the folded blade edges under the pitched cap', () => {
+    for (const i of [2, 3]) {
+      const { mesh, low } = model(i, true);
+      const distances = (m: Buffers, stuff: number) => {
+        const { look, position } = m.attributes, p = position.array, gap = [];
+        for (let k = 0; k < p.length / 3; k++) {
+          if (look.array[k * 4 + 3] === stuff)
+            gap.push(hit(mesh, p[k * 3], p[k * 3 + 2]) - p[k * 3 + 1]);
+        }
+        return gap;
+      };
+      const back = distances(mesh, STUFF.paint), blades = distances(low, STUFF.metal);
+      expect(back.length).toBe(4);
+      expect(blades.length).toBe((12 * 2 + 2) * 4);
+      expect(Math.min(...back, ...blades)).toBeGreaterThan(.05);
     }
   });
 

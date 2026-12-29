@@ -6,7 +6,12 @@ import type { V3 } from './mesh';
 const EAST = [4117, 3967, 3976, 4469, 3700, 4392, 3841, 3889];
 const WEST = [3832, 3763, 3728, 4134, 3373, 4035, 3477, 3664];
 
-export function kitaTower(corner: readonly [number, number] | undefined, p: readonly number[], base: number, height: number) {
+export interface KitaTower {
+  rings: V3[][];
+  mouth: 1 | 3;
+}
+
+export function kitaTower(corner: readonly [number, number] | undefined, p: readonly number[], base: number, height: number): KitaTower | undefined {
   if (!corner || corner[0] !== -1408 || corner[1] !== 768 || p.length !== 8) return;
   const east = base === 36.2 && height === 7.6;
   if (!east && (base !== 35.8 || height !== 8.1)) return;
@@ -23,10 +28,16 @@ export function kitaTower(corner: readonly [number, number] | undefined, p: read
     return [corner(0, 1, ne), corner(1, 0, se), corner(2, 3, south), corner(3, 2, north)];
   }
   const foot = [ring(base - 1.2), ring(39.74)];
-  return east ? [...foot, ring(40.54, .66, .28), ring(42.04, 2.18, .76, 1.97), ring(43.03, 2.18, .76, 1.97),
-    ring(44.43, .8, .13, .71), ring(46.14, 2.42, 1.77)] :
-    [...foot, ring(40.55, .49, .802), ring(43.03, .49, .802),
-      ring(44.18, .49, -.45, .49, .04), ring(45.68, 1.96, .99, 1.96, 1.49)];
+  if (east) return {
+    mouth: 1,
+    rings: [...foot, ring(40.54, .66, .28), ring(42.04, 2.18, .76, 1.97), ring(43.03, 2.18, .76, 1.97),
+      ring(44.43, .8, .13, .71), ring(46.14, 2.42, 1.77)],
+  };
+  return {
+    mouth: 3,
+    rings: [...foot, ring(40.55, .49, .8), ring(43.03, .49, .8),
+      ring(44.18, .49, -.45, .49, .04), ring(45.68, 1.96, .99, 1.96, 1.49)],
+  };
 }
 
 // Visit the same facets for the mesh and the city's 2 m light grid.
@@ -43,7 +54,7 @@ export function kitaFaces(rings: V3[][], facet: (a: V3, b: V3, c: V3, d: V3, cou
   facet(d, c, b, a, rings.length, 4);
 }
 
-export function kitaRoof(rings: V3[][], x: number, z: number) {
+export function kitaRoof({ rings }: KitaTower, x: number, z: number) {
   let top = 0;
   function sample(a: V3, b: V3, c: V3) {
     const u = b[0] - a[0], v = b[2] - a[2], w = c[0] - a[0], t = c[2] - a[2];

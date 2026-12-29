@@ -79,8 +79,8 @@ export function addHut(out: HouseOut, kind: number, P: readonly number[], len: r
     out.stops.push(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero - 1.2, top);
   }
   if (kind === HUT.tower) {
-    const rings = kitaTower(out.corner, P, zero, H);
-    if (rings) return addKitaTower(out, rings, near);
+    const tower = kitaTower(out.corner, P, zero, H);
+    if (tower) return addKitaTower(out, tower, near);
   }
   if (isPoliceBox(out.corner, P, zero, H)) return addPoliceBox(out, P, len, zero, near);
   const face: Face = { front: FRONT.blank, seed: seed & 4095, bays: 1, storeys: 0, ground: 9, storey: 3, has: HAS.blank, colour: pack565(colour), clad, under: clad, tone: 0, age: 2 + d.int(5) };
