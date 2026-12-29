@@ -153,8 +153,9 @@ export class Schedule {
    */
   advance(now: number, x: number, z: number, ms = 1e9, { keep = false, again = false, mute = false } = {}): Second[] {
     const until = Math.floor(now) + AHEAD, epoch = Math.floor(until / EPOCH), t0 = performance.now(), out: Second[] = [], late = () => performance.now() - t0 > ms, { told } = this;
-    // (a clock that was set anew, or a machine that slept)
-    if (told.some((q) => q.T.t > until + 30 || q.epoch > epoch)) told.length = 0;
+    // A fresh observer needs the same seconds and odometer history
+    // as on first arrival. A short rewind can leave both in the future.
+    if (told.some(q => q.T.t > until + (again ? 0 : 30) || q.epoch > epoch)) told.length = 0;
     while (told.length && told[0].epoch < epoch - 1) told.shift();
     // an epoch is begun when its first second is due
     if (!told.length || told[told.length - 1].epoch < epoch) told.push(this.begin(epoch));

@@ -104,6 +104,20 @@ const overlap = (a: Car, b: Car) => {
 };
 
 describe('the timetable', () => {
+  it.each([1, 2, 14])('rebuilds the seconds after rewinding by %i s at a different observation point', seconds => {
+    const make = () => new Schedule(web, roads, fleet, 7, new Marks());
+    const t = E * EPOCH + 85, previous = make();
+    previous.advance(t + seconds, 70, 70);
+    const read = (s: Schedule) => s.advance(t, 610, 620, 1e9, { again: true });
+    const old = read(previous), fresh = read(make());
+    expect(old.map(s => s.t)).toEqual(fresh.map(s => s.t));
+    expect(fresh.find(s => s.t === t)!.cars.length).toBeGreaterThan(0);
+    for (const [i, second] of old.entries()) {
+      expect(second.cars).toEqual(fresh[i].cars);
+      expect(second.lines).toEqual(fresh[i].lines);
+      expect(second.born).toEqual(fresh[i].born);
+    }
+  });
   it('lets nobody drive into another, through a red light or over a stop line without slowing', () => {
     const T = new Timetable(web, roads.controllers, fleet, 7, E, 3) as unknown as Inside, bad = watch(web, roads.controllers, T, 1200);
     expect(bad.overlap).toBe(0);
