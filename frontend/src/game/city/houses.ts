@@ -504,6 +504,12 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (near) addYasukuni(out, lot.front, planes);
     else distantSigns(out, lot.front, P);
   }
+  // The old shops still reserve their names. Keep their signs,
+  // crates and trolleys away from the new full-length displays.
+  if (near && tailored && out.spots) {
+    const displays = out.spots.displays ??= [];
+    for (const i of tailored) displays.push(planes[i]);
+  }
   if (southwest) addMarue(out, southwest, P, zero, near !== null);
   if (southeast) {
     // Close the masonry above the inset doors, under their cornice.

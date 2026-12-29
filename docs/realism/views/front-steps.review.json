@@ -1,0 +1,18 @@
+{
+  "title": "新宿三丁目　南の角と店先の歩道",
+  "before": "旧店の小物が残る版（990d8a1d）",
+  "views": "front-steps.json",
+  "names": {
+    "side": ["銀行の明治通り側"],
+    "walk": ["新宿通りのショーウィンドウ"],
+    "cash": ["銀行の正面に向かう"],
+    "westdoor": ["白い外壁の西の玄関"],
+    "stock": ["南西の大窓と展示台"],
+    "signs": ["南東の角から上を見上げる"],
+    "entrance": ["追分の石柱の南の入口"],
+    "westwall": ["明治通りを挟んで南東を見る"]
+  },
+  "sheets": {
+    "front-steps": ["night-cash", "dawn-stock", "night-westdoor", "night-entrance"]
+  }
+}

@@ -319,6 +319,7 @@ class Strewer {
     for (let i = 0; i < posts.length; i += 4) room.post(posts[i], posts[i + 1], posts[i + 2]);
     for (const { b, planes } of spots.houses) for (let i = 0; i < planes.length; i++) if (b.walls[i].gap) this.gaps.set(planes[i], GAP[b.walls[i].gap]);
     for (const k of spots.kept) this.keep(k.f, k.u0, k.u1, k.o0, k.o);
+    if (spots.displays) for (const f of spots.displays) this.keep(f, 0, f.L, 0, 1.2);
     // (one goes in at a shop's door and looks through its panes: the way to the door is free)
     for (const s of spots.shops) if (!s.shut) this.keep(s.f, s.door - 0.8, s.door + 0.8, 0, s.hall ? 3 : 1.6);
     for (const y of spots.yards.values()) if (y.car) this.keep(y.f, y.car[0], y.car[1], y.deep - 0.2, y.deep + 5);
