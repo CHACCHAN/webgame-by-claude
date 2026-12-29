@@ -3,6 +3,7 @@
 import { RELEASED } from '../release';
 import { bands, looksBy } from './bands';
 import { addBanks } from './banks';
+import { fitIron, stationIron, type Railing } from './eastRailings';
 import { addFlowerBed, flowerBed } from './tochoBeds';
 import { plazaPaving } from './tochoPaving';
 import { addWestRotary, westPaving, westShelter } from './westRotary';
@@ -215,12 +216,13 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   addSignRing(street.tall, tile, corner[0], corner[1], over, street);
   put(over);
+  const iron: Railing[] = [];
   for (const [i, r] of tile.runs.entries()) {
     const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
     const runSeed = seed ^ (i * 104729);
     if (flowerBed(r, corner)) addFlowerBed(street, r, on, runSeed);
     else {
-      for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, runSeed);
+      for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, runSeed, stationIron(q, corner) ? iron : undefined);
       if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, runSeed, things);
     }
     put(on);
@@ -270,6 +272,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     feet.push(markerLevel(p.x, p.z));
   }
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
+  fitIron(iron, street.posts, feet, out.stops);
   let low = Infinity, high = -Infinity;
   out.well?.(ground.buffers);
   plazaPaving(ground.buffers, corner, g.kind.length);
