@@ -1,6 +1,7 @@
 // bun tools/city/yotsuya-check.ts [seconds=120]
 // Check the tunnel fork, the street, both pedestrian regions and the civic centre.
 import { ok } from 'node:assert/strict';
+import { RAMP } from '../../src/game/city/yotsuya';
 import { YOTSUYA, yotsuya } from '../../src/game/city/yotsuyaLot';
 import { Plane } from '../../src/game/city/shops';
 import { checkLandmark, survey } from './landmark-check';
@@ -23,17 +24,20 @@ await checkLandmark({
   turn: 11620, streets: [15518, 15503], views: 'yotsuya',
   walls: [{ kind: 'centre', sides }], reach: { centre: sides.map(() => .12) },
   checkTiles(_, ground) {
-    // At the closed garage the large-scale terrain must not obscure
-    // the bend and lane marks. Trace the two ends and the centre.
+    // Sample the actual ruled surface at no more than 11 cm spacing.
     const f = sides[9];
     let low = Infinity, high = -Infinity;
-    for (let i = 0; i <= 42; i++) for (const x of [6.24, 8.23, 10.23]) {
-      const t = i / 42, u = x + Math.max(0, t - .25) ** 2 * 2.7, d = -4.28 * t;
-      const step = f.zero + .576 - ground(f.x(u, d), f.z(u, d));
-      low = Math.min(low, step);
-      high = Math.max(high, step);
+    for (let j = 1; j < RAMP.length; j++) {
+      const a = RAMP[j - 1], b = RAMP[j];
+      for (let i = j === 1 ? 0 : 1; i <= 8; i++) for (let k = 0; k <= 43; k++) {
+        const t = i / 8, d = a.d + t * (b.d - a.d), u = 6.09 + 4.29 * k / 43 + a.shift + t * (b.shift - a.shift);
+        const step = f.zero + a.y + t * (b.y - a.y) - ground(f.x(u, d), f.z(u, d));
+        low = Math.min(low, step);
+        high = Math.max(high, step);
+      }
     }
     console.log({ ramp: [low, high] });
+    ok(low > .005 && high < .4);
   },
   cameras: [
     ['approach', 4279, 0.33], ['signal', 11620, 0], ['divide', 11620, 0.5],

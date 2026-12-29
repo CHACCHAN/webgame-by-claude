@@ -92,6 +92,10 @@ describe('四谷区民センター and the eastern tunnel fork', () => {
         expect(along(8.54)).toBeCloseTo(near ? 5.24 : 5.28, 3);
         expect(along(7)).toBeGreaterThan(4);
         expect(along(7)).toBeLessThan(4.7);
+        for (const [d, y] of [[-.306, .6105], [-2.48, .678], [-3.974, .627]]) {
+          const drop = depth(at(ramp, 8.32, 2, d), at(ramp, 8.32, 0, d));
+          expect(drop).toBeCloseTo(2 - y, 3);
+        }
         // The tube under every landing is visible from the fork. The
         // lowest sits below the supporting beam of the ground floor.
         if (near) for (let i = 0; i < 24; i++) {

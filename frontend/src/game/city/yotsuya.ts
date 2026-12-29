@@ -348,21 +348,29 @@ function flight(o: HouseOut, f: Plane, a: number, b: number, y: number, h: numbe
   }
 }
 
+// Cross sections in the garage plane. The first 1.22 m follow
+// the pavement up by 9 cm, clearing the ridge under the building.
+// The far end slopes gently down to the shutter.
+export const RAMP = Array.from({ length: 8 }, (_, i) => {
+  const t = i / 7;
+  return { shift: Math.max(0, t - .25) ** 2 * 2.7, d: -4.28 * t,
+    y: .588 + .045 * Math.min(i, 2) - .034 * Math.max(0, i - 5) };
+});
+
 // The ramp curves to the right beneath the bottom flight. Keep the
 // bend inside the surveyed wall. A closed grille ends the view at
 // its far jamb. Its public edge remains a vehicle stop.
 function garage(o: HouseOut, f: Plane, near: boolean) {
-  const s = o.solids, a = 6.09, b = 10.38, y = .576, h = 3.57, d = -4.28;
+  const s = o.solids, a = 6.09, b = 10.38, y = RAMP[0].y, h = 3.57, n = RAMP.length - 1, d = RAMP[n].d;
   door(o, f, YOTSUYA.stair, 4.12, a, h, near);
   door(o, f, YOTSUYA.garage, b, 12.54, h, near);
   face(s, f, 12.54, f.L, footing, h, stone);
   face(s, f, a, b, footing, y, grey);
   // Leave the first metre straight so the bend clears the two
   // recessed doors. The lane marks follow the same cross-sections.
-  const p = (u: number, q: number, t: number) => f.p(u + Math.max(0, t - .25) ** 2 * 2.7, q, t * d);
-  const n = near ? 7 : 2;
-  for (let j = 0; j < n; j++) {
-    const t = j / n, v = (j + 1) / n;
+  const p = (u: number, q: number, i: number) => f.p(u + RAMP[i].shift, q === h ? h : RAMP[i].y + q - y, RAMP[i].d);
+  for (let t = 0; t < n; t++) {
+    const v = t + 1;
     s.quad(p(a, y, t), p(a, y, v), p(a, h, v), p(a, h, t), grey);
     s.quad(p(b, y, v), p(b, y, t), p(b, h, t), p(b, h, v), stone);
     s.quad(p(a, y, t), p(b, y, t), p(b, y, v), p(a, y, v), tile);
@@ -373,7 +381,7 @@ function garage(o: HouseOut, f: Plane, near: boolean) {
     }
     o.low.quad(p(a + .04, y, t), p(a + .04, y, v), p(a + .04, y + .23, v), p(a + .04, y + .23, t), truss);
   }
-  s.quad(p(a, y, 1), p(b, y, 1), p(b, h, 1), p(a, h, 1), coal);
+  s.quad(p(a, y, n), p(b, y, n), p(b, h, n), p(a, h, n), coal);
   f.box(s, 4.12, f.L, h, h + .17, d, 0, grey, 43);
   face(s, f, 4.12, f.L, h, 6.23, grey, d);
   reveal(s, f, 4.12, f.L, h + .17, 6.23, d, grey);
