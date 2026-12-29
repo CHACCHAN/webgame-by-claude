@@ -2,6 +2,9 @@
 // and underpasses do to them, do they get stuck?
 //   npx tsx tools/city/drive.ts [vehicles] [--km=2] [--kmh=60] [--from=x,z] [--seed=1] [--pack=<dir>] [--log] [--trace=<g>]
 //   npx tsx tools/city/drive.ts [vehicles] --structures [--kmh=60] [--near=x,z,r] [--workers=8]
+//   bun tools/city/drive.ts hayate,r34 --streets=14160,13301,14637 --kmh=35
+// --streets checks whole streets one at a time, even where there is no ambient traffic. It fails on contact,
+// a reset or a fall. Drive both directions of a two-way street, in survey order for a one-way street.
 // A vehicle follows the road network, keeping left, turning at every few junctions. Printed: distance, mean speed, the
 // hardest knocks (g, upwards on the body), the share of time with a wheel in the air, contacts with walls, places
 // where it hung (how often it had to be put down again further on, and at how many places more than 60 m apart). --trace:
@@ -418,6 +421,8 @@ const told = (d: Drive) => [
 ].filter(Boolean).join('\n');
 
 const SHARDS = Math.max(1, +opt('workers', '8')), ALL = process.argv.includes('--structures');
+const chosen = opt('streets', '');
+if (ALL && chosen) throw Error('Pick either --structures or --streets');
 if (ALL && !process.env.SHARD && !TRACE && !LOG) {
   // every way with every vehicle, shared out over some processes
   const t0 = performance.now(), parts = await Promise.all(Array.from({ length: SHARDS }, (_, k) => new Promise<string>((ok, bad) => {
@@ -435,7 +440,27 @@ if (ALL && !process.env.SHARD && !TRACE && !LOG) {
 }
 await initRapier();
 const roads = decodeRoads(gunzipSync(readFileSync(`${PACK}/roads.bin`)));
-if (ALL) {
+if (chosen) {
+  const town = new Tiles();
+  for (const key of chosen.split(',')) {
+    const s = Number(key);
+    if (!/^\d+$/.test(key) || !roads.streets[s]) throw Error(`Invalid street ${key}`);
+    for (const away of roads.streets[s].oneway ? [true] : [true, false]) {
+      const line = smooth(lane(roads, { s, away }, true).pts);
+      if (line.length < 8 || !line.every(([x, z]) => town.built(x, z))) throw Error(`No complete drive on street ${s}`);
+      for (const id of cars) {
+        const d = drive(id, line);
+        const finished = Math.round(1000 * d.km) >= line.length - 4 && !d.hits && !d.hung.length && !d.falls;
+        console.log(JSON.stringify({ s, away, id, m: line.length - 1, finished, hits: d.hits, hung: d.hung, falls: d.falls,
+          seconds: +d.s.toFixed(2), hard: Math.round(d.hard), worst: +d.worst.toFixed(2) }));
+        if (!finished) {
+          if (told(d)) console.log(told(d));
+          process.exitCode = 1;
+        }
+      }
+    }
+  }
+} else if (ALL) {
   const [nx, nz, nr] = opt('near', '0,0,1e9').split(',').map(Number), k = +(process.env.SHARD ?? -1);
   const town = new Tiles(), jobs = structures(roads).map((w) => ({ ...w, x: roads.streets[w.at.s].line[0] / 10, z: roads.streets[w.at.s].line[1] / 10 })).filter((w) => Math.hypot(w.x - nx, w.z - nz) < nr).flatMap((w) => within(smooth(w.line), town).flatMap((line) => cars.map((id) => ({ id, w, line }))));
   // (the longest first, each to who has the least so far)

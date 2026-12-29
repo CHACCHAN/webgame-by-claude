@@ -10,9 +10,12 @@
     "stock": ["南西の大窓と展示台"],
     "signs": ["南東の角から上を見上げる"],
     "entrance": ["追分の石柱の南の入口"],
-    "westwall": ["明治通りを挟んで南東を見る"]
+    "westwall": ["明治通りを挟んで南東を見る"],
+    "bankcorner": ["角の窓と赤い帯"],
+    "display": ["明治通り側の展示前"],
+    "weststep": ["白い外壁の西の自動扉の足元"]
   },
   "sheets": {
-    "front-steps": ["night-cash", "dawn-stock", "night-westdoor", "night-entrance"]
+    "front-steps": ["night-display", "dawn-stock", "dawn-weststep", "night-entrance"]
   }
 }
