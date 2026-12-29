@@ -6,6 +6,7 @@ import { addCenterRoof, centerMasts, addMitsuiRoof, mitsuiMasts } from './chuoRo
 import { TOWER } from './cladding';
 import { COCOON, frame, isCocoon } from './cocoonShape';
 import type { Building } from './format';
+import { isKeio, keioLamps } from './keioPlan';
 import { STUFF, hash, paint, type Solids } from './mesh';
 
 /** numbers a lamp: x, y, z (m), and when it flashes (0 … 1: its place in the round; −1: it burns on) */
@@ -61,6 +62,7 @@ export function addMasts(s: Solids, b: Building) {
 export function redLamps(b: Building, out: number[], dx = 0, dz = 0) {
   const H = heightOf(b);
   if (H <= TOWER || b.build === 3) return;
+  if (isKeio(b)) return keioLamps(b, out, dx, dz);
   if (isCocoon(b)) {
     // Only the three frames rise above 60 m. The hall shares the
     // footprint and would otherwise get airborne lights on its far edge.

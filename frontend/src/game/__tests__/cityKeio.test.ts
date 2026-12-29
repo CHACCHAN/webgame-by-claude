@@ -1,0 +1,92 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { buildNear } from '../city/build';
+import { decodeSheet, type Sheet } from '../city/format';
+import { Walls, pack565, type HouseOut } from '../city/houses';
+import { addKeio } from '../city/keio';
+import { isKeio } from '../city/keioPlan';
+import { Solids, type Buffers } from '../city/mesh';
+import { redLamps } from '../city/redlamps';
+import { Plane } from '../city/shops';
+import { withStations } from '../city/stations';
+
+const read = () => decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-3_2.bin')));
+const hotel = (s: Sheet) => s.tiles[1]!.buildings[8];
+const b = hotel(withStations(read()));
+const plane = (i: number, j = 0) => {
+  const r = b.roofs[i].ring, k = (j * 2 + 2) % r.length;
+  const x = r[j * 2] / 100, z = r[j * 2 + 1] / 100, u = r[k] / 100, v = r[k + 1] / 100;
+  return new Plane(x, z, u, v, 0, Math.hypot(x - u, z - v));
+};
+
+function model(near: boolean) {
+  const o: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), glows: [], names: new Map(), stops: [] };
+  addKeio(o, b, b.ring.map(v => v / 100), near, pack565);
+  return { walls: o.walls.buffers(), solids: o.solids.buffers(), stops: o.stops };
+}
+
+// Trace a perpendicular ray in the local frame of one elevation. Keep
+// only front-facing triangles: an inside-out soffit should fail here.
+function visible(parts: Buffers[], f: Plane, u: number, y: number) {
+  let depth = -Infinity;
+  for (const part of parts) {
+    const p = part.attributes.position.array;
+    const point = (i: number) => {
+      const j = part.index[i] * 3, x = p[j] - f.bx, z = p[j + 2] - f.bz;
+      return { u: x * f.rx + z * f.rz - u, y: p[j + 1] - y, d: x * f.nx + z * f.nz };
+    };
+    for (let i = 0; i < part.index.length; i += 3) {
+      const a = point(i), b = point(i + 1), c = point(i + 2);
+      const r = b.u * c.y - b.y * c.u, s = c.u * a.y - c.y * a.u, t = a.u * b.y - a.y * b.u;
+      const det = r + s + t;
+      if (det < 1e-8 || Math.min(r / det, s / det, t / det) < -1e-6) continue;
+      depth = Math.max(depth, (r * a.d + s * b.d + t * c.d) / det);
+    }
+  }
+  return depth;
+}
+
+describe('Keio Plaza Hotel', () => {
+  it('only replaces the hotel on its own survey', () => {
+    const sheet = withStations(read());
+    expect(sheet.tiles.flatMap(t => t?.buildings.filter(isKeio) ?? [])).toEqual([b]);
+    const other = structuredClone(b);
+    other.roofs.reverse();
+    expect(isKeio(other)).toBe(false);
+    const near = buildNear(sheet, 1, () => .3);
+    expect(near.stops.length % 6).toBe(0);
+  });
+  it('keeps each set of lamps on its own roof', () => {
+    const out: number[] = [];
+    redLamps(b, out, -1408, 1024);
+    const top = out.filter((_, i) => i % 4 === 1 && out[i] > 165);
+    expect(top.sort((a, b) => a - b)).toEqual([165.92,165.92,165.92,165.92,203.42,203.42,203.42,203.42,209.45,209.45]);
+  });
+  for (const near of [true, false]) it('matches the two sections and the landing at ' + (near ? 'street' : 'district') + ' range', () => {
+    const { walls, solids, stops } = model(near);
+    for (const buf of [walls, solids]) {
+      const p = buf.attributes.position.array;
+      expect(p.every(Number.isFinite)).toBe(true);
+      expect(buf.index.every(i => 3 * i + 2 < p.length)).toBe(true);
+    }
+    expect(stops).toHaveLength(near ? 3 * b.ring.length : 0);
+    const parts = [walls, solids];
+    for (const i of [57,32,2,22]) {
+      const f = plane(i), main = i === 57 || i === 32, gap = main ? 11.4 : f.L / 5;
+      for (let k = -2; k <= 2; k++) {
+        const u = f.L / 2 + gap * k;
+        expect(visible([walls], f, u + .85, 113)).toBeCloseTo(0, 3);
+        expect(visible([walls], f, u + gap / 2 - .19, 113)).toBe(-Infinity);
+        expect(visible(parts, f, u + gap / 2 - .19, 113)).toBeCloseTo(main ? .37 : .18, 2);
+      }
+      expect(visible(parts, f, f.L / 2 + .85, main ? 202.9 : 165.5)).toBeCloseTo(0, 3);
+    }
+    const north = plane(45);
+    expect(visible(parts, north, north.L / 2, 61.69)).toBeCloseTo(1.595, 3);
+    expect(visible(parts, north, north.L / 2, 63.18)).toBeCloseTo(.015, 3);
+    const south = plane(5, 6);
+    expect(visible(parts, south, south.L / 2, 73)).toBeCloseTo(5.99, 3);
+    expect(visible(parts, south, south.L / 2, 74.19)).toBeCloseTo(0, 3);
+  });
+});

@@ -24,6 +24,8 @@ import { eastLink } from './eastLinkPlan';
 import { addEastLink } from './eastLinks';
 import { assemblyHall } from './tochoPlan';
 import { addAssembly } from './tochoAssembly';
+import { isKeio } from './keioPlan';
+import { addKeio } from './keio';
 import { addWing, wingOf } from './tochoWings';
 import { addChuoWall, chuoTower } from './chuo';
 import { addPavilionEaves, isChuoPavilion, pavilionPane, pavilionRoof } from './chuoPavilion';
@@ -405,6 +407,19 @@ function reserve(o: HouseOut): FrontOut {
  */
 export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number, near: Land | null) {
   const P = b.ring.map((v) => v / 100);
+  if (isKeio(b)) {
+    // The original podium had several shop signs. Run just that
+    // building's old draws off-screen to leave the next lots' names and
+    // window choices independent of the hotel.
+    if (near) {
+      const main: FrontOut = out;
+      const old: HouseOut & FrontOut = { ...reserve(out), fronts: main.fronts, taken: out.taken,
+        spots: undefined, drape: undefined, stops: [] };
+      house(old, b, P, h, life, near);
+      main.fronts = old.fronts;
+    }
+    return addKeio(out, b, P, near !== null, pack565);
+  }
   const link = eastLink(b);
   if (link) {
     if (near && b.use === USE.shop) {
