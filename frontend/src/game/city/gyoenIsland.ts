@@ -3,39 +3,42 @@
 // their surveyed heights, kinds and collision triangles.
 import { KIND } from './format';
 import { BOLT, LACK, guardPipe } from './furniture';
-import { islandAt, islandHeading, islandRail } from './gyoenIslandLot';
+import { islandAt, islandHeading, islandOutline, islandRail } from './gyoenIslandLot';
 import { STUFF, paint } from './mesh';
 import { WAY_LEVEL } from './mounds';
 import { MARK, type Layer } from './paving';
 import { disc } from './shapes';
 import type { StreetOut } from './street';
 
-const kinds = (1 << KIND.road) | (1 << KIND.tarred);
+const road = 1 << KIND.road, raised = 1 << KIND.tarred;
 const point = (u: number, d: number) => islandAt(u, d).map((v) => 100 * v);
 
 export function layIsland(l: Layer, pictured: boolean) {
-  const x0 = -2.7, x1 = 2.1, end = 1.7;
-  const floor = [...point(x0, -end), ...point(x1, -end), ...point(x1, end), ...point(x0, end)];
-  // 10 cm granite setts. The same row on the simpler floor is red brick.
-  const uv = [-islandHeading, 0, 0, (pictured ? 7.5 : .5) / 8, 0, 0];
-  l.lay(floor, uv, kinds, MARK.none, WAY_LEVEL, 1.1, KIND.tiled);
-  l.strip(floor, true, 0, -13, kinds, MARK.band, 0, 1.35);
+  // Leave the 4 cm step exposed, just as the wheels find it. Pale
+  // slabs inside the kerb, smaller blocks only on the low cut-through.
+  l.lay(islandOutline, [-islandHeading, 0, 0, .5 / 8, 0, 0], raised, MARK.none, WAY_LEVEL, .7, KIND.tiled);
+  l.strip(islandOutline, true, 0, -18, raised, MARK.kerb, 0, .95);
+  const floor = [...point(-2.7, -1.7), ...point(.85, -1.7), ...islandOutline.slice(2, 4),
+    ...islandOutline.slice(16, 18), ...point(.5, 1.7), ...point(-2.7, 1.7)];
+  const uv = [-islandHeading, 0, 0, (pictured ? 7.5 : 3.5) / 8, 0, 0];
+  l.lay(floor, uv, road, MARK.none, WAY_LEVEL, 1.1, pictured ? KIND.tiled : KIND.pavement);
+  l.strip(floor, true, 0, -13, road, MARK.band, 0, 1.35);
 
-  // Two full rows of 30 cm blocks at either end. On the garden side
-  // stop the warning surface before the existing no-entry sign.
+  // Two rows of 30 cm blocks at either end. The garden side narrows
+  // earlier at the turn of the kerb, beside the no-entry sign.
   const row = (u: number, d: number, w: number, len: number, mark: number) => {
     const [x, z] = point(u, d);
-    l.rect(x, z, islandHeading, w, len, kinds, mark, 0, 1.6);
+    l.rect(x, z, islandHeading, w, len, road, mark, 0, 1.6);
   };
-  row(-.3, -1.2, 450, 60, MARK.warn);
-  row(-.3, 0, 30, 180, MARK.guide);
-  row(-.9, 1.2, 330, 60, MARK.warn);
+  row(-.9, -1.2, 330, 60, MARK.warn);
+  row(-.9, 0, 30, 180, MARK.guide);
+  row(-1.2, 1.2, 270, 60, MARK.warn);
 
   // In both zebras the same guide continues in white between narrow
   // unpainted margins. Keep the ends inside the actual painted bars.
-  for (const [a, b] of [[-15.05, -1.97], [2.05, 11.53]]) {
-    const [x, z] = point(-.3, (a + b) / 2);
-    l.rect(x, z, islandHeading, 44, (b - a) * 100, 1 << KIND.road, MARK.white, .36, .67);
+  for (const [a, b] of [[-15.07, -2], [2.08, 11.55]]) {
+    const [x, z] = point(-.9, (a + b) / 2);
+    l.rect(x, z, islandHeading, 44, (b - a) * 100, road, MARK.white, .36, .67);
   }
 }
 

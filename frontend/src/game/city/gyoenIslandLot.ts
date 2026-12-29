@@ -2,7 +2,7 @@
 // Match the source tile (before smoothing its kerbs) in both workers.
 import { KIND, LEVEL, PROP, SIGN, type Tile } from './format';
 
-const outline = [
+export const islandOutline = [
   6999, 4077, 7108, 4066, 7244, 4130, 7684, 4496, 7719, 4550, 7716, 4599,
   7673, 4626, 7570, 4610, 6970, 4303, 6929, 4251, 6920, 4186, 6945, 4122,
 ];
@@ -15,7 +15,7 @@ export function gyoenIsland(x: number, z: number, tile: Tile) {
     && south?.zebra && south.level === LEVEL.ground && south.x === 6612 && south.z === 4693
     && south.a === 170 && south.w === 994 && south.l === 631
     && edge?.closed && edge.left === KIND.road && edge.right === KIND.tarred
-    && edge.pts.length === outline.length && outline.every((v, i) => edge.pts[i] === v)
+    && edge.pts.length === islandOutline.length && islandOutline.every((v, i) => edge.pts[i] === v)
     && sign?.t === PROP.sign && sign.level === LEVEL.ground && sign.p === SIGN.noEntry
     && sign.x === 6980 && sign.z === 4250 && sign.a === 172;
 }
@@ -33,8 +33,8 @@ export function islandAt(u: number, d: number): [number, number] {
 // The mapped turning lanes pass through the west tip seen in the photo.
 // Follow the south edge of the existing east kerb, from its vertex 8
 // towards 7, set in by 68 cm. Leave room for a bus on the tight turn.
-const x = outline[16] / 100, z = outline[17] / 100;
-const dx = outline[14] / 100 - x, dz = outline[15] / 100 - z;
+const x = islandOutline[16] / 100, z = islandOutline[17] / 100;
+const dx = islandOutline[14] / 100 - x, dz = islandOutline[15] / 100 - z;
 const length = Math.sqrt(dx * dx + dz * dz);
 export const islandRail = [.67, 1.49, 2.31].map((s) =>
   [x + (s * dx + .68 * dz) / length, z + (s * dz - .68 * dx) / length] as const);
