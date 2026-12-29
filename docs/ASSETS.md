@@ -263,9 +263,10 @@ water and gas tanks, duct and outdoor units) is generated in `render/villageYard
 
 The roadside's modules (2026-11-11; `tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
 → `frontend/public/models/roadside/*.glb`, laid along the road by `render/roadside.ts`): guardrail span (W-beam, splice,
-post), the same span run into by a car (`guardrail_dent`), its end terminal, delineator, gutter grating, rockfall fence bay. Own geometry,
+post), the same span run into by a car (`guardrail_dent`), its end terminal, delineator, gutter grating, rockfall fence bay and its end post (`rockfall_fence_end`). Own geometry,
 no textures; dimensions from the published standard sections (used for measuring only; the guardrail, 2026-12-30: Gr-C-4E after Aomori
-prefecture's standard drawing VIII-0101, its joints on the posts, laid with small differences from post to post). `render/tougeStructures.ts` (v3.4.0, cut down to what such a road
+prefecture's standard drawing VIII-0101, its joints on the posts, laid with small differences from post to post; the rockfall fence, 2026-12-30: type RF-7 after Tokyo Rope's catalogue
+https://www.tokyorope.co.jp/product/catalog/pdf/rakuseki_s.pdf, its ropes drawn by the game as lit ribbons, `render/wireMaterial.ts`). `render/tougeStructures.ts` (v3.4.0, cut down to what such a road
 really has in v3.4.1, 2026-12-03) adds, procedurally with a 1024×1024 canvas sign atlas: the start/finish gates, the
 summit's vending shelter, one LED road information board, the rock sheds' name plates (扁額) and pier boards, the
 bridges' posts (親柱) with name plates in kanji and kana, Tenrou's crosswind sock; zero external fetches. Oboro's

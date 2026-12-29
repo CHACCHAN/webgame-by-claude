@@ -140,7 +140,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Overlay on the maker's drawing: section and spacing within 5 mm. 2. From 6 m the flanges, web and shoe are read as rolled steel. 3. roadside tests pass. 4. The dashes at distance are a matter of the shader: report, do not thicken the ropes.
 - **Seen from**: 6 to 40 m, over the walls of the hill side; a post is 20 to 50 px wide and 200 px high in the near frame.
 - **Weight**: later
-- **State**: Nobody changes it. Same directory as the guard rail: do both in one go.
+- **State**: DONE by Opus on 12-30 on the branch opus/fence, on top of opus/roadside (docs/PROGRESS.md, last section). The maker's catalogue was opened and read: type RF-7, rope spacing 300 mm confirmed, no shoe (the post is let 850 mm into the wall). The contract above no longer holds. Waits for the owner's word before it goes into main.
 
 ### signal-heads
 
