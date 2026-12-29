@@ -22,7 +22,7 @@ import { SIGNALS_ACROSS } from './SignalLamps';
 import { masonry } from './masonryLook';
 import { STUFF } from './mesh';
 import { WAY_LEVEL } from './mounds';
-import { MARK } from './paving';
+import { LANE_ARROW, LANE_RED, MARK } from './paving';
 import { roofing } from './roofing';
 import { HIGH, LOW } from './tunnels';
 import { roadGlyphs } from './glyphs';
@@ -225,6 +225,12 @@ function plainFloor(planted: boolean): N {
       }).ElseIf(mark.equal(MARK.zebra), () => {
         const c: N = zebraCover(u, step(0.5, shade), pu).mul(keep);
         paintIt.assign(c), col.assign(mix(col, white, c));
+      }).ElseIf(mark.equal(MARK.colour).and(shade.lessThan((LANE_ARROW + LANE_RED) / 2)), () => {
+        // The red resin on the south station bridge is laid at every
+        // quality. As on the photographed surfaces, it retains the road
+        // grain and returns fewer headlamp beads than a white line.
+        col.assign(mix(col, vec3(0.235, 0.062, 0.04), keep.mul(0.86)));
+        rough.assign(0.82), paintIt.assign(keep.mul(0.12));
       }).ElseIf(mark.equal(MARK.band), () => {
         const j: N = smoothstep(float(0.006).add(pv), 0.004, abs(fract(v.div(0.6)).sub(0.5)).mul(-1).add(0.5).mul(0.6)).mul(smoothstep(0.08, 0.03, pv));
         col.assign(stone.mul(grit().mul(0.6).add(0.7)).mul(slow.r.mul(0.3).add(0.76)).mul(float(1).sub(j.mul(0.5)))), rough.assign(0.85), slope.mulAssign(0.5);

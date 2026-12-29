@@ -3,7 +3,7 @@
 // are documented in SHINJUKU.md. The existing canopy and gates stay put.
 import type { HouseOut } from './houses';
 import { PANE } from './glazing';
-import { paint, STUFF, type V3 } from './mesh';
+import { paint, STUFF, type V3, type Paint, type Solids } from './mesh';
 import { glow, type Plane } from './shops';
 import { HALL, plateUv, signCell, signUv, squareUv, SUBWAY } from './signs';
 import { EAST, openWell } from './eastSquare';
@@ -18,7 +18,7 @@ const LIGHT = paint('#f5f5de', STUFF.board), GREEN = paint('#08663b', STUFF.boar
 
 // Each stroke is one path in a 100-unit square, read from above. A
 // trailing odd value is a thinner stroke width. No brand lettering.
-const NAME = [
+export const STATION_NAME = [
   [ // 新
     [25, 9, 25, 17], [7, 18, 42, 18], [14, 20, 19, 36], [37, 20, 31, 36],
     [5, 39, 42, 39], [9, 57, 43, 57], [25, 42, 25, 92],
@@ -53,6 +53,37 @@ const UPPER = [E, A, S, T, H, A, L, L];
 
 /** Raised strokes. At a bend the two sections meet on the bisector
  * and share one edge. Cap only the exposed ends of the path. */
+export function stationLetter(letter: number[][], thick: number, p: (u: number, v: number, back: boolean) => V3,
+  front: Solids, solids: Solids, ink: Paint, edge: Paint) {
+  for (const path of letter) {
+    const end = path.length - path.length % 2 - 2;
+    const r = (path.length % 2 ? path[end + 2] : thick) / 2;
+    const direction = (i: number) => {
+      const dx = path[i + 2] - path[i], dy = path[i + 3] - path[i + 1], l = Math.hypot(dx, dy);
+      return [dx / l, dy / l];
+    };
+    let [dx, dy] = direction(0);
+    let previous: V3[] | undefined;
+    for (let i = 0; i <= end; i += 2) {
+      const [tx, ty] = i < end ? direction(i) : [dx, dy];
+      const d = r / (1 + dx * tx + dy * ty), cap = i === 0 ? -r : i === end ? r : 0;
+      const u = path[i] + dx * cap, v = path[i + 1] + dy * cap;
+      const ux = -(ty + dy) * d, uy = (tx + dx) * d;
+      const q = [p(u + ux, v + uy, false), p(u - ux, v - uy, false), p(u - ux, v - uy, true), p(u + ux, v + uy, true)];
+      if (previous) {
+        const a = previous;
+        front.quad(a[0], q[0], q[1], a[1], ink);
+        solids.quad(a[3], q[3], q[0], a[0], edge);
+        solids.quad(q[2], a[2], a[1], q[1], edge);
+      } else solids.quad(q[2], q[3], q[0], q[1], edge);
+      if (i === end) solids.quad(q[3], q[2], q[1], q[0], edge);
+      previous = q;
+      dx = tx;
+      dy = ty;
+    }
+  }
+}
+
 function stationName({ solids, street }: HouseOut, f: Plane) {
   const write = (letter: number[][], x: number, y: number, upper: boolean) => {
     // Only the green face belongs with the lamps. The upper sign is unlit.
@@ -60,35 +91,9 @@ function stationName({ solids, street }: HouseOut, f: Plane) {
     const ink = upper ? BLUE : GREEN, edge = upper ? BLUE_EDGE : EDGE;
     const p = (u: number, v: number, back: boolean) =>
       f.p(x + u * scale, y - v * scale, upper ? (back ? 0.78 : 0.945) : (back ? 0.26 : 0.49));
-    for (const path of letter) {
-      const end = path.length - path.length % 2 - 2;
-      const r = (path.length % 2 ? path[end + 2] : upper ? 7.2 : 9.1) / 2;
-      const direction = (i: number) => {
-        const dx = path[i + 2] - path[i], dy = path[i + 3] - path[i + 1], l = Math.hypot(dx, dy);
-        return [dx / l, dy / l];
-      };
-      let [dx, dy] = direction(0);
-      let previous: V3[] | undefined;
-      for (let i = 0; i <= end; i += 2) {
-        const [tx, ty] = i < end ? direction(i) : [dx, dy];
-        const d = r / (1 + dx * tx + dy * ty), cap = i === 0 ? -r : i === end ? r : 0;
-        const u = path[i] + dx * cap, v = path[i + 1] + dy * cap;
-        const ux = -(ty + dy) * d, uy = (tx + dx) * d;
-        const q = [p(u + ux, v + uy, false), p(u - ux, v - uy, false), p(u - ux, v - uy, true), p(u + ux, v + uy, true)];
-        if (previous) {
-          const a = previous;
-          front.quad(a[0], q[0], q[1], a[1], ink);
-          solids.quad(a[3], q[3], q[0], a[0], edge);
-          solids.quad(q[2], a[2], a[1], q[1], edge);
-        } else solids.quad(q[2], q[3], q[0], q[1], edge);
-        if (i === end) solids.quad(q[3], q[2], q[1], q[0], edge);
-        previous = q;
-        dx = tx;
-        dy = ty;
-      }
-    }
+    stationLetter(letter, upper ? 7.2 : 9.1, p, front, solids, ink, edge);
   };
-  NAME.forEach((letter, i) => write(letter, 14.9 + (i - 1) * 1.96, 9.84, false));
+  STATION_NAME.forEach((letter, i) => write(letter, 14.9 + (i - 1) * 1.96, 9.84, false));
   for (const y of [28.55, 30.05]) f.box(solids, 2.99, 16.9, y - 0.04, y + 0.04, 0.64, 0.78, MULLION);
   UPPER.forEach((letter, i) => write(letter, 3.17 + 0.0196 * (84 * i + (i >= 4 ? 37 : 0)), 30.44, true));
 }
