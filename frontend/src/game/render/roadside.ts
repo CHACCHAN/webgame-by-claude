@@ -14,6 +14,8 @@ import { rootingPoint } from './vegetationPlanting';
 import { lumps, rough, slopeWorks, type SlopeWork, type WorkedSlope } from './slopeWorks';
 import { CAST, FACE, weatheredConcrete } from './weatheredConcrete';
 import type { VergeStrip } from './nearGrass';
+import { cableMesh, type Cable } from './townWires';
+import { wireMaterial } from './wireMaterial';
 
 /**
  * What is built along the mountain road, for the layered look (quality medium and up; the low setting keeps
@@ -324,6 +326,8 @@ export class Roadside {
   readonly block: Shape;
   readonly shotcrete: Shape;
   readonly net = new Shape();
+  /** wire ropes, thinner than a pixel from some way off: ribbons that take the share of a pixel they cover (`wireMaterial.ts`) */
+  readonly ropes: Cable[] = [];
   readonly reflector = new Shape('lens');
   /** reflecting tape on the rails of a hairpin (`railArrow`) */
   readonly tape = new Shape('tint');
@@ -550,7 +554,14 @@ export class Roadside {
     add(this.block, old ? weatheredConcrete('block') : concreteMaterial('block'), 'roadside-block');
     add(this.shotcrete, old ? weatheredConcrete('shotcrete') : concreteMaterial('shotcrete'), 'roadside-shotcrete');
     add(this.ground, this.opts.ground, 'roadside-verge');
-    add(this.net, netMaterial(old), 'roadside-net');
+    add(this.net, netMaterial(), 'roadside-net');
+    if (this.ropes.length) {
+      // (after the net, which they stand before)
+      const ropes = cableMesh(this.ropes, wireMaterial({ steel: ROPE }));
+      ropes.name = 'roadside-ropes';
+      ropes.receiveShadow = true;
+      group.add(ropes);
+    }
     add(this.reflector, lensMaterial(), 'roadside-reflector');
     add(this.tape, tapeMaterial(), 'roadside-tape');
     const metal = metalMaterial();
@@ -593,6 +604,13 @@ function steelUpdate(lods: SteelSection[], reach: number) {
 // Run the inner lip down flush with the asphalt. Raising it left a 6 mm slot into the drain.
 const GUTTER: Profile = [[0, 0], [0.14, 0.006], [0.14, -0.3], [0.64, -0.3], [0.64, 0.012], [0.78, 0.012]];
 const GUTTER_TO_WALL: Profile = [[0.78, 0.012], [1.04, 0.02]];
+/** a zinc-coated wire rope after some years in the weather */
+const ROPE = [0.3, 0.315, 0.315, 0.35, 0.5] as const;
+/**
+ * The rockfall fence (m), type RF-7 of Tokyo Rope's catalogue: 2 m high, a post every 3 m, seven ropes of 18 mm behind the middle posts and
+ * through the end posts, and the 4 mm wires the net hangs on. The posts, spacers and the net are models (tools/blender/roadside/roadside_kit.py).
+ */
+export const FENCE = { bay: 3, most: 16, ropes: 7, first: 0.1, pitch: 0.3, behind: 0.109, thick: 0.018, net: 0.121, wires: [0.02, 1.97] } as const;
 /** where a wall's face starts, and how far it leans back per metre of height (1 : 0.3) */
 const WALL_FOOT = 0.95, BATTER = 0.3;
 /** tufts of grass in a square metre of a cutting's face, at the places where they stand thickest (`sowFaces`, `nearGrass.ts`) */
@@ -861,7 +879,7 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
   const bridge = new Uint8Array(n), shed = new Uint8Array(n);
   for (const [a, b] of track.zoneRanges('bridge')) for (let i = a; i <= b; i++) bridge[i] = 1;
   for (const [a, b] of track.zoneRanges('rockshed')) for (let i = a + 20; i <= b - 10; i++) shed[i] = 1;
-  const parts = Object.fromEntries((['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'] as RoadsideId[]).map((id) => [id, roadsidePart(id)])) as Record<RoadsideId, RoadsidePart | null>;
+  const parts = Object.fromEntries((['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence', 'rockfall_fence_end'] as RoadsideId[]).map((id) => [id, roadsidePart(id)])) as Record<RoadsideId, RoadsidePart | null>;
   const r = new THREE.Vector3(), t = new THREE.Vector3();
   // Keep the nominal stations except where a foundation occupies the strip.
   // A distance marker and a reflector can share a station on the left, so
@@ -1107,18 +1125,39 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
     }
     rs.cast.part = CAST.channel;
     // a rockfall fence on the coping of the high stretches
-    for (const slope of works) for (const [a2, b2] of slope.fence ? stretches(slope.from, slope.to, (i) => hAt(i) >= 3.3) : []) {
-      const bays = Math.floor((b2 - a2) / 3);
+    const fenced: { from: number; to: number; dice: number }[] = [];
+    for (const { from, to, dice, fence } of works) {
+      const last = fenced[fenced.length - 1];
+      if (fence && last?.to === from) last.to = to;
+      else if (fence) fenced.push({ from, to, dice });
+    }
+    for (const slope of fenced) for (const [a2, b2] of stretches(slope.from, slope.to, (i) => hAt(i) >= 3.3)) {
+      const bays = Math.floor((b2 - a2 - 0.4) / FENCE.bay);
       if (bays < 3) continue;
-      const s0 = a2 + (b2 - a2 - bays * 3) / 2;
-      for (let k = 0; k < bays; k++) {
-        const s = s0 + k * 3;
-        const base = (x: number) => topOut(x) + 0.13, lift = (x: number) => hAt(x) + 0.16;
-        if (parts.rockfall_fence) rs.bake(parts.rockfall_fence, steelSink(s), s, side, 1, base, lift);
-        const far = parts.rockfall_fence ? rs.steel(s).far : rs.steel(s).near;
-        const o = base(s + 1.5), h = lift(s + 1.5);
-        rs.box(far.use('rust'), s + 1.42, s + 1.58, side, o - 0.07, o + 0.07, h, h + 2, 'fse');
+      const s0 = (a2 + b2 - bays * FENCE.bay) / 2, half = FENCE.bay / 2;
+      const base = (x: number) => topOut(x) + 0.13, lift = (x: number) => hAt(x) + 0.16;
+      // one fence is painted, the next as it left the zinc bath
+      const paint = (slope.dice * 7) % 1 < 0.5 ? 'brown' : 'zinc';
+      const painted = (part: RoadsidePart | null) => part && new Map([...part].map(([name, geo]) => [name === 'brown' ? paint : name, geo] as const));
+      const bay = painted(parts.rockfall_fence), end = painted(parts.rockfall_fence_end);
+      // the ropes are stretched over fifty metres at most, from one end post to the next
+      const parted = Math.ceil(bays / FENCE.most), ends = new Set(Array.from({ length: parted + 1 }, (_, k) => Math.round((k * bays) / parted)));
+      for (let k = 0; k <= bays; k++) {
+        const s = s0 + k * FENCE.bay, last = ends.has(k), part = last ? end : bay;
+        if (part) for (const way of last ? [-1, 1] as const : [1] as const) {
+          if (last && k === (way < 0 ? bays : 0)) continue;
+          rs.bake(part, steelSink(s), s - way * half, side, way, base, lift);
+        }
+        const o = base(s), h = lift(s), w = last ? 0.0875 : 0.05, d = last ? 0.0875 : 0.1;
+        rs.box((part ? rs.steel(s).far : rs.steel(s).near).use(paint), s - w, s + w, side, o - d, o + d, h, h + 2, 'fse');
       }
+      const facing = rs.at(s0, side, 0, 0).sub(rs.at(s0, side, 1, 0));
+      const line = (out: number, y: number) => Array.from({ length: 2 * bays + 1 }, (_, j) => {
+        const s = s0 + j * half;
+        return rs.at(s, side, base(s) + (ends.has(j / 2) ? 0 : out), lift(s) + y);
+      });
+      for (let k = 0; k < FENCE.ropes; k++) rs.ropes.push({ points: line(FENCE.behind, FENCE.first + k * FENCE.pitch), radius: FENCE.thick / 2, facing });
+      for (const y of FENCE.wires) rs.ropes.push({ points: line(FENCE.net, y), radius: 0.002, facing });
     }
   };
 
@@ -1191,17 +1230,9 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       rs.net.idx.push(a0, a0 + 1, c0, a0 + 1, c0 + 1, c0);
     }
     // its ropes: upright ones every fourth metre, level ones every other row
-    const rope = (p: THREE.Vector3, q: THREE.Vector3, s: number, w: THREE.Vector3) => {
-      const steel = rs.steel(s).near.use('rope'), side = w.clone().multiplyScalar(0.011), out = face.clone().multiplyScalar(0.02);
-      const at = (e: THREE.Vector3, k: number) => e.clone().addScaledVector(side, k).add(out);
-      steel.quadFrom(p.clone().addScaledVector(face, -0.5), at(p, -1), at(q, -1), at(q, 1), at(p, 1), s, 0);
-    };
-    const way = track.getFwd(from).clone(), upwards = new THREE.Vector3(0, 1, 0);
-    for (let r = 0; r < stations.length; r++) for (let k = 0; k < high; k++) {
-      const i = r * wide + k;
-      if (r % 2 === 0) rope(net[i], net[i + 1], stations[r], way);
-      if (r > 0 && k % 2 === 0) rope(net[i - wide], net[i], stations[r], upwards);
-    }
+    const rope = (points: THREE.Vector3[]) => rs.ropes.push({ points: points.map((p) => p.clone().addScaledVector(face, 0.02)), radius: FENCE.thick / 2, facing: face });
+    for (let r = 0; r < stations.length; r += 2) rope(net.slice(r * wide, (r + 1) * wide));
+    for (let k = 0; k < high; k += 2) rope(stations.map((_, r) => net[r * wide + k]));
   };
 
   // On a cutting the coarse terrain can rise through the gutter. Place the basin a few metres either way

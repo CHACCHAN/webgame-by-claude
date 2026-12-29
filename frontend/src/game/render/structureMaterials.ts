@@ -101,10 +101,10 @@ export const METAL: Record<string, [number, number, number, number, number]> = {
   bare: [0.41, 0.44, 0.45, 0.78, 0.41],
   grating: [0.1, 0.105, 0.11, 0.72, 0.55],
   post_white: [0.74, 0.74, 0.7, 0, 0.5],
-  // (the posts of the rockfall fences: the dark brown paint such a fence has in a national park, gone matt; until 12-25 rust red)
-  rust: [0.064, 0.047, 0.037, 0.3, 0.66],
-  // weathered wire rope: dark, so that a rope thinner than a pixel does not flicker bright under the upscaler
-  rope: [0.15, 0.155, 0.15, 0.5, 0.65],
+  // the posts and spacers of a rockfall fence: the dark brown baked on where the view matters (the maker's 景観対策仕様), gone matt, or
+  // hot-dip zinc as it comes (標準仕様), dull after some winters. (Neither rusts in patches as bare steel does: `metalMaterial`)
+  brown: [0.064, 0.047, 0.037, 0.3, 0.62],
+  zinc: [0.33, 0.345, 0.345, 0.34, 0.56],
   pit: [0.003, 0.003, 0.003, 0, 1],
   blue: [0.02, 0.09, 0.3, 0, 0.5],
 };
@@ -161,7 +161,7 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
   // (half the lengths have been painted again; where a car went along it the paint is off in long streaks)
   const scuffed = clamp(pbr.y.sub(METAL.galvanised[4]).div(SCUFFED), 0, 1).mul(bolted);
   const flake = scrape ? smoothstep(0.76, 0.9, scrape.a.mul(0.6).add(n.a.mul(0.4)).sub(step(0.5, own.y).mul(0.2)).add(scuffed.mul(0.34))).mul(rail) : float(0);
-  let rusty = smoothstep(0.73, 0.91, wear.sub(rail.mul(0.068))).mul(smoothstep(0.03, 0.12, pbr.x)) as Float;
+  let rusty = smoothstep(0.73, 0.91, wear.sub(rail.mul(0.068))).mul(bay ? smoothstep(0.03, 0.12, pbr.x) : smoothstep(0.36, 0.5, pbr.x)) as Float;
   let stained: Float = float(0);
   if (!bay) {
     // A painted rail rusts where it is bolted, all in the middle of a length: there one beam ends over the next and the post holds both.
@@ -324,27 +324,16 @@ export class LensShapes {
   }
 }
 
-/** The wire mesh of a rockfall fence. Eight diamonds per metre. */
-export function netMaterial(woven = false): MeshStandardNodeMaterial {
-  const mat = new MeshStandardNodeMaterial({ metalness: 0.45, roughness: 0.62, side: THREE.DoubleSide });
+/**
+ * The wire mesh of a rockfall fence and of the net over bare rock: wire of 3.6 mm (3.2 and its zinc) in meshes of 5 cm, and as much of a pixel
+ * as it covers is how much of it is laid over what stands behind. So it thins out to a veil and never ends at a post. (Until 12-30 only quality
+ * ultra had it so; below, a picture with wires twelve millimetres thick was cut out: a trellis that ended thirty metres off.)
+ */
+export function netMaterial(): MeshStandardNodeMaterial {
+  const mat = new MeshStandardNodeMaterial({ metalness: 0.25, roughness: 0.62, side: THREE.DoubleSide, transparent: true, depthWrite: false });
   mat.name = 'roadside-net';
   const st = uv() as unknown as Vec2;
-  const a = (texture(layerTexture('wiremesh'), st) as unknown as Vec4).a as Float;
   mat.colorNode = vec4(0.13, 0.145, 0.14, 1);
-  // Diamonds per pixel. A wire thinner than a pixel flickers under the upscaler's jitter (a still picture's net was
-  // the one thing that moved): the wires are drawn fatter as they shrink towards a pixel, and past that the net is
-  // left out, as a real one is lost to the eye at that distance.
-  const w = fwidth(st) as unknown as Vec2;
-  const fine = max(w.x, w.y).mul(8) as Float;
-  const level = mix(mix(float(0.3), float(0.16), smoothstep(0.08, 0.2, fine)), float(1.01), smoothstep(0.2, 0.3, fine));
-  // (a mask, not alphaTest: see render/instancing.ts `cutOut`)
-  if (!woven) {
-    mat.maskNode = a.greaterThan(level);
-    return mat;
-  }
-  // Quality ultra: the net as it is made, wire of 3.6 mm in meshes of 5 cm, and as much of a pixel as it covers is how much of it is laid
-  // over what stands behind. So it thins out to a veil and never ends at a post, as the cut-out does thirty metres off (the picture's
-  // wires, twelve millimetres thick, were a trellis; drawn by chance, frame by frame, only the crossings were left, as loose glittering dots).
   const HALF = 0.036, across = vec2(st.x.add(st.y), st.x.sub(st.y)).mul(14.14) as unknown as Vec2, step1 = fwidth(across) as unknown as Vec2;
   const wire = (at: Float, by: Float) => {
     const off = abs(fract(at).sub(0.5)).negate().add(0.5) as Float, wide = max(by, 1e-3) as Float;
@@ -352,9 +341,6 @@ export function netMaterial(woven = false): MeshStandardNodeMaterial {
     return mix(line, float(2 * HALF), smoothstep(0.45, 0.9, by)) as Float;
   };
   const open = float(1).sub(wire(across.x as Float, step1.x as Float)).mul(float(1).sub(wire(across.y as Float, step1.y as Float))) as Float;
-  mat.transparent = true;
-  mat.depthWrite = false;
-  mat.metalness = 0.25;
   mat.opacityNode = float(1).sub(open);
   return mat;
 }

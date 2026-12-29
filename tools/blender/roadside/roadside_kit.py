@@ -22,10 +22,9 @@ def mats():
         grating=K.material('grating', '#585c5e', metallic=0.72, roughness=0.55),
         post_white=K.material('post_white', '#e0e0db', roughness=0.48),
         reflector=K.material('reflector', '#ff9a20', roughness=0.25),
-        rust=K.material('rust', '#704e38', metallic=0.24, roughness=0.83),
+        brown=K.material('brown', '#46382f', metallic=0.3, roughness=0.6),
         pit=K.material('pit', '#050505', roughness=1.0),
         net=K.material('net', '#727775', metallic=0.45, roughness=0.6),
-        rope=K.material('rope', '#4c4e4d', metallic=0.5, roughness=0.65),
     )
 
 
@@ -159,3 +158,48 @@ def finish(m, sharp=38.0):
     w = ob.modifiers.new('weighted', 'WEIGHTED_NORMAL')
     w.mode, w.weight, w.keep_sharp = 'FACE_AREA', 100, True
     return ob
+
+
+# ---------------------------------------------------------------------------------------------- rockfall fence RF-7
+# (heights over the wall's top; x: 0 = the posts' middle. `FENCE` in render/roadside.ts has the ropes' places too: a vitest compares)
+ROPES = [0.1 + 0.3 * k for k in range(7)]
+ROPE_X = 0.109      # the ropes lie against the back of the middle posts, 18 mm thick
+NET_X = 0.121
+LET_IN = 0.30       # as much of a post as is modelled inside the wall (it goes 850 mm down)
+
+
+def h_post(m, mat, z, depth, width, flange, web, fillet):
+    """A rolled H, 2.0 m high, its flanges square to the road: half its depth and width, and its two thicknesses."""
+    w, d = web / 2, depth - flange
+    half = [(-depth, -width), (-d, -width), (-d, -w - fillet), (-d + fillet, -w), (d - fillet, -w), (d, -w - fillet), (d, -width), (depth, -width)]
+    section = half + [(x, -dz) for x, dz in reversed(half)]
+    m.prism(mat, [(x, z + dz) for x, dz in section], -LET_IN, 2.0, cap0=False)
+
+
+def stud(m, mat, at, h, r, half=0):
+    """A nut looking at the road: a block without its back. `half`: only what lies on that side (in z) of its middle, open there."""
+    x, y, z = at
+    z0, z1 = (z if half > 0 else z - r), (z if half < 0 else z + r)
+    a, b = x - h, x
+    m.quad(mat, [(a, y - r, z0), (a, y - r, z1), (a, y + r, z1), (a, y + r, z0)])
+    m.quad(mat, [(a, y + r, z0), (a, y + r, z1), (b, y + r, z1), (b, y + r, z0)])
+    m.quad(mat, [(b, y - r, z0), (b, y - r, z1), (a, y - r, z1), (a, y - r, z0)])
+    if half >= 0:
+        m.quad(mat, [(a, y - r, z1), (b, y - r, z1), (b, y + r, z1), (a, y + r, z1)])
+    if half <= 0:
+        m.quad(mat, [(b, y - r, z0), (a, y - r, z0), (a, y + r, z0), (b, y + r, z0)])
+
+
+def half_spacer(m, mt, z, way):
+    """Half the flat bars that keep the ropes apart, on the side `way` of z: two of 980 mm, bolted over one another at the fourth rope."""
+    z0, z1 = sorted((z, z + way * 0.0325))
+    for x0, y0 in ((0.0955, 0.06), (0.091, 0.96)):
+        x1, y1 = x0 + 0.0045, y0 + 0.98
+        edge = z + way * 0.0325
+        m.quad(mt['brown'], [(x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)])
+        m.quad(mt['brown'], [(x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)])
+        m.quad(mt['brown'], [(x0, y1, z0), (x0, y1, z1), (x1, y1, z1), (x1, y1, z0)])
+        m.quad(mt['brown'], [(x0, y0, edge), (x1, y0, edge), (x1, y1, edge), (x0, y1, edge)], flip=way < 0)
+    for k, y in enumerate(ROPES):
+        for dy in (-0.026, 0.026):
+            stud(m, mt['bare'], (0.0955 if k < 3 else 0.091, y + dy, z), 0.012, 0.0095, half=way)

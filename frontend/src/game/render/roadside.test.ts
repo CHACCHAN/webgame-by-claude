@@ -65,7 +65,7 @@ describe('mountain roadside', () => {
   });
 
   it('keeps a metric projection and outward shading normals on every triangle, including caps and bars', () => {
-    for (const id of ['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'] as const) {
+    for (const id of ['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence', 'rockfall_fence_end'] as const) {
       const part = roadsidePart(id)!;
       expect(part?.size, id).toBeGreaterThan(0);
       for (const [name, g] of part) {

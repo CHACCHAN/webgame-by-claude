@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { MeshBasicNodeMaterial } from 'three/webgpu';
-import { attribute, cameraPosition, cameraProjectionMatrix, clamp, cross, fwidth, length, max, mix, modelWorldMatrix, modelViewMatrix, positionView, screenSize, sign, sin, smoothstep, step, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial } from 'three/webgpu';
+import { attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, cross, float, fwidth, length, max, mix, modelWorldMatrix, modelViewMatrix, positionView, screenSize, sign, sin, smoothstep, step, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { SKY } from './sky';
 import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
 
@@ -14,9 +14,11 @@ import type { Float, Vec2, Vec3, Vec4 } from './tslNoise';
  * `near`, `far` (m from the eye): it comes up between the first two (a wire just before the lens is a black bar across
  * the picture) and is gone between the last two (where the mesh it is in stops being drawn). `twist`: a thick one is what
  * it is, three cables wound round each other: light and dark by turns along it, a little thicker and thinner, as long as a turn is wider than a few pixels.
+ * `steel`: not black against the sky but a zinc-coated rope before a slope (colour, metalness, roughness): lit like any steel, round across.
  */
-export function wireMaterial({ unit = 1, near, far, twist = false }: { unit?: number; near?: readonly [number, number]; far?: readonly [number, number]; twist?: boolean } = {}) {
-  const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true });
+export function wireMaterial({ unit = 1, near, far, twist = false, steel }: { unit?: number; near?: readonly [number, number]; far?: readonly [number, number]; twist?: boolean; steel?: readonly [r: number, g: number, b: number, metalness: number, roughness: number] } = {}) {
+  const look = { transparent: true, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true } as const;
+  const m = steel ? new MeshStandardNodeMaterial({ ...look, metalness: steel[3], roughness: steel[4] }) : new MeshBasicNodeMaterial(look);
   const at = attribute('position', 'vec3') as unknown as Vec3, path = attribute('wire', 'vec4') as unknown as Vec4;
   // (meshes that carry wires are put somewhere, never turned)
   const place = (modelWorldMatrix.mul(vec4(at, 1)) as unknown as Vec4).xyz;
@@ -43,6 +45,16 @@ export function wireMaterial({ unit = 1, near, far, twist = false }: { unit?: nu
   if (near) share = share.mul(smoothstep(near[0], near[1], away));
   if (far) share = share.mul(smoothstep(far[0], far[1], away).oneMinus());
   m.opacityNode = share;
+  if (steel) {
+    // The round of the rope: square to its line, from edge to edge of the ribbon, so that one thinner than a pixel still takes the light of all of it.
+    const inView = (v: Vec3) => (cameraViewMatrix.mul(vec4(v, 0)) as unknown as Vec4).xyz, over = side.div(max(side.length(), 0.0001)) as Vec3;
+    const up = varying(vec4(inView(over), extent.div(radius.add(pixel.mul(0.5))))) as unknown as Vec4, front = varying(inView(cross(path.xyz, over) as unknown as Vec3)) as unknown as Vec3;
+    const x = clamp(up.w, -0.97, 0.97);
+    m.normalNode = up.xyz.mul(x).add(front.mul(float(1).sub(x.mul(x)).sqrt())).normalize() as unknown as typeof m.normalNode;
+    m.colorNode = vec4(steel[0], steel[1], steel[2], 1);
+    m.userData.lampBeam = 1;
+    return m;
+  }
   const black = mix(vec3(0.0005, 0.0007, 0.001), vec3(0.016, 0.018, 0.02), SKY.isSun);
   m.colorNode = vec4(wound ? black.mul(wound.mul(0.28).add(1)) : black, 1);
   return m;
