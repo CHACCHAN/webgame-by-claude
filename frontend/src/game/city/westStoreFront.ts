@@ -114,6 +114,10 @@ function awning(out: HouseOut, f: Plane, a: number, b: number, near: boolean, st
   s.tri(C,B,f.p(b,bottom,back),DENIM);
   f.box(s,a,b,bottom-.121,bottom+.041,.228,lip+.027,DENIM,59);
   if (station) {
+    // The last part of the walk under the main store crosses into
+    // this tile's awning. Use the bottom lip as the rain cutoff.
+    if (near) (out.covers ??= []).push(f.x(a),f.z(a),f.x(b),f.z(b),
+      f.x(b,lip),f.z(b,lip),f.x(a,lip),f.z(a,lip),f.zero+bottom-.121);
     stationBoard(out,f,a+1.479,b-.89,7.373,1.183,near);
     f.box(s,a+1.584,b-1.03,6.324,7.366,.923,1.419,WHITE,59);
     for (let j=0;j<3;j++) {

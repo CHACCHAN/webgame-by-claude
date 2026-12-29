@@ -20,7 +20,7 @@ const p = store.tiles[0]!.buildings[5].ring.map(v=>v/100);
 const f = storeFace(p,37.5,4);
 const near: Mesh[] = [], far: Mesh[] = [];
 const material = new MeshBasicMaterial({side:DoubleSide});
-const rows: Float32Array[] = [];
+const rows: Float32Array[] = [], covers: number[][] = [];
 function mesh(b: Buffers,z: number) {
   const m = new Mesh(geometryOf(b,new Vector3()),material);
   m.position.set(-1024,0,z);
@@ -38,6 +38,9 @@ describe('the walk between the two Shinjuku west station buildings', () => {
       const t = buildNear(sheet,k,()=>.35,undefined,undefined,true)!;
       if(sheet===store) rows.push(t.things);
       if(k===4) continue;
+      for(let i=0;i<t.roofs.length;i+=9) {
+        covers.push(t.roofs.slice(i,i+9).map((v,j)=>v+(j===8?0:j%2?z:-1024)));
+      }
       near.push(...[t.solids,t.walls,t.little,t.tall].map(b=>mesh(b,z)));
       const d = buildFar({...sheet,tiles:sheet.tiles.map((v,j)=>j===k?v:null)},()=>.35);
       far.push(...[d.solids,d.walls].map(b=>mesh(b,sheet.j*512)));
@@ -101,6 +104,40 @@ describe('the walk between the two Shinjuku west station buildings', () => {
       const line = 994.01+(x+972.64)*.8/4.84;
       expect(hits[0]?.point.z).toBeGreaterThan(line);
       expect(hits[0]?.point.z).toBeLessThan(line+.14);
+    }
+  });
+
+  it('keeps both signs clear above the station doorway, including the first letter', () => {
+    const eye = new Vector3(-991.724,40.648,992.385);
+    for(const [left,right,y,d] of [[1.55,8.729,8.223,1.24],[2.29,7.62,4.611,.548]]) {
+      for(const t of [.05,.21,.5,.7,.94]) {
+        const u = left+t*(right-left);
+        const letter = new Vector3(-1024+f.x(u,d),37.5+y,1024+f.z(u,d));
+        // Only the adjacent main building, never the sign itself.
+        for (const objects of [near.slice(0,4),far.slice(0,2)]) {
+          expect(sight(objects,eye,letter)).toHaveLength(0);
+        }
+      }
+    }
+  });
+
+  it('stops rain under the soffit and the station awning without shading the open paving', () => {
+    // As in Rain: convex quads of either winding, tested in world space.
+    const wet = (x: number,z: number) => !covers.some(q => {
+      const side = [0,2,4,6].map(i=>{
+        const j = (i+2)%8;
+        return (q[j]-q[i])*(z-q[i+1])-(q[j+1]-q[i+1])*(x-q[i]);
+      });
+      return Math.min(...side)>=0 || Math.max(...side)<=0;
+    });
+    expect(covers.filter(q=>Math.abs(q[8]-43.04)<.001)).toHaveLength(2);
+    expect(covers.filter(q=>Math.abs(q[8]-43.001)<.001)).toHaveLength(1);
+    for (const [x,z] of [[-971.7,1001],[-969.41,999.03],[-971.51,1002.34],[-970.37,1002.41]]) {
+      expect(wet(x,z)).toBe(false);
+    }
+    for(const u of [1,2.64,7.01]) {
+      expect(wet(-1024+f.x(u,.68),1024+f.z(u,.68))).toBe(false);
+      expect(wet(-1024+f.x(u,2.43),1024+f.z(u,2.43))).toBe(true);
     }
   });
 

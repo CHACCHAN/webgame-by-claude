@@ -32,11 +32,18 @@ export function addWestLink(out: HouseOut, p: number[], zero: number, near: bool
     new Plane(ax,az,bx,bz,zero,Math.hypot(ax-bx,az-bz));
   const edge = face(51.35,107.88,52.99,98.28);
   const back = face(p[26],p[27],p[28],p[29]);
-  // Continue the perimeter hoarding around the *surveyed* corner.
+  // Return the hoarding along the surveyed ground-floor outline.
   back.box(s,0,back.L,-1.2,y+.25,.008,.027,FASCIA,11);
   edge.box(s,0,edge.L-.83,y-.059,y+.31,-.095,.053,FASCIA,59);
   if (!near) return;
 
+  // The covered return has a re-entrant corner at the store. Divide
+  // the five-sided soffit there, towards the middle of its north edge.
+  // Rain tests convex quads in tile coordinates.
+  const [ax,az,bx,bz,cx,cz,dx,dz,ex,ez] = LOW.map(v=>v/100);
+  const mx = (cx+dx)/2, mz = (cz+dz)/2;
+  (out.covers ??= []).push(ax,az,bx,bz,cx,cz,mx,mz,zero+y,
+    ax,az,mx,mz,dx,dz,ex,ez,zero+y);
   const pitch = back.L/5;
   for(let i=0;i<5;i++) {
     back.box(s,i*pitch+.009,(i+1)*pitch-.009,-1.2,y,.026,.056,PANEL,11);
