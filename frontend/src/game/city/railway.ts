@@ -10,7 +10,7 @@ import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { MARK, type Layer } from './paving';
 import { rims, runs, sweep, type Rim } from './rims';
 import { bar, type StreetOut } from './street';
-import { TSUNO_RAIL } from './tsunohazuPassage';
+import { SOFFIT, TSUNO_RAIL } from './tsunohazuPassage';
 
 export interface RailwayOut {
   solids: Solids;
@@ -69,7 +69,7 @@ function rails(low: Solids, { p, pts }: Part) {
   }
 }
 
-function mast(street: StreetOut, { p, pts }: Part) {
+function mast(street: StreetOut, { p, pts }: Part, deck?: Storey) {
   const x = pts[0] / 100, z = pts[1] / 100, y = pts[2] / 100, H = p[1] / 10, out = street.tall, a = (p[0] / 128) * Math.PI, s = Math.sin(a), c = Math.cos(a);
   if (!p[2]) out.tube(x, z, y, y + H, 0.165, 0.12, 9, POLE);
   else {
@@ -82,7 +82,10 @@ function mast(street: StreetOut, { p, pts }: Part) {
       bar(out, at(i, 0), at(i, H), 0.034, 0.034, 4, STEEL);
       for (let k = 0; k < n; k++) bar(out, at(k % 2 ? i : (i + 1) % 4, (H * k) / n), at(k % 2 ? (i + 1) % 4 : i, (H * (k + 1)) / n), 0.016, 0.016, 3, STEEL);
     }
-    out.box(x, z, y - 0.3, y + 0.35, 0.75, 0.75, s, c, FACE);
+    // The heel at the seam would otherwise hang 12 cm through the
+    // lining of 角筈ガード. Keep the top, axis and bearing on the deck.
+    const bottom = deck && floorAt(deck.cells,x,z) !== null ? Math.max(y-.3,SOFFIT+.06) : y-.3;
+    out.box(x, z, bottom, y + 0.35, 0.75, 0.75, s, c, FACE);
   }
   street.posts.push(x, z, p[2] ? 0.36 : 0.18, H);
 }
@@ -301,15 +304,16 @@ function fence(o: RailwayOut, r: Rim, from: number, to: number) {
 
 /** Builds a tile's railway. `m`: the ground; `put` tells the posts since the last call how high they stand. */
 export function addRailway(o: RailwayOut, street: StreetOut, parts: readonly Part[], m: Mesh2, put: (y: number) => void, floors?: readonly Storey[]) {
+  const deck = floors?.find(f => f.floor.id === TSUNO_RAIL);
   for (const part of parts) {
     if (part.t === PART.rails) rails(o.low, part);
-    else if (part.t === PART.mast) mast(street, part), put(part.pts[2] / 100);
+    else if (part.t === PART.mast) mast(street, part, deck), put(part.pts[2] / 100);
     else if (part.t === PART.span) span(street.tall, part);
     else if (part.t === PART.wire) wire(street, part);
     else if (part.t === PART.platform) platform(o, part, false);
     else if (part.t === PART.burrow) burrow(o, part);
   }
-  fences(o, m, parts, floors?.find(f => f.floor.id === TSUNO_RAIL));
+  fences(o, m, parts, deck);
 }
 /** … as one sees it from afar: the platforms, and the tunnels' fronts */
 export function addRailwayFar(solids: Solids, parts: readonly Part[]) {

@@ -9,18 +9,17 @@ import { hash, paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
 import { Plane } from './shops';
 import { LAMP } from './street';
 import { streetscape } from './tsunohazuArt';
-import { floorY, north, south } from './tsunohazuPassage';
+import { floorY, north, SOFFIT as H, south } from './tsunohazuPassage';
+import { eastPortal, westPortal } from './tsunohazuPortals';
 import { INDOORS, RISE } from './tunnels';
 
 const SLAB = paint('#8e867b',STUFF.concrete), LID = paint('#b0aba0',STUFF.galv);
-const PANEL = ['#aba499','#aaa499','#beb3a2','#aca699'].map(c => paint(c,STUFF.metal));
 const LIME = paint('#c3bca5',STUFF.paint), DRIP = paint('#797266',STUFF.worn);
 const SEAL = paint('#433c32',STUFF.metal), DRAIN = paint('#484847',STUFF.metal);
 const RIM = paint('#a09a87',STUFF.galv), HANDLE = paint('#6a737a',STUFF.paint);
-const OPAL = paint('#fffaeb',STUFF.tube), IVORY = paint('#efe1bc',STUFF.paint);
+const OPAL = paint('#f7f7f1',STUFF.tube,.31), IVORY = paint('#e9debb',STUFF.paint);
 const BASE = paint('#544d44',STUFF.stone), MORTAR = paint('#8d7c6f',STUFF.tile);
 const CLAY = ['#b89b7e','#b09578','#c6ab8f','#a98f79','#d2b398'].map(c => paint(c,STUFF.tile));
-const H = 37.11; // level lining. The fall is on the floor.
 type Section = (t: number, d: number, y: number) => V3;
 
 export function addTsunohazu(o: HouseOut, left: boolean, halls?: Map<number,Hall>) {
@@ -37,7 +36,7 @@ export function addTsunohazu(o: HouseOut, left: boolean, halls?: Map<number,Hall
       return [l[0]+t*(r[0]-l[0]),y,l[2]+t*(r[2]-l[2])];
     };
     const n = Math.round((north[j][0] - north[j-1][0]) / 100);
-    ceiling(o.solids, p, fine ? n : 0, j === 1 ? -1 : j === north.length-1 ? 1 : 0);
+    ceiling(o, p, fine ? n : 0, j === 1 ? -1 : j === north.length-1 ? 1 : 0);
     for (const d of [0,1]) {
       const [x,,z] = d ? a(d,0) : b(d,0), [u,,v] = d ? b(d,0) : a(d,0);
       const f = new Plane(x,z,u,v,0,Math.hypot(x-u,z-v));
@@ -46,7 +45,7 @@ export function addTsunohazu(o: HouseOut, left: boolean, halls?: Map<number,Hall
       o.solids.quad(base(0),base(f.L),f.p(f.L,H,.009),f.p(0,H,.009),CLAY[0]);
       if (!fine) continue;
       panelling(o.low, f, y, j, d);
-      lighting(o.low, f);
+      lighting(o, f);
       streetscape(o.low, f, H-.958, j, d);
     }
     if (fine) {
@@ -65,20 +64,35 @@ export function addTsunohazu(o: HouseOut, left: boolean, halls?: Map<number,Hall
   // virtual rise and a foot on the low tiled dado. This keeps the
   // covered cells in range where the survey's lattice is the rail deck.
   if (!halls || !o.street) return;
+  if (left) westPortal(o);
+  else eastPortal(o);
   const dx = 1 / Math.hypot(1,.04), top = H + RISE, { lamps } = o.street;
   for (let x = left ? -17.5 : 2.5; x < (left ? 0 : 30); x += 5) {
     halls.set(lamps.length / LAMP, { dx, dz: -.04*dx, left: 1.3, right: 1.3 });
-    lamps.push(x+X, top, 74.12-.04*x, INDOORS, .14, top - (floorY(x*100)/100+.36));
+    lamps.push(x+X, top, 74.12-.04*x, INDOORS, .094, top - (floorY(x*100)/100+.36));
   }
 }
 
-function ceiling(s: Solids, p: Section, n: number, end: number) {
+function ceiling(o: HouseOut, p: Section, n: number, end: number) {
+  const s = o.solids;
   s.quad(p(0,0,H),p(1,0,H),p(1,1,H),p(0,1,H),LID);
   // Small folded returns break up the continuous highlight on the
   // varnish. At either end close the thickness of the track bed.
   for (let k = 0; k < 3*n; k++) {
     const a = k/(3*n), b = (k+.98)/(3*n), h = H-.009;
-    s.quad(p(a,.09,h),p(b,.09,h),p(b,.91,h),p(a,.91,h),PANEL[(k*5)%4]);
+    // Light reflected from the adjacent troughs. Carry the falloff
+    // in the folded sheets' own colours, even at the lower settings.
+    const c = hash(k, n, 53), v = o.low;
+    for (const d of [.088,.148,.238,.376,.5,.624,.762,.852,.912]) {
+      const r = 2.6*(Math.min(d,1-d)-.081);
+      const tint = paint('#f3e6c8', STUFF.tube, (.82+.28*c)*(.005+.049/(1+19*r*r)));
+      const i = v.vertex(...p(a,d,h),0,-1,0,tint);
+      v.vertex(...p(b,d,h),0,-1,0,tint);
+      if (d > .088) {
+        v.index.push3(i-2,i-1,i+1);
+        v.index.push3(i-2,i+1,i);
+      }
+    }
     s.quad(p(b,.09,h),p(b,.09,H),p(b,.91,H),p(b,.91,h),DRIP);
   }
   if (!end) return;
@@ -88,7 +102,8 @@ function ceiling(s: Solids, p: Section, n: number, end: number) {
 
 // Inclined opal glass with a shadow gap and two pairs of metal stops.
 // Both ends of each run terminate square at a measured wall joint.
-function lighting(s: Solids, f: Plane) {
+function lighting(o: HouseOut, f: Plane) {
+  const s = o.low;
   const n = Math.max(1,Math.round(f.L/1.12));
   const strip = (a: number,b: number,y: number,d: number,v: number,e: number,c: Paint) =>
     s.quad(f.p(a,H-y,d),f.p(b,H-y,d),f.p(b,H-v,e),f.p(a,H-v,e),c);
@@ -101,6 +116,11 @@ function lighting(s: Solids, f: Plane) {
     const a = i*f.L/n, b = (i+1)*f.L/n;
     strip(a+.013,b-.013,.3,.081,.137,.255,OPAL);
     strip(a-.005,a+.014,.305,.084,.13,.271,RIM);
+    if (i % 2 === 0) {
+      const half = (Math.min(f.L,b+f.L/n)-a)/2, u = a+half;
+      o.glows.push(f.x(u,.19),f.z(u,.19),f.nx,f.nz,half,2.91,
+        1.24*half,1.21*half,1.15*half,H-.219,.094,.68,.66,.61,2);
+    }
   }
 }
 

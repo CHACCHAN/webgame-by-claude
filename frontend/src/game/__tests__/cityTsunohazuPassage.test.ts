@@ -14,7 +14,10 @@ import { Ground, Streets } from '../city/people/ground';
 import { LINK, SORT, Ways } from '../city/people/ways';
 import { SHINJUKU } from '../city/shinjuku';
 import { withStations } from '../city/stations';
-import { gradeTsunohazu, hasPassage, openTsunohazu, TSUNO_RAIL } from '../city/tsunohazuPassage';
+import { SIGHT_BYTES } from '../city/light';
+import { LAMP } from '../city/street';
+import { gradeTsunohazu, hasPassage, marker, openTsunohazu, railings, SOFFIT, TSUNO_RAIL } from '../city/tsunohazuPassage';
+import { INDOORS } from '../city/tunnels';
 import { Track } from '../track/Track';
 import { initRapier } from '../vehicle/PhysicsWorld';
 
@@ -24,7 +27,8 @@ const centre = (x: number) => 842.12 - (x + 896) * 0.04;
 
 describe('角筈ガード pedestrian passage', () => {
   let sheet: Sheet, city: CityPhysics, people: Ground, closed: Closed, ways: Ways;
-  const land: Mesh[] = [];
+  const land: Mesh[] = [], solids: Mesh[] = [];
+  const built: NonNullable<ReturnType<typeof buildNear>>[] = [];
   const material = new MeshBasicMaterial();
   const place = (i: number) => (i - 8) * TILE;
 
@@ -37,14 +41,16 @@ describe('角筈ガード pedestrian passage', () => {
     city = new CityPhysics(new Track(SHINJUKU), { land: () => sheet.y, heightAt: () => null } as unknown as CityStream);
     for (let i = 0; i < 2; i++) {
       const data = buildNear(sheet, 8 + i, () => .3, undefined, undefined, true, true, true, { roads: streets.roads })!;
+      built.push(data);
       land.push(new Mesh(geometryOf(data.ground, new Vector3()), material));
+      solids.push(new Mesh(geometryOf(data.solids, new Vector3()), material));
       city.add({ x: place(i), z: 768, sheet: '-2_1', k: 8 + i, data } as unknown as Near);
     }
     closed = new Closed((x,z) => city.tileAt(x,z), (x,z) => city.heightAt(x,z));
   }, 15000);
   afterAll(() => {
     city?.dispose();
-    land.forEach(t => t.geometry.dispose());
+    [...land,...solids].forEach(t => t.geometry.dispose());
     material.dispose();
   });
 
@@ -140,6 +146,61 @@ describe('角筈ガード pedestrian passage', () => {
     expect(gap).toBeLessThan(.015);
     expect(rise).toBeLessThan(.035);
   }, 20000);
+
+  it('keeps a continuous soffit, visible luminaires and a single finish on each triangle', () => {
+    const ray = new Raycaster(), up = new Vector3(0,1,0);
+    for (let i = 0; i < 2; i++) {
+      const { lamps, sights, ground } = built[i];
+      let lit = 0;
+      for (let k = 0; k < lamps.length; k += LAMP) {
+        if (lamps[k+3] !== INDOORS) continue;
+        const start = k/LAMP*SIGHT_BYTES;
+        expect(sights.subarray(start,start+SIGHT_BYTES).some(Boolean)).toBe(true);
+        lit++;
+      }
+      expect(lit).toBe(i ? 6 : 4);
+      const { index, attributes: { area } } = ground;
+      let split = 0;
+      for (let k = 0; k < index!.length; k += 3) {
+        const kind = (j: number) => area.array[index![j]*4];
+        if (kind(k) !== kind(k+1) || kind(k) !== kind(k+2)) split++;
+      }
+      expect(split).toBe(0);
+      for (let j = 0; j < 24; j++) {
+        const x = i ? -895.996+1.264*j : -896.004-.862*j, z = centre(x);
+        ray.set(new Vector3(x-place(i),36,z-768),up);
+        const hit = ray.intersectObject(solids[i])[0];
+        expect(hit?.point.y).toBeCloseTo(37.11,2);
+        expect(hit.point.y-city.heightAt(x,z)!).toBeGreaterThan(2);
+      }
+    }
+  });
+
+  it('uses the same two railings and sign in both walking maps', () => {
+    const samples = railings.map(([x,z,u,v]) => [(x+u)*.5,(z+v)*.5]);
+    for (const [x,z] of [...samples,[marker.x,marker.z]]) {
+      expect(closed.at(x-896,z+768)).toBe(true);
+      expect(people.clear(x-896-people.x0,z+768-people.z0)).toBeLessThan(.01);
+    }
+  });
+
+  it('seats the heel of the seam mast above the soffit and leaves no asphalt patch on the west approach', () => {
+    const positions = built[1].tall.attributes.position.array;
+    let heel = Infinity;
+    for (let i = 0; i < positions.length; i += 3) {
+      if (Math.hypot(positions[i]-.75,positions[i+2]-75.14) < .54) heel = Math.min(heel,positions[i+1]);
+    }
+    expect(heel).toBeGreaterThan(SOFFIT);
+    expect(heel).toBeLessThanOrEqual(37.29);
+    const ray = new Raycaster(), down = new Vector3(0,-1,0);
+    for (let z = 60; z <= 71; z++) {
+      ray.set(new Vector3(101.45+(z-60)*.295,38,z),down);
+      const q = ray.intersectObject(land[0])[0].face!.a * 4;
+      const area = built[0].ground.attributes.area.array;
+      expect(area[q]).toBe(KIND.pavement);
+      expect(area[q+1]).toBe(0);
+    }
+  });
 
   it('joins both ends to the kerbs and leaves the passage clear under the catenary', () => {
     const w = ways, g = people;

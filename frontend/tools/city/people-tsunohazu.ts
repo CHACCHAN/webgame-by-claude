@@ -58,6 +58,8 @@ for (const {id,west:a,east:b,middle:m,points} of people.values()) {
     }
   }
   least = Math.min(nearest,least);
-  console.log(JSON.stringify({id,west:a/TICKS,east:b/TICKS,middle:m/TICKS,medium:roll(id,0x5a,0x71)<.5,clear:round(nearest),where,street}));
+  // As in Walkers, the quality setting draws or skips a whole party.
+  const medium = roll(id - id%4,0x5a,0x71) < .5;
+  console.log(JSON.stringify({id,west:a/TICKS,east:b/TICKS,middle:m/TICKS,medium,clear:round(nearest),where,street}));
 }
 console.log(JSON.stringify({hour,start:+start,duration:+duration,east,west,partial,tested,gaps,busy,least:round(least)}));

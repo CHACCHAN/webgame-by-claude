@@ -4,6 +4,7 @@
 // The passage occupies the ground. The ballast above is a second floor.
 import { FLOOR, KIND, LATTICE, NONE, PART, SIDE_POINTS, TILE, type Border, type Floor, type Sheet, type Tile } from './format';
 import type { GroundMesh, Mesh2 } from './ground';
+import { MARK, type Layer } from './paving';
 
 const west: Border[] = [
   { left: KIND.ballast, right: KIND.tarred, closed: false, pts: [10347,3828,10353,3872,10360,3915,10367,3958,10391,4084,10503,4672,10596,5179,10699,6526,10729,7037,10673,7180], y: [3757,3757,3757,3658,3757,3659,3757,3722,3757,3722,3758,3650,3758,3636,3760,3619,3760,3620,3761,3619] },
@@ -39,7 +40,20 @@ const mast = (tile: Tile, pts: number[], p: number[]) =>
 // while building these two tiles. There is no generic bridge rail on
 // a joint under the trains or above either of the two openings.
 export const TSUNO_RAIL = -1;
+export const SOFFIT = 37.11;
 export const hasPassage = (tile: Tile) => tile.floors.some(f => f.id === TSUNO_RAIL && f.t === FLOOR.rail);
+
+// Black guard rails along the two ledges in the east approach. The
+// sign stands free behind the northern one. Coordinates in tile metres.
+export const railings = [
+  [31.47,71.08, 36.72,70.61],
+  [32.98,74.6, 37.06,74.61],
+] as const;
+export const marker = { x: 36.2, z: 69.8, half: .279, depth: .157 };
+export const screen = [
+  [100.99,66.25], [102.54,71.15], [103.72,74.5], [105.19,76.61],
+  [105.50,76.83], [105.89,76.90], [107.31,76.53],
+] as const;
 
 // Walking coordinates in town metres. Only the west tile supplies the
 // path, and only if the two mouths lie inside this walking window.
@@ -167,7 +181,7 @@ function open(t: Tile, matched: Border[], left: boolean) {
 // Elevation in survey cm at x in cm from the tile seam.
 export const floorY = (x: number) => 3491 + Math.max(0, -x - 1000) * 0.012 + Math.max(0, x - 1700) * 0.011;
 export const descent = (z: number) => 3503 + Math.max(0, 7360 - z) * 0.061;
-const ascent = (x: number,z: number) => {
+export const ascent = (x: number,z: number) => {
   const r = Math.max(0, x - 3077, (Math.abs(z - 7291) - 178) * 1.35);
   return floorY(Math.min(x,3077)) + 0.092 * r;
 };
@@ -215,4 +229,53 @@ export function paveTsunohazu(g: GroundMesh, left: boolean) {
     way[2*i] = Math.PI / 2 - Math.atan(.04);
     way[2*i+1] = 3.5 / 8;
   }
+  if (!left) return;
+
+  // The blind end of the former service road and the verge form
+  // one paved slope. Split the shared vertices along its northern
+  // edge, otherwise even the asphalt beyond changes colour.
+  const edge = new Map<number,number>(), n = kind.length;
+  const here = (i: number) => p[3*i] >= 97 && p[3*i+2] >= 51.76 && p[3*i+2] <= 77.02;
+  for (let i = 0; i < g.lying; i += 3) {
+    const v = g.index[i], k = kind[v];
+    if ((k !== KIND.road && k !== KIND.tarred) || !here(v) || !here(g.index[i+1]) || !here(g.index[i+2])) continue;
+    for (let j = i; j < i+3; j++) {
+      const q = g.index[j];
+      if (!edge.has(q)) edge.set(q, n+edge.size);
+      g.index[j] = edge.get(q)!;
+    }
+  }
+  const more = (a: Float32Array, size: number) => {
+    const b = new Float32Array(size*(n+edge.size));
+    b.set(a);
+    for (const [u,v] of edge) for (let d = 0; d < size; d++) b[v*size+d] = a[u*size+d];
+    return b;
+  };
+  g.kind = new Uint8Array(n+edge.size).fill(KIND.pavement);
+  g.kind.set(kind);
+  g.position = more(p,3);
+  g.normal = more(g.normal,3);
+  g.way = more(way,2);
+  for (const v of edge.values()) {
+    g.way[2*v] = Math.PI/2-.234;
+    g.way[2*v+1] = 3.5/8;
+  }
+  if (g.shade) {
+    const shade = new Uint8Array(n+edge.size);
+    shade.set(g.shade);
+    g.shade = shade;
+  }
+}
+
+// The road generator laid an asphalt patch on the slope and a gutter
+// down its middle. Leave drains at the outside edges and thresholds.
+export function clearRamp(l: Layer) {
+  let n = 0;
+  for (let i = 0; i < l.index.length; i += 3) {
+    const v = l.index[i], x = l.pos[3*v], z = l.pos[3*v+2];
+    if ((l.area[4*v+1] === MARK.patch || l.area[4*v+1] === MARK.tar) && z >= 52 && z < 77 && x > 97 && x < 108) continue;
+    if (l.area[4*v+1] === MARK.gutter && z >= 52 && z < 71.9 && x > 100+(z-52)*.253 && x < 107) continue;
+    for (let j = i; j < i+3; j++) l.index[n++] = l.index[j];
+  }
+  l.index.length = n;
 }

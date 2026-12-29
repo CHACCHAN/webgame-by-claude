@@ -17,7 +17,7 @@ import { Walls, addBuilding, lookFor, type HouseOut } from './houses';
 import { yanagiAt } from './yanagiPlan';
 import { addYanagi } from './yanagi';
 import { levelApron, pavedBank, paveVerge } from './tsunohazuPlan';
-import { gradeTsunohazu, hasPassage, paveTsunohazu } from './tsunohazuPassage';
+import { clearRamp, gradeTsunohazu, hasPassage, paveTsunohazu } from './tsunohazuPassage';
 import { addTsunohazu } from './tsunohazuUnderpass';
 import { arcadeOf } from './omoidePlan';
 import { addArcade } from './omoide';
@@ -164,6 +164,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   digs(layer, tile.borders, seed, tile.glyphs);
   covers(layer, tile, seed), layWays(layer, tile);
   kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
+  if (passage && k === 8) clearRamp(layer);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   if (near) bands(layer, tile.borders, g.seams);
   tactile(layer, tile, kindAt);

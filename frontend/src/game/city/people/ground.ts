@@ -14,7 +14,7 @@ import { yanagiAt } from '../yanagiPlan';
 import { arcadeOf, columnAt } from '../omoidePlan';
 import { stationBodies } from '../stations';
 import { RING } from '../signRingPlan';
-import { footway, hasPassage } from '../tsunohazuPassage';
+import { footway, hasPassage, marker, railings } from '../tsunohazuPassage';
 
 /** the raster's cells (m); tiles round the sheet; the window's side in m and in cells */
 export const CELL = 0.5, RIM = 1, SIDE = SHEET + 2 * RIM * TILE, N = SIDE / CELL;
@@ -330,6 +330,11 @@ export class Ground {
         x: Float64Array.from(footway, ([x]) => x - this.x0),
         z: Float64Array.from(footway, ([, z]) => z - this.z0),
       });
+    }
+    if (X + this.x0 === -896 && Z + this.z0 === 768 && hasPassage(t)) {
+      for (const [x,z,u,v] of railings) this.put(BODY.rail, X+x, Z+z, X+u, Z+v, .068);
+      const { x, z, half, depth } = marker;
+      this.put(BODY.post, X+x, Z+z-half+depth, X+x, Z+z+half-depth, depth+.032);
     }
     const passage = omeBodies(this.x0 + X, this.z0 + Z, t, (ax, az, bx, bz, r, rail) => {
       this.put(rail ? BODY.rail : BODY.step, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);

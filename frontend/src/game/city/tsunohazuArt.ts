@@ -32,7 +32,6 @@ export function streetscape(s: Solids, f: Plane, h: number, j: number, side: num
       s.quad(put(a,l+v,.021),put(b,r+v,.021),put(b,r+w,.021),put(a,l+w,.021),c);
     band(-.061,.063,RIDGE[side]);
     band(.063,.077,EDGE[side]);
-    if (i%9 < 4) band(.004,.009,PAPER);
   }
   const tree = (u: number, y: number, k: number, c: Paint) => {
     rect(u-.044*k,u+.044*k,y,y+.63*k,c);
@@ -46,7 +45,7 @@ export function streetscape(s: Solids, f: Plane, h: number, j: number, side: num
       const p = (v: number,w: number) => put(u+v,y+w,.039);
       s.quad(p(-r,0),p(r,0),p(.38*r,.041),p(-.38*r,.041),INK);
     };
-    rect(u-.113,u+.113,.03,.107,OCHRE);
+    rect(u-.113,u+.113,.03,.107,PAPER);
     for (let k = -3; k <= 3; k++) rect(u+k*.029-.009,u+k*.029+.009,.031,.10,BRICK,.038);
     roof(.107,.153);
     if (tall) {
