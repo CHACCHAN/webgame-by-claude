@@ -67,8 +67,8 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-29 13:30 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku f6f70dcd ふれあい通り下道の異常2,325→0。3期間120 Hz延べ下492,340・上111,611で異常なし、実機10組＋GL2 6景。docs/realism/fureai.md。次に御苑前中央島8aac9f5cを統合、一般車の先読みが戻る場所と初台の高架を調べる。
+### Astra の欄（12-29 13:32 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku aac9de58 御苑前中央島を統合。22ファイル129件・型と歩車の余裕、朝夜雨各240秒を親で再確認。次は一般車で先読み後に坂の手前の橋を拾う件を最小の合成道路で再現し、路面の探索開始高を修正。初台の#17484・#17793付近は空中写真と道の幅から照合。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。親はtraffic/Traffic・初台の道路とサインリング右側。左塔・二丁目・京王店は別枝。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲートと /tmp/astra-draw.lock を併用。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
