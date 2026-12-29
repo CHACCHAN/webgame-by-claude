@@ -50,11 +50,11 @@ export function addWestLink(out: HouseOut, p: number[], zero: number, near: bool
   }
   back.box(s,0,back.L,-1.2,.42,.026,.067,GUTTER,27);
   back.box(s,0,back.L,4.24,4.29,.056,.071,FASCIA);
-  westExitNotice(s,back,2.326,-1);
+  const lamps = out.street?.tall ?? s;
+  westExitNotice(s,back,1.208,-1,lamps);
 
   // Stop short of the station sign and its own luminous ceiling.
   // Service joints cross the whole soffit between the strip lights.
-  const lamps = out.street?.tall ?? s;
   edge.box(s,0,edge.L-.85,y+.037,y+.094,.049,.089,GUTTER,59);
   for(let i=0;i<7;i++) {
     const u = .067+i*1.082;

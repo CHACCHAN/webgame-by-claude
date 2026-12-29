@@ -121,6 +121,20 @@ describe('the walk between the two Shinjuku west station buildings', () => {
     }
   });
 
+  it('lights the return sign between the corner and the downpipe, clear from both approaches', () => {
+    const wall = storeFace(block.ring.map(v=>v/100),37.5,13);
+    const point = (u: number,y: number,d: number) =>
+      new Vector3(-1024+wall.x(u,d),37.5+y,896+wall.z(u,d));
+    for(const u of [.32,1.21,2.098]) for(const h of [2.07,2.43,2.738]) {
+      const front = point(u,h,.14);
+      // The light box belongs to the local street stream (tall).
+      expect(sight([near[3]],front,point(u,h,.073))).toHaveLength(1);
+      for(const eye of [new Vector3(-973.435,40.01,1003.137),new Vector3(-968.931,39.93,1001.54)]) {
+        expect(sight(near,eye,front)).toHaveLength(0);
+      }
+    }
+  });
+
   it('stops rain under the soffit and the station awning without shading the open paving', () => {
     // As in Rain: convex quads of either winding, tested in world space.
     const wet = (x: number,z: number) => !covers.some(q => {

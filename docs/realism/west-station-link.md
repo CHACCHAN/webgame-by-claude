@@ -29,3 +29,35 @@
 本館と百貨店を含む5区画を `weigh.ts --street --audit` の通常と最高で照合した。高さ、地面、衝突面、柱の座標と足元のハッシュは旧版781cb8a4と一致。表示用の壁と頂点で変わったのは本館の区画だけで、通常の52,588から52,996三角形、最高の62,683から63,091三角形。差分はいずれも408三角形、頂点と索引で18,304バイト。ツツジの表示個数や雨の領域はこのバイト数に含まない。
 
 R34とはやてが周囲の10街路を各489m完走し、接触、停止、落下0。街の全経路の保証ではない。
+
+## 正面と折れ角の見比べ方
+
+[18視点](views/west-station-link.json)の `both` では、(−991.724,40.648,992.385)m から (−973.841,44.153,996.78)m を縦画角61°で見る。本館の仮囲いと上下の駅名板が並ぶ。歩道からは `porch`、通路の奥からは `preview`、反対の駅入口からは `reverse`、さらに東からは `booth`。時計はすべて1798099792秒。[人の動き](views/west-station-link-people.json)は各人の時刻を指定し、東端と階段脇ではカメラを固定して4回ずつ撮る。
+
+初回の `reverse` と `booth` では仮囲いの案内に雨樋が重なった。灯箱の幅を1.90mに抑え、樋より西に置き、2方向から板の9点を見通せることを確認した。奥の黒い縦材は、駅の通路から離れた東側の壁に付く2本。`reverse` では (−965.09,40.78,994.22)、`porch` では (−962.79,40.96,1003.64)m の面に視線が当たった。足元の舗装と勾配は従来のままで、通路の西にある段差も残している。
+
+## 再現
+
+[開発環境](../wiki/devcontainer.md)の共通ゲートから実行する。以下は `frontend` のコマンド。Dは比較専用の非公開フォルダー。旧版781cb8a4と新版を別々にプレビューし、sideを `before` と `after` に変えて同じ順に撮る。新旧のカメラはこの記録に付属するものを共用する。
+
+```sh
+bun run test --maxWorkers=1 src/game/__tests__/cityWestStationLink.test.ts src/game/__tests__/cityEntranceReview.test.ts
+bun --smol tools/city/people-west-store.ts night 1798099792 480 --link
+bun --smol tools/city/people-west-store.ts dawn 1798099792 120 --link
+bun --smol tools/city/people-west-store.ts rain 1798099792 120 --link
+bun --smol tools/city/drive.ts r34,hayate --streets=14149,14594,14597,14598,14599,15068,15069,15070,15074,15075 --kmh=35
+bun --smol tools/city/weigh.ts -1004,1051 -995,1008 -999,1180 -1034,1090 -1037,1182 --street --audit
+bun --smol tools/city/weigh.ts -1004,1051 -995,1008 -999,1180 -1034,1090 -1037,1182 --street --audit --ultra
+export URL=http://127.0.0.1:4173/ CLOCK=1798099792 W=1280 H=720
+export VIEWS=@../docs/realism/views/west-station-link.json
+mkdir -p "$D/people"
+QUALITY=medium TOD=night,dawn node tools/city-look.cjs "$D/$side" > "$D/$side.log"
+VIEWS=@../docs/realism/views/west-station-link-people.json QUALITY=high TOD=night \
+  node tools/city-look.cjs "$D/people/$side" > "$D/people/$side.log"
+
+# 新版でWebGL 2と比較表も確認する
+QUALITY=medium TOD=night,dawn,rain ONLY=both,porch,station,lantern,roof,awning,preview,booth,lounge,aqua,bevel QUERY=?webgl=1 \
+  node tools/city-look.cjs "$D/gl" > "$D/gl.log"
+node tools/city/entrance-review.cjs "$D" --sheets --set=../docs/realism/views/west-station-link.review.json
+node tools/city/entrance-review.cjs "$D/people" --sheets --set=../docs/realism/views/west-station-link-people.review.json
+```
