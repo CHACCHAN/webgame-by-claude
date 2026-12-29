@@ -13,6 +13,7 @@ const LID=paint('#7d807d',STUFF.worn), DRUM=paint('#a6a497',STUFF.worn);
 const WARNING=paint('#eebd41',STUFF.paint), SHADOW=paint('#363633',STUFF.worn);
 const CEMENT=paint('#c4b9ae',STUFF.concrete), DAMP=paint('#6d6254',STUFF.concrete);
 const RETAIN=paint('#776f65',STUFF.concrete), SOOT=paint('#393a36',STUFF.concrete);
+const ENAMEL=paint('#d8dce0',STUFF.metal);
 const SEA=paint('#266259',STUFF.worn), LACE=paint('#a7a9a4',STUFF.net);
 
 // Rain from the seams in the sheet metal. Vary both faces of the
@@ -92,8 +93,8 @@ export function bankFittings(s: Solids,f: Plane,ground: Height,j: number,north: 
     }
   }
   if (north && j===2) {
-    ladder(s,f,1.72,y(1.95)+0.178,6);
-    cubicle(s,f,2.36,3.747,y(3),1.798);
+    ladder(s,f,1.72,y(1.95)+0.067,6);
+    cubicle(s,f,2.36,3.747,y(3),1.728);
     cubicle(s,f,8.516,9.412,y(8.92),1.653);
     // Down pipes, then the conduits that turn into the larger cabinet.
     for (const u of [1.09,4.333,12.515]) {
@@ -105,7 +106,7 @@ export function bankFittings(s: Solids,f: Plane,ground: Height,j: number,north: 
     }
     for (let i=0;i<2;i++) {
       const v=3.244+0.172*i;
-      pipe(s,[f.p(v,y(3)+1.8,0.036),f.p(v,35.612-0.154*i,0.036),
+      pipe(s,[f.p(v,y(3)+1.707,0.036),f.p(v,35.612-0.154*i,0.036),
         f.p(v+0.1,35.712-0.154*i,0.036),f.p(4.071+0.075*i,35.712-0.154*i,0.036),
         f.p(4.151+0.075*i,35.812-0.154*i,0.036),f.p(4.151+0.075*i,37.581,0.036)],0.017,5,DARK);
     }
@@ -125,6 +126,29 @@ const lip = [
   [105.03,46.72,36.5],[105.96,51.79,36.36],[106.99,65.26,36.19],
   [107.29,70.37,36.2],[106.73,71.80,36.19],[107.21,72.11,36.17],
 ] as const;
+
+// Galvanised wire on the lower, pedestrian side. The last four
+// panels step down to the bare return in front of the white spandrel.
+function wire(s: Solids, f: Plane, j: number, n: number, b: (u:number)=>number) {
+  if (j>3) return;
+  const bend=j===3;
+  const u=(i:number)=>bend ? 0.292+0.921*i : 0.022+(f.L-0.045)*i/n;
+  const h=(i:number)=>bend ? 1.727-0.075*i : 1.594;
+  const count=bend?4:n;
+  for (let i=0;i<=count;i++) {
+    const r=u(i), base=b(r), top=base+h(i);
+    f.box(s,r-0.017,r+0.017,base-0.177,top,0.045,0.085,STEEL,31);
+    f.box(s,r-0.018,r+0.018,top-0.058,top-0.03,0.048,0.087,HANDLE,59);
+    if (i===0) continue;
+    const a=u(i-1);
+    const p=(k:number,t:number)=>f.p(k,b(k)+t,0.066);
+    // Keep each upper edge parallel to its lower rail.
+    const edge=h(i)-0.057;
+    s.quad(p(a,0.06),p(r,0.06),p(r,edge),p(a,edge),LACE);
+    for (const k of [0.093,edge*0.5,edge-0.031]) bar(s,p(a,k),p(r,k),0.014,0.014,4,STEEL);
+    if (bend) bar(s,p(a,edge),p(r,edge),0.009,0.009,4,HANDLE);
+  }
+}
 
 export function platformEdge(out: HouseOut) {
   const s=out.low;
@@ -147,7 +171,7 @@ export function platformEdge(out: HouseOut) {
     // The cast sections change direction at the covered movement joints.
     if (j>1) s.tube(x,z,36.101,top-0.047,0.052,0.052,6,SOOT);
     f.box(s,0.01,f.L-0.01,36.094,top-0.136,-0.079,0.019,RETAIN,31);
-    f.box(s,0.012,f.L-0.012,top-0.138,top-0.044,-0.102,0.042,SOOT,59);
+    f.box(s,0.018,f.L-0.018,top-0.136,top-0.044,-0.102,0.042,SOOT,59);
     f.box(s,0.015,f.L-0.015,top-0.044,top,-0.028,0.025,SEA,59);
     for (let i=0; i<n; i++) {
       const a=f.L*i/n, d=f.L*(i+1)/n;
@@ -155,23 +179,20 @@ export function platformEdge(out: HouseOut) {
       const ageing=hash(i,j,95);
       if (j<=3) stain(s,f,centre-0.162,top-0.158,0.178+ageing*0.24,0.56+ageing*0.57,RETAIN,SOOT,0.026);
       if (j<=3) stain(s,f,centre+0.202,top-0.158,0.114,0.376+ageing*0.58,RETAIN,SOOT,0.034);
-      f.box(s,a+0.012,a+0.031,b(a)-0.241,top-0.159,0.019,0.027,SOOT,8);
-      f.box(s,a+0.023,a+0.068,top-0.167,39.015,-0.114,0.025,SEA,63);
+      f.box(s,a+0.012,a+0.031,b(a)-0.241,top-0.159,0.019,0.034,SOOT,8);
+      f.box(s,a+0.034,a+0.079,top-0.167,39.015,-0.114,0.025,SEA,63);
       f.box(s,a+0.017,d+0.005,38.964,39.012,-0.116,-0.052,SEA,63);
       for (const r of [0.22,0.72]) {
         const w=a+r*(d-a);
         f.box(s,w-0.021,w+0.021,top-0.378,top-0.334,0.019,0.037,DARK,59);
       }
-      // Part of the slatted return and the diagonal wire catch fence.
-      if (j>3) continue;
-      for (const r of i===0 ? [a+0.022,d-0.023] : [d-0.023]) {
-        f.box(s,r-0.017,r+0.017,b(r)-0.21,b(r)+1.594,0.045,0.085,STEEL,31);
-        f.box(s,r-0.018,r+0.018,b(r)+1.536,b(r)+1.564,0.048,0.087,HANDLE,59);
-      }
-      const [l,r]=[a+0.024,d-0.025];
-      const p=(k:number,t:number)=>f.p(k,b(k)+t,0.066);
-      s.quad(p(l,0.045),p(r,0.045),p(r,1.521),p(l,1.521),LACE);
-      for (const k of [0.093,0.772,1.492]) bar(s,p(l,k),p(r,k),0.014,0.014,4,STEEL);
+    }
+    wire(s,f,j,n,b);
+    if (j>=4) {
+      // Light cladding above a dark foot. The survey still carries
+      // the tracks at this height. There is no walk surface below them.
+      f.box(s,0.004,f.L-0.004,37.455,top-0.151,0.018,0.052,ENAMEL);
+      f.box(s,0.013,f.L-0.013,37.417,37.455,0.015,0.064,STEEL,59);
     }
   }
 }

@@ -144,6 +144,29 @@ describe('the railway edge between 柳通り and 角筈ガード',()=>{
         expect(Math.floor(i/RASTER)).toBeLessThan(118);
         changes++;
       }
+      // Check the projected marks from tools/city/tsunohazu-fit.cjs
+      // against the mesh generated with the actual tile heights.
+      const p=b.little.attributes.position.array;
+      const near=([x,y,z]: readonly number[],gap: number)=>{
+        let best=Infinity;
+        for (let i=0;i<p.length;i+=3) {
+          if (Math.abs(p[i]-x)>gap) continue;
+          best=Math.min(best,Math.hypot(p[i]-x,p[i+1]-y,p[i+2]-z));
+        }
+        expect(best,`tile ${k} mark (${x},${y},${z})`).toBeLessThan(gap);
+      };
+      if (k===4) {
+        const f=streetFace(86.58,102.31,88.94,118.1);
+        for (const u of [1.697,2.209]) near(f.p(u,35.09737,0.081),0.001);
+        for (const u of [2.332,3.775]) near(f.p(u,35.13818,0.087),0.001);
+      } else {
+        const f=streetFace(106.99,65.26,107.29,70.37);
+        for (let i=1;i<=4;i++) {
+          const u=0.292+0.921*i, h=36.19+0.01*u/f.L+1.727-0.075*i;
+          near(f.p(u-0.017,h,0.085),0.001);
+          near(f.p(u+0.017,h,0.085),0.001);
+        }
+      }
       bushes+=a.things.length-b.things.length;
     }
     expect(changes).toBeGreaterThan(15);
