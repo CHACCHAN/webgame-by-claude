@@ -41,7 +41,7 @@
 </style>
 <header>
   <h1>新宿　駅から歌舞伎町へ</h1>
-  <small><span id="renderer"></span>　中画質　1280 × 720</small>
+  <small><span id="renderer"></span>　<span id="quality"></span>　1280 × 720</small>
 </header>
 <nav aria-label="場所と時間">
   <div class="choices">
@@ -89,6 +89,7 @@
   function show() {
     const row = rows.find((r) => place.value === r.label && time === r.time);
     el('renderer').textContent = row.renderer;
+    el('quality').textContent = row.quality;
     for (const id of times.keys()) el(id).setAttribute('aria-pressed', String(id === time));
     for (const [side, link] of [['before', 'old'], ['after', 'new']]) {
       el(side).src = side + '/' + row.key + '.jpg';
@@ -103,7 +104,8 @@
       a.textContent = '参考写真' + (row.refs.length > 1 ? i + 1 : '') + ' ↗';
       return a;
     }));
-    el('info').textContent = (place.selectedIndex + 1) + ' / ' + places.size + '　' + row.title + '　' + row.hour + '　縦画角 ' + row.fov + '°';
+    const clock = row.second === undefined ? '' : '　街の時刻 ' + row.second + '秒';
+    el('info').textContent = (place.selectedIndex + 1) + ' / ' + places.size + '　' + row.title + '　' + row.hour + '　縦画角 ' + row.fov + '°' + clock;
   }
   function move(step) {
     place.selectedIndex = (place.selectedIndex + places.size + step) % places.size;

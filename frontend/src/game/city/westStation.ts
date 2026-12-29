@@ -239,16 +239,20 @@ const PRINT = {
 const LETTER = paint('#293845',STUFF.paint), ORANGE = paint('#ec7929',STUFF.paint);
 const SEA = paint('#138467',STUFF.paint), CRATE = paint('#f8f8f1',STUFF.paint);
 
-function notice(s: Solids, f: Plane, x: number, side: number) {
-  // Route to the west exit. A horizontal flip only changes the arrow.
-  f.box(s,x-1.22,x+1.22,1.45,2.47,.071,.094,STEEL);
-  panel(s,f,x-1.19,x+1.19,1.48,2.44,.101,CRATE);
-  panel(s,f,x-1.18,x+1.18,1.49,1.58,.111,SEA);
-  const u = x+.75*side;
-  letters(s,f,'新宿西口',x-.72-.353*side,x+.72-.353*side,1.846,2.227,.112,LETTER,SIGNS,.48);
-  panel(s,f,u-.12,u+.12,1.986,2.092,.121,SEA);
-  const tip = f.p(u+.245*side,2.036,.121);
-  s.tri(tip,f.p(u+.07*side,2.036+.163*side,.121),f.p(u+.07*side,2.036-.163*side,.121),SEA);
+export function westExitNotice(s: Solids, f: Plane, x: number, side: number, light?: Solids) {
+  // The short return at the passage has a downpipe at its centre.
+  // Fit a smaller, backlit version of the sign to the west of it.
+  const scale = light ? .78 : 1, u = x+.75*scale*side;
+  const at = (v: number) => light ? 2.431+(v-2)*scale : v;
+  f.box(s,x-1.22*scale,x+1.22*scale,at(1.45),at(2.47),light ? .054 : .071,.094,STEEL);
+  panel(light ?? s,f,x-1.19*scale,x+1.19*scale,at(1.48),at(2.44),.101,
+    light ? paint('#f4f3e7',STUFF.board,.317) : CRATE);
+  panel(s,f,x-1.18*scale,x+1.18*scale,at(1.49),at(1.58),.111,SEA);
+  letters(s,f,'新宿西口',x-.72*scale-.353*scale*side,x+.72*scale-.353*scale*side,
+    at(1.846),at(2.227),.112,LETTER,SIGNS,.48);
+  panel(s,f,u-.12*scale,u+.12*scale,at(1.986),at(2.092),.121,SEA);
+  const tip = f.p(u+.245*scale*side,at(2.036),.121);
+  s.tri(tip,f.p(u+.07*scale*side,at(2.036+.163*side),.121),f.p(u+.07*scale*side,at(2.036-.163*side),.121),SEA);
 }
 
 function placard(s: Solids, f: Plane, x: number) {
@@ -314,7 +318,7 @@ function foot(out: HouseOut, f: Plane, north: boolean, near: boolean) {
   panel(s,f,0,f.L,-1.2,.42,.064,STEEL);
   panel(s,f,0,f.L,4.24,4.29,.059,FRAME);
   if (north) return;
-  for (const x of [26.95,45.76,77.45,102.33]) notice(out.solids,f,x,x<50 ? 1 : -1);
+  for (const x of [26.95,45.76,77.45,102.33]) westExitNotice(out.solids,f,x,x<50 ? 1 : -1);
   for (const x of [33.2,42.83,86.12,94.35]) placard(low,f,x);
   const lamps = out.street?.tall ?? s;
 

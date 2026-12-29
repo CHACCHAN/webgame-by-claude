@@ -1,6 +1,8 @@
 // Offline A/B of the two game builds, from city-look.cjs. See docs/SHINJUKU.md.
 //   node tools/city/entrance-review.cjs <private directory> [--check] [--sheets] [--set=../docs/realism/views/<name>.review.json]
-// Only the game contact sheets leave the private directory. Optional reference pictures stay there.
+// Only game contact sheets leave the private directory. Optional reference pictures stay there.
+// In a review set, e.g. "quality":"ultra","times":["dawn"]. The default is medium, night and dawn.
+// Use "sameActors":true for unchanged paths. See watch, watchCars, clock and framed in city-look.cjs.
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -25,12 +27,19 @@ if (!process.argv[2]) throw Error('Pass the directory with before/ and after/ an
 const root = path.resolve(process.argv[2]), html = path.join(root, 'review.html');
 const sheets = process.argv.includes('--sheets'), check = sheets || process.argv.includes('--check');
 const only = process.env.ONLY?.split(',') ?? Object.keys(names);
-const times = process.env.TOD?.split(',') ?? config?.times ?? ['night', 'dawn'];
-const detail = config?.detail ?? 1;
-assert.ok(times.length && times.every(t => hours[t]) && Number.isInteger(detail) && detail >= 0 && detail <= 3);
+const presets = config?.times ?? ['night', 'dawn'];
+const times = process.env.TOD?.split(',') ?? presets;
+const detail = ['low', 'medium', 'high', 'ultra'].indexOf(config?.quality ?? 'medium');
+const quality = ['低画質', '中画質', '高画質', '最高画質'][detail];
+assert.ok(quality, 'Unknown quality');
+assert.ok(Array.isArray(presets) && presets.length && presets.every(t => Object.hasOwn(hours, t)), 'Invalid review times');
+assert.ok(times.every(t => Object.hasOwn(hours, t)) && new Set(times).size === times.length, 'Invalid times');
 const rows = [];
 assert.deepEqual(views.map(([label]) => label).sort(), Object.keys(names).sort());
-assert.ok(!sheets || (!process.env.ONLY && !process.env.TOD), 'The full set is required for the sheets');
+if (sheets) {
+  assert.ok(!process.env.ONLY, 'The full set is required for the sheets');
+  assert.deepEqual(times, presets, 'All configured times are required for the sheets');
+}
 
 function index(side) {
   const found = new Map();
@@ -55,13 +64,47 @@ function index(side) {
   };
 }
 
+// Use each view's own traffic clock and selected actors. Their IDs
+// and kinds are stable across revisions that correct their paths.
+// sameActors also requires the complete rounded records to agree.
+function actors(a, b, opt, key) {
+  const point = p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
+  const ids = opt.watch ?? [], cars = opt.watchCars ?? [];
+  assert.ok(!opt.framed || ids.length + cars.length, key + ' framed without IDs');
+  for (const [wanted, field] of [[ids, 'watched'], [cars, 'watchedCars']]) {
+    assert.ok(Array.isArray(wanted) && wanted.every(Number.isSafeInteger), key + ' ' + field);
+    for (const id of wanted) {
+      const label = key + ' ' + field + ' ' + id;
+      const [left, right] = [a, b].map(m => {
+        const matches = m[field]?.filter(v => v.id === id);
+        assert.equal(matches?.length, 1, label);
+        const actor = matches[0];
+        assert.ok(point(actor.position) && point(actor.ndc), label + ' position');
+        if (field === 'watchedCars') {
+          assert.ok(actor.vehicle && Number.isFinite(actor.heading), label + ' vehicle');
+          if (opt.framed) assert.ok(actor.ndc.every(n => Math.abs(n) <= 1), label + ' frame');
+        } else if (opt.framed) {
+          const [x, y, z] = actor.ndc;
+          assert.ok(actor.drawn && actor.there > 0.5 && Math.abs(x) < 1 && Math.abs(y) < 1 && Math.abs(z) <= 1, label + ' frame');
+        }
+        return actor;
+      });
+      if (field === 'watchedCars') assert.equal(left.vehicle, right.vehicle, label + ' kind');
+      if (config?.sameActors) assert.deepEqual(left, right, label);
+    }
+  }
+}
+
 const before = index('before'), after = index('after');
 for (const label of only) {
   const [title, ...refs] = names[label], [, from, aim, opt] = views.find(([id]) => id === label);
   for (const time of times) {
     assert.ok(/^[\w-]+$/.test(label) && refs.every((id) => /^[a-z0-9_-]+$/i.test(id)), 'Invalid view or reference name');
     const key = time + '-' + label, a = before(key), b = after(key);
-    assert.ok(hours[time] && a.hour === time && a.detail === detail && a.fov === opt.fov && a.clock === (opt.clock ?? 1798099792), key);
+    const clock = opt.clock ?? 1798099792;
+    assert.ok(a.hour === time && a.detail === detail && a.fov === opt.fov, key + ' preset');
+    assert.ok(Number.isFinite(clock) && a.clock === clock, key + ' clock');
+    actors(a, b, opt, key);
     assert.deepEqual(a.size, [1280, 720], key);
     for (const m of [a, b]) {
       assert.ok(m.view.length === 16 && m.view.every(Number.isFinite), key);
@@ -74,21 +117,12 @@ for (const label of only) {
       assert.deepEqual(m.streetErrors, [], key + ' traffic');
       assert.ok(m.cars > 0 && m.walkers > 0, key + ' empty streets');
     }
-    for (const id of opt.watchCars ?? []) {
-      const vehicle = (frame) => {
-        const c = frame.watchedCars?.find(o => o.id === id);
-        assert.ok(c?.vehicle && Number.isFinite(c.heading) && c.position.length === 3 && c.position.every(Number.isFinite),
-          key + ' missing vehicle ' + id);
-        if (opt.framed) assert.ok(c.ndc.length === 3 && c.ndc.every(x => Math.abs(x) <= 1), key + ' vehicle out of view ' + id);
-        return c.vehicle;
-      };
-      assert.equal(vehicle(a), vehicle(b), key + ' vehicle ' + id);
-    }
     assert.ok(a.backend, key + ' missing renderer in capture log');
     for (const field of ['hour', 'detail', 'size', 'at', 'view', 'fov', 'clock', 'backend'])
       assert.deepEqual(a[field], b[field], key + ' ' + field);
     rows.push({
-      key, title, label, time, hour: hours[time], fov: a.fov, at: a.at,
+      key, title, label, time, hour: hours[time], fov: a.fov, at: a.at, quality,
+      second: opt.clock,
       renderer: a.backend === 'webgpu' ? 'WebGPU' : 'WebGL 2',
       refs: refs.map((id) => id + '.jpg').filter((f) => fs.existsSync(path.join(root, f))),
     });
@@ -134,6 +168,8 @@ async function verify() {
             check(img.naturalWidth === 1280 && img.naturalHeight === 720);
           }
           check(find('renderer').textContent === row.renderer);
+          check(find('quality').textContent === row.quality);
+          if (row.second !== undefined) check(find('info').textContent.includes(String(row.second)));
           const links = [...find('refs').querySelectorAll('a')];
           check(links.length === row.refs.length);
           for (const [i, link] of links.entries()) {

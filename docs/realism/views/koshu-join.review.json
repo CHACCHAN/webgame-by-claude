@@ -5,7 +5,7 @@
   "times": [
     "dawn"
   ],
-  "detail": 3,
+  "quality": "ultra",
   "names": {
     "taxi-wall": ["甲州街道の歩道側からタクシーと鉄柵を見る"],
     "taxi-above": ["鉄柵の真上から車体を見る"],

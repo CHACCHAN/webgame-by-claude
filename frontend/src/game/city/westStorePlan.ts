@@ -4,9 +4,9 @@ import type { Building } from './format';
 import type { HouseOut } from './houses';
 import { paint, STUFF, type Paint, type Solids } from './mesh';
 import { Plane } from './shops';
+import { STORE_RING as RING } from './westStoreApproach';
 
 export const STORE_SIDES = [0,1,2,3,4] as const;
-const RING = [8132,18591,4399,20527,3418,19957,1235,511,1637,-353,5339,-2108,6555,8870,7705,14455];
 
 export function isWestStore(corner: HouseOut['corner'], b: Building) {
   if (corner?.[0] !== -1024 || corner[1] !== 1024 || b.build !== 2 || b.storeys !== 8 ||

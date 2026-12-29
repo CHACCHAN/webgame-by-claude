@@ -1,0 +1,64 @@
+{
+  "title": "新宿駅西口　足もとと人の出入り",
+  "before": "781cb8a4",
+  "quality": "high",
+  "times": [
+    "night"
+  ],
+  "sameActors": true,
+  "views": "west-station-link-people.json",
+  "names": {
+    "east1": [
+      "駅の端を出て　1"
+    ],
+    "east2": [
+      "駅の端を出て　2"
+    ],
+    "east3": [
+      "駅の端を出て　3"
+    ],
+    "east4": [
+      "駅の端を出て　4"
+    ],
+    "turn1": [
+      "階段脇のガラス戸　1"
+    ],
+    "turn2": [
+      "階段脇のガラス戸　2"
+    ],
+    "turn3": [
+      "階段脇のガラス戸　3"
+    ],
+    "turn4": [
+      "階段脇のガラス戸　4"
+    ],
+    "north_mid": [
+      "仮囲いから駅の開口へ"
+    ],
+    "lounge_mid": [
+      "店の西端のガラス戸"
+    ],
+    "counter_mid": [
+      "西側の降車場"
+    ],
+    "stairs_mid": [
+      "階段脇から北を見る"
+    ],
+    "aqua_mid": [
+      "南のアーチ入口"
+    ],
+    "bevel_mid": [
+      "甲州街道側の入口"
+    ]
+  },
+  "sheets": {
+    "west-station-doors": [
+      "night-east1",
+      "night-east4",
+      "night-north_mid",
+      "night-lounge_mid",
+      "night-aqua_mid",
+      "night-bevel_mid"
+    ]
+  }
+}
