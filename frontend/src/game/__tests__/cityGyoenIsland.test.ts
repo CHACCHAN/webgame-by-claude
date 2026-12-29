@@ -50,14 +50,22 @@ describe('御苑通り, the break between both zebra crossings', () => {
       expect(area.get(MARK.none)).toBeCloseTo(4.8 * 3.4, 2);
       expect(area.get(MARK.guide)).toBeCloseTo(.3 * 1.8, 2);
       expect(area.get(MARK.warn)).toBeCloseTo((4.5 + 3.3) * .6, 2);
+      expect(area.get(MARK.white)).toBeCloseTo(.44 * (13.08 + 9.48), 2);
       for (let i = 0; i < l.pos.length / 3; i++) {
-        const x = l.pos[3 * i], z = l.pos[3 * i + 2];
+        const x = l.pos[3 * i], z = l.pos[3 * i + 2], mark = l.area[4 * i + 1];
+        let inside = 0;
         for (const b of [tile.bars[1], tile.bars[4]]) {
           const a = b.a * Math.PI / 128, stripes = Math.floor((b.w + 45) / 90);
           const along = Math.abs((b.x - 100 * x) * Math.cos(a) - (b.z - 100 * z) * Math.sin(a));
-          expect(along - ((stripes - 1) * 90 + 49) / 2).toBeGreaterThan(10);
+          const end = along - ((stripes - 1) * 90 + 49) / 2;
+          if (mark !== MARK.white) expect(end).toBeGreaterThan(10);
+          else if (end < 0) inside++;
         }
-        const mark = l.area[4 * i + 1];
+        if (mark === MARK.white) {
+          expect(inside).toBe(1);
+          const u = (x - 69.42) * Math.cos(island.islandHeading) - (z - 41.01) * Math.sin(island.islandHeading);
+          expect(Math.abs(u + .3)).toBeLessThanOrEqual(.22001);
+        }
         if (mark === MARK.guide) expect(l.area[4 * i]).toBe(KIND.road);
         if (mark === MARK.none) expect(l.at[2 * i + 1]).toBe((pictured ? 7.5 : .5) / 8);
       }

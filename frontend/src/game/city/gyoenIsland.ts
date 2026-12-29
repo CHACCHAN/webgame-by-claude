@@ -2,11 +2,12 @@
 // Only a surface treatment. The street and the low tarred kerb keep
 // their surveyed heights, kinds and collision triangles.
 import { KIND } from './format';
-import { guardPipe } from './furniture';
+import { BOLT, LACK, guardPipe } from './furniture';
 import { islandAt, islandHeading, islandRail } from './gyoenIslandLot';
 import { STUFF, paint } from './mesh';
 import { WAY_LEVEL } from './mounds';
 import { MARK, type Layer } from './paving';
+import { disc } from './shapes';
 import type { StreetOut } from './street';
 
 const kinds = (1 << KIND.road) | (1 << KIND.tarred);
@@ -29,6 +30,13 @@ export function layIsland(l: Layer, pictured: boolean) {
   row(-.3, -1.2, 450, 60, MARK.warn);
   row(-.3, 0, 30, 180, MARK.guide);
   row(-.9, 1.2, 330, 60, MARK.warn);
+
+  // In both zebras the same guide continues in white between narrow
+  // unpainted margins. Keep the ends inside the actual painted bars.
+  for (const [a, b] of [[-15.05, -1.97], [2.05, 11.53]]) {
+    const [x, z] = point(-.3, (a + b) / 2);
+    l.rect(x, z, islandHeading, 44, (b - a) * 100, 1 << KIND.road, MARK.white, .36, .67);
+  }
 }
 
 const granite = paint('#96928c', STUFF.stone);
@@ -46,4 +54,17 @@ export function railIsland(o: StreetOut, over: (x: number, z: number) => number)
   o.posts.push(points[0][0], points[0][2], .14, .8);
   guardPipe(o, points, 0);
   for (let i = start + 3; i < o.posts.length; i += 4) o.posts[i] += rise;
+  const dx = (x1 - x0) / len, dz = (z1 - z0) / len;
+  for (const [i, [x, y, z]] of points.entries()) {
+    o.low.tube(x, z, y + .758, y + .778, .034, .034, o.fine ? 9 : 6, LACK.yellow, false);
+    if (!o.fine) continue;
+    // The exposed heads of the bolts through the twelve white sleeves.
+    for (const dir of [-1, 1]) {
+      if (!points[i + dir]) continue;
+      const a = x + dir * dx * .055, b = z + dir * dz * .055;
+      for (const [h, r] of [[.71, .033], [.496, .029], [.24, .029]]) {
+        for (const s of [-1, 1]) disc(o.low, a - s * dz * r, y + h, b + s * dx * r, -s * dz, s * dx, .009, 6, BOLT);
+      }
+    }
+  }
 }
