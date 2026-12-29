@@ -175,6 +175,7 @@ for (let i = -2; i <= 0; i++) for (let j = 1; j <= 3; j++) {
 const tracks = new Tracks(web, network, marks);
 const vehicles = FLEET.map((kind) => ({
   kind, on: kind.heavy ? routes(web, kind.heavy) : null, count: 0, gap: Infinity, lane: -1,
+  forced: Infinity, other: -1,
 }));
 const near = web.runs.map((r) => r.pieces.some(({ street }) => {
   const line = network.streets[street].line;
@@ -199,18 +200,22 @@ for (let e = 0; e < web.n; e++) {
     }
     used.add(e);
     for (const v of vehicles) {
+      // Timetable.draw can seek a way back when a truck misses its turn.
+      // Stress every curve too, including the turns left off its route.
+      const gap = separation(pose, v.kind.length / 2, v.kind.width / 2);
+      if (gap < v.forced) v.forced = gap, v.other = e;
       if (v.on && !v.on[e]) continue;
       v.count++;
-      const gap = separation(pose, v.kind.length / 2, v.kind.width / 2);
       if (gap < v.gap) v.gap = gap, v.lane = e;
     }
   }
 }
 console.log('surface', used.size, 'tunnel', [...lower].map(names));
 ok(used.size > 0 && lower.size > 0);
-for (const { kind, count, gap, lane } of vehicles) {
+for (const { kind, count, gap, lane, forced, other } of vehicles) {
   console.log(kind.id, count, round(gap), lane, names(lane));
-  ok(count > 0 && gap > .1, kind.id);
+  if (kind.heavy) console.log(kind.id, 'forced', round(forced), other, names(other));
+  ok(count > 0 && gap > .1 && forced > .3, kind.id);
 }
 
 const cast = new Cast(roads, new Places(index, roads), sheet,

@@ -34,9 +34,10 @@ export function layIsland(l: Layer, pictured: boolean) {
 const granite = paint('#96928c', STUFF.stone);
 export function railIsland(o: StreetOut, over: (x: number, z: number) => number) {
   const rise = .075;
+  const [[x0, z0], , [x1, z1]] = islandRail, len = Math.hypot(x1 - x0, z1 - z0);
   const points = islandRail.map(([x, z]) => {
     const g = over(x, z);
-    o.low.box(x, z, g - .05, g + rise, .22, .22, Math.cos(islandHeading), -Math.sin(islandHeading), granite);
+    o.low.box(x, z, g - .05, g + rise, .22, .22, (x1 - x0) / len, (z1 - z0) / len, granite);
     return [x, g + rise, z] as const;
   });
   // guardPipe registers each span at its middle and end. Include the

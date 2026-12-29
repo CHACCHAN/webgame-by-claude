@@ -12,7 +12,7 @@ import { Layer, MARK } from '../city/paving';
 const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
 const roads = decodeRoads(read('roads')), parks = decodeParks(read('parks'));
 const sh = decodeSheet(read('-1_2')), { tile: raw, h } = tileOf(sh, 5), tile = raw!;
-const { gyoenIsland, islandAt, islandRail } = island;
+const { gyoenIsland, islandRail } = island;
 const own = () => structuredClone(tile);
 
 describe('御苑通り, the break between both zebra crossings', () => {
@@ -90,8 +90,10 @@ describe('御苑通り, the break between both zebra crossings', () => {
         expect(same(old.feet, next.feet.subarray(0, old.feet.length))).toBe(0);
         for (let j = 0; j < 5; j++) {
           const [x, z, r, height] = next.posts.slice(old.posts.length + 4 * j, old.posts.length + 4 * j + 4);
-          const [a, b] = j % 2 ? islandAt(2.1 + j * .525, .78) : islandRail[j / 2];
-          expect(Math.hypot(a - x, b - z)).toBeLessThan(1e-5);
+          const dx = x - 69.7, dz = z - 43.03, edge = Math.hypot(6, 3.07);
+          expect((6 * dx + 3.07 * dz) / edge).toBeCloseTo(.67 + j * .41, 5);
+          expect((3.07 * dx - 6 * dz) / edge).toBeCloseTo(.68, 5);
+          if (j % 2 === 0) expect(Math.hypot(islandRail[j / 2][0] - x, islandRail[j / 2][1] - z)).toBeLessThan(1e-5);
           expect(r).toBeCloseTo(.14, 5);
           expect(height).toBeCloseTo(.875, 5);
           const cell = Math.floor(x * 2) + Math.floor(z * 2) * RASTER;

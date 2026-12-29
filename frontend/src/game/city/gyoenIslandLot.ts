@@ -31,5 +31,10 @@ export function islandAt(u: number, d: number): [number, number] {
 }
 
 // The mapped turning lanes pass through the west tip seen in the photo.
-// Only fit a barrier on the existing east kerb. See gyoen-island-check.
-export const islandRail = [2.1, 3.15, 4.2].map((u) => islandAt(u, .78));
+// Follow the south edge of the existing east kerb, from its vertex 8
+// towards 7, set in by 68 cm. Leave room for a bus on the tight turn.
+const x = outline[16] / 100, z = outline[17] / 100;
+const dx = outline[14] / 100 - x, dz = outline[15] / 100 - z;
+const length = Math.sqrt(dx * dx + dz * dz);
+export const islandRail = [.67, 1.49, 2.31].map((s) =>
+  [x + (s * dx + .68 * dz) / length, z + (s * dz - .68 * dx) / length] as const);
