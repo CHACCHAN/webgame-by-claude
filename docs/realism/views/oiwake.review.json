@@ -1,0 +1,84 @@
+{
+  "title": "新宿三丁目の追分交番と向かいの百貨店",
+  "before": "2e6583ba",
+  "views": "oiwake.json",
+  "names": {
+    "cornerfit": [
+      "明治通りと新宿通りから交番を正面に望む",
+      "oiwake-2"
+    ],
+    "southfit": [
+      "南から斜めに見た白い壁と交番",
+      "oiwake-3"
+    ],
+    "sidefit": [
+      "新宿駅側から見た明治通り沿いの帯",
+      "oiwake-4"
+    ],
+    "boothfit": [
+      "夜の交番の正面に寄る",
+      "oiwake-1",
+      "oiwake-0"
+    ],
+    "northfit": [
+      "南から見た三丁目交差点の全景",
+      "iset-5"
+    ],
+    "toWest": [
+      "新宿通りを西へ進入する"
+    ],
+    "toNorth": [
+      "明治通りを北へ進入する"
+    ],
+    "east": [
+      "新宿駅側から東へ向かう",
+      "oiwake-4"
+    ],
+    "west": [
+      "新宿通りを西へ、交差点の手前で角の店を望む",
+      "oiwake-3"
+    ],
+    "south": [
+      "北から明治通りを南へ進む"
+    ],
+    "north": [
+      "北行車線で交番の手前から望む",
+      "iset-5"
+    ],
+    "desk": [
+      "交番の赤灯、円窓と窓口",
+      "oiwake-0",
+      "oiwake-1"
+    ],
+    "door": [
+      "斜めに向いた玄関の飾り枠",
+      "oiwake-1"
+    ],
+    "shops": [
+      "新宿通り側の店舗正面",
+      "oiwake-3"
+    ],
+    "roof": [
+      "交差点の上から角を斜めに見下ろす",
+      "oiwake-2"
+    ],
+    "left": [
+      "明治通り側の入口と掲示面",
+      "oiwake-4"
+    ]
+  },
+  "sheets": {
+    "oiwake-corner": [
+      "dawn-cornerfit",
+      "night-sidefit",
+      "night-northfit",
+      "night-north"
+    ],
+    "oiwake-booth": [
+      "night-boothfit",
+      "dawn-southfit",
+      "dawn-desk",
+      "night-shops"
+    ]
+  }
+}

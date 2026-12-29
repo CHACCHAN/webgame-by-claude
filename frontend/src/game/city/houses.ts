@@ -25,6 +25,7 @@ import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
 import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
 import { addDepartment, departmentSide, departmentStands, isDepartment } from './department';
 import { addHut, hutOf } from './huts';
+import { addCornerStore, isCornerStore } from './oiwake';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { guardWest } from './guardWest';
@@ -426,7 +427,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (station >= 0) for (let i = 0; i < n; i++) if (i === station || (b.walls[i].street >= 1 && b.walls[i].set <= 2 && b.walls[i].gap >= 2 && len[i] > 6)) faces[i].has = (faces[i].has & ~(HAS.home | HAS.shutter | HAS.lobby)) | HAS.shop;
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
-  const lot = yasukuniLot(out.corner, b), department = isDepartment(out.corner, b);
+  const lot = yasukuniLot(out.corner, b), department = isDepartment(out.corner, b), cornerStore = isCornerStore(out.corner, b);
   let southGate = -1;
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
@@ -444,7 +445,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     }
     shops[i] = true;
     const row = (i === 4 || i === 0) && entranceShops(b) ? firstCounter(out, f, i, l.ground, foot - zero) : f;
-    const shop: FrontOut = department && departmentSide(i) ? reserve(out) : out;
+    const shop: FrontOut = (department && departmentSide(i)) || (cornerStore && i < 3) ? reserve(out) : out;
     const main: FrontOut = out;
     if (shop !== out) shop.fronts = main.fronts;
     streetFront(shop, row, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
@@ -470,7 +471,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (near) buried(planes, faces, near);
   // (what a side wall shows over the neighbour's roof, seen along the avenue)
   if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
-    if (lot?.faces.includes(i) || west?.includes(i) || (department && departmentSide(i))) continue;
+    if (lot?.faces.includes(i) || west?.includes(i) || (department && departmentSide(i)) || (cornerStore && i < 3)) continue;
     const w = b.walls[i];
     if (!shops[i] && w.gap >= 5 && (faces[i].front === FRONT.blank || faces[i].front === FRONT.store)) {
       const o = out.walls.count;
@@ -494,6 +495,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (near) addYasukuni(out, lot.front, planes);
     else distantSigns(out, lot.front, P);
   }
+  if (cornerStore) addCornerStore(out, P, zero, near !== null);
   if (department) {
     addDepartment(out, P, zero, near !== null);
     if (near) departmentStands(out, planes);
@@ -531,8 +533,9 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   // through the added glass and advertising panels.
   // At the chamfered exchange the same side list also reserves the
   // paving by a service door. Leave it and mount the glass farther out.
-  if (lot && lot.front !== 'exchange' && !plan) for (let i = sides.length - 1; i >= 0; i--) {
-    if (lot.faces.some((j) => sides[i].w === b.walls[j])) sides.splice(i, 1);
+  const covered = cornerStore ? [0, 1, 2] : lot && lot.front !== 'exchange' ? lot.faces : null;
+  if (covered && !plan) for (let i = sides.length - 1; i >= 0; i--) {
+    if (covered.some((j) => sides[i].w === b.walls[j])) sides.splice(i, 1);
   }
   if (!over && relief) {
     relieve({ ...out, relief, hooks: out.hooks ?? [], ties: out.ties ?? [] }, b, l, sides, plan, near, pitches.length ? { eave: -0.15, long: (f) => pitches.some((g) => {
