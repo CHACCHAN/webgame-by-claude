@@ -22,6 +22,9 @@ import { addTochoDeck } from './tochoDeck';
 import { isTochoDeck } from './tochoLink';
 import { eastLink } from './eastLinkPlan';
 import { addEastLink } from './eastLinks';
+import { assemblyHall } from './tochoPlan';
+import { addAssembly } from './tochoAssembly';
+import { addWing, wingOf } from './tochoWings';
 import { addChuoWall, chuoTower } from './chuo';
 import { addPavilionEaves, isChuoPavilion, pavilionPane, pavilionRoof } from './chuoPavilion';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
@@ -422,6 +425,9 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
 function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number, near: Land | null) {
   const n = P.length / 2, A = Math.abs(area2(P)) / 2, posts = openRoof(b, P, A);
   if (b.build === 3 && isTochoDeck(b)) return addTochoDeck(out.solids, P);
+  if (assemblyHall(b)) return addAssembly(out, b, P, near !== null, pack565);
+  const wing = wingOf(b);
+  if (wing) return addWing(wing, out, P, near !== null, pack565);
   if (isCocoon(b)) return addCocoon(out, b, P, near !== null, pack565);
   if (near && eastStair(out, P, b.base / 10, b.height / 10, near.y)) return;
   if (posts) return addRoof(out, b, posts, b.base / 10, near !== null);
