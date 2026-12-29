@@ -20,6 +20,7 @@ import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
 import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
+import { addDepartment, departmentSide, isDepartment } from './department';
 import { addHut, hutOf } from './huts';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
@@ -345,7 +346,7 @@ export interface HouseOut {
   names: Map<string, number[]>;
   /** The tile's original shop-name slots still count when bespoke
    * cladding replaces a whole wall of posters. Reuse the small set of
-   * temporary streams on these two tiles only. */
+   * temporary streams on those few tiles only. */
   replaced?: FrontOut;
   corner?: readonly [number, number];
   /** how high the houses round it stand (m over the sea; 0: open) */
@@ -365,6 +366,13 @@ export interface HouseOut {
   /** A stairwell inside the surveyed outline. Applied after the streets
    * have taken their samples from the uncut survey. */
   well?: (ground: Buffers) => void;
+}
+
+// Count the original draws in shopNames. Replacing even a single sign
+// without reserving its slot changes the names of shops on other blocks.
+function reserve(o: HouseOut): FrontOut {
+  return o.replaced ??= { walls: new Walls(), solids: new Solids(true), low: new Solids(true),
+    glows: [], names: o.names, corner: o.corner, spots: o.spots, drape: o.drape };
 }
 
 /**
@@ -404,7 +412,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (station >= 0) for (let i = 0; i < n; i++) if (i === station || (b.walls[i].street >= 1 && b.walls[i].set <= 2 && b.walls[i].gap >= 2 && len[i] > 6)) faces[i].has = (faces[i].has & ~(HAS.home | HAS.shutter | HAS.lobby)) | HAS.shop;
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
-  const lot = yasukuniLot(out.corner, b);
+  const lot = yasukuniLot(out.corner, b), department = isDepartment(out.corner, b);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -418,15 +426,15 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       continue;
     }
     shops[i] = true;
-    streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
+    const shop: FrontOut = department && departmentSide(i) ? reserve(out) : out;
+    const main: FrontOut = out;
+    if (shop !== out) shop.fronts = main.fronts;
+    streetFront(shop, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
+    if (shop !== out) main.fronts = shop.fronts;
     const o = out.walls.count;
     if (!signed && b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) {
-      if (lot?.faces.includes(i)) {
-        // Preserve exactly the draws and reservations from shopNames.
-        // Dropping these calls renamed even the shops around the corner.
-        const main: FrontOut = out;
-        const reserved: FrontOut = out.replaced ??= { walls: new Walls(), solids: new Solids(true), low: new Solids(true),
-          glows: [], names: out.names, corner: out.corner };
+      if (shop !== out || lot?.faces.includes(i)) {
+        const reserved = reserve(out);
         reserved.fronts = main.fronts;
         frontSigns(reserved, f, l, b.walls[i], tops[i] - zero, A);
         main.fronts = reserved.fronts;
@@ -435,7 +443,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (out.relief) (masts[i] = standsOut(out.walls, o, f)), (signs[i] = hangs(out.walls, o, f));
     // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
     // (its part inside the house ends before the flanks: it lay in their plane, a black bar seventy centimetres long on every side wall)
-    if (b.roofs.length) {
+    if (shop === out && b.roofs.length) {
       const c = paint(l.colour, STUFF.concrete, 0.8), y0 = l.ground - 0.04, y1 = l.ground + 0.1;
       f.box(out.solids, 0, len[i], y0, y1, 0, 0.06, c), f.box(out.solids, 0.02, len[i] - 0.02, y0, y1, -0.7, 0, c, 48);
     }
@@ -444,7 +452,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (near) buried(planes, faces, near);
   // (what a side wall shows over the neighbour's roof, seen along the avenue)
   if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
-    if (lot?.faces.includes(i)) continue;
+    if (lot?.faces.includes(i) || (department && departmentSide(i))) continue;
     const w = b.walls[i];
     if (!shops[i] && w.gap >= 5 && (faces[i].front === FRONT.blank || faces[i].front === FRONT.store)) {
       const o = out.walls.count;
@@ -468,6 +476,7 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (near) addYasukuni(out, lot.front, planes);
     else distantSigns(out, lot.front, P);
   }
+  if (department) addDepartment(out, P, zero, near !== null);
   if (b.roofs.length) pieces(out, lot?.front === 'arcade' ? arcadeDeck(b) : b, P, faces, len, zero, starts, near !== null, l, shops, sides, masts);
   else {
     for (let i = 0; i < n; i++) {
@@ -503,6 +512,9 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   // paving by a service door. Leave it and mount the glass farther out.
   if (lot && lot.front !== 'exchange' && !plan) for (let i = sides.length - 1; i >= 0; i--) {
     if (lot.faces.some((j) => sides[i].w === b.walls[j])) sides.splice(i, 1);
+  }
+  if (department && !plan) for (let i = sides.length - 1; i >= 0; i--) {
+    if (departmentSide(b.walls.indexOf(sides[i].w))) sides.splice(i, 1);
   }
   if (!over && relief) {
     relieve({ ...out, relief, hooks: out.hooks ?? [], ties: out.ties ?? [] }, b, l, sides, plan, near, pitches.length ? { eave: -0.15, long: (f) => pitches.some((g) => {
