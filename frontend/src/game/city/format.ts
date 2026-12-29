@@ -138,6 +138,9 @@ export interface Prop {
   /** by kind: see PROP */
   p: number;
   level: number;
+  /** Only after unpacking. Keep a prop's seed when removing a neighbour, and mark the four junction lamps carrying the sign ring. */
+  slot?: number;
+  ring?: true;
 }
 /** the stairs down to the underground, from their mouth (`PROP.subway`): how long and how wide (m) */
 export const STAIRS = { long: 6.4, wide: 2.7 };

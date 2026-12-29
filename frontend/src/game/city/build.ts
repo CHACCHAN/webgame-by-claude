@@ -41,6 +41,7 @@ import { omePavement } from './omePlan';
 import { omePaint } from './omeLanes';
 import { gradeGallery, inEastMouth } from './omePassage';
 import { addOmeGuard } from './omeGuard';
+import { addSignRing } from './signRing';
 import { Spots } from './things/spots';
 import { strew } from './things/strew';
 import { lightFacts, type LightFacts } from './transport';
@@ -191,13 +192,15 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   };
   const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
   for (const [i, p] of (tile.props.length ? tile.props : standIns(tile, kindAt)).entries()) {
-    if (p.t === PROP.tree) continue;
+    if (p.t === PROP.tree || p.ring) continue;
     const x = p.x / 100, z = p.z / 100, y = p.level === LEVEL.ground ? over(x, z) : lies.standing(p.level, x, z), a = (p.a / 128) * Math.PI;
     if (y === null || (p.level === LEVEL.ground && land.kind(x, z) === KIND.void) || (lies.above(x, z, y + 1.5) ?? Infinity) < y + 1.2 + tall(p)) continue;
     const lamps = street.lamps.length;
-    addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive), put(() => y);
+    addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ ((p.slot ?? i) * 7919), alive), put(() => y);
     if (p.level !== LEVEL.ground) hung(lamps);
   }
+  addSignRing(street.tall, tile, corner[0], corner[1], over, street);
+  put(over);
   for (const [i, r] of tile.runs.entries()) {
     const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
     for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, seed ^ (i * 104729));
@@ -427,6 +430,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     for (const f of floors) parts.push({ ground: f.g, out: { ...out, walls: new Walls(), solids: new Solids() }, k, dark: f.floor.t === FLOOR.tunnel });
     // (as high as a pavement stands: from afar nobody sees which ground it is)
     const over = (x: number, z: number) => h.at(x * 100, z * 100) / 100 + 0.12;
+    addSignRing(out.solids, tile, x, z, over);
     if (planted) treeRows(rooted(treesOf(sheet, k), new Floors(floors), over, kind).filter((t) => t.species !== TREE.shrub), over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
   }
   const shift = (k: number) => [(k % PER) * TILE, Math.floor(k / PER) * TILE];

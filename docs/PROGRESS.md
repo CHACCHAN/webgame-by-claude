@@ -5601,3 +5601,9 @@ WebGPU中1280×720の新旧各34枚。旧版は見比べ用の地図・路面か
 `astra/shinjuku` 8117d189 の本番ビルドと v3.9.0 を RX 5700 XT のWebGPU、中画質1280×720で照合。夜と夜明け、時刻1798099792。駅・門18視点、大ガード18視点の計72組を `entrance-review.cjs --sheets` で確認。画角・姿勢・原点・時刻・描画方式・画質・画像ハッシュを検査。読み込みと街路のエラーなし。車と人は時刻を固定しても動線の違いがある。表示歩行者数は駅・門で旧版比−120〜−7、高架で−39〜+23。旧版では展示通路が盛土内で、同じ座標の写真には地面の内側が写る。
 
 [一番街ほか](visuals/city/entrances.jpg)の門と[セントラルロード](visuals/city/central-road.jpg)の入口、[高架](visuals/city/ome-bridge.jpg)の両側、[展示通路](visuals/city/ome-gallery.jpg)の両端を目視。[駅東口](visuals/city/east-station.jpg)・[歩道](visuals/city/ome-walks.jpg)を含む全組は同ツリーの `.devcontainer/data/review/integrated-{entry,ome}/review.html`。1366・390 px幅で写真7・12点へのリンク、比較の操作を確認。実写は手元のみ。統合版のWebGL 2比較と負荷測定はこれから。
+
+## 2026-12-29　Astra　西新宿のサインリングと北通り・東通りの信号
+
+`signRingPlan.ts` は新宿警察署裏の両区画で信号6本と街灯4本を照合。照合できない再測量では全体を調整前のままにする。4本の柱を車と歩行者も参照する歩道上に置き、車両用の12灯器を同じ制御器528の二相、歩行者用8基はそのまま。道路からの高さの検査で初稿の一部の灯具が4.45 m、梁を14 cm上げ、柱をcm単位で直した。`citySignRing.test.ts` 全4件通過、停止位置と24 m手前の全10車線から3色の点灯面に到達。バスの進路と柱の間隔0.75 m超、近景と遠景の両端16点も一致。`sr-type1` の街路6ファイル58件は通過、追加項目の型が別の構造に入った不備を修正、型再試験中。
+
+[設計者の資料](https://www.gk-design.co.jp/sekkei/Shinjuku-Sign-Ring.html)と[北通りの写真](https://commons.wikimedia.org/wiki/File:Kita_dori_center_231214.jpg)から独自にモデル化。`bun tools/city/sign-ring-fit.ts` で形状を合わせた同じ写真（2000×1500）へ再投影、縁28点 RMS 0.946 px、東柱2本の先端4成分4.609 px、黄灯3個6成分2.997 px。直径は資料の54 m、柱上端は写真からの推定で路面から約13 m（紹介記事の15 mとの差あり）。近景9,800三角形は交差点名板を除く総数。写真はGit・ゲームに含めず。実機は次。

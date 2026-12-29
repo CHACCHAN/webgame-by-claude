@@ -193,6 +193,21 @@ function lamp(out: Solids, m: V3, s: number, c: number, w: number, controller: n
   out.index.push3(k, k + 1, k + 2), out.index.push3(k, k + 2, k + 3);
 }
 
+/** The three diodes and curved hoods, both on a pole and on the sign ring.
+ * `to` measures from the centre of the case's back, horizontally right, up and towards the driver. */
+export function vehicleLamps(out: Solids, to: (r: number, h: number, d: number) => V3, s: number, c: number, ctl: number, phase: number, deep = 0.13) {
+  for (const [k, which] of [[-0.36, LAMP_OF.green], [0, LAMP_OF.amber], [0.36, LAMP_OF.red]] as const) {
+    lamp(out, to(k, 0, 0.112), s, c, 0.33, ctl, phase, which);
+    // its hood: a short sleeve open below, dark inside
+    const n = 9, R = 0.163;
+    for (let i = 0; i < n; i++) {
+      const t = (j: number) => -0.42 + (j / n) * (Math.PI + 0.84), at = (j: number, f: number, R: number): V3 => to(k + Math.cos(t(j)) * R, Math.sin(t(j)) * R - (f ? 0.02 : 0), 0.105 + f);
+      const f0 = deep * (0.45 + 0.55 * Math.max(0, Math.sin(t(i)))), f1 = deep * (0.45 + 0.55 * Math.max(0, Math.sin(t(i + 1))));
+      out.quad(at(i, 0, R + 0.004), at(i, f0, R + 0.004), at(i + 1, f1, R + 0.004), at(i + 1, 0, R + 0.004), LACK.box), out.quad(at(i, f0, R), at(i, 0, R), at(i + 1, 0, R), at(i + 1, f1, R), BLACK);
+    }
+  }
+}
+
 /** the signal of the vehicles: a flat case of diodes on an arm over the road, as the ward has had them since the bulbs went */
 export function signal(o: StreetOut, q: Placed, seed: number) {
   const { x, y, z, a, p } = q, reach = p & 7, rest = Math.floor(p / 8), phase = rest & 1, ctl = rest >> 1, out = o.tall, low = o.low, s = Math.sin(a), c = Math.cos(a), d = new Dice(seed);
@@ -214,16 +229,7 @@ export function signal(o: StreetOut, q: Placed, seed: number) {
   // the junction's name beside it, towards the post; on a short arm under the lamps
   const name = o.boards.plates[ctl] ?? -1, r = mid;
   if (name >= 0) reach >= 3 ? plate(o, x, y + hc, z, s, c, r - W / 2 - 0.86, 0.06, 1.44, 0.356, plateUv(name)) : plate(o, x, y + h1 - 0.16, z, s, c, r + 0.1, 0.06, 1.44, 0.356, plateUv(name));
-  for (const [k, which] of [[-0.36, LAMP_OF.green], [0, LAMP_OF.amber], [0.36, LAMP_OF.red]] as const) {
-    lamp(out, to(mid + k, hc, 0.112), s, c, 0.33, ctl, phase, which);
-    // its hood: a short sleeve open below, dark inside
-    const n = 9, R = 0.163, deep = 0.13;
-    for (let i = 0; i < n; i++) {
-      const t = (j: number) => -0.42 + (j / n) * (Math.PI + 0.84), at = (j: number, f: number, R: number): V3 => to(mid + k + Math.cos(t(j)) * R, hc + Math.sin(t(j)) * R - (f ? 0.02 : 0), 0.105 + f);
-      const f0 = deep * (0.45 + 0.55 * Math.max(0, Math.sin(t(i)))), f1 = deep * (0.45 + 0.55 * Math.max(0, Math.sin(t(i + 1))));
-      out.quad(at(i, 0, R + 0.004), at(i, f0, R + 0.004), at(i + 1, f1, R + 0.004), at(i + 1, 0, R + 0.004), LACK.box), out.quad(at(i, f0, R), at(i, 0, R), at(i + 1, 0, R), at(i + 1, f1, R), BLACK);
-    }
-  }
+  vehicleLamps(out, (r, h, f) => to(mid + r, hc + h, f), s, c, ctl, phase);
   if (d.chance(0.45)) {
     // the box of its wires on the post, its door towards the pavement
     const v = to(0, 0, -0.2), h = d.range(2.2, 2.5);

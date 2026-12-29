@@ -142,6 +142,22 @@ The heights were read from the present pack, in metres above sea level. After a 
 checks the distance to the supporting wall, sampling around each [bend](realism/vision-screens.md). It also checks
 that no other sign occupies that wall and the gate posts stay off the carriageway.
 
+**新宿警察署裏** ([新宿サインリング](https://www.gk-design.co.jp/sekkei/Shinjuku-Sign-Ring.html)).
+The four arms of 東通り and 北通り bend at the crossing. The [diameter of 54 m](https://n510.com/project/syasin_de_kataru_project/seika/2010sakuhin/2010_04.html)
+and the [view looking east](https://commons.wikimedia.org/wiki/File:Kita_dori_center_231214.jpg)
+give the scale and profile. The fit is an estimate. In the game the girder is 0.78 m deep, with four
+posts about 13 m high. This differs from the overall height of 15 m in the written account. The camera
+fit uses the visible tips in the photo. In `frontend/`, `bun tools/city/sign-ring-fit.ts` projects the
+actual mesh, with the camera and pixel readings stored in the script. Use the [16 views](realism/views/sign-ring.json)
+for the game. The reference photo is 4:3. A 16:9 picture with the same vertical angle shows more at the sides.
+
+`signRingPlan.ts` checks the ten supports in the old survey before moving any. After unpacking, all
+workers see the four new posts and the eight original walk lights. Remaining street furniture keeps
+its original random seed. The two arcs share their boundary at x = −1408 m. In `signRing.ts` the three
+heads facing each approach read the same channel as the cars on it (controller 528). This includes
+the northern approach whose stop is inferred by `traffic/paths.ts`. On a survey change, check every
+lane again in `citySignRing.test.ts`, including turning buses and the overhead lights.
+
 **新宿大ガード** (`omeGuard.ts`, `omeSteel.ts`). Below rail floor 149, between
 [青梅街道](https://san-tatsu.jp/articles/386495/) and [靖国通り](https://nabephoto.jp/map/en/spot/shinjuku-o-guard/),
 two bearing walls split the ten lanes into groups of three, four and three. Their centres and radii fit the gaps

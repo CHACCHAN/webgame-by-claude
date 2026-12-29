@@ -11,6 +11,7 @@ import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
 import { omeBodies, omePavement } from '../omePlan';
 import { stationBodies } from '../stations';
+import { RING } from '../signRingPlan';
 
 /** the raster's cells (m); tiles round the sheet; the window's side in m and in cells */
 export const CELL = 0.5, RIM = 1, SIDE = SHEET + 2 * RIM * TILE, N = SIDE / CELL;
@@ -335,7 +336,7 @@ export class Ground {
       if (p.t === PROP.walkSignal) this.lights.push({ x, z, fx: s, fz: c, controller: p.p >> 4, phase: p.p & 8 ? 1 : 0 });
       const long = p.t === PROP.piece ? LONG[p.p] : 0;
       if (long) this.put(BODY.post, ...at(-long, 0), ...at(long, 0), PIECE[p.p] ?? 0.3);
-      else this.put(BODY.post, x, z, x, z, p.t === PROP.piece ? (PIECE[p.p] ?? 0.3) : (POST[p.t] ?? 0.2));
+      else this.put(BODY.post, x, z, x, z, p.ring ? RING.foot : p.t === PROP.piece ? (PIECE[p.p] ?? 0.3) : (POST[p.t] ?? 0.2));
     }
     for (const b of t.bars) {
       bars.push(X + b.x / 100, Z + b.z / 100);
