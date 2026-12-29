@@ -5,11 +5,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { buildFar, buildNear } from '../city/build';
 import { geometryOf } from '../city/CityStream';
 import { decodeSheet } from '../city/format';
+import { FRONT } from '../city/fronts';
 import { Walls, type HouseOut } from '../city/houses';
 import { Solids, STUFF, Wires, type Buffers } from '../city/mesh';
 import { GLOW, type Plane } from '../city/shops';
 import { withStations } from '../city/stations';
 import { addWestStore } from '../city/westStore';
+import { FLAGPOLES } from '../city/westStoreGarden';
+import { MAIN_DOORS } from '../city/westStoreFront';
 import { isWestStore, STORE_SIDES, storeFace } from '../city/westStorePlan';
 
 const corner = [-1024,1024] as const;
@@ -115,7 +118,7 @@ describe('west forecourt to Koshu-kaido', () => {
 
   it('keeps a clear head above even the high side of each pavement under a shop canopy', () => {
     const parts = [near.out.solids,near.out.walls,near.tall].map(o=>geometry(o.buffers()));
-    for(const [f,a,b,foot] of [[north,.73,9.28,1.39],[north,16.73,23.36,2.08],
+    for(const [f,a,b,foot] of [[north,.73,9.28,1.39],[north,...MAIN_DOORS,2.08],
       [west,58.95,68.55,2.69],[west,91.1,100.48,2.75],[bevel,1.07,10.27,2.34]] as const) {
       let furthest = 0;
       for(let i=0;i<=31;i++) for(const h of [.18,1,1.91]) {
@@ -129,7 +132,7 @@ describe('west forecourt to Koshu-kaido', () => {
     // Three pairs of doors in the final street tile. Check both the
     // glass and each tall handle. These cannot hide behind shop signs.
     for (let j=0;j<3;j++) {
-      const u = 16.721+(23.481-16.721)*(j+.5)/3;
+      const u = MAIN_DOORS[0]+(MAIN_DOORS[1]-MAIN_DOORS[0])*(j+.5)/3;
       expect(depth(detailed,north,u+.467,2.4)).toBeCloseTo(.086,2);
       for (const dx of [-.088,.088]) expect(depth(detailed,north,u+dx,2.4)).toBeCloseTo(.163,2);
     }
@@ -149,7 +152,48 @@ describe('west forecourt to Koshu-kaido', () => {
     }
   });
 
-  it('matches awning and banner edges independently of the ten camera anchors', () => {
+  it('grounds the three flagpoles on the garden slab and keeps the service wall free of stock ads', () => {
+    // Use the complete tile, so an extra sign added by pieces()
+    // behind the new shopfront fails this test.
+    const attrs = tile!.walls.attributes, face = attrs.face.array, pos = attrs.position.array;
+    let stock = 0;
+    for (let j=0;j<pos.length;j+=3) {
+      if (face[j/3*4]!==FRONT.board) continue;
+      const x = pos[j]-west.bx, h = pos[j+1]-37.5, z = pos[j+2]-west.bz;
+      const u = x*west.rx+z*west.rz, d = x*west.nx+z*west.nz;
+      if (u>-14 && u<146.3 && d>-28.71 && d<-22 && h>33 && h<44.75) stock++;
+    }
+    expect(stock).toBe(0);
+    for (const objects of [detailed,distant]) for(const x of FLAGPOLES) {
+      const hit = (u: number,h: number) => new Raycaster(
+        new Vector3(...fold.p(u,h,-2.58)),new Vector3(0,-1,0),0,1)
+        .intersectObjects(objects,false)[0]?.point.y;
+      expect(hit(x,41.2)).toBeCloseTo(37.5+40.65,2);
+      expect(hit(x+.26,33.19)).toBeCloseTo(37.5+33,2);
+    }
+  });
+
+  it('keeps the low side of the three main door pairs in the original paving', () => {
+    // The station wall is in -2_2, but its forecourt is across the
+    // 512 m sheet boundary, in the southernmost row of -2_1.
+    const square = withStations(decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-2_1.bin'))));
+    const ground = geometry(buildNear(square,12,()=>.35)!.ground);
+    ground.position.z = -128;
+    ground.updateMatrixWorld();
+    const ray = new Raycaster(new Vector3(),new Vector3(0,-1,0),0,2);
+    for(let i=0;i<3;i++) {
+      const [a,b] = MAIN_DOORS;
+      const x = a+(b-a)*(i+.5)/3;
+      ray.ray.origin.set(...north.p(x,1.8,.128));
+      const y = ray.intersectObject(ground,false)[0].point.y-37.5;
+      expect(y).toBeGreaterThan(.485);
+      expect(y).toBeLessThan(.654);
+      expect(depth(detailed,north,x+.27,y+.171)).toBeCloseTo(.086,2);
+    }
+    ground.geometry.dispose();
+  });
+
+  it('checks the awning, banners and flagpoles against fifteen more image marks', () => {
     const camera = new PerspectiveCamera(32.936,1280/853,.1,1000);
     camera.position.set(-1071.448,40.602,935.753);
     camera.lookAt(-1041.376,50.81,975.698);
@@ -159,12 +203,14 @@ describe('west forecourt to Koshu-kaido', () => {
       [north,19.79,9.669,.346,364,632],[north,25.89,9.669,.346,441,632],
       [north,26.96,9.669,.346,454,631],[north,33.12,9.669,.346,534,632],
       [north,34,9.669,.346,546,631],[north,40.66,9.669,.346,631,631],
-      [fold,1.8,28.56,.72,662,377],[fold,7.73,28.56,.72,732,381],
-      [fold,1.8,10.52,.72,660,607],[fold,7.73,10.52,.72,732,610],
+      [fold,1.522,28.778,.708,662,377],[fold,7.7,28.778,.708,732,381],
+      [fold,1.522,11.271,.708,660,607],[fold,7.7,11.271,.708,732,610],
+      [fold,FLAGPOLES[0],40.52,-2.58,620,239],[fold,FLAGPOLES[1],40.52,-2.58,655,243],
+      [fold,FLAGPOLES[2],40.52,-2.58,690,245],
     ] as const;
     for(const [f,u,h,d,x,y] of marks) {
       const point = new Vector3(...f.p(u,h,d)).add(new Vector3(corner[0],0,corner[1])).project(camera);
-      expect(Math.hypot(640*(1+point.x)-x,426.5*(1-point.y)-y)).toBeLessThan(13);
+      expect(Math.hypot(640*(1+point.x)-x,426.5*(1-point.y)-y)).toBeLessThan(7);
     }
   });
 });

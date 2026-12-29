@@ -3,7 +3,7 @@
 // introduced a run of arched windows on both sides of the entrance.
 import { letters } from './guardWestType';
 import type { HouseOut } from './houses';
-import { hash, paint, STUFF, type Paint, type Solids } from './mesh';
+import { hash, outer, paint, STUFF, type Paint, type Solids } from './mesh';
 import { SIGNS } from './omoideSigns';
 import type { Plane } from './shops';
 import { SHOP } from './signs';
@@ -16,6 +16,19 @@ const GLASS = paint('#43414a',STUFF.glass), SHADOW = paint('#29272a',STUFF.glass
 const OPAL = paint('#dad5c1',STUFF.board,.263), CLEAR = paint('#d7fbf8',STUFF.board,.78);
 const EAU = paint('#497678',STUFF.paint);
 const NAME = 'HIYOME';
+const VINES = paint('#64713c',STUFF.leaf);
+const LIGHTS = ['#cd5e42','#ffb567','#fad39b','#8bbaaf','#c07685','#aa8cc2'].map(c=>paint(c,STUFF.board,.355));
+
+// Original glass ornaments under the large display arch. The facets
+// form eight-point stars in warm and cool strips against opal glass.
+function ornament(s: Solids, f: Plane, u: number, y: number, r: number, n: number) {
+  const q = (k: number) => {
+    const w = r*(k%2 ? .56 : 1);
+    return f.p(u+w*Math.cos(k*Math.PI/8),y+w*Math.sin(k*Math.PI/8),.173);
+  };
+  const p=f.p(u,y,.173);
+  for(let j=0;j<16;j++) s.tri(p,q(j),q(j+1),LIGHTS[(n+j%3*2)%LIGHTS.length]);
+}
 
 function arch(out: HouseOut, f: Plane, a: number, b: number, door: boolean, near: boolean) {
   const s = out.solids, lit = near ? out.street?.tall ?? s : s;
@@ -44,17 +57,26 @@ function arch(out: HouseOut, f: Plane, a: number, b: number, door: boolean, near
   f.box(s,a,b,low-.207,low,.074,.298,BLACK);
   if(!near) return;
   if (door) {
-    hall(out,f,a,b,2.081,5.364,4,true,true);
+    hall(out,f,a,b,2.081,5.364,4,true,true,SHOP.clothes);
+    if (w>9) for(let i=0;i<8;i++) {
+      const x = a+w*(i+.5)/8;
+      for(let j=0;j<4;j++) {
+        const y = 6.639+j*.927;
+        if (y+.48<top((i+.5)/8)-.325) ornament(lit,f,x,y,.45,i+j);
+      }
+    }
     f.box(s,a,b,5.36,5.923,.065,.372,THROAT);
     panel(lit,f,a+.094,b-.094,5.42,5.836,.39,LIGHT);
     letters(s,f,NAME,(a+b)/2-1.303,(a+b)/2+1.303,5.465,5.811,.416,EAU,SIGNS,.689);
   } else {
-    // Back-lit foliage strip inlaid along the stone wall.
-    panel(lit,f,a,b,4.339,4.897,.14,LIGHT);
+    // A continuous trough and the cut-out edge of each stem.
+    panel(lit,f,a,b,4.339,4.897,.118,LIGHT);
+    f.box(s,a,b,4.317,4.398,.056,.174,PEARL,27);
     for(let i=0;i<n;i++) {
-      const x0 = a+w*i/n, x1=a+w*(i+1)/n;
-      const y=4.486+.321*hash(i,n,a);
-      s.tri(f.p(x0,4.359,.153),f.p(x1,4.359,.153),f.p((x0+x1)/2,y,.153),EAU);
+      const x0 = a+w*i/n, x1 = a+w*(i+1)/n;
+      const y = 4.576+.219*hash(i,n,a);
+      panel(s,f,x0,x1,4.364,y-.126,.136,VINES);
+      out.low.quad(f.p(x0,4.384,.16),f.p(x1,4.384,.16),f.p(x1,y,.16),f.p(x0,y+.076,.16),outer(VINES));
     }
   }
   for(const x of [a-.421,b+.421]) {

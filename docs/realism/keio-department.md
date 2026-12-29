@@ -9,6 +9,8 @@
 - [百貨店の1階](https://www.keionet.com/info/shinjuku/floor/01.html)と[屋上](https://www.keionet.com/info/shinjuku/floor/rooftop.html)は入口と植栽の位置関係に限って参照。[正面入口](https://www.keionet.com/corp/effort/universaldesign/index.html)は2006年改装後の段差のない開口と光天井。店内図は位置の目安で、測量図として扱わない。
 - 甲州街道側には[株式会社ルミネが2022年6月28日に発表した改修後の昼・夜・近景3枚](https://prtimes.jp/main/html/rd/p/000000077.000003279.html)を用いた。[Dexsの2007年10月31日の写真](https://commons.wikimedia.org/wiki/File:Lumine1_shinjuku.jpg)とも照合。かつてのピンク系の壁、隅の丸い文字盤は改修後の姿には見られず、発表の写真に合わせて白壁、縦に細長い窓、連続する光るアーチを置いた。期間限定の絵は再現していない。
 
+- 屋上に同時期にあった[京王BBQガーデン（3月17日の発表）](https://prtimes.jp/main/html/rd/p/000000211.000055181.html)と[京王スカイビアガーデン（6月23日の発表）](https://prtimes.jp/main/html/rd/p/000000231.000055181.html)の写真に合わせ、緑の蔓棚を黒い角柱で支えた。舗装側は白い丸鉢、芝側は木製の角鉢。縁の電球、白い旗竿3本、南端の低い植栽と東側の階段口も作り分けた。席数と各区域の境界は推定。
+
 画像とロゴは配信に使わない。寸法、色、階ごとの割り付け、見通しを調べるための資料。
 
 ## 測線

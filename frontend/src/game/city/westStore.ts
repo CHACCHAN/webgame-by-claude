@@ -83,7 +83,7 @@ export function addWestStore(out: HouseOut, p: number[], zero: number, near: boo
   wall(s,west,'west',near);
   showroom(out,north,corner,west,near);
   storeBanners(out,corner,near);
-  storeGarden(s,north,corner,west,near);
+  storeGarden(out,north,corner,west,near);
   stationTower(out,north,west,near);
   southStore(out,south,bevel,west,near);
 }

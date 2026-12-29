@@ -63,11 +63,26 @@
     ],
     "garden": [
       "屋上の植栽と高い棟",
-      "west0"
+      "west0",
+      "roofMarch",
+      "roofSky"
     ],
     "sky": [
       "高層街から駅の西面",
       "west0"
+    ],
+    "welcome": [
+      "正面扉の幅と足もと",
+      "entry"
+    ],
+    "koshu": [
+      "坂の上のアーチ",
+      "annex22photos"
+    ],
+    "terrace": [
+      "緑に囲まれたテラス",
+      "roofSky",
+      "roofMarch"
     ]
   },
   "sheets": {
@@ -76,8 +91,16 @@
       "dawn-banners",
       "dawn-road",
       "night-north",
-      "night-door",
+      "night-welcome",
       "night-annex"
+    ],
+    "keio-garden": [
+      "dawn-garden",
+      "night-terrace",
+      "dawn-sky",
+      "night-west",
+      "dawn-koshu",
+      "night-shade"
     ]
   }
 }
