@@ -11,6 +11,8 @@ import { screenFrame } from '../city/visionScreenFrame';
 import { addYanagi } from '../city/yanagi';
 import { yanagiAt } from '../city/yanagiPlan';
 import { addArcade } from '../city/omoide';
+import { eastLink } from '../city/eastLinkPlan';
+import { addEastLink } from '../city/eastLinks';
 import { Plane } from '../city/shops';
 import { firstCounter } from '../city/omoideShops';
 import { arcadeOf } from '../city/omoidePlan';
@@ -80,6 +82,25 @@ const shared = (A: Face[], B: Face[], gap: number) => {
 };
 
 describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never show through each other out of one plane', () => {
+  it('keeps the frames and parapets of the three overhead links separate', () => {
+    let checked = 0;
+    for (const key of ['-2_1', '-2_2']) {
+      const sheet = withStations(decodeSheet(gunzipSync(readFileSync(`${PACK}/${key}.bin`))));
+      for (const t of sheet.tiles) for (const b of t?.buildings ?? []) {
+        const link = eastLink(b);
+        if (!link) continue;
+        for (const near of [false, true]) {
+          const s = new Solids();
+          addEastLink(s, link, b.ring.map(v => v / 100), near);
+          const parts = faces(s.buffers());
+          expect(shared(parts, parts, .003), link).toBeLessThan(.001);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(6);
+  });
+
   it('a gable end and the wall it reaches down over', () => {
     const t = tileAt(-3127, -3050.2), gables = faces(t.solids, 'look', (q, o) => q[o + 3] === STUFF.siding);
     expect(gables.length).toBeGreaterThan(10);

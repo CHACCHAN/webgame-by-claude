@@ -20,6 +20,8 @@ import { isCocoon } from './cocoonShape';
 import { addCocoon } from './cocoon';
 import { addTochoDeck } from './tochoDeck';
 import { isTochoDeck } from './tochoLink';
+import { eastLink } from './eastLinkPlan';
+import { addEastLink } from './eastLinks';
 import { addChuoWall, chuoTower } from './chuo';
 import { addPavilionEaves, isChuoPavilion, pavilionPane, pavilionRoof } from './chuoPavilion';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
@@ -399,7 +401,26 @@ function reserve(o: HouseOut): FrontOut {
  * body, without the walls nobody can see from further off.
  */
 export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number, near: Land | null) {
-  const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2, posts = openRoof(b, P, A);
+  const P = b.ring.map((v) => v / 100);
+  const link = eastLink(b);
+  if (link) {
+    if (near && b.use === USE.shop) {
+      // Both former 'shops' took two name slots. Run their old draws in
+      // isolation so subsequent shops keep their names and room choices.
+      // Nothing from either shop can spill onto the newly opened road.
+      const main: FrontOut = out;
+      const old: HouseOut & FrontOut = { ...reserve(out), fronts: main.fronts, taken: out.taken,
+        spots: undefined, drape: undefined, stops: [] };
+      house(old, { ...b, build: 1 }, P, h, life, near);
+      main.fronts = old.fronts;
+    }
+    return addEastLink(out.solids, link, P, near !== null);
+  }
+  house(out, b, P, h, life, near);
+}
+
+function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number, near: Land | null) {
+  const n = P.length / 2, A = Math.abs(area2(P)) / 2, posts = openRoof(b, P, A);
   if (b.build === 3 && isTochoDeck(b)) return addTochoDeck(out.solids, P);
   if (isCocoon(b)) return addCocoon(out, b, P, near !== null, pack565);
   if (near && eastStair(out, P, b.base / 10, b.height / 10, near.y)) return;

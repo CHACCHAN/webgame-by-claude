@@ -8,6 +8,7 @@ import { openYanagi } from './yanagiPlan';
 import { openArcade } from './omoidePlan';
 import { fitOmeLamp } from './omePlan';
 import { raiseTochoLink } from './tochoLink';
+import { raiseEastLinks } from './eastLinkPlan';
 
 export interface Station {
   /** its board in the signs' pictures (`signs.ts` `squareUv`) */
@@ -156,6 +157,7 @@ export function withStations(s: Sheet): Sheet {
   openArcade(s);
   openYanagi(s);
   raiseTochoLink(s);
+  raiseEastLinks(s);
   const X = s.i * SHEET, Z = s.j * SHEET;
   for (const [t, p, x, z, a] of SET) {
     const i = Math.floor((x - X) / TILE), j = Math.floor((z - Z) / TILE), tile = i >= 0 && j >= 0 && i < PER && j < PER ? s.tiles[j * PER + i] : null;
