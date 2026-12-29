@@ -57,10 +57,11 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-30 01:25 JST 更新。作業中）
-- **いま**: 12-30 に再開。12-27 の欄（`real/all` の第 2 回）は v3.9.0 に全部入って終わった。いまの仕事は「たまった完成品の統合」。
-- **次の一手**: ①枝 `opus/trains`（ツリー `.claude/worktrees/opus-trains`、`main` から）に、Astra の電車の枝を 1 本にまとめる: `tobu-early-face`＋`tobu-face`（屋根 `tobu-roofs` を含む）、`jr-roofs`＋`e233-face`、`e235-face`、`l0-nose`、`keikyu-face`。`jr-face` は実機の確認が残っているので別扱い。
-  ②ゲーム側（灯具・夜の窓の帯・編成の長さ・客室の仕切り）を Astra の測った値に直し、街を走る E233・E235 を焼き直す ③型・テスト・ビルド・GPU の検査 ④オーナーに見てもらうシート。**`main` へはオーナーの返事のあと。**
+### Opus の欄（12-30 01:50 JST 更新。作業中）
+- **いま**: 枝 `opus/trains`（ツリー `.claude/worktrees/opus-trains`、先端 `f8b941a9`）に Astra の電車の枝を全部（`jr-face` は最後に重ねたので外せる）まとめ、灯具・夜の窓の帯・80000/90000 の先頭車の長さ・客室の仕切りを実測値へ直した。新しい `trainLamps.test.ts` がずれを見つける（古い値では 16 件落ちる）。
+  街の列車を焼き直した。**見つけた不具合**: 新しい灯具は本物のガラスの奥にあるので、焼き込み（`frontend/tools/traffic-trains.ts`）が見落とし、街の列車の前照灯・尾灯が消えていた。ガラス越しに描くように直し、三角形も上限 5,600 の中へ収めた。
+- **次の一手**: ①25 両の新旧を昼と夜に撮り（`frontend/tools/train-review.cjs`、結果は `opus-trains/.devcontainer/data/review/pics/`）目で見る ②京急の尾灯の大きさ（窓全体か、丸い 2 灯か）を絵で決める＝いま `trainLamps.test.ts` で落ちているのはこの 1 件だけ
+  ③全テスト・`gpu-errors.cjs` 3 回＋WebGL 2・街の列車の絵 ④オーナーに見てもらうシート。**`main` へはオーナーの返事のあと。**
 - **その次**: 画質「高」の負荷（v3.8.0 比 GPU +22%、目標 +5%）を下げる → `docs/orders/scenery.md` のガードレールほか峠の道ばた（Opus の担当分）→ 撮り直し（小さい写真・コースの動画）。
 - **押さえているもの**: `frontend/src/game/vehicle/trains.ts`、`frontend/src/game/render/`（街の `game/city/` は Astra）、`frontend/public/models/{trains,roadside,nature,props}`、`frontend/public/` の街の電車の焼き込み、`tools/blender/{roadside,nature,props}`。電車のスクリプトは枝の上でだけ合わせる。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
