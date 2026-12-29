@@ -6,7 +6,6 @@ import type { Vec3, Float } from './tslNoise';
 import type { FarShade } from './farShade';
 import { cityShade } from './cityLight';
 import { SHADE_SIZE } from './lightAtlas';
-import { X } from '../x';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -94,25 +93,8 @@ export function keyShadowNode(light: THREE.DirectionalLight, shade: FarShade, ma
   };
   const far: N = shadow(light);
   if (!near) {
-    if (X('shadowold')) {
-      const baked: N = bakedShade(shade, P).toVar();
-      return mix(baked.y.mul(cityShade(P)), far.mul(baked.x), within(map, EDGE).mul(read));
-    }
-    return Fn(() => {
-      const baked: N = bakedShade(shade, P).toVar(), inMap: N = within(map, EDGE).mul(read).toVar();
-      // (asked for before the branches, as below)
-      const normal: N = vec3(0).toVar();
-      normal.assign(normalWorldGeometry);
-      normal.assign(normalWorld);
-      const lit: N = float(0).toVar();
-      If(inMap.greaterThan(0), () => {
-        lit.assign(far.mul(baked.x));
-      });
-      If(inMap.lessThan(1), () => {
-        lit.assign(mix(baked.y.mul(cityShade(P)), lit, inMap));
-      });
-      return lit;
-    })();
+    const baked: N = bakedShade(shade, P).toVar();
+    return mix(baked.y.mul(cityShade(P)), far.mul(baked.x), within(map, EDGE).mul(read));
   }
   const close: N = shadow(near.light as unknown as THREE.Light, near.light.shadow);
   const share: N = (uniform(1) as N).setGroup(renderGroup).onRenderUpdate(() => keyShadow.near);

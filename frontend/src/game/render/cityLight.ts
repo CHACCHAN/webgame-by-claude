@@ -3,7 +3,6 @@ import { Fn, If, abs, clamp, dot, exp, float, floor, fract, ivec2, max, mix, nor
 import { BOUNCE_MOST } from './lampFacts';
 import type { LightAtlas } from './lightAtlas';
 import { townShare } from './townLight';
-import { X } from '../x';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -164,14 +163,15 @@ export const cityFrontsGlow = Fn(([P, D]: N[]) => {
 }) as unknown as (P: N, D: N) => N;
 
 let atlasOf: LightAtlas | null = null;
+let here: N = null;
 /** the texture all of this is read from (`LightRig`: one for the page's life) */
 export function cityLightFrom(atlas: LightAtlas) {
   atlasOf = atlas;
+  here = null;
 }
 
-let here: N = null;
 /** both for the surface being drawn: one node for every material, so a shader that asks for the light and for the sky reads the eight texels once */
-const streetLightHere = (): N => (X('glowold') ? streetLight(positionWorld, normalWorld, townShare(positionWorld)) : (here ??= streetLight(positionWorld, normalWorld, townShare(positionWorld))));
+const streetLightHere = (): N => (here ??= streetLight(positionWorld, normalWorld, townShare(positionWorld)));
 /** what the lamp field adds to a material's irradiance (`LampFieldNode`) */
 export const cityGlow = (): N => streetLightHere().xyz;
 /** a city material's `aoNode`: the sky between the houses */

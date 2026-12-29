@@ -1,13 +1,12 @@
 import * as THREE from 'three';
 import { DirectionalLightNode, PhongLightingModel, PhysicalLightingModel, PointLightNode, SpotLightNode, type NodeBuilder, type Renderer } from 'three/webgpu';
-import { BRDF_GGX, BRDF_Lambert, If, clearcoatNormalView, clearcoatRoughness, diffuseColor, diffuseContribution, float, lightPosition, lightTargetDirection, luminance, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, normalWorld, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
+import { BRDF_GGX, BRDF_Lambert, If, clearcoatNormalView, clearcoatRoughness, diffuseColor, diffuseContribution, float, lightPosition, lightTargetDirection, luminance, max, min, mix, normalView, positionView, positionViewDirection, positionWorld, normalWorld, normalWorldGeometry, renderGroup, smoothstep, uniform, vec3 } from 'three/tsl';
 import { beamBackNode, beamBackOf, beamDetail, beamPartsNode, floodNear, leafGain, spillNode } from './beamPattern';
 import { retroCap, retroFactor, retroOf, type RetroKind } from './retroreflect';
 import { beamShade, takesVehicleShade } from './vehicleShade';
 import type { FarShade } from './farShade';
 import { bakedShade } from './keyShadow';
 import { isFilm } from './wetRoad';
-import { X } from '../x';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -168,16 +167,26 @@ function whereLit(builder: NodeBuilder, where: N, work: () => void) {
     b.lightsNode = before;
   });
 }
+/** what a lighting model of our own reads for every light, of its material's nodes (`madeBefore`) */
+export interface LightReads {
+  readonly reads?: readonly unknown[];
+}
 /**
  * What all lights read, and the sums they add to, are made before the first of them (the key), outside every branch: three.js sets a
  * value where it is first asked for. Inside a branch that is not taken it stays 0 for all that comes after, and a sum begun in one
  * branch is begun anew in the next, without what the lights before it gave (`tools/shader-branches.cjs` finds the first, not the second).
+ * What a lighting model of our own needs besides, it names (`reads`).
  */
 function madeBefore(builder: NodeBuilder, model: Model) {
-  const { reflectedLight: sums, irradiance } = builder.context as unknown as { reflectedLight: Record<'directDiffuse' | 'directSpecular', N>; irradiance: N }, { clearcoat, sheen, sheenSpecularDirect } = model as Model & { sheen?: boolean; sheenSpecularDirect: N };
+  const { reflectedLight: sums, irradiance } = builder.context as unknown as { reflectedLight: Record<'directDiffuse' | 'directSpecular', N>; irradiance: N }, { material } = builder;
+  const { clearcoat, sheen, sheenSpecularDirect, reads } = model as Model & { sheen?: boolean; sheenSpecularDirect: N } & LightReads;
   for (const sum of [sums.directDiffuse, sums.directSpecular, irradiance, ...(clearcoat ? [model.clearcoatSpecularDirect] : []), ...(sheen ? [sheenSpecularDirect] : [])]) sum.addAssign(0);
+  const { thicknessColorNode, thicknessDistortionNode, thicknessAmbientNode, thicknessAttenuationNode, thicknessPowerNode, thicknessScaleNode } = material as unknown as Record<string, N>;
   const all: N = vec3(0).toVar();
-  for (const n of [normalView, normalWorld, positionViewDirection, positionWorld, positionView, ...(clearcoat ? [clearcoatNormalView] : [])]) all.assign(n as N);
+  for (const n of [
+    normalView, normalWorld, normalWorldGeometry, positionViewDirection, positionWorld, positionView, clearcoat && clearcoatNormalView, beamBackOf(material), retroOf(material)?.share,
+    ...(thicknessColorNode ? [thicknessColorNode, thicknessDistortionNode, thicknessAmbientNode, thicknessAttenuationNode, thicknessPowerNode, thicknessScaleNode] : []), ...(reads ?? []),
+  ]) if (n) all.assign(vec3(n as N));
 }
 /** whether a surface turned away from a light gets nothing of it: three.js' own models without a coat (leaves, skin and hair let some through) */
 export const oneSided = (model: object) => {
@@ -197,18 +206,7 @@ class KeyLightNode extends DirectionalLightNode {
     return (this.seen = direct) as never;
   }
   override setup(builder: NodeBuilder) {
-    if (X('key0')) return undefined as never;
     const light = this.light as unknown as KeyLight, self = this as unknown as { baseColorNode: N | null; colorNode: N }, model = (builder.context as unknown as { lightingModel: Model }).lightingModel;
-    if (X('keyold')) {
-      softGlint(builder, light, () => super.setup(builder), () => this.seen, undefined, () => self.baseColorNode);
-      const { baseColorNode: open, colorNode: got } = self;
-      if (open && open !== got && this.seen && model instanceof PhysicalLightingModel) {
-        const facing: N = (normalView as N).dot(this.seen.lightDirection).clamp();
-        const l: N = open.sub(got).max(0).mul(facing).mul((BRDF_Lambert as N)({ diffuseColor: diffuseContribution })).toVar(), f: N = max(max(open.x, open.y), open.z).mul(facing).toVar();
-        kept.set(model, { share: null, light: () => l, full: () => f });
-      }
-      return undefined as never;
-    }
     madeBefore(builder, model);
     const open: N = self.baseColorNode ?? self.colorNode, facing = (): N => (normalView as N).dot(lightTargetDirection(light)), bright = (c: N): N => max(max(c.x, c.y), c.z);
     // (what a shadow keeps from here: `keptByShadow`)
@@ -319,8 +317,6 @@ class BeamLightNode extends SpotLightNode {
     return (this.seen = { lightColor, lightDirection }) as never;
   }
   override setup(builder: NodeBuilder) {
-    if (X('beams0') || (X('beam1') && !(this.light as unknown as BeamLight).castShadow)) return undefined as never;
-    if (X('beamsold')) return this.shine(builder);
     const light = this.light as unknown as BeamLight, { material } = builder, model = (builder.context as unknown as { lightingModel: Model }).lightingModel;
     const self = this as unknown as { baseColorNode: N | null; colorNode: N; cutoffDistanceNode: N; coneCosNode: N; getLightVector(b: NodeBuilder): N };
     const open: N = self.baseColorNode ?? self.colorNode, to: N = self.getLightVector(builder), far: N = to.length();
@@ -361,7 +357,6 @@ class NearLightNode extends PointLightNode {
     return 'NearLightNode';
   }
   override setup(builder: NodeBuilder) {
-    if (X('nearold')) return super.setup(builder);
     const { colorNode: c, cutoffDistanceNode: most } = this as unknown as { colorNode: N; cutoffDistanceNode: N }, to: N = (this as unknown as { getLightVector(b: NodeBuilder): N }).getLightVector(builder);
     whereLit(builder, max(max(c.x, c.y), c.z).greaterThan(0).and(to.dot(to).lessThan(most.mul(most))), () => super.setup(builder));
     return undefined as never;

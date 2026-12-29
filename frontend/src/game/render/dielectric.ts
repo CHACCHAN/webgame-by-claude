@@ -32,7 +32,8 @@ export class LeafMaterial extends MeshSSSNodeMaterial {
 
 /** Lambert, and the light that comes through from behind: `MeshSSSNodeMaterial`'s term with the numbers `LeafMaterial` is given. */
 class ThinLeafModel extends PhongLightingModel {
-  constructor() { super(false); }
+  /** (`coatGlint.ts` `LightReads`) */
+  constructor(readonly reads: Node[]) { super(false); }
   override direct(...args: Parameters<PhongLightingModel['direct']>) {
     const [{ lightDirection, lightColor, reflectedLight }, builder] = args, { throughNode } = builder.material as unknown as ThinLeafMaterial;
     const half = (lightDirection as unknown as Vec3).add(normalView.mul(0.4)).normalize();
@@ -47,5 +48,5 @@ export class ThinLeafMaterial extends MeshLambertNodeMaterial {
   static override get type() { return 'ThinLeafMaterial'; }
   /** what comes through of a light straight behind */
   throughNode: Node = float(0);
-  override setupLightingModel() { return new ThinLeafModel(); }
+  override setupLightingModel() { return new ThinLeafModel([this.throughNode]); }
 }

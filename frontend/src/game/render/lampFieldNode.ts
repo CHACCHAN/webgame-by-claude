@@ -10,7 +10,6 @@ import { filmImages, isFilm } from './wetRoad';
 import { rearIrradiance } from './rearGround';
 import { keptByShadow, oneSided } from './coatGlint';
 import { lightFromTown } from './townLight';
-import { X } from '../x';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -98,14 +97,14 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
     // gives this pixel nothing, is what the lamps cost: so all is done in view space, where the normal is at hand anyway, and a lamp at the
     // back of the surface, past its reach or behind a house is left as soon as that is known.
     const plain = oneSided(model) && !back, sky: N = (cameraViewMatrix as N).element(1).xyz, lies: N = (normalView as N).dot(sky).toVar(), reach = LAMP_REACH + LAMP_LIGHT_DROP;
-    if (!X('lamps0')) eachLamp(this.light!, P, this.field, (fixture, tint, id, hall) => {
+    eachLamp(this.light!, P, this.field, (fixture, tint, id, hall) => {
       const up: N = fixture.sub(P).toVar(), seen: N = (cameraViewMatrix as N).mul(vec4(up, 0)).xyz.toVar(), faces: N = (normalView as N).dot(seen).toVar();
       const lit = () => {
         // (a tunnel's lamp hangs over its ceiling: the street that runs a hand over that gets none of it)
         tint = tint.mul(float(1).sub(step(up.y, 2.6).mul(step(0.4, lies)).mul(hall))).toVar();
         const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0));
         const far: N = to.length().toVar();
-        if (this.light!.atlas.lampShadows && !X('noocc')) tint = tint.mul(float(1).sub(lampOcclusion(this.light!, to, far, id).mul(this.shadow))).toVar();
+        if (this.light!.atlas.lampShadows) tint = tint.mul(float(1).sub(lampOcclusion(this.light!, to, far, id).mul(this.shadow))).toVar();
         const shine = () => {
           const fade: N = getDistanceAttenuation({ lightDistance: soft ? far.mul(far).add(soft * soft).sqrt() : far.max(this.near), cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
           // (how far below the lamp's horizontal the pixel lies, as a sine)
@@ -137,18 +136,14 @@ export class LampFieldNode extends AnalyticLightNode<LampField> {
       if (plain) If(up.dot(up).lessThan(reach * reach).and(faces.greaterThan(min(0, lies.mul(LAMP_LIGHT_DROP)))), lit);
       else lit();
     });
-    if (moon && glow) {
-      const add = () => {
-        (context.reflectedLight as unknown as { directDiffuse: N }).directDiffuse.addAssign(moon.light().mul(smoothstep(0, 1, glow.div(moon.full().mul(MOON_GONE).max(1e-4)))));
-      };
-      if (moon.share) If(moon.share.greaterThan(0).and(glow.greaterThan(0)), add);
-      else add();
-    }
+    if (moon && glow) If(moon.share.greaterThan(0).and(glow.greaterThan(0)), () => {
+      (context.reflectedLight as unknown as { directDiffuse: N }).directDiffuse.addAssign(moon.light().mul(smoothstep(0, 1, glow.div(moon.full().mul(MOON_GONE).max(1e-4)))));
+    });
     if (shaded || material.userData.contactShade) context.irradiance.addAssign(rearIrradiance);
     // (the free mode's town: what its shops and signs throw on everything, `cityLight.ts`; not dimmed by the shade
     // from the sky, as above)
     // (a vehicle on the ground stands in its way as in the sky's: without that every car in the town stood over a lit road)
-    if (!X('glow0')) context.irradiance.addAssign((takesVehicleShade(material) ? cityGlow().mul(vehicleSky()) : cityGlow()).div(ambientOcclusion));
+    context.irradiance.addAssign((takesVehicleShade(material) ? cityGlow().mul(vehicleSky()) : cityGlow()).div(ambientOcclusion));
     // (… and near the player at quality ultra all that light from its real side and shape, `townLight.ts`)
     // (`userData.stands`: whoever stands on the ground is no floor. Shoulders look up as a pavement does, and were in the shade of the body under them)
     lightFromTown(builder, pool > 0 && !userData.stands);
