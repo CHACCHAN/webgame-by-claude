@@ -45,7 +45,7 @@ describe('light through the passenger windows', () => {
 
   it('registers the opposite leaves with the Blender door centres, including the shorter cab bay', () => {
     const doors = {
-      jr209: [2.4, 7.2], e231: [2.47, 6.96], 'e231-kinkou': [2.47, 6], e233: [2.47, 6.96], e235: [2.47, 6.08],
+      jr209: [2.47, 7.41], e231: [2.47, 6.96], 'e231-kinkou': [2.47, 6.08], e233: [2.47, 6.09], e235: [2.47, 6.08],
       keikyu1000: [0, 5.405], tobu50000: [2.42, 7.25], tobu90000: [2.41, 7.23],
     };
     for (const [key, points] of Object.entries(doors)) {

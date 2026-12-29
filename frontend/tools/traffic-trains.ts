@@ -38,7 +38,7 @@ const MARKS: Record<string, [Chart, number, number, number, number][]> = {
   e231: [['left', 754, 147, 776, 163], ['right', 248, 147, 270, 163], ['mid', 754, 147, 776, 163], ['front', 208, 140, 233, 154]],
 };
 /** m ahead of the middle of a leading car where the saloon ends: the cab is dark */
-const CAB: Record<string, number> = { e235: 7.16, e233: 7.94, e231: 7.94 };
+const CAB: Record<string, number> = { e235: 7.16, e233: 7.16, e231: 7.94 };
 
 const lin = Float32Array.from({ length: 256 }, (_, i) => (i <= 10.31475 ? i / 3294.6 : ((i / 255 + 0.055) / 1.055) ** 2.4));
 const srgb = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055)));
