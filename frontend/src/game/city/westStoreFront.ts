@@ -71,7 +71,7 @@ export function hall(out: HouseOut, f: Plane, a: number, b: number, y: number, t
     const seed = (Math.round(a*31)+(doors ? 0 : i))&4095;
     const q = (dx: number,dy: number) => f.p(edge+dx,y+dy,.086);
     if (!doors || !i) out.walls.pane(q(0,0),q(width,0),q(width,h),q(0,h),[0,0,width,h],
-      width,h,seed,kind,PANE.hall,doors ? .88 : .69);
+      width,h,seed,kind,PANE.hall,doors ? .98 : .69,doors ? [width/2,width-.1,0] : [0,0,0]);
     f.box(s,x-.043,x+.043,y,top,.064,.116,BLACK,11);
     if (!doors) continue;
     f.box(s,u-.013,u+.013,y+.014,top-.164,.085,.099,ALU,8);
@@ -144,13 +144,13 @@ function awning(out: HouseOut, f: Plane, a: number, b: number, near: boolean, st
   f.box(out.street?.tall ?? s,x-.188,x+.188,10.16,10.188,.891,1.196,LIGHT,32);
 }
 
-function boutique(out: HouseOut, f: Plane, a: number, b: number, near: boolean) {
+function boutique(out: HouseOut, f: Plane, a: number, b: number, near: boolean, sill?: number) {
   const s = out.solids;
   panel(s,f,a,b,.159,5.37,.04,PEARL);
   const n = Math.round((b-a)/7.932);
   for(let i=0;i<n;i++) {
     const x = a+(b-a)*i/n, next = a+(b-a)*(i+1)/n;
-    hall(out,f,x+.819,next-.817,1.158,4.878,3,near,false,SHOP.clothes);
+    hall(out,f,x+.819,next-.817,sill ?? 1.158,4.878,3,near,sill!==undefined,SHOP.clothes);
     if (!near) continue;
     f.box(s,x+.763,next-.777,4.746,5.353,.041,.135,BRONZE);
     if (i%4===1 || f.L<50) {
@@ -182,12 +182,14 @@ export function showroom(out: HouseOut, north: Plane, corner: Plane, west: Plane
   // Forecourt. A lower station entrance, three double doors, then the
   // store's long counter under four individually sloping blue awnings.
   const f = north;
-  hall(out,f,.7,9.33,.836,4.739,4,near);
+  // The station door serves trips at u=.762 to 2.012, including
+  // those starting on the other side of the sheet boundary.
+  hall(out,f,.21,9.33,.764,4.739,4,near,true,SHOP.lobby);
   hall(out,f,10.48,16.29,.743,4.893,2,near,false,SHOP.clothes);
   const [left,right] = MAIN_DOORS;
   // Door sill follows the lower apron at .51-.64 m. A step in the
   // higher sidewalk begins to the right of the last bronze pull.
-  hall(out,f,left,right,.515,4.128,3,near,true,HALL.stone);
+  hall(out,f,left,right,.515,4.128,3,near,true,SHOP.clothes);
   hall(out,f,21.938,26.48,.834,4.941,2,near,false,SHOP.clothes);
   boutique(out,f,26.73,f.L,near);
   awning(out,f,.071,9.619,near,true);
@@ -224,7 +226,13 @@ export function showroom(out: HouseOut, north: Plane, corner: Plane, west: Plane
     }
   }
   // West storefronts behind the raised pavement along the bus lane.
-  for (const [a,b] of [[0,56.14],[71.33,89.68],[101.99,END]]) boutique(out,west,a,b,near);
+  // Make the two existing side exits coincide with the openings
+  // across all four sets of trips. The pavement drops 1.4 m between them.
+  for (const [a,b] of [[0,25.53],[33.88,56.14],[71.33,89.68],[101.99,113.72],[121.94,END]]) {
+    boutique(out,west,a,b,near);
+  }
+  boutique(out,west,25.53,33.88,near,1.602);
+  boutique(out,west,113.72,121.94,near,.302);
   for(const [a,b] of [[56.14,71.33],[89.68,101.99]]) {
     const u = (a+b)/2;
     hall(out,west,u-4.83,u+4.83,a>80 ? .572 : .296,5.037,4,near,true,HALL.entry);

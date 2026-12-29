@@ -5,7 +5,7 @@ import { letters } from './guardWestType';
 import type { HouseOut } from './houses';
 import { hash, outer, paint, STUFF, type Paint, type Solids } from './mesh';
 import { SIGNS } from './omoideSigns';
-import type { Plane } from './shops';
+import { Plane } from './shops';
 import { SHOP } from './signs';
 import { hall } from './westStoreFront';
 import { ALU, BLACK, BRONZE, END, LIGHT, PEARL, STEEL, WHITE, panel } from './westStorePlan';
@@ -13,7 +13,7 @@ import { ALU, BLACK, BRONZE, END, LIGHT, PEARL, STEEL, WHITE, panel } from './we
 const LIMESTONE = paint('#ece8e2',STUFF.stone), SEAM = paint('#b4b0ad',STUFF.stone);
 const THROAT = paint('#31313a',STUFF.paint), SLATE = paint('#606265',STUFF.metal);
 const GLASS = paint('#43414a',STUFF.glass), SHADOW = paint('#29272a',STUFF.glass);
-const OPAL = paint('#dad5c1',STUFF.board,.263), CLEAR = paint('#d7fbf8',STUFF.board,.78);
+const OPAL = paint('#dcd7c6',STUFF.board,.134), CLEAR = paint('#d7fbf8',STUFF.board,.78);
 const EAU = paint('#497678',STUFF.paint);
 const NAME = 'HIYOME';
 const VINES = paint('#64713c',STUFF.leaf);
@@ -57,7 +57,14 @@ function arch(out: HouseOut, f: Plane, a: number, b: number, door: boolean, near
   f.box(s,a,b,low-.207,low,.074,.298,BLACK);
   if(!near) return;
   if (door) {
-    hall(out,f,a,b,2.081,5.364,4,true,true,SHOP.clothes);
+    // The paving rises across the bevel. Split the lower glazing
+    // at the two changes of level. The last leaf reaches the trips'
+    // door at 10.54-10.66 m on the high side.
+    if (w>9) {
+      hall(out,f,a,4.06,.896,5.364,2,true,true,SHOP.clothes);
+      hall(out,f,4.06,8.12,1.241,5.364,2,true,true,SHOP.clothes);
+      hall(out,f,8.12,f.L-.226,2.153,5.364,2,true,true,SHOP.clothes);
+    } else hall(out,f,a,b,1.594,5.364,4,true,true,SHOP.clothes);
     if (w>9) for(let i=0;i<8;i++) {
       const x = a+w*(i+.5)/8;
       for(let j=0;j<4;j++) {
@@ -125,7 +132,7 @@ function flank(out: HouseOut, f: Plane, a: number, b: number, west: boolean, nea
     if(!west && i===0) {
       arch(out,f,x+.896,x+2.841,false,near);
       if(near) hall(out,f,x+3.507,x+7.531,1.93,4.08,2,true,false,SHOP.clothes);
-    } else arch(out,f,x+.843,x+w-.841,i===(west ? 0 : openings-1),near);
+    } else arch(out,f,x+.843,x+w-.841,west && i===0,near);
   }
 }
 
@@ -165,14 +172,20 @@ function housing(s: Solids, f: Plane, a: number, b: number, y: number, h: number
 export function southStore(out: HouseOut, south: Plane, corner: Plane, west: Plane, near: boolean) {
   const s = out.solids, tall = out.street?.tall ?? s;
   const a = 148.42, b = 160.04;
-  panel(s,west,END,b,-1.2,35.1,.086,LIMESTONE);
+  panel(s,west,END,b,-1.2,5.36,.008,LIMESTONE);
+  panel(s,west,END,b,5.36,35.1,.086,LIMESTONE);
   panel(s,west,a,b,35.1,36,.118,LIMESTONE);
   housing(s,west,a,b,36,46.3,.181,near);
   for (const u of [a+.9,b-1.41]) {
     panel(s,west,u,u+.683,4.143,34.776,.143,SHADOW);
     for (let i=0;i<8;i++) panel(s,west,u,u+.683,5.131+i*3.611,6.894+i*3.611,.161,STEEL);
   }
-  hall(out,west,END+.83,b-1.04,1.478,5.249,4,near,false,SHOP.clothes);
+  hall(out,west,END+.83,153.35,.188,5.249,3,near,true,SHOP.clothes);
+  // At the stairs, a walker turning away from the door can come
+  // within .35 m of the wall. Recess the adjacent display by 7 cm.
+  const [x0,,z0] = west.p(0,0,-.07), [x1,,z1] = west.p(west.L,0,-.07);
+  const recessed = new Plane(x1,z1,x0,z0,west.zero,west.L);
+  hall(out,recessed,153.71,b-1.04,.192,5.249,2,near,false,SHOP.clothes);
   flank(out,west,b,west.L,true,near);
   flank(out,south,0,south.L,false,near);
   bevel(out,corner,near);

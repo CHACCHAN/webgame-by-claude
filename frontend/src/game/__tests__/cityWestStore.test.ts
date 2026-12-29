@@ -193,6 +193,36 @@ describe('west forecourt to Koshu-kaido', () => {
     ground.geometry.dispose();
   });
 
+  it('puts the existing trip endpoints on glazed doors along the varying grade', () => {
+    // u measured from the junction with the preceding wall, ground
+    // at d=.12 m in the original survey. All 18 endpoints used by
+    // the four regions lie in one of these six groups.
+    const groups = [
+      [north,[.762,.88,1.768,2.012],.801,.844],
+      [west,[28.798,29.126,29.243,30.726],1.641,1.777],
+      [west,[116.725,117.473,117.479,118.074],.319,.349],
+      [west,[150.843,151.162],.197,.199],
+      [west,[163.994,163.997],1.644,1.645],
+      [bevel,[10.544,10.663],2.58,2.621],
+    ] as const;
+    const {position,face,grid} = near.out.walls.buffers().attributes;
+    const pos = position.array;
+    for(const [f,points,low,high] of groups) for(const u of points) {
+      let covered = false;
+      for(let i=0;i<pos.length/3;i+=4) {
+        const width = grid.array[4*i+2];
+        if(face.array[4*i]!==FRONT.pane || !width) continue;
+        const dx = pos[3*i]-f.bx, dz = pos[3*i+2]-f.bz;
+        const centre = dx*f.rx+dz*f.rz+grid.array[4*i+1];
+        if(Math.abs(dx*f.nx+dz*f.nz-.086)>.001 || Math.abs(centre-u)+.27>width/2) continue;
+        expect(pos[3*i+1]-37.5).toBeLessThanOrEqual(low);
+        expect(pos[3*i+7]-37.5-high).toBeGreaterThan(1.91);
+        covered = true;
+      }
+      expect(covered,u+' m').toBe(true);
+    }
+  });
+
   it('checks the awning, banners and flagpoles against fifteen more image marks', () => {
     const camera = new PerspectiveCamera(32.936,1280/853,.1,1000);
     camera.position.set(-1071.448,40.602,935.753);
@@ -208,8 +238,19 @@ describe('west forecourt to Koshu-kaido', () => {
       [fold,FLAGPOLES[0],40.52,-2.58,620,239],[fold,FLAGPOLES[1],40.52,-2.58,655,243],
       [fold,FLAGPOLES[2],40.52,-2.58,690,245],
     ] as const;
+    // Project the nearest actual solid vertex, including the tops of
+    // the three flagpoles. The photo coordinates stay independent.
+    const pos = near.out.solids.buffers().attributes.position.array;
+    const point = new Vector3(), v = new Vector3();
     for(const [f,u,h,d,x,y] of marks) {
-      const point = new Vector3(...f.p(u,h,d)).add(new Vector3(corner[0],0,corner[1])).project(camera);
+      const guess = new Vector3(...f.p(u,h,d));
+      let best = Infinity;
+      for(let i=0;i<pos.length;i+=3) {
+        const distance = v.fromArray(pos,i).distanceTo(guess);
+        if(distance<best) { best=distance; point.copy(v); }
+      }
+      expect(best).toBeLessThan(.121);
+      point.add(new Vector3(corner[0],0,corner[1])).project(camera);
       expect(Math.hypot(640*(1+point.x)-x,426.5*(1-point.y)-y)).toBeLessThan(7);
     }
   });

@@ -7,6 +7,8 @@ import type { Plane } from './shops';
 import { ALU, BLACK, END, INK, PEARL, STEEL, WHITE, panel } from './westStorePlan';
 import { STORE_NAME, petals, stationBoard } from './westStoreSign';
 
+const COURSE = paint('#d4cfc7',STUFF.paint);
+
 // The two sides of the tall eastern plant room follow roof 15.
 // It stands almost 29 m back from the long garden parapet.
 export function stationTower(out: HouseOut, f: Plane, west: Plane, near: boolean) {
@@ -32,7 +34,7 @@ export function stationTower(out: HouseOut, f: Plane, west: Plane, near: boolean
   }
   for(let k=0;k<46;k++) {
     const y=33.06+.252*k;
-    panel(s,west,-14.07,146.28,y,y+.054,-28.23,ALU);
+    panel(s,west,-14.07,146.28,y,y+.054,-28.23,COURSE);
   }
   for (const x of [3.06,13.47]) f.box(s,x-.054,x+.054,35.73,44.39,.051,.301,STEEL);
 }
@@ -91,20 +93,34 @@ const TURF = paint('#54723a',STUFF.leaf), TEAK = paint('#bd8857',STUFF.wood);
 const BULB = paint('#ffd487',STUFF.board,.96), OLIVE = paint('#757856',STUFF.metal);
 const PAVING = paint('#ccab89',STUFF.stone), GLASS = paint('#394248',STUFF.glass);
 
-// Two places on each side of a folding table. Make the backs of the
-// seats oblique. The cross rails tie the feet to the seat pans.
+// A table with a central grill, four folding chairs. The two
+// intersecting legs can be seen through each end of a seat.
 function setting(s: Solids, f: Plane, u: number, d: number, y: number, green: boolean) {
   f.box(s,u-.94,u+.94,y+.73,y+.782,d-.524,d+.524,green ? OLIVE : PEARL,31);
+  f.box(s,u-.259,u+.259,y+.782,y+.791,d-.213,d+.213,STEEL,16);
+  f.box(s,u-.228,u+.228,y+.791,y+.803,d-.171,d+.171,green ? OLIVE : BLACK,16);
   for (const end of [-1,1]) {
     const x = u+.784*end, w = d+.862*end;
-    f.box(s,x-.028,x+.028,y,y+.748,d-.451,d+.451,STEEL,3);
+    for(const delta of [-.414,.414]) {
+      const a = f.p(x-.027,y,d+delta-.021), b = f.p(x+.027,y,d+delta+.021);
+      const c = f.p(x+.027,y+.749,d+delta+.021), e = f.p(x-.027,y+.749,d+delta-.021);
+      s.quad(a,b,c,e,ALU);
+      s.quad(a,e,c,b,ALU);
+    }
     for(const a of [u-.774,u+.196]) {
       f.box(s,a,a+.578,y+.421,y+.451,w-.202,w+.202,TEAK,16);
-      const lo = f.p(a,y+.399,w+.21*end), hi = f.p(a,y+.875,w+.311*end);
-      const right = f.p(a+.578,y+.874,w+.311*end), foot = f.p(a+.578,y+.399,w+.21*end);
+      const lo = f.p(a,y+.617,w+.256*end), hi = f.p(a,y+.875,w+.311*end);
+      const right = f.p(a+.578,y+.875,w+.311*end), foot = f.p(a+.578,y+.617,w+.256*end);
       s.quad(lo,foot,right,hi,DECK);
       s.quad(foot,lo,hi,right,TEAK);
-      for(const x of [a+.071,a+.507]) f.box(s,x-.024,x+.024,y,y+.433,w-.185,w+.185,BLACK,3);
+      // The rear tube continues to the back rest. The other ends
+      // below the seat, and its outside faces the opposite way.
+      for(const side of [-1,1]) {
+        const x = a+.289+.241*side, strip = .032*side;
+        const p = (h: number,t: number) => f.p(x,y+h,w+t*end);
+        s.quad(p(0,-.18),p(0,-.18+strip),p(.872,.306+strip),p(.872,.306),BLACK);
+        s.quad(p(0,.18),p(0,.18+strip),p(.438,-.183+strip),p(.438,-.183),BLACK);
+      }
     }
   }
 }
@@ -127,6 +143,28 @@ function festoon(s: Solids, lit: Solids, f: Plane, a: number, d: number, span: n
   }
 }
 
+// The beer garden has hanging rows of short LED strings under
+// its vines. Put the longer strands where the garden is seen end on.
+function curtain(s: Solids, lit: Solids, f: Plane, u: number, d: number, width: number, across: boolean) {
+  const n = Math.round(width/.532);
+  for(let i=0;i<n;i++) {
+    const at = (w: number,h: number) => {
+      const t = width*(i+.5)/n+w;
+      return f.p(u+(across ? 0 : t),h,d+(across ? t : 0));
+    };
+    const top = across ? 36.465 : 36.422-.43*Math.sin(Math.PI*(i+.5)/n);
+    const m = 2+Math.floor(3.98*hash(i,u,d));
+    const foot = top-.137*m;
+    bar(s,at(0,foot),at(0,top+.121),.008,.008,3,STEEL);
+    for(let j=0;j<m;j++) {
+      const h = foot+.137*j, r = .046;
+      const a=at(-r,h), b=at(0,h-r), c=at(r,h), e=at(0,h+r);
+      lit.quad(a,b,c,e,BULB);
+      lit.quad(a,e,c,b,BULB);
+    }
+  }
+}
+
 // July: the tables below the planted trellis stand on turf at the
 // beer garden and on square paving by the barbecue counters. The
 // arrangement is inferred from the two Keio summer photographs.
@@ -146,9 +184,15 @@ function trellis(out: HouseOut, f: Plane, a: number, cells: number, bbq: boolean
       } else {
         f.box(s,x-.54,x+.54,floor,33.773,d-.52,d+.52,TEAK,31);
       }
-      f.box(s,x-.364,x+.364,33.69,34.074,d-.302,d+.302,LEAVES[i%3],31);
+      crown(s,f,x,d,1.322+hash(i,x)*.276,.528,5,false);
+      for (const side of [-1,1]) {
+        const l = x+.437*side, r = x-.437*side, z = d-.178*side;
+        out.low.quad(f.p(l,33.816,z),f.p(r,33.816,z),f.p(r,34.657,z),f.p(l,34.657,z),outer(LEAVES[i%3]));
+      }
     }
     bar(s,f.p(x,36.47,back),f.p(x,36.47,front),.034,.034,4,BLACK);
+    const lit = out.street?.tall ?? s;
+    if(near && !bbq && (i===0 || i===cells)) curtain(s,lit,f,x,back,front-back,true);
     if (i===cells) continue;
     const m = x+span/2;
     // Low points alternate slightly with the weight of the vines.
@@ -167,7 +211,11 @@ function trellis(out: HouseOut, f: Plane, a: number, cells: number, bbq: boolean
         f.p(a1,y1+.059,front+.11),f.p(a0,y0+.059,front+.11),cover);
     }
     if(!near) continue;
-    festoon(s,out.street?.tall ?? s,f,x,front+.174,span);
+    festoon(s,lit,f,x,front+.174,span);
+    if(!bbq) {
+      curtain(s,lit,f,x,front+.149,span,false);
+      curtain(s,lit,f,x,back+.131,span,false);
+    }
     for(let j=0;j<3;j++) {
       const d = front-2.167-3.932*j;
       setting(s,f,m-1.223,d,floor,bbq);
@@ -178,7 +226,8 @@ function trellis(out: HouseOut, f: Plane, a: number, cells: number, bbq: boolean
 
 // Access to the service spine at the three stair positions shown
 // on the roof directory, and the low garden shop at the south end.
-function rear(s: Solids, f: Plane) {
+const LANDING = paint('#ffeaca',STUFF.board,.096);
+function rear(s: Solids, lit: Solids, f: Plane) {
   for(const [a,b] of [[3.2,11.13],[35.43,47.33],[126.74,139.11]]) {
     f.box(s,a,b,33.012,36.064,-28.39,-27.573,STEEL,27);
     f.box(s,a-.337,b+.337,35.967,36.271,-28.331,-25.72,ALU,63);
@@ -186,6 +235,7 @@ function rear(s: Solids, f: Plane) {
     for(let i=0;i<n;i++) {
       const x = a+i*(b-a)/n;
       panel(s,f,x+.078,x+(b-a)/n-.069,33.133,35.847,-27.512,GLASS);
+      panel(lit,f,x+.087,x+(b-a)/n-.078,34.208,35.753,-27.481,LANDING);
       f.box(s,x+.094,x+(b-a)/n-.07,34.124,34.189,-27.582,-27.417,STEEL,8);
     }
   }
@@ -230,5 +280,5 @@ export function storeGarden(out: HouseOut, north: Plane, corner: Plane, f: Plane
   trellis(out,f,6.16,3,false,near);
   trellis(out,f,36.39,5,false,near);
   trellis(out,f,86.182,6,true,near);
-  if (near) rear(s,f);
+  if (near) rear(s,out.street?.tall ?? s,f);
 }
