@@ -39,6 +39,7 @@ import { addStructures } from './structures';
 import { Spots } from './things/spots';
 import { strew } from './things/strew';
 import { markerLevel, oiwakePosts } from './southeastLot';
+import { addGyoenGate } from './gyoen';
 import { lightFacts, type LightFacts } from './transport';
 import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
@@ -176,6 +177,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const spots = strewn ? new Spots() : undefined, relief = relieved ? new Parts(corner[0], corner[1]) : undefined, hooks: number[] = [], ties: number[] = [];
   const out: HouseOut = { relief, hooks, ties, roof: roofsRound(sheet, k, lit.tops), walls, solids: new Solids(plain), low: street.low, stops: [], glows: [], names: new Map(), corner: [corner[0], corner[1]], street, spots, drape: (P, lift) => layer.drape(P, lift), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
   for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
+  addGyoenGate(out, tile, over, true);
   // (the lamps that hang over a bridge or in a tunnel)
   const aloft: number[] = [], hung = (from: number) => {
     for (let l = from / LAMP; l < street.lamps.length / LAMP; l++) aloft.push(l);
@@ -414,6 +416,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     for (const f of floors) parts.push({ ground: f.g, out: { ...out, walls: new Walls(), solids: new Solids() }, k, dark: f.floor.t === FLOOR.tunnel });
     // (as high as a pavement stands: from afar nobody sees which ground it is)
     const over = (x: number, z: number) => h.at(x * 100, z * 100) / 100 + 0.12;
+    addGyoenGate(out, tile, over, false);
     if (planted) treeRows(rooted(treesOf(sheet, k), new Floors(floors), over, kind).filter((t) => t.species !== TREE.shrub), over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
   }
   const shift = (k: number) => [(k % PER) * TILE, Math.floor(k / PER) * TILE];

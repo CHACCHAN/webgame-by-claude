@@ -4,6 +4,7 @@
 // the trees, the shrubs and the wheels learn from the ground's raster (`tread`). DOM-free: the city's workers.
 import { KIND, LEVEL, PER, PROP, SHEET, TILE, type Sheet, type Tile } from './format';
 import { hash } from './mesh';
+import { gyoenWays } from './gyoenLot';
 import { WAY_LEVEL } from './mounds';
 import { MARK, type Layer } from './paving';
 
@@ -48,7 +49,7 @@ export function withParks(sheet: Sheet, parks: Parks | null): Sheet {
     if (i < 0 || j < 0 || i >= PER || j >= PER) continue;
     sheet.tiles[j * PER + i]?.props.push({ t: t ? PROP.piece : PROP.lamp, x: x - X - i * S, z: z - Z - j * S, a, p: t ? 5 : 3, level: LEVEL.ground });
   }
-  for (const { kind, wide, pts } of parks.ways) {
+  for (const { kind, wide, pts } of gyoenWays(sheet, parks.ways)) {
     // (a long way comes into a tile piece by piece: only what passes there)
     const runs = new Map<number, number[][]>(), far = wide / 2 + BESIDE;
     for (let i = 2; i < pts.length; i += 2) {

@@ -7,6 +7,7 @@ import { MARK, PIT_GRATE, PIT_SOIL, type Layer } from './paving';
 import { Dice, STUFF, hash, paint, type Solids } from './mesh';
 import { Heights, upAt } from './ground';
 import { parkTrees } from './parkGreen';
+import { clearCentre, gyoenTile } from './gyoenLot';
 import { offWays } from './parks';
 
 /**
@@ -138,7 +139,9 @@ export function treesOf(sheet: Sheet, k: number): Tree[] {
   };
   const mapped = out.length, taken = (x: number, z: number) => out.slice(0, mapped).some((t) => Math.hypot(t.x - x, t.z - z) < 4) || offWays(tile, x, z, ASIDE) < ASIDE;
   const h = new Heights(sheet, k % PER, Math.floor(k / PER)), falls = (x: number, z: number) => Math.sqrt(Math.max(0, 1 / upAt(h, x * 100, z * 100)[1] ** 2 - 1));
+  const centre = X === -256 && (Z === 1152 || Z === 1280) && sheet.tiles[6] && gyoenTile(X, 1152, sheet.tiles[6]);
   for (const t of parkTrees(tile, X, Z, wallAt, taken, falls)) {
+    if (centre && clearCentre(t.x, t.z + Z - 1152)) continue;
     out.push({ ...t, p: t.species * 8 + 5, lx: (hash(X + t.x, Z + t.z, 1) - 0.5) * 0.1, lz: (hash(X + t.x, Z + t.z, 2) - 0.5) * 0.1, kerb: null, strip: false, wall: Infinity });
   }
   return out;
