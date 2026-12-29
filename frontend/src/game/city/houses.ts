@@ -20,7 +20,7 @@ import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
 import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
-import { addDepartment, departmentSide, isDepartment } from './department';
+import { addDepartment, departmentSide, departmentStands, isDepartment } from './department';
 import { addHut, hutOf } from './huts';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
@@ -476,7 +476,10 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     if (near) addYasukuni(out, lot.front, planes);
     else distantSigns(out, lot.front, P);
   }
-  if (department) addDepartment(out, P, zero, near !== null);
+  if (department) {
+    addDepartment(out, P, zero, near !== null);
+    if (near) departmentStands(out, planes);
+  }
   if (b.roofs.length) pieces(out, lot?.front === 'arcade' ? arcadeDeck(b) : b, P, faces, len, zero, starts, near !== null, l, shops, sides, masts);
   else {
     for (let i = 0; i < n; i++) {

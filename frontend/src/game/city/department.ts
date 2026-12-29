@@ -24,8 +24,23 @@ const GOLD = paint('#ae8855', STUFF.metal), RAIL = paint('#938c83', STUFF.metal)
 const GLASS = paint('#383b49', STUFF.glass), LOUVRE = paint('#302d31', STUFF.metal);
 const BANNER = paint('#202765', STUFF.paint), CHERRY = paint('#a01925', STUFF.board);
 const CREAM = paint('#dfb26e', STUFF.board), LIGHT = paint('#f7c882', STUFF.board);
-const DIM = paint('#4e321b', STUFF.board), SHADE = paint('#17131a', STUFF.board);
+const DIM = paint('#51331c', STUFF.board), SHADE = paint('#120e10', STUFF.board);
+const TWILIGHT = paint('#141725', STUFF.board), COOL = paint('#232533', STUFF.board);
+const COPPER = paint('#342721', STUFF.board), SOFT = paint('#301e12', STUFF.board);
+const BRASS = paint('#9a6942', STUFF.board), ONYX = paint('#302d2b', STUFF.paint);
 const lit = (o: HouseOut) => o.street?.tall ?? o.solids;
+
+// The old stand reservations stay where the player expects them.
+// Keep the same bodies, right down to the wheels. Change only their
+// printed insert, to services inside the store (things/stands.json).
+const TENANTS = [26, 9, 12, 14]; // beauty salon, coffee room, sushi, bar
+export function departmentStands(o: HouseOut, planes: Plane[]) {
+  if (!o.spots) return;
+  let i = 0;
+  for (const stand of o.spots.lit) {
+    if (departmentSide(planes.indexOf(stand.f))) stand.sign = TENANTS[i++ % TENANTS.length];
+  }
+}
 const TOP = 32.82, HEAD = 9.72;
 const rect = (s: Solids, f: Plane, a: number, b: number, lo: number, hi: number, d: number, c: Paint) =>
   s.quad(f.p(a, lo, d), f.p(b, lo, d), f.p(b, hi, d), f.p(a, hi, d), c);
@@ -50,7 +65,11 @@ function upper(o: HouseOut, f: Plane, a: number, b: number, n: number, near: boo
     // Alternating floor bands, and deep returns visible down the street.
     for (const y of [14.02, 17.8, 21.76, 25.55]) {
       rect(s, f, l, r, y, y + 1.77, .138, LOUVRE);
-      rect(s, f, l, r, y + 1.73, y + 1.83, .174, BRONZE);
+      // The bronze edges return just enough light to read the floors
+      // also at night. Leave alternate panes clear to the sky.
+      rect(lit(o), f, l, r, y + 1.704, y + 1.795, .184, y < 18 ? COPPER : COOL);
+      rect(lit(o), f, l, r, y - .035, y + .034, .184, y < 15 ? COPPER : TWILIGHT);
+      if (y > 18 && rich) wash(o, f, l, r, y + 1.795, y + 3.79, .16, SHADE, TWILIGHT);
     }
     for (const sign of [-1, 1]) {
       const x = u + sign * (half + .096);
@@ -58,9 +77,10 @@ function upper(o: HouseOut, f: Plane, a: number, b: number, n: number, near: boo
     }
     rect(s, f, l, r, 29.24, 29.47, .14, FRAME);
     rect(s, f, l, r, 30.04, 30.13, .144, JOINT);
-    wash(o, f, l, r, 12.12, 15.76, .203, DIM, SHADE);
+    wash(o, f, l, r, 12.12, 13.985, .162, rich ? DIM : SOFT, SOFT);
+    wash(o, f, l, r, 14.054, 15.724, .163, SOFT, SHADE);
     f.box(s, l - .055, r + .055, 11.5, 12.125, .09, .476, STONE, 43);
-    rect(lit(o), f, l, r, 11.528, 11.612, .507, CREAM);
+    rect(lit(o), f, l, r, 11.528, 11.612, .507, rich ? CREAM : BRASS);
     // Pierced ornament below the sill and the recessed moulding above
     // the transom. The full relief is confined to the rounded end.
     if (rich) {
@@ -71,15 +91,20 @@ function upper(o: HouseOut, f: Plane, a: number, b: number, n: number, near: boo
   }
 }
 
-// A bronze tablet cast in three pieces. A flat lozenge would disappear
-// at a glancing angle. A fan of folded leaves catches the oblique light.
+// A raised bezel and a flower with six folded petals. The bevel is
+// visible from below, the shadowed ground between the petals head-on.
 function rosette(s: Solids, f: Plane, u: number, y: number, scale: number) {
   const point = (i: number, r: number, d: number) =>
     f.p(u + scale * r * Math.cos(i * Math.PI / 6), y + scale * r * Math.sin(i * Math.PI / 6), d);
-  const centre = f.p(u, y, .294);
+  const centre = f.p(u, y, .267);
   for (let i = 0; i < 12; i++) {
-    const c = (k: number) => point(k, 1, k % 2 ? .206 : .262);
-    s.tri(centre, c(i), c(i + 1), i % 2 ? BRONZE : GOLD);
+    const a = point(i, .868, .274), b = point(i + 1, .868, .274);
+    s.quad(point(i, 1, .196), point(i + 1, 1, .196), b, a, BRONZE);
+    s.quad(a, b, point(i + 1, .794, .227), point(i, .794, .227), GOLD);
+    if (i % 2) continue;
+    const l = point(i - 1, .28, .214), m = point(i, .705, .244), r = point(i + 1, .28, .214);
+    s.tri(centre, l, m, GOLD);
+    s.tri(centre, m, r, BRONZE);
   }
 }
 
@@ -88,7 +113,8 @@ function rosette(s: Solids, f: Plane, u: number, y: number, scale: number) {
 function display(o: HouseOut, f: Plane, a: number, b: number, count: number, seed: number, door: boolean, rich: boolean) {
   const s = o.solids, u = (a + b) / 2, w = b - a, pitch = w / count;
   const base = door ? .17 : 1.30, head = door ? 4.42 : 3.97, h = head - base;
-  const room = door ? SHOP.lobby : [SHOP.clothes, SHOP.books, SHOP.salon, SHOP.flowers][seed % 4];
+  const room = door ? SHOP.lobby : seed < 100 ? [SHOP.flowers, SHOP.clothes, SHOP.salon][(seed - 94) >> 1]
+    : [SHOP.clothes, SHOP.books, SHOP.salon, SHOP.flowers][seed % 4];
   const light = door ? .89 : .55 + .12 * (seed % 3);
   const width = door ? 1.84 : 0;
   o.walls.pane(f.p(a, base, .126), f.p(b, base, .126), f.p(b, head, .126), f.p(a, head, .126),
@@ -108,6 +134,9 @@ function display(o: HouseOut, f: Plane, a: number, b: number, count: number, see
     for (const x of [u - .16, u + .16]) f.box(o.low, x - .029, x + .029, 1.31, 2.09, .123, .236, GOLD);
   }
   f.box(s, a, b, 7.21, 7.39, .09, .291, BRONZE, 56);
+  // Where a broad window turns the corner the upright has two faces.
+  if (a === 0) f.box(s, -.116, .073, base, HEAD, .048, .271, FRAME, 11);
+  if (b === f.L) f.box(s, f.L - .081, f.L + .087, base, HEAD, .039, .243, BRONZE, 11);
   const lamp = rich && (count === 3 || seed === 96 || seed === 97);
   for (let i = 0; i < count; i++) {
     const l = a + i * pitch, r = l + pitch, m = (l + r) * .5;
@@ -117,10 +146,10 @@ function display(o: HouseOut, f: Plane, a: number, b: number, count: number, see
     rect(s, f, l + .16, r - .16, 5.13, 6.88, .185, FRAME);
     if (rich) rosette(o.low, f, m, 5.98, Math.min(.61, .32 * pitch));
     if (lamp) {
-      wash(o, f, l + .12, r - .12, 7.46, 9.56, .159, SHADE, CREAM);
-      for (let j = 1; j < 5; j++) {
-        const x = l + pitch * j / 5;
-        rect(o.low, f, x - .022, x + .022, 7.46, 9.56, .198, FRAME);
+      wash(o, f, l + .12, r - .12, 7.46, 9.56, .159, SHADE, BRASS);
+      for (let j = 1; j < 4; j++) {
+        const x = l + pitch * j / 4;
+        rect(o.low, f, x - .038, x + .038, 7.46, 9.56, .21, ONYX);
       }
     } else rect(s, f, l + .13, r - .13, 7.53, 9.61, .151, GLASS);
   }
@@ -133,7 +162,7 @@ function lantern(o: HouseOut, f: Plane, u: number, flag: boolean) {
   f.box(s, u - .156, u + .156, 5.32, 8.1, .232, .54, BRONZE);
   f.box(s, u - .228, u + .228, 5.84, 7.82, .446, .81, FRAME);
   const p = (x: number, y: number) => f.p(u + x, y, .834);
-  lit(o).quad(p(-.078, 6.04), p(.078, 6.04), p(.16, 7.63), p(-.16, 7.63), LIGHT);
+  lit(o).quad(p(-.068, 6.08), p(.068, 6.08), p(.126, 7.58), p(-.126, 7.58), CREAM);
   for (const sign of [-1, 1]) {
     const d = .253 * sign;
     f.box(lit(o), u + d - .005, u + d + .005, 6.06, 7.61, .51, .739, CREAM, sign > 0 ? 1 : 2);
@@ -176,27 +205,33 @@ function pier(o: HouseOut, f: Plane, x: number, flag: boolean) {
 // Red enamel in a cast brass hoop, and an invented eight-point motif.
 // The second, smaller shaft off 明治通り carries a finial.
 function towers(o: HouseOut, south: Plane, east: Plane, near: boolean) {
-  const s = o.solids, u = 63, v = 38.2, y = 37.42, d = -2.2;
-  south.box(s, u - 4.2, u + 4.2, 30.44, 39.62, -9.7, d - .79, STONE, 31);
+  // Face the crossing. A disk parallel to the long wall reads as a
+  // sliver from 新宿通り. Its box and shaft stand behind the rim.
+  const s = o.solids, u = 63, v = 38.2, y = 38.28;
+  const c = Math.cos(.86), h = Math.sin(.86);
+  const x = south.x(u, -1.88), z = south.z(u, -1.88);
+  const front = new Plane(x + c * south.rx - h * south.nx, z + c * south.rz - h * south.nz, x, z, south.zero, 1);
+  const d = 0;
+  front.box(s, -4.2, 4.2, 30.44, 40.16, -7, d - .79, STONE, 31);
   east.box(s, v - 2.25, v + 2.25, 30.37, 37.96, -7, -2.5, STONE, 31);
   if (near) {
     for (const x of [-3.72, -3.05, -2.28, -1.51, 1.51, 2.28, 3.05, 3.72]) {
-      south.box(s, u + x - .124, u + x + .124, 31.4, 39.744, d - .76, d - .38, RIB, 27);
+      front.box(s, x - .124, x + .124, 31.4, 40.28, d - .76, d - .38, RIB, 27);
     }
     for (const x of [-1.8, -1.15, -.5, .5, 1.15, 1.8]) {
       east.box(s, v + x - .14, v + x + .14, 31.4, 38.09, -2.69, -2.18, RIB, 27);
     }
-    o.street?.wires.line([south.p(u, 39.63, d - 1), south.p(u, 44.82, d - 1)], .064);
+    o.street?.wires.line([front.p(0, 40.16, -1), front.p(0, 44.82, -1)], .064);
     o.street?.wires.line([east.p(v, 37.96, -4), east.p(v, 42.16, -4)], .052);
   }
   const n = near ? 32 : 16;
   const p = (i: number, r: number, offset: number) =>
-    south.p(u + r * Math.cos(2 * Math.PI * i / n), y + r * Math.sin(2 * Math.PI * i / n), d + offset);
-  const centre = south.p(u, y, d + .06), pin = south.p(u, y, d + .342);
+    front.p(r * Math.cos(2 * Math.PI * i / n), y + r * Math.sin(2 * Math.PI * i / n), d + offset);
+  const centre = front.p(0, y, d + .06), pin = front.p(0, y, d + .342);
   for (let i = 0; i < n; i++) {
     s.quad(p(i, 3.61, -.72), p(i + 1, 3.61, -.72), p(i + 1, 3.61, .052), p(i, 3.61, .052), BRONZE);
     s.quad(p(i, 3.61, .052), p(i + 1, 3.61, .052), p(i + 1, 3.29, .173), p(i, 3.29, .173), GOLD);
-    s.tri(south.p(u, y, d - .72), p(i + 1, 3.61, -.72), p(i, 3.61, -.72), BRONZE);
+    s.tri(front.p(0, y, d - .72), p(i + 1, 3.61, -.72), p(i, 3.61, -.72), BRONZE);
     lit(o).tri(centre, p(i, 3.34, .091), p(i + 1, 3.34, .091), CHERRY);
   }
   for (let i = 0; i < 16; i++) {

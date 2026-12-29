@@ -10,6 +10,7 @@ import { landmarksOf } from '../../src/game/city/landmarks';
 import { asked } from '../../src/game/city/shops';
 import { boardsOf } from '../../src/game/city/signs';
 import { withStations } from '../../src/game/city/stations';
+import { AT, PUT, THING } from '../../src/game/city/things/kinds';
 import { lifeOf } from '../../src/game/city/towns';
 
 const base = 'public/city/shinjuku';
@@ -34,11 +35,30 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
       decks: hash(JSON.stringify([near.solid, near.points, near.floors, near.roofs])),
     };
     for (const key of ['kinds', 'raise', 'stops', 'posts', 'feet', 'things', 'gates', 'towns',
-      'nearness', 'loose', 'lamps'] as const) {
+      'nearness', 'lamps'] as const) {
       const a = near[key];
       if (a) fixed[key] = hash(a);
     }
     const main = name === '-1_1' && k === 12;
+    const stands: number[][] = [];
+    if (near.loose) {
+      const a = near.loose.slice(), ring = main ? sheet.tiles[k]!.buildings[1].ring : [];
+      if (main) for (let i = 0; i < a.length; i += PUT) {
+        if (a[i + AT.kind] !== THING.lit) continue;
+        // Compare all twelve fields except the actual print of a stand
+        // against one of the department store's street walls.
+        const x = a[i + AT.x], z = a[i + AT.z];
+        if (![0, 1, 2, 3, 4, 5, 6, 20, 21].some((j) => {
+          const t = (2 * j + 2) % ring.length, ax = ring[j * 2] / 100, az = ring[j * 2 + 1] / 100;
+          const dx = ring[t] / 100 - ax, dz = ring[t + 1] / 100 - az;
+          const u = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+          return Math.hypot(x - ax - dx * u, z - az - dz * u) <= .56;
+        })) continue;
+        stands.push([i / PUT, a[i + AT.look]]);
+        a[i + AT.look] = 0;
+      }
+      fixed.loose = hash(a);
+    }
     let triangles = 0, bytes = 0;
     for (const kind of ['ground', 'walls', 'solids', 'little', 'tall', 'wires'] as const) {
       const m = near[kind], idx = m.drawIndex ?? m.index;
@@ -55,14 +75,20 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
     }
     if (!main && near.fronts) fixed.fronts = hash(near.fronts);
     const far = main && !finer ? buildFar(sheet, life, true) : null;
-    rows.push({ name, k, finer, fixed, triangles, bytes, fronts: near.fronts?.length, relief: near.relief?.length,
+    rows.push({ name, k, finer, fixed, stands, triangles, bytes, fronts: near.fronts?.length, relief: near.relief?.length,
       distant: far && (far.solids.index.length + far.walls.index.length) / 3 });
   }
 }
 console.log(JSON.stringify(rows, null, 2));
 if (process.argv[2]) {
-  type Check = { name: string; k: number; finer: boolean; fixed: Record<string, string> };
+  type Check = { name: string; k: number; finer: boolean; fixed: Record<string, string>; stands: number[][] };
   const before: Check[] = JSON.parse(readFileSync(process.argv[2], 'utf8'));
   const stable = ({ name, k, finer, fixed }: Check) => ({ name, k, finer, fixed });
   deepStrictEqual(rows.map(stable), before.map(stable));
+  for (const [i, row] of rows.entries()) {
+    deepStrictEqual(row.stands.map(([j]) => j), before[i].stands.map(([j]) => j));
+    for (const [n, [, look]] of row.stands.entries()) {
+      if (before[i].stands[n][1] !== look) ok([26, 9, 12, 14].includes(look));
+    }
+  }
 }

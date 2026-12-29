@@ -4,11 +4,12 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { geometryOf } from '../city/CityStream';
 import { buildFar } from '../city/build';
-import { addDepartment, departmentSide, isDepartment } from '../city/department';
+import { addDepartment, departmentSide, departmentStands, isDepartment } from '../city/department';
 import { decodeSheet } from '../city/format';
 import { Walls, type HouseOut } from '../city/houses';
 import { STUFF, Solids, Wires } from '../city/mesh';
 import { GLOW, Plane } from '../city/shops';
+import { Spots } from '../city/things/spots';
 import { SHOP } from '../city/signs';
 
 const pack = 'public/city/shinjuku/-1_1.bin';
@@ -68,6 +69,16 @@ describe.skipIf(!existsSync(pack))('department store at 新宿三丁目交差点
     expect(count).toBeLessThan(14200);
   });
 
+  it('changes just the inserts of lit stands on the two public frontages', () => {
+    const { o, planes } = make();
+    const spots = o.spots = new Spots();
+    for (const i of [8, 3, 6, 20, 17]) spots.lit.push({ f: planes[i], u: 1, o: .51, sign: 18 });
+    spots.lit.push({ f: make().planes[6], u: 1, o: .51, sign: 18 });
+    departmentStands(o, planes);
+    expect(spots.lit.map((s) => s.sign)).toEqual([18, 26, 9, 12, 18, 18]);
+    expect(spots.lit.every((s) => s.u === 1 && s.o === .51)).toBe(true);
+  });
+
   it('closes every turn at the shop windows, vertical lights and parapet', () => {
     const { solids, tall, walls, planes } = make();
     const material = new THREE.MeshBasicMaterial();
@@ -94,7 +105,7 @@ describe.skipIf(!existsSync(pack))('department store at 新宿三丁目交差点
       tops.set(k, Math.max(tops.get(k) ?? 0, position.array[i * 3 + 1]));
     }
     expect([...tops.keys()]).toEqual([12]);
-    expect(tops.get(12)).toBeCloseTo(36.3 + 37.42 + 3.34, 3);
+    expect(tops.get(12)).toBeCloseTo(36.3 + 38.28 + 3.34, 3);
     const { walls, solids, glows } = make(false);
     expect(walls.count).toBe(0);
     expect(glows).toHaveLength(0);
