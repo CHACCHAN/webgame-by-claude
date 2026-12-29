@@ -24,6 +24,8 @@ Fields a species may leave out (the forest's trees do; the street trees need the
   thickness), a level's `knob` (limbs cut back every winter);
   recipe['leaf']: `clear` (no leaves below this height), `lone` (no leaves that hang free of the crown), `afloat` (nor
   any that look so from the street), `way` / `shears` / `tip_angle` (a clipped shrub);
+  recipe: `wood` (stems that are seen from a few metres off: `timber.py`, which says what is in it), the trunk's and a level's `way` (its
+  own centrelines: `timber.sweep`);
   species: `veil` (keeps the bark's relief through the compression of the normal map).
 """
 import math
@@ -32,6 +34,8 @@ import sys
 
 import bpy
 import numpy as np
+
+import timber
 
 TEX = 1024            # the leaf texture (sprites above, the bark band below)
 BARK_H = 256          # rows of the bark band, PAD of them at each edge repeat the band's far side (mip bleeding)
@@ -325,7 +329,8 @@ def grow(spec, rng):
     for k in range(segs):
         d = unit(d + rng.vec() * tk.get('wiggle', 0.02) + UP * tk.get('straighten', 0.02))
         pts.append(pts[-1] + d * ((H + 0.6) / segs))
-    pts = np.array(pts)
+    # (`way`: how it grows is told by the species, from its foot 0.6 m under the origin)
+    pts = tk['way'](rng, H) if 'way' in tk else np.array(pts)
     # the foot stands on the origin
     pts[:, 0] -= np.interp(0, pts[:, 1], pts[:, 0])
     pts[:, 2] -= np.interp(0, pts[:, 1], pts[:, 2])
@@ -346,6 +351,14 @@ def _spawn(spec, rng, parent, H):
     n = L['n'](parent, rng) if callable(L['n']) else L['n']
     t0, t1 = L.get('span', (0.2, 0.97))
     turn = rng.u(0, 2 * math.pi)
+    if 'way' in L:
+        # (`way`: the level tells its branches' lines and thickness itself: the stems of a stool, which do not leave one line one after another)
+        for i, (pts, rad) in enumerate(L['way'](n, parent, rng)):
+            br = Branch(lv, pts, rad, unit(np.cross(unit(pts[-1] - pts[0]), perp(unit(pts[-1] - pts[0])))), parent, 0.0, L.get('flex', 0.0))
+            br.phase, br.f = 0.0, (i + 0.5) / n
+            parent.children.append(br)
+            _spawn(spec, rng, br, H)
+        return
     for i in range(n):
         f = (i + rng.u(0.2, 0.8)) / n            # 0 … 1 along the span
         f = f ** L.get('bias', 1.0)
@@ -731,11 +744,17 @@ class Canopy:
         return np.clip(self._at(self.light, P) / self.full, 0, 1), g / (size + 1e-9), size / (size + 0.5 * self.steep)
 
 
+def mottled(rng):
+    """a stem's own light and dark (what rain and moss leave on it: long runs down it, broken across)"""
+    w = [(1 + int(rng.u(0, 3.9)), rng.u(0.5, 1.8), rng.u(0, 6.28), rng.u(0, 6.28)) for _ in range(5)]
+    return lambda s, a, p: np.clip(0.9 + 0.05 * sum(np.cos(n * a + q + 0.6 * np.sin(k * s)) * np.sin(k * 1.7 * s + o) for n, k, q, o in w), 0.6, 1.0)
+
+
 class Tree:
     """a grown tree: its skeleton, the height, the crown's radius by height (for normals and occlusion)"""
 
     def __init__(self, spec, seed):
-        self.spec = spec
+        self.spec, self.seed = spec, seed
         rng = Rng(seed)
         self.trunk = grow(spec, rng.child())
         foliage(spec, rng.child(), self.trunk)
@@ -837,16 +856,66 @@ class Tree:
         tk = self.spec['trunk']
         return max(0.4, tk.get('rep', 2.0) * b.rad[0] / tk['radius']), True
 
+    def stems(self, rng):
+        """the branches that are drawn as stems (`timber.Stem`), by the recipe's `wood`"""
+        w, out = self.spec['wood'], []
+        for b in self.trunk.walk():
+            if b.level in w['levels']:
+                foot = timber.Foot(rng, int(round(rng.u(*w['roots']))), w['ground'], w.get('root', 0.2), w.get('flare', 0.15)) if b.level == 0 and 'roots' in w else None
+                rep = self.spec['trunk'].get('rep', 2.0) if b.level == 0 else w.get('rep', 1.0)
+                out.append((b, timber.Stem(rng, b.pts, b.rad, w.get('oval', 0.07), w.get('flutes', 0.05), rep, foot)))
+        return out
+
+    def wood(self, g, level):
+        """the stems of level of detail 0, 1 or 2, with all that grows on them; gives back the branches that are drawn with it"""
+        w, rng, done = self.spec['wood'], Rng(self.seed * 13 + 5), set()
+        stems = self.stems(rng)
+        if 'stool' in w and level < 2:
+            leave = [math.atan2(b.pts[2][2], b.pts[2][0]) for b, _ in stems]
+            timber.stool(g, rng, BARK_V, w['stool'] * rng.u(0.85, 1.2), w['ground'], leave)
+        for b, st in stems:
+            done.add(id(b))
+            thick = float(b.rad[min(2, len(b.rad) - 1)])
+            aside = timber.ASIDE if b.level else 0.0
+            if level == 2:
+                st.foot = None
+                st.skin(g, BARK_V, np.linspace(0, st.length, 5), 5 if b.level == 0 else 3, aside=aside)
+                continue
+            if level == 1:
+                st.skin(g, BARK_V, st.rings(w.get('step1', 1.4), 0.3, 1.8), 11 if b.level == 0 else 6, aside=aside)
+                continue
+            for c in b.children:
+                r = float(c.rad[0])
+                if r < self.spec.get('twig_r', 0.006):
+                    continue
+                done.add(id(c))
+                s, a = timber.limb(g, st, c, 8 if r > 0.07 else 7 if r > 0.045 else 5 if r > 0.02 else 4, self.limb(c, 1.0 if r > 0.04 else 0.5)[0], BARK_V)
+                if r > 0.018:
+                    st.knots.append((s, a, r * 1.3, 0.34))
+            low, high = w.get('scars', (0.7, 0.55 * st.length))
+            for _ in range(int(round(rng.u(*w['stubs'])))):
+                dead = rng.u() < w.get('dead', 0.4)
+                s = rng.u(low + 0.6, high)
+                r = min(rng.u(0.007, 0.013) if dead else rng.u(0.35, 0.6) * w['eye'], 0.4 * float(np.interp(s, st.s, st.r)))
+                st.stub(g, BARK_V, rng, s, rng.u(0, 2 * math.pi), r, rng.u(0.4, 1.3) if dead else rng.u(0.04, 0.22))
+            for _ in range(int(round(rng.u(*w['eyes'])))):
+                s = low + (high - low) * rng.u() ** 1.3
+                e = min(w['eye'] * rng.u(0.6, 1.3), 0.55 * float(np.interp(s, st.s, st.r)))
+                st.eye(g, BARK_V, s, rng.u(0, 2 * math.pi), e)
+            st.skin(g, BARK_V, st.rings(w.get('step', 0.45)), 20 if thick > 0.15 else 12 if thick > 0.075 else 10 if thick > 0.05 else 8, aside=aside, ao=mottled(rng))
+        return done
+
     def lod0(self):
         g = Geo()
         tk = self.spec['trunk']
         t = self.trunk
-        if not tk.get('hidden'):
+        drawn = self.wood(g, 0) if 'wood' in self.spec else set()
+        if not tk.get('hidden') and 'wood' not in self.spec:
             roots = tk.get('collar', 0)
             tube(g, t.pts, t.rad, 28 if roots else tk.get('sides', 12), tk.get('rep', 2.0), np.ones(len(t.pts)), np.zeros(len(t.pts)), 0.0, roots, root_h=tk.get('root_h', 1.65),
                  foot=(tk.get('flare', 0.45), tk.get('flare_h', 0.5)) if roots else None)
         for b in t.walk():
-            if b.level == 0:
+            if b.level == 0 or id(b) in drawn:
                 continue
             if b.rad[0] < self.spec.get('twig_r', 0.006):
                 continue
@@ -931,10 +1000,11 @@ class Tree:
         sp, t = self.spec, self.trunk
         tk = sp['trunk']
         idx = sorted(set(list(range(0, len(t.pts), 2)) + [len(t.pts) - 1]))
-        if not tk.get('hidden'):
+        drawn = self.wood(g, 1) if 'wood' in sp else set()
+        if not tk.get('hidden') and 'wood' not in sp:
             tube(g, t.pts[idx], t.rad[idx], 7, tk.get('rep', 2.0), np.ones(len(idx)), np.zeros(len(idx)), 0.0, tk.get('collar', 0), root_h=tk.get('root_h', 1.65))
         for b in t.walk():
-            if b.level == 0 or b.rad[0] < sp.get('lod1_branch_r', 0.035):
+            if b.level == 0 or id(b) in drawn or b.rad[0] < sp.get('lod1_branch_r', 0.035):
                 continue
             k = max(1, (len(b.pts) - 1) // 3)
             idx = sorted(set(list(range(0, len(b.pts), k)) + [len(b.pts) - 1]))
@@ -953,11 +1023,12 @@ class Tree:
         g = Geo()
         sp, t = self.spec, self.trunk
         idx = np.linspace(0, len(t.pts) - 1, 5).round().astype(int)
-        if not sp['trunk'].get('hidden'):
+        drawn = self.wood(g, 2) if 'wood' in sp else set()
+        if not sp['trunk'].get('hidden') and 'wood' not in sp:
             tube(g, t.pts[idx], t.rad[idx] * 1.1, 5, sp['trunk'].get('rep', 2.0), np.ones(5), np.zeros(5), 0.0, sp['trunk'].get('collar', 0), root_h=sp['trunk'].get('root_h', 1.65))
         # (`lod2_branch_r`: a tree that parts into limbs low down keeps them, or its crown hangs in the air over a stump)
         for b in t.walk():
-            if b.level and b.rad[0] >= sp.get('lod2_branch_r', math.inf):
+            if b.level and id(b) not in drawn and b.rad[0] >= sp.get('lod2_branch_r', math.inf):
                 idx = [0, len(b.pts) // 2, len(b.pts) - 1]
                 rep, rings = self.limb(b, 1.0)
                 tube(g, b.pts[idx], b.rad[idx] * 1.15, 3, rep, np.ones(3), b.sway()[idx], b.phase, rings=rings)

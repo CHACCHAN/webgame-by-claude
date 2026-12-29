@@ -1,7 +1,8 @@
 """
 Beech (ブナ, Fagus crenata; on the autobahn it stands for Fagus sylvatica): the natural forest above the plantations
-and the young trees along the road's edge. A smooth grey trunk blotched with lichen that forks into rising limbs,
-a broad rounded crown, leaves in two ranks on zigzag twigs, laid out in level sheets.
+and the young trees along the road's edge. A smooth grey trunk blotched with lichen, never quite straight, its foot run out
+into roots, with the eyes and stubs of limbs it has let go of; it forks into rising limbs, a broad rounded crown, leaves in two
+ranks on zigzag twigs, laid out in level sheets. The game plants it 0.25 m deep and more on a slope: the soil is at GROUND.
 
     blender --background --factory-startup --python buna.py -- --out <file.glb> [--render <dir>]
 """
@@ -13,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
 
 import nature_kit as K  # noqa: E402
+import timber  # noqa: E402
 from barks import smooth  # noqa: E402
 from twigs import Twig, bunch, srgb  # noqa: E402
 
@@ -45,8 +47,22 @@ def crown(f):
     return 6.4 - 3.4 * f ** 1.4
 
 
+GROUND = 0.4
+
+
+def bole(rng, H):
+    """the trunk: it goes its way in long slow bends and gives way a little at every fork"""
+    lean = rng.vec() * [0.09, 0, 0.09]
+    pts = timber.sweep(rng, [0.0, -0.6, 0.0], K.UP + lean * 0.5, lean, H + 0.6, 24, bend=0.6, wander=0.085, kink=0.1, every=1.7, dense=1.15)
+    for k in (0, 2):
+        pts[:, k] -= np.interp(GROUND, pts[:, 1], pts[:, k])
+    return pts
+
+
 RECIPE = {
-    'trunk': dict(height=14.0, vary=0.12, radius=0.22, segs=16, sides=12, rep=2.0, taper=0.95, lean=0.12, wiggle=0.09, flare=0.26, flare_h=0.34, collar=0.4),
+    'trunk': dict(height=14.0, vary=0.12, radius=0.22, segs=16, sides=12, rep=2.0, taper=0.95, flare=0.0, way=bole),
+    'wood': dict(levels=(0,), roots=(4, 6), root=0.24, ground=GROUND, flare=0.16, oval=0.06, flutes=0.03, eyes=(6, 10), eye=0.07, stubs=(2, 4), dead=0.35,
+                 scars=(0.9, 7.0), step=0.5, step1=1.3),
     'levels': [
         # the limbs: they rise steeply, as thick as the trunk itself at the fork, and arch outwards
         dict(n=15, span=(0.27, 0.95), angle=lambda f, r: 56 - 26 * f + r.n(9), length=lambda f, p, r: crown(f) * r.u(0.75, 1.2),
@@ -56,7 +72,7 @@ RECIPE = {
              length=lambda f, p, r: min(3.0, p.length * 0.46) * (1 - 0.4 * f) * r.u(0.6, 1.25), droop=0.25, upturn=0.15, wiggle=0.6, segs=5,
              radius_per_m=0.011, rmin=0.004, tip=0.003, flex=0.35, min=0.3),
     ],
-    'leaf': dict(level=2, tips=[1], mode='radial', per_m=4.0, size=0.95, aspect=0.86, angle=48, face_up=0.75, face_out=0.6, face_rand=0.6,
+    'leaf': dict(level=2, tips=[1], mode='radial', per_m=3.9, size=0.95, aspect=0.86, angle=48, face_up=0.75, face_out=0.6, face_rand=0.6,
                  bend=0.22, fold=0.55, start=0.12, cells=['twig0', 'twig0', 'twig1'], tip_scale=1.05, flex=0.3),
     'clump_mass': dict(fill=1.9, ragged=0.34, holes=4), 'clump_trim': 8,
     'clump1': 2, 'clump2': 2, 'lod1_twigs': 7, 'lod1_grow': 0.97, 'lod2_every': 3, 'lod2_grow': 1.66, 'lod1_branch_r': 0.04,
