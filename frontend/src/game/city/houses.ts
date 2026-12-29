@@ -49,6 +49,8 @@ import { addCornerStore, isCornerStore } from './oiwake';
 import { addCentre } from './gyoen';
 import { gyoenCentre } from './gyoenLot';
 import { addGyoenCrossing, gyoenCrossing } from './gyoenCrossing';
+import { addNichome } from './nichome';
+import { nichome } from './nichomeLot';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { guardWest } from './guardWest';
@@ -500,7 +502,8 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   const southwest = marueLot(out.corner, b), southeast = southeastFaces(out.corner, b);
   const westStation = isWestStation(out.corner, b);
   const westStore = isWestStore(out.corner, b);
-  const tailored = southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
+  const cafe = nichome(out.corner, b);
+  const tailored = cafe ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -541,6 +544,19 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);
+  if (cafe) {
+    // Keep the survey's contacts and the next shop's name and street
+    // furniture in their original order. Model the complete envelopes.
+    addNichome(out, cafe, P, zero, near !== null);
+    if (near) {
+      for (const f of planes) out.stops.push(f.ax, f.az, f.bx, f.bz, foot, top);
+      // The walk signal stands just 36 cm from the chamfer. Leave the
+      // paving clear from there to the double door, as before.
+      if (cafe === 'chamfer') out.spots?.keep(planes[1], 0, planes[1].L, 1.25);
+      out.spots?.houses.push({ b, l, planes, shops, plan: null });
+    }
+    return;
+  }
   // (what a side wall shows over the neighbour's roof, seen along the avenue)
   if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
     if (lot?.faces.includes(i) || west?.includes(i) || (department && departmentSide(i)) || (cornerStore && i < 3) || tailored?.includes(i)) continue;

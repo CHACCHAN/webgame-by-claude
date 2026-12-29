@@ -1,0 +1,34 @@
+{
+  "title": "新宿二丁目から御苑通りの角へ",
+  "before": "8aac9f5c",
+  "views": "nichome.json",
+  "names": {
+    "toGyoen": ["新宿通りから御苑通りへ進む"],
+    "atTwo": ["新宿二丁目の交差点に入る"],
+    "entry": ["三丁目からの右折車線で信号へ"],
+    "start": ["新宿二丁目の交差点に入る"],
+    "curve": ["御苑へ右折する途中の二丁目角"],
+    "end": ["御苑通りへ右折した先"],
+    "south": ["北側から御苑への直進車線で見る"],
+    "southNear": ["御苑通りで喫茶店の脇を通る"],
+    "east": ["新宿通りの東行きから見る"],
+    "back": ["御苑前から三丁目に向かう"],
+    "north": ["新宿門から東側への右折途中"],
+    "front": ["交差点から看板と南東の三棟を照合","n-urban3"],
+    "street": ["新宿通りを東に見た古い写真と照合","n-town32"],
+    "streetLevel": ["新宿通りを渡りながら二つの喫茶店を見る","n-urban3"],
+    "coffee": ["斜めの正面と二階客席","n-shop"],
+    "side": ["御苑通り側の窓と店頭","n-shop"],
+    "narrow": ["新宿通りの細い間口と庇","n-cafe2"],
+    "office": ["新宿通りから石張りの正面と三角の破風を見る","n-urban4","n-office0"],
+    "entrance": ["薬局の隣にあるビルの玄関","n-urban9"],
+    "awning": ["角の店の庇と道路沿いの店頭","n-urban4"],
+    "roof": ["屋上看板の支柱と奥の高窓","n-urban3"],
+    "above": ["角の折れと隣り合う三棟を見下ろす"]
+  },
+  "sheets": {
+    "nichome": ["dawn-entry","dawn-start","dawn-curve","night-curve"],
+    "nichome-front": ["dawn-front","dawn-streetLevel","dawn-roof","night-front"],
+    "nichome-detail": ["dawn-coffee","night-narrow","dawn-entrance","night-coffee"]
+  }
+}
