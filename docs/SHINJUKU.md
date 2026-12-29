@@ -166,6 +166,7 @@ its original random seed. The two arcs share their boundary at x = −1408 m. In
 heads facing each approach read the same channel as the cars on it (controller 528). This includes
 the northern approach whose stop is inferred by `traffic/paths.ts`. On a survey change, check every
 lane again in `citySignRing.test.ts`, including turning buses and the overhead lights.
+The [comparison and camera check](realism/sign-ring.md) includes views from all four stop lines.
 
 **新宿大ガード** (`omeGuard.ts`, `omeSteel.ts`). Below rail floor 149, between
 [青梅街道](https://san-tatsu.jp/articles/386495/) and [靖国通り](https://nabephoto.jp/map/en/spot/shinjuku-o-guard/),
