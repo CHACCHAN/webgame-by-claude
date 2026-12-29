@@ -8,13 +8,13 @@ import { Plane } from './shops';
 
 export const PLAZA = { x: -1589.07055, z: 1148.8499, dx: .9813823, dz: -.19206452, radius: 58.507 };
 export const STONE = {
-  wall: paint('#a79e90', STUFF.concrete),
-  joint: paint('#72695f', STUFF.concrete),
+  wall: paint('#a49e98', STUFF.stone),
+  joint: paint('#817970', STUFF.stone),
   lintel: paint('#a79c8e', STUFF.concrete),
-  bronze: paint('#584e47', STUFF.metal),
+  bronze: paint('#544e49', STUFF.stone),
   shade: paint('#544f49', STUFF.concrete),
   rim: paint('#babfc2', STUFF.metal),
-  light: paint('#c0c2c3', STUFF.paint),
+  light: paint('#cbcbca', STUFF.stone),
   sash: paint('#c0bfb7', STUFF.paint),
   cap: paint('#817c76', STUFF.metal),
   glass: paint('#253238', STUFF.glass),
@@ -43,12 +43,12 @@ export class Assembly {
 
   /** Curtain walls retain the existing reflections, interior shades and clock. */
   pane(f: Plane, a: number, b: number, lo: number, hi: number,
-       bays: number, seed: number, depth: number, tone = '#394647', rows = 1) {
+       bays: number, seed: number, depth: number, tone = '#394647', rows = 1, offset = 0, length = b - a) {
     const step = (hi - lo) / rows;
-    const face: Face = { front: FRONT.curtain, clad: CLAD.curtain, seed: Math.round(seed), storeys: rows,
+    const face: Face = { front: FRONT.curtain, clad: CLAD.curtain, seed: Math.round(seed) & 4095, storeys: rows,
       ground: step, storey: step, bays, corners: 0, gap: 7, has: HAS.home, colour: this.code(tone) };
     this.out.walls.panel([f.p(a, lo, depth), f.p(b, lo, depth), f.p(b, hi, depth), f.p(a, hi, depth)],
-      0, 0, b - a, hi - lo, b - a, hi - lo, face);
+      offset, 0, offset + b - a, hi - lo, length, hi - lo, face);
   }
 }
 

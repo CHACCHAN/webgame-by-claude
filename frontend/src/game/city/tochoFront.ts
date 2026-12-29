@@ -36,7 +36,7 @@ function parapet(a: Assembly) {
     }
     if (near) {
       courses(a, f, 66.12, 70, 3);
-      slab(out, f, 0, .034, 66, 70, K.cap, .012);
+      slab(out, f, 0, .034, 66, 70, K.cap, .04);
     }
     const z = zs[i - 1], t = zs[i];
     s.quad(a.p(87, z, 69.96), a.p(xs[i - 1], z, 69.96), a.p(xs[i], t, 69.96), a.p(87, t, 69.96), K.cap);
@@ -52,11 +52,11 @@ function shadowBands(a: Assembly, f: Plane) {
     const u = w * (.09 + .46 * i + .102 * j);
     for (let k = 0; k < 6; k++) {
       const low = 36.86 + k * 5.17;
-      slab(o, f, u, u + wide, low, low + 3.15, K.bronze, .023);
-      if (a.near) slab(o, f, u, u + wide, low + 3.54, low + 4.64, K.bronze, .023);
+      slab(o, f, u, u + wide, low, low + 3.15, K.bronze, .049);
+      if (a.near) slab(o, f, u, u + wide, low + 3.54, low + 4.64, K.bronze, .049);
     }
   }
-  courses(a, f, 36.86, 67.88, 12, .035);
+  courses(a, f, 36.86, 67.88, 12, .028);
 }
 
 export function tochoFront(a: Assembly) {
@@ -89,7 +89,7 @@ export function tochoFront(a: Assembly) {
         slab(out, f, at - .18, at + .18, lo + .4, hi - .42, K.bronze, .02);
     }
     if (near && lo < 60) for (let i = 1; i < 32; i++) {
-      f.box(s, i, i + .026, lo - .013, lo + .01, -3.06, 0, K.shade, 32);
+      f.box(s, i, i + .042, lo - .039, lo + .01, -3.06, 0, K.shade, 32);
     }
   }
 
