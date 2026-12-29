@@ -1,0 +1,30 @@
+{
+  "title": "新目白通り　橋の継ぎ目",
+  "before": "橋の終端の修正前（c87dec2e）",
+  "views": "shin-mejiro.json",
+  "quality": "ultra",
+  "times": [
+    "dawn"
+  ],
+  "names": {
+    "drop": [
+      "橋を出る配送車を正面から見る"
+    ],
+    "swing": [
+      "橋の継ぎ目を通る配送車"
+    ],
+    "double": [
+      "橋の出口のバスと軽バン"
+    ],
+    "hold": [
+      "交差点で信号を待つ2車線"
+    ]
+  },
+  "sheets": {
+    "shin-mejiro": [
+      "dawn-swing",
+      "dawn-drop",
+      "dawn-hold"
+    ]
+  }
+}

@@ -48,6 +48,14 @@ Use `--out=/tmp/ride.json` to keep every hit. A body such as `-4_2_7/68` is on s
 Samples every 50 cm on the centreline and the two outer strips can include a kerb, a median or the closed end
 of a street. Check an apparent obstruction against actual traffic lanes and the view from a car before altering it.
 
+The traffic worker can put two lanes on one surveyed line and carry a car from one street to another through a short turn.
+Use `bun --smol tools/city/traffic-clear.ts --streets=4950 --kind=truck --step=0.1` to see the bounds of a vehicle along all
+those paths, then `bun --smol tools/city/traffic-replay.ts --streets=4950 --epoch=1498416 --hz=120` to follow the hulls
+actually scheduled there, including the intervals between whole seconds. The second check compares against nearby vehicles,
+walls and posts. It leaves out parked vehicles and responses to a player. A scheduled run can leave some turns unused.
+See [the bridge on Shin-Mejiro-dori](realism/shin-mejiro.md), [the surface roads at Hatsudai](realism/hatsudai.md),
+[short joins](realism/short-joins.md), [Koshu-kaido](realism/koshu-join.md) and [Fureai-dori](realism/fureai.md).
+
 `CITY_SRC` holds `citygml_2025.zip`, `gml/`, `codelists/` and `osm/{b_roads,b_misc,bound,sights}.json`. Steps, in order
 (`run.ts` runs those of one row side by side; each writes its own messages to `CITY_WORK/log/<step>.txt`):
 

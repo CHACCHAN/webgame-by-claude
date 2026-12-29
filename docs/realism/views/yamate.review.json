@@ -1,0 +1,36 @@
+{
+  "title": "山手通り　側道の白線と高架",
+  "before": "擁壁を補った段階（9e0a1753）",
+  "views": "yamate.json",
+  "quality": "ultra",
+  "times": [
+    "dawn"
+  ],
+  "names": {
+    "plinth": [
+      "バス停から見た側壁の端"
+    ],
+    "slot": [
+      "支道の接続部から北へ"
+    ],
+    "strip": [
+      "北側の入口から南を望む"
+    ],
+    "under": [
+      "折り返しの高架下"
+    ],
+    "rise": [
+      "高架沿いの2方向の側道"
+    ],
+    "plan": [
+      "歩道・側道・高架を上から"
+    ]
+  },
+  "sheets": {
+    "yamate": [
+      "dawn-plinth",
+      "dawn-slot",
+      "dawn-plan"
+    ]
+  }
+}
