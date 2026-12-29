@@ -8,7 +8,16 @@ const stone = paint('#b4b2aa', STUFF.concrete), garnet = paint('#823c37', STUFF.
 const border = paint('#48474a', STUFF.metal), plate = paint('#e7e0cb', STUFF.paint);
 const paper = paint('#d8cead', STUFF.paint), ink = paint('#283b52', STUFF.paint);
 const canal = paint('#558fa5', STUFF.paint), brass = paint('#ae8940', STUFF.metal);
+const granite = paint('#613c3a', STUFF.concrete);
 const tau = Math.PI * 2;
+
+// Local to -1_2/0. The same footprints are checked against both meshes
+// of the pavement and the walkers in tools/city/southeast-walk.ts.
+export const oiwakeMarkers = [
+  { name: 'plate', x: 51, z: 3.326, r: .512 },
+  { name: 'stone', x: 50.424, z: 3.014, r: .078 },
+  { name: 'mast', x: 50.125, z: 3.13, r: .063 },
+] as const;
 
 function disc(s: Solids, p: Point, n: number, radius: number, centre: Paint, inner: number, ring: Paint, edge: number) {
   const ray = (r: number, a: number, h = .009) => p(r * Math.cos(a), r * Math.sin(a), h);
@@ -45,6 +54,10 @@ const signs: Record<string, number[][]> = {
   r: [[25, 66, 25, 6], [25, 50, 52, 66, 80, 66]],
   M: [[9, 7, 9, 91, 49, 45, 90, 91, 90, 7]],
   e: [[84, 9, 31, 9, 14, 21, 14, 50, 29, 66, 71, 66, 84, 52, 84, 39, 14, 39]],
+  A: [[5, 5, 50, 94, 95, 5], [22, 36, 78, 36]],
+  v: [[8, 67, 50, 6, 92, 67]],
+  '.': [[45, 20, 45, 6]],
+  ' ': [],
 };
 const characters = [
   [[18, 79, 8, 88], [6, 58, 21, 58, 17, 22, 5, 10], [17, 22, 37, 9, 95, 9],
@@ -134,24 +147,27 @@ function inscription(s: Solids, p: Point) {
 }
 
 function guide(s: Solids, base: Point) {
+  const r = oiwakeMarkers[1].r;
   const n = s.sides(24);
   const at = (r: number, a: number, y: number) => base(r * Math.cos(a), r * Math.sin(a), y);
   const seam = (a: number) => .327 + .287 * Math.cos(a + .314);
   const cap = (a: number) => .712 + .028 * Math.sin(a);
   for (let j = 0; j < n; j++) {
     const a = j * tau / n, b = (j + 1) * tau / n;
-    const i = at(.078, a, seam(a)), k = at(.078, b, seam(b));
-    s.quad(at(.078, a, -.071), at(.078, b, -.071), k, i, garnet);
-    s.quad(i, k, at(.078, b, cap(b)), at(.078, a, cap(a)), stone);
-    s.quad(at(.078, a, cap(a)), at(.078, b, cap(b)), at(.072, b, cap(b) + .005), at(.072, a, cap(a) + .005), border);
+    const i = at(r, a, seam(a)), k = at(r, b, seam(b));
+    s.quad(at(r, a, -.071), at(r, b, -.071), k, i, granite);
+    s.quad(i, k, at(r, b, cap(b)), at(r, a, cap(a)), stone);
+    s.quad(at(r, a, cap(a)), at(r, b, cap(b)), at(.072, b, cap(b) + .005), at(.072, a, cap(a) + .005), border);
     s.tri(base(0, 0, .717), at(.072, a, cap(a) + .005), at(.072, b, cap(b) + .005), plate);
   }
-  // Dark vertical type blocks on the inclined top.
-  const top = (x: number, v: number) => base(x, v, .7184 + v * .028 / .072);
-  for (let i = -3; i <= 3; i++) {
-    const x = i * .013, v = i === 3 ? .026 : .038;
-    s.quad(top(x - .0023, -v), top(x + .0023, -v), top(x + .0023, v), top(x - .0023, v), ink);
+  // Repeat our own inscription in two vertical characters. The rim
+  // and strokes lie on the inclined face, not on a horizontal disk.
+  const top: Point = (x, v, h) => base(x, v, .717 + h + v * .028 / .072);
+  const rim = (k: number, r: number) => top(r * Math.cos(k * tau / n), r * Math.sin(k * tau / n), .0012);
+  for (let k = 0; k < n; k++) {
+    s.quad(rim(k, .061), rim(k, .064), rim(k + 1, .064), rim(k + 1, .061), brass);
   }
+  characters.forEach((glyph, i) => type(s, top, [glyph], -.023, .004 - i * .049, 0, .046, .042, .0016, .0034, ink));
 }
 
 // A crossing of the two streets. Each arrow is a thin folded metal
@@ -183,25 +199,29 @@ function direction(s: Solids, x: number, z: number, y: number, a: number, b: num
     }
     const start = meiji ? -.168 : -.339, step = meiji ? .157 : .178;
     type(s, p, [...(meiji ? '明治通り' : '新宿通り')].map(c => signs[c]), start, -.006, step, .129, .122, d + .011, .009, blue);
-    const roman = meiji ? 'Meiji-dori' : 'Shinjuku-dori';
-    type(s, p, [...roman].map(c => signs[c]), start, -.096, meiji ? .057 : .051, .042, .078, d + .011, .007, blue);
+    const roman = meiji ? 'Meiji-dori Ave.' : 'Shinjuku-dori Ave.';
+    type(s, p, [...roman].map(c => signs[c]), start, -.096, meiji ? .041 : .038, .033, .074, d + .011, .0067, blue);
+    for (const u of [-radius + .064, radius - .064]) {
+      s.quad(p(u - .011, 0, d + .011), p(u, -.011, d + .011), p(u + .011, 0, d + .011), p(u, .011, d + .011), white);
+    }
   }
 }
 
 export function addSoutheastMarker(s: Solids) {
-  // Local coordinates of the -1_2/0 pavement. The slab follows its
-  // actual grade (< 0.4 mm residual), clear of kerb and tactile strip.
+  // The slab follows the surveyed grade to within 1 mm, clear of the
+  // kerb and tactile strip. The top of the stone faces the same reader.
+  const [disk, post, mast] = oiwakeMarkers;
   const v = .251, u = Math.sqrt(1 - v * v);
-  const level = (x: number, z: number) => 36.76975 - .0099 * (x - 51) - .00842 * (z - 3.326);
+  const level = (x: number, z: number) => 36.76975 - .0099 * (x - disk.x) - .00842 * (z - disk.z);
   const p: Point = (a, b, h) => {
-    const x = 51 + u * a - v * b, z = 3.326 - v * a - u * b;
+    const x = disk.x + u * a - v * b, z = disk.z - v * a - u * b;
     return [x, level(x, z) + h, z];
   };
-  disc(s, p, s.sides(52), .512, paper, .411, plate, -.015);
+  disc(s, p, s.sides(52), disk.r, paper, .411, plate, -.015);
   inscription(s, p);
-  guide(s, (a, b, h) => [50.24 + u * a - v * b, level(50.24, 3.26) + h, 3.26 - v * a - u * b]);
-  const x = 49.67, z = 3.82, y = level(x, z);
-  s.tube(x, z, y - .07, y + .021, .063, .063, 18, border);
+  guide(s, (a, b, h) => [post.x + u * a - v * b, level(post.x, post.z) + h, post.z - v * a - u * b]);
+  const { x, z } = mast, y = level(x, z);
+  s.tube(x, z, y - .07, y + .021, mast.r, mast.r, 18, border);
   s.tube(x, z, y, y + 2.545, .032, .028, 14, white, false);
   direction(s, x, z, y + 2.224, -.481, .877, true);
   direction(s, x, z, y + 2.551, .873, .488, false);

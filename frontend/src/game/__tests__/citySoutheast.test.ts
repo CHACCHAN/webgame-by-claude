@@ -132,7 +132,7 @@ describe.skipIf(!existsSync(path))('追分 and the southeast facade of 新宿三
   });
 
   it('separates the two upper galleries and hanging lights from the shop displays', () => {
-    const { walls, planes, tall } = model();
+    const { walls, planes, tall, low } = model();
     const entries: number[] = [];
     for (let k = 0; k < walls.fronts.length; k += 12) {
       if (walls.fronts[k + 1] < planes[2].zero + 4) continue;
@@ -142,6 +142,14 @@ describe.skipIf(!existsSync(path))('追分 and the southeast facade of 新宿三
       entries.push(k);
     }
     expect(entries).toHaveLength(2);
+    rays([low], (cast) => {
+      const f = planes[2], outward = (u: number, h: number) =>
+        1 - cast(new THREE.Vector3(...f.p(u, h, 1)), new THREE.Vector3(-f.nx, 0, -f.nz));
+      // Jewellery on alternate stands, clear of the suspended lights.
+      for (const u of [8.51, 13.39]) expect(outward(u, 5.15)).toBeCloseTo(.409, 3);
+      for (const u of [9.73, 12.17]) expect(outward(u, 4.904)).toBeCloseTo(.424, 3);
+      expect(outward(8.51, 5.342)).toBe(-Infinity);
+    });
     rays([tall], (cast) => {
       const f = planes[2], eye = (u: number, h: number) =>
         cast(new THREE.Vector3(...f.p(u, h, 1)), new THREE.Vector3(-f.nx, 0, -f.nz));
@@ -165,8 +173,8 @@ describe.skipIf(!existsSync(path))('追分 and the southeast facade of 新宿三
         expect(down(x, z) - y).toBeCloseTo(.009, 4);
         expect(down(51 + .517 * Math.cos(a), 3.326 + .517 * Math.sin(a))).toBe(-Infinity);
       }
-      expect(down(50.24, 3.206) - down(50.24, 3.314)).toBeGreaterThan(.038);
-      expect(down(50.24, 3.26)).toBeCloseTo(37.50, 1);
+      expect(down(50.424, 2.96) - down(50.424, 3.068)).toBeGreaterThan(.038);
+      expect(down(50.424, 3.014)).toBeCloseTo(37.50, 1);
     });
   });
 
@@ -175,7 +183,7 @@ describe.skipIf(!existsSync(path))('追分 and the southeast facade of 新宿三
     rays([low], (cast) => {
       for (const [dx, dz, h] of [[-.481, .877, 2.224], [.873, .488, 2.551]]) {
         for (const sign of [-1, 1]) {
-          const x = 49.67 + dx * .365 - sign * dz, z = 3.82 + dz * .365 + sign * dx;
+          const x = 50.125 + dx * .365 - sign * dz, z = 3.13 + dz * .365 + sign * dx;
           const see = (v: number) => cast(new THREE.Vector3(x, 36.778 + v, z),
             new THREE.Vector3(sign * dz, 0, -sign * dx).normalize());
           expect(see(h)).toBeGreaterThan(.91);
@@ -198,7 +206,7 @@ describe.skipIf(!existsSync(path))('追分 and the southeast facade of 新宿三
         tris += index.length / 3;
       }
       expect(tris).toBeGreaterThan(near ? 1200 : 150);
-      expect(tris).toBeLessThan(near ? 6100 : 860);
+      expect(tris).toBeLessThan(near ? 5800 : 500);
     }
   });
 });

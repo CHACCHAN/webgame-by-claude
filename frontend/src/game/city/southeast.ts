@@ -31,6 +31,8 @@ const seam = paint('#666770', STUFF.metal), pewter = paint('#cbc9c1', STUFF.meta
 const ivory = paint('#f4dbb0', STUFF.board), lamp = paint('#c39e7d', STUFF.board);
 const amber = paint('#a06c43', STUFF.board), tint = paint('#59402c', STUFF.board);
 const dim = paint('#201915', STUFF.board);
+const velvet = paint('#2c2628', STUFF.plaster), cream = paint('#c1a37b', STUFF.paint);
+const leather = paint('#764639', STUFF.paint);
 const shoulder = 16.73, roof = 33.207, canopy = 3.67, shop = 7.53, belt = 8.92;
 
 // End of a strip d metres in front of this wall, on the bisector
@@ -54,7 +56,14 @@ type Bend = ReturnType<typeof mitre>;
 // Each repeat has a broad pale panel, a silver fold and a recessed
 // blue channel. The upper and lower courses are interrupted by a
 // shallow letterbox in the skin. The distant version keeps the rhythm.
-function silver(o: HouseOut, f: Plane, turn: Bend, count: number, centre: number, near: boolean) {
+const screens = [
+  { count: 14, centre: 7.29, lamps: [[3, 19.02], [8, 22.31], [9, 25.6]] },
+  // Two groups below the recess in both oblique photographs.
+  { count: 12, centre: 7.815, lamps: [[4, 19.02], [5, 19.02], [6, 19.02], [8, 19.02]] },
+  { count: 13, centre: 9.71, lamps: [[4, 22.31], [7, 25.6], [9, 28.9]] },
+] as const;
+function silver(o: HouseOut, f: Plane, turn: Bend, screen: typeof screens[number], near: boolean) {
+  const { count, centre, lamps } = screen;
   const s = o.solids, left = turn.l(.22), right = turn.r(.22);
   const x0 = centre - 2.535, x1 = centre + 2.535, y0 = 20.78, y1 = 23.05;
   flat(s, f, turn.l(.09), turn.r(.09), shoulder, roof, .09, grey);
@@ -113,17 +122,9 @@ function silver(o: HouseOut, f: Plane, turn: Bend, count: number, centre: number
         glass.index.push3(j, j + 3, j + 2);
       }
     };
-    if (count === 12) {
-      // Two groups below the recess in both oblique photographs.
-      for (const i of [4, 5, 6, 8]) {
-        strip(i, 19.02);
-        strip(i, 19.02, true);
-      }
-    } else {
-      for (const [i, y] of count === 13 ? [[4, 22.31], [7, 25.6], [9, 28.9]] : [[3, 19.02], [8, 22.31], [9, 25.6]]) {
-        strip(i, y);
-        strip(i, y, true);
-      }
+    for (const [i, y] of lamps) {
+      strip(i, y);
+      strip(i, y, true);
     }
   }
   turn.edge(s, 0, f.L, roof, .339, -.101, steel);
@@ -197,6 +198,36 @@ function limestone(s: Solids, f: Plane, a: number, b: number, framed: boolean, n
   } else flat(s, f, left + .14, right - .14, lo + .19, hi - .19, .186, colour);
 }
 
+// Shallow showcases set between the outer rails of the second-floor
+// window. The shelf carries either a neck form or a clasp bag.
+function display(s: Solids, f: Plane, u: number, span: number, bag: boolean, pale: boolean) {
+  const y = 4.746;
+  for (const x of [u - span * .73, u + span * .73]) flat(s, f, x - .012, x + .012, 4.52, y - .077, .394, bronze);
+  const at = (x: number, h: number, d: number) => f.p(u + x, y + h, d);
+  const taper = (w: number, v: number, bottom: number, top: number, c: Paint) => {
+    const a = at(-w, bottom, .409), b = at(w, bottom, .409), l = at(-v, top, .409), r = at(v, top, .409);
+    s.quad(a, b, r, l, c);
+    s.quad(at(-w, bottom, .37), a, l, at(-v, top, .37), c);
+    s.quad(b, at(w, bottom, .37), at(v, top, .37), r, c);
+    s.quad(l, r, at(v, top, .37), at(-v, top, .37), c);
+  };
+  if (bag) {
+    const hide = pale ? cream : leather;
+    taper(.201, .167, 0, .255, hide);
+    flat(s, f, u - .171, u + .171, y + .149, y + .171, .418, bronze);
+    flat(s, f, u - .024, u + .024, y + .127, y + .191, .424, lamp);
+    const arc = (i: number, r: number) => at(Math.cos(i * Math.PI / 8) * r, .25 + Math.sin(i * Math.PI / 8) * r, .393);
+    for (let i = 0; i < 8; i++) s.quad(arc(i, .088), arc(i, .111), arc(i + 1, .111), arc(i + 1, .088), hide);
+  } else {
+    taper(.116, .18, 0, .301, velvet);
+    taper(.18, .09, .301, .372, velvet);
+    taper(.09, .074, .372, .469, velvet);
+    const chain = (i: number, dy: number) => at(.132 * i / 4, .176 + .157 * (i / 4) ** 2 + dy, .418);
+    for (let i = -4; i < 4; i++) s.quad(chain(i, 0), chain(i + 1, 0), chain(i + 1, .013), chain(i, .013), lamp);
+    s.quad(at(-.023, .149, .424), at(0, .118, .424), at(.023, .149, .424), at(0, .18, .424), pale ? ivory : amber);
+  }
+}
+
 // A tall field of bronze-tinted glass held by pairs of chrome studs.
 function bronzeWall(o: HouseOut, f: Plane, a: number, b: number, main: boolean, near: boolean) {
   const s = o.solids;
@@ -233,6 +264,7 @@ function bronzeWall(o: HouseOut, f: Plane, a: number, b: number, main: boolean, 
       f.box(s, u - w, u + w, 5.66, 5.737, .367, .414, bronze, 11);
       flat(lit(o), f, u - w + .038, u + w - .038, 5.63, 5.669, .411, lamp);
       f.box(s, u - w, u + w, 4.66, 4.746, .367, .418, bronze, 27);
+      display(o.low, f, u, w, (sign > 0) === (k === 1), main === (k === 4));
     }
   }
   for (let k = 0; k <= 6; k++) {
@@ -334,7 +366,7 @@ export function addSoutheast(o: HouseOut, ring: readonly number[], base: number,
       limestone(s, f, a, 7.74, true, near);
       bronzeWall(o, f, 7.74, b, true, near);
     } else limestone(s, f, a, b, false, near);
-    silver(o, f, turn, [14, 12, 13][k], [7.29, 7.815, 9.71][k], near);
+    silver(o, f, turn, screens[k], near);
   }
   if (near) addSoutheastMarker(o.low);
 }

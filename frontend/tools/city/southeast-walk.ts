@@ -13,6 +13,7 @@ import { Places } from '../../src/game/city/people/places';
 import { Cast } from '../../src/game/city/people/schedule';
 import { FIELDS, TICKS } from '../../src/game/city/people/told';
 import { boardsOf } from '../../src/game/city/signs';
+import { oiwakeMarkers as stones } from '../../src/game/city/southeastMarker';
 import { withStations } from '../../src/game/city/stations';
 import { AT, KINDS, PUT } from '../../src/game/city/things/kinds';
 import { lifeOf } from '../../src/game/city/towns';
@@ -29,11 +30,11 @@ const roads = decodeRoads(read('roads')), tile = withStations(decodeSheet(read('
 const population = index.towns.map((t) => lifeOf(t.name));
 const life = (i: number) => population[i] ?? .28;
 const boards = { ...boardsOf(index), marks: landmarksOf(base) };
-const stones = [
-  { name: 'plate', x: 51, z: 3.326, r: .512 },
-  { name: 'stone', x: 50.24, z: 3.26, r: .078 },
-  { name: 'mast', x: 49.67, z: 3.82, r: .063 },
-];
+for (const [i, p] of stones.entries()) for (const q of stones.slice(0, i)) {
+  const gap = Math.hypot(p.x - q.x, p.z - q.z) - p.r - q.r;
+  console.log(p.name, q.name, 'margin', gap.toFixed(4));
+  ok(gap > .035);
+}
 function segment(x: number, z: number, ax: number, az: number, bx: number, bz: number) {
   const dx = bx - ax, dz = bz - az;
   const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
