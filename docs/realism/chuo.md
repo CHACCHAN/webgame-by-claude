@@ -262,3 +262,45 @@ done
 
 `COST` の値は、120フレームの経過時間を120で割ったもの。
 ページ側だけの処理時間を分離する測定ではない。
+
+`cw0`、`n2`、`m0` の順で、最初の旧→新は GPU 5.18→4.98 ms、
+次の新→旧は5.69→4.59 ms。二順をまとめると旧4.89 ms、新5.34 msで+9.1 %。
+同じビューの同一版内でも `cw0` の新版が5.04→6.07 msに動き、
+画面全体のSMAAも0.083～0.097 msと変動する。2回目は測定前に主機で約30秒のI/O停止があった。
+12回で車と人の数・描画領域・カメラ位置・姿勢が一致し、呼出数は210・255・232回のまま、
+三角形の平均は2,199,587→2,250,577（+2.32 %）。
+この順番の影響を減らすため、同じブラウザーで2つのページを交互に描く比較も行う。
+
+```sh
+unset COST PASSES
+export ROUNDS=14 FRAMES=12
+export BEFORE=http://127.0.0.1:4174/ AFTER=http://127.0.0.1:4173/
+for run in same ab ba
+do
+  case "$run" in
+    same) export URL="after@$AFTER,after2@$AFTER" ;;
+    ab)   export URL="before@$BEFORE,after@$AFTER" ;;
+    ba)   export URL="after@$AFTER,before@$BEFORE" ;;
+  esac
+  REPORT="$R/ch-$run.json" node tools/perf-pair.cjs
+done
+```
+
+`perf-pair` の場所・方向と交通の時計は上の設定の通り。
+画角は検査ツールの通常値を使う。`city-look` の66度の上書きはこの検査には入らない。
+GPUは描画パスごとに低い側の10 %点を合算し、スクリプトの処理は各フレームの中央値を使う。
+同時に描画するのは1ページに限り、各組の測定後にブラウザーを閉じる。
+
+### 最高画質で細部を見る
+
+```sh
+unset COST PASSES QUERY
+export URL=$AFTER W=1920 H=1080 QUALITY=ultra TOD=dawn
+ONLY=chuo-c05,chuo-w2,chuo-m0,chuo-fold,chuo-step,chuo-glass node tools/city-look.cjs "$R/ch-ultra"
+```
+
+この6枚をWebGPUで確認した。標準画質のカメラの位置・縦画角と合わせ、
+画像の解像度・時刻・画質・ダイジェストを確認した。
+交差点の小さな円形館越しに建物が重なる様子、折板の窓の下端の影、三井の上端、
+東通りと議事堂通りで庇や街路樹が車線にかからないことを原寸で見た。
+コンテナのメモリ使用量は最大5,780,070,400 B、ホストのGPUメモリの使用量は最大3,358 MiBだった。
