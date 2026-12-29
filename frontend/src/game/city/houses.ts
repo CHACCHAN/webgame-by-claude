@@ -30,6 +30,8 @@ import { gyoenCentre } from './gyoenLot';
 import { addGyoenCrossing, gyoenCrossing } from './gyoenCrossing';
 import { addNichome } from './nichome';
 import { nichome } from './nichomeLot';
+import { addYotsuya } from './yotsuya';
+import { yotsuya } from './yotsuyaLot';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { Plane, frontSigns, hasFront, streetFront, type FrontOut } from './shops';
@@ -425,8 +427,8 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
   const lot = yasukuniLot(out.corner, b), department = isDepartment(out.corner, b), cornerStore = isCornerStore(out.corner, b);
   const southwest = marueLot(out.corner, b), southeast = southeastFaces(out.corner, b);
-  const cafe = nichome(out.corner, b);
-  const tailored = cafe ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast;
+  const cafe = nichome(out.corner, b), civic = yotsuya(out.corner, b);
+  const tailored = cafe || civic ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast;
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -464,10 +466,11 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);
-  if (cafe) {
+  if (cafe || civic) {
     // Keep the survey's contacts and the next shop's name and street
     // furniture in their original order. Model the complete envelopes.
-    addNichome(out, cafe, P, zero, near !== null);
+    if (cafe) addNichome(out, cafe, P, zero, near !== null);
+    else addYotsuya(out, P, zero, near !== null);
     if (near) {
       for (const f of planes) out.stops.push(f.ax, f.az, f.bx, f.bz, foot, top);
       // The walk signal stands just 36 cm from the chamfer. Leave the

@@ -311,6 +311,8 @@ for (const region of cast.regions.values()) if (region) {
   for (const { threshold } of region.doors) {
     if (!threshold) continue;
     const x: number = threshold.x + region.ground.x0, z: number = threshold.z + region.ground.z0;
+    // A neighbouring walking region now also covers Yotsuya.
+    if (Math.hypot(x - gx, z - gz) > 65) continue;
     const match: typeof doors[number] | undefined = doors.find(({ f, u, depth }) => Math.hypot(f.x(u, -depth) - x, f.z(u, -depth) - z) < .0001 &&
       Math.abs(f.nx - threshold.ux) < .00001 && Math.abs(f.nz - threshold.uz) < .00001);
     ok(match, 'unmatched threshold ' + [x, z]);

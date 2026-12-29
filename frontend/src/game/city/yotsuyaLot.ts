@@ -17,8 +17,8 @@ export function yotsuya(corner: readonly number[] | undefined, b: Building) {
 // photographed openings. Their exact positions are estimates.
 export const YOTSUYA = {
   delivery: { wall: 0, u: 4.33, width: 2.35, sill: 2.16, depth: .33 },
-  west: { wall: 1, u: 4.27, width: 3.12, sill: 2.18, depth: 2.48 },
-  westSide: { wall: 1, u: 1.63, width: 2.08, sill: 2.19, depth: 2.48 },
+  west: { wall: 1, u: 4.27, width: 2.8, sill: 2.19, depth: 2.48 },
+  westSide: { wall: 1, u: 1.48, width: 1.8, sill: 2.19, depth: 2.48 },
   court: { wall: 5, u: 7.44, width: 2.4, sill: 1.64, depth: 1.34 },
   east: { wall: 7, u: 3.41, width: 1.87, sill: .574, depth: .09 },
   north: { wall: 7, u: 15.51, width: 2.56, sill: .907, depth: .79 },
