@@ -1,4 +1,4 @@
-// bun tools/city/nichome-fit.ts
+// bun tools/city/nichome-fit.ts [capture.log ...]
 // Approximate the view from the north and the view from the west.
 // Readings and limits in docs/realism/nichome. No photograph is needed.
 import { ok } from 'node:assert/strict';
@@ -86,6 +86,30 @@ function calibrate(label: string, w: number, h: number, marks: number[][], seed:
   ok(Math.abs(fov - view[3].fov) < .001);
   for (const [i, value] of [x, eye, z, ...aim].entries()) ok(Math.abs(value - +view[i < 3 ? 1 : 2][i % 3]) < .001);
   ok(rms(camera) < .019 * w && drift < 5.2);
+
+  // If a browser capture is given, reproject into the source image
+  // with its actual world matrix. A 16:9 crop changes the vertical
+  // bounds but keeps the optical centre and horizontal span.
+  for (const log of process.argv.slice(2)) {
+    const rows = readFileSync(log, 'utf8').trim().split('\n');
+    for (const hour of ['dawn', 'night']) {
+      const row = rows.find((line) => line.startsWith(hour + ' ' + label + ' '));
+      ok(row, log + ' missing ' + label);
+      const q: { view: number[]; size: number[]; fov: number } = JSON.parse(row.slice(row.indexOf('{')));
+      const m = q.view, focal = w * q.size[1] / q.size[0] / (2 * Math.tan(q.fov * rad / 2));
+      let sum = 0, shifted = 0;
+      for (const p of controls) {
+        const dot = (i: number) => (p.X - m[12]) * m[i] + (p.Y - m[13]) * m[i + 1] + (p.Z - m[14]) * m[i + 2];
+        const size = focal / -dot(8), u = w / 2 + dot(0) * size, v = h / 2 - dot(4) * size;
+        const [fitX, fitY] = project(p, camera);
+        shifted = Math.max(shifted, Math.hypot(fitX - u, fitY - v));
+        sum += (u - p.u) ** 2 + (v - p.v) ** 2;
+      }
+      const residual = Math.sqrt(sum / controls.length);
+      console.log({ log, hour, label, residual, shifted });
+      ok(Math.abs(residual - rms(camera)) < .02 && shifted < .12);
+    }
+  }
 }
 
 calibrate('front', 700, 467, corner, [-292, 1103, 32, 21, 470]);
