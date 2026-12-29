@@ -19,7 +19,7 @@ type Edge = (i: number) => Plane;
 // A closed back and four lips. Leave the front entirely to the drawing.
 function cabinet(s: Solids, f: Plane, a: number, b: number, low: number, high: number, d: number, back: number, rim = 0.085) {
   f.box(s, a, b, low, high, back, d - 0.035, DARK, 55);
-  for (const u of [a, b]) f.box(s, u - rim, u + rim, low, high, d - 0.16, d + 0.065, EDGE, 15);
+  for (const u of [a, b]) f.box(s, u - rim, u + rim, low + rim, high - rim, d - 0.16, d + 0.065, EDGE, 15);
   for (const y of [low, high]) f.box(s, a - rim, b + rim, y - rim, y + rim, d - 0.18, d + 0.08, METAL, 63);
 }
 
@@ -51,7 +51,7 @@ function rack(s: Solids, f: Plane, a: number, b: number, base: number | readonly
     f.box(s, u - 0.21, u + 0.21, foot - 0.24, foot + 0.19, -depth - 0.22, -depth + 0.22, DARK, 31);
     f.box(s, u - 0.085, u + 0.085, foot + 0.15, top, -depth - 0.08, -depth + 0.08, EDGE, 31);
     for (const y of [top - 0.19, (foot + top) * 0.5]) {
-      f.box(s, u - 0.064, u + 0.064, y - 0.06, y + 0.06, -depth + 0.04, 0.18, METAL, 59);
+      f.box(s, u - 0.064, u + 0.064, y - 0.06, y + 0.06, -depth + 0.04, 0.11, METAL, 59);
       bar(s, f.p(u, y - 1.4, -depth), f.p(u, y, 0.09), 0.055, 0.055, 4, EDGE);
     }
     if (i < panels) for (const d of [-1, 1]) {
@@ -189,7 +189,7 @@ function yellow(s: Solids, w: Walls, e: Edge) {
   }
   // The front cleats sit on a continuous sill above the office windows.
   f.box(s, 0, f.L, 65.06, 67.39, -0.02, 0.135, DARK);
-  f.box(s, 0, f.L, 64.97, 65.29, -0.08, 0.33, METAL);
+  f.box(s, -0.054, f.L + 0.054, 64.97, 65.29, -0.08, 0.33, METAL);
   for (const u of [0.1, 2.72, 5.34, 7.96, 10.58, f.L - 0.1]) f.box(s, u - 0.09, u + 0.09, 65.21, 67.42, -0.05, 0.28, METAL, 11);
   notice(s, w, f, 'H', 16, 1.46, 10.95, 54.2, 56.48, 0.18, 0.70);
 }
@@ -223,7 +223,7 @@ function glazed(s: Solids, w: Walls, e: Edge, l: Look, east: boolean) {
   const beams = (f: Plane, top: number, steps: number, from = 0, to = f.L) => {
     for (let i = 0; i < steps; i++) {
       const u = from + i * (to - from) / steps;
-      f.box(s, u - 0.036, u + 0.036, low, top, -0.024, 0.185, EDGE);
+      f.box(s, u - 0.036, u + 0.036, low + 0.035, top, -0.024, 0.185, EDGE);
     }
   };
   // On the north side the high curtain stops just under six metres
@@ -235,7 +235,7 @@ function glazed(s: Solids, w: Walls, e: Edge, l: Look, east: boolean) {
     beams(f, 77.71, 4, end, f.L);
     f.box(s, end, f.L, 77.71, 79.64, -0.12, 0.22, DARK);
     // The lower screen is at d=0.63. Keep the mullions behind it.
-    beams(front, cap, 19);
+    beams(front, cap - 1.92, 19);
     front.box(s, 0, front.L, cap - 1.92, cap + 0.02, -0.08, 0.21, DARK);
     notice(s, w, front, 'H', 12, 2.13, 14.42, 41.34, 44.26, 0.29);
     notice(s, w, front, 'V', 8, 22.19, 24.56, 63.41, 71.32, 0.31, 0.72);
@@ -243,9 +243,9 @@ function glazed(s: Solids, w: Walls, e: Edge, l: Look, east: boolean) {
   const arc = ids.map(e), total = arc.reduce((v, a) => v + a.L, 0);
   let seen = 0;
   for (const a of arc) {
-    beams(a, cap, east ? 1 : 2);
+    beams(a, cap - 0.47, east ? 1 : 2);
     a.box(s, -0.07, a.L + 0.07, head, cap - 0.52, -0.65, 0.045, DARK, 63);
-    a.box(s, -0.09, a.L + 0.09, cap - 0.52, cap, -0.43, 0.23, METAL, 63);
+    a.box(s, -0.09, a.L + 0.09, cap - 0.52, cap + 0.043, -0.43, 0.23, METAL, 63);
     const start = total - seen - a.L;
     for (let i = 0; i < l.storeys - 1; i++) {
       const y = low + l.storey * i;
