@@ -1,6 +1,6 @@
 """Measure the facades east of the railway bridge and at the Shinjuku-sanchome crossing without copying photo pixels.
 
-In frontend, in models: python3 -I tools/city/yasukuni-fit.py [department|oiwake|marue]
+In frontend, in models: python3 -I tools/city/yasukuni-fit.py [department|oiwake|marue|southeast]
 Camera xyz in town metres, heading from +x towards +z, pitch up, focal in px.
 """
 import argparse
@@ -63,6 +63,8 @@ def grid(spec):
 
     for name, points in spec['entrances'].items():
         print(name, 'wall coordinates', np.round(metres(points), 2))
+    if 'lights' not in spec:
+        return
     measured = metres(spec['lights'])
     pitch = np.asarray(spec['pitch'])
     origin = np.asarray(spec['origin'])
@@ -114,7 +116,7 @@ def measure(label, spec):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('area', nargs='?', choices=['yasukuni', 'department', 'oiwake', 'marue'], default='yasukuni')
+    parser.add_argument('area', nargs='?', choices=['yasukuni', 'department', 'oiwake', 'marue', 'southeast'], default='yasukuni')
     area = parser.parse_args().area
     views = json.loads((ROOT / 'views' / (area + '.json')).read_text())
     for key, data in json.loads((ROOT / area / 'marks.json').read_text()).items():
