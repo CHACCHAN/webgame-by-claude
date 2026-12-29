@@ -1,5 +1,5 @@
 // Probe pedestrian heights along all five walls with a vertical cylinder.
-//   bun --smol tools/city/people-west-store.ts night 1798099792 120
+//   bun --smol tools/city/people-west-store.ts night 1798099792 120 [--watch]
 // Same ground and interpolation as People. All parties, no moving cars,
 // loose props or umbrellas. The 1.91 m gauge is fixed, not per costume.
 import { Vector3, Triangle } from 'three';
@@ -31,6 +31,7 @@ const names = ['south','bevel','west','fold','north'];
 const faces = STORE_SIDES.map(i => storeFace(p,37.5,i));
 const eye = {x:-1001,y:41,z:1118}, gauge = 1.91, hz = 10;
 const round = (v: number) => +v.toFixed(3);
+const watch = process.argv.includes('--watch');
 
 // Bin triangle footprints by square metre. Use the whole vertical
 // extent of each triangle, a conservative bound on sloping surfaces.
@@ -64,15 +65,16 @@ function shop() {
   // Read the lower edges of panes explicitly labelled as doors.
   // trips.ts moves somebody through the wall at those places.
   const {position,face,grid} = faces.buffers().attributes;
-  const doors = STORE_SIDES.map(() => [] as {a:number;b:number;sill:number;top:number}[]);
+  const doors = STORE_SIDES.map(() => [] as {a:number;b:number;sill:number;top:number;open:boolean}[]);
   for(let i=0;i<position.array.length/3;i+=4) {
     if (face.array[4*i]!==FRONT.pane || !grid.array[4*i+2]) continue;
     for(const j of STORE_SIDES) {
       const f = storeFace(p,37.5,j);
       const x = position.array[i*3]-f.bx, z = position.array[i*3+2]-f.bz;
       if(Math.abs(x*f.nx+z*f.nz-.086)>.001) continue;
-      const u = x*f.rx+z*f.rz;
-      doors[j].push({ a:u,b:u+grid.array[4*i+2]+.1,sill:position.array[i*3+1],top:position.array[i*3+7] });
+      const u = x*f.rx+z*f.rz+grid.array[4*i+1], half = grid.array[4*i+2]/2;
+      doors[j].push({ a:u-half,b:u+half,sill:position.array[i*3+1],top:position.array[i*3+7],
+        open:grid.array[4*i+3]===1 });
     }
   }
   return {bins,doors};
@@ -129,8 +131,17 @@ for(let frame=0;frame<hz*(+duration);frame++) {
       v.samples++;
       v.depth = Math.min(v.depth,d);
       const where = [names[i],w.id,now,...[u,d,w.x,w.y,w.z].map(round)];
-      if (!frame && roll(w.id-w.id%4,0x5a,0x71)<.5) console.log('medium',JSON.stringify(where));
-      const door = doors[i].find(a=>u>=a.a && u<=a.b);
+      // For the open station passage, the edge of a shoulder can
+      // cross the opening even if the centre is around the corner.
+      const door = doors[i].find(a=>a.open ? u+SKIN>=a.a && u-SKIN<=a.b : u>=a.a && u<=a.b);
+      // Candidate IDs for a fixed-time city-look capture. Match the
+      // medium setting's choice of which parties to draw.
+      if(watch && roll(w.id-w.id%4,0x5a,0x71)<.5) {
+        const speed = w.vx*f.nx+w.vz*f.nz;
+        if (!frame || (door && d>.85 && d<1.08 && Math.abs(speed)>.72)) {
+          console.log('medium',JSON.stringify([...where,round(speed)]));
+        }
+      }
       const entry = d<.18+SKIN && door;
       if (entry) {
         v.threshold.add(w.id);
@@ -143,7 +154,9 @@ for(let frame=0;frame<hz*(+duration);frame++) {
         // plane. Still check every awning and projecting sign over it.
         const depth = (q: Vector3) => (q.x-f.bx)*f.nx+(q.z-f.bz)*f.nz;
         const {a,b,c} = t.footprint;
-        if(entry && Math.max(depth(a),depth(b),depth(c))<.18) continue;
+        // With an open entrance only the image plane and its backing
+        // are excluded. A jamb or pull in the opening is an obstruction.
+        if(entry && Math.max(depth(a),depth(b),depth(c))<(entry.open ? .087 : .18)) continue;
         gap = Math.min(gap,t.low-w.y-gauge);
       }
       if (!Number.isFinite(gap)) continue;
@@ -168,7 +181,7 @@ for(const [i,j] of [[-2,1],[-2,2],[-3,1],[-3,2]]) {
     const u = x*f.rx+z*f.rz;
     if(u<0 || u>f.L || Math.abs(x*f.nx+z*f.nz)>.01) continue;
     endpoints++;
-    const door = doors[k].find(o=>u-SKIN>=o.a+.05 && u+SKIN<=o.b-.05);
+    const door = doors[k].find(o=>u-SKIN>=o.a && u+SKIN<=o.b);
     const [px,,pz] = f.p(u,0,.12);
     const y = physics.surface(px+corner[0],pz+corner[1],49);
     if(!door || !y || door.sill>y+.08 || door.top<y+gauge) {

@@ -167,6 +167,23 @@ function boutique(out: HouseOut, f: Plane, a: number, b: number, near: boolean, 
   }
 }
 
+// Leave the east end of the station lobby open right to the return.
+// Groups emerging at the corner use the full width of the opening.
+// As at the south station, the collision plane stays where it was.
+export const STATION_PASSAGE = 4.339;
+function stationLobby(out: HouseOut, f: Plane, near: boolean) {
+  const s = out.solids, w = STATION_PASSAGE, base = .764, head = 4.739;
+  panel(s,f,0,w,base,head,.061,TINT);
+  if (near) {
+    const h = head-base;
+    out.walls.pane(f.p(0,base,.086),f.p(w,base,.086),f.p(w,head,.086),f.p(0,head,.086),
+      [0,0,w,h],w,h,7,SHOP.lobby,PANE.open,.88,[w/2,w,1]);
+    f.box(s,0,w,head-.163,head,.078,.144,BLACK,40);
+    glow(out.glows,f,w/2,w/2,base+h/2,.118,[1,.848,.673],3.164,h*.43,.61,0);
+  }
+  hall(out,f,w,9.33,base,head,2,near,true,SHOP.lobby);
+}
+
 export function showroom(out: HouseOut, north: Plane, corner: Plane, west: Plane, near: boolean) {
   const s = out.solids;
   for (const f of [north,corner,west]) {
@@ -184,7 +201,7 @@ export function showroom(out: HouseOut, north: Plane, corner: Plane, west: Plane
   const f = north;
   // The station door serves trips at u=.762 to 2.012, including
   // those starting on the other side of the sheet boundary.
-  hall(out,f,.21,9.33,.764,4.739,4,near,true,SHOP.lobby);
+  stationLobby(out,f,near);
   hall(out,f,10.48,16.29,.743,4.893,2,near,false,SHOP.clothes);
   const [left,right] = MAIN_DOORS;
   // Door sill follows the lower apron at .51-.64 m. A step in the

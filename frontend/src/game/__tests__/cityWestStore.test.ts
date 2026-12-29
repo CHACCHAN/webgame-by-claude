@@ -12,7 +12,7 @@ import { GLOW, type Plane } from '../city/shops';
 import { withStations } from '../city/stations';
 import { addWestStore } from '../city/westStore';
 import { FLAGPOLES } from '../city/westStoreGarden';
-import { MAIN_DOORS } from '../city/westStoreFront';
+import { MAIN_DOORS, STATION_PASSAGE } from '../city/westStoreFront';
 import { isWestStore, STORE_SIDES, storeFace } from '../city/westStorePlan';
 
 const corner = [-1024,1024] as const;
@@ -193,7 +193,21 @@ describe('west forecourt to Koshu-kaido', () => {
     ground.geometry.dispose();
   });
 
-  it('puts the existing trip endpoints on glazed doors along the varying grade', () => {
+  it('leaves the station opening clear to its eastern return', () => {
+    // A group leaving together reaches u=.036 at d=.28, with the
+    // outside shoulder overlapping the entrance around the corner.
+    const wall = near.out.walls.buffers().attributes;
+    const k = wall.grid.array.findIndex((v,i)=>i%4===3 && v===1);
+    expect(k).toBeGreaterThan(0);
+    expect(wall.grid.array[k-1]).toBeCloseTo(STATION_PASSAGE,3);
+    const parts = [near.out.solids,near.out.walls,near.tall].map(o=>geometry(o.buffers()));
+    for(const u of [.006,.036,.159,.21,.762,1.768,2.012,3.5]) for(const y of [1.17,1.87,2.41,2.92]) {
+      expect(depth(parts,north,u,y)).toBeCloseTo(.086,3);
+    }
+    for(const m of parts) m.geometry.dispose();
+  });
+
+  it('puts the existing trip endpoints on openings along the varying grade', () => {
     // u measured from the junction with the preceding wall, ground
     // at d=.12 m in the original survey. All 18 endpoints used by
     // the four regions lie in one of these six groups.

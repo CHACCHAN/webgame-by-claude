@@ -180,12 +180,12 @@ export function southStore(out: HouseOut, south: Plane, corner: Plane, west: Pla
     panel(s,west,u,u+.683,4.143,34.776,.143,SHADOW);
     for (let i=0;i<8;i++) panel(s,west,u,u+.683,5.131+i*3.611,6.894+i*3.611,.161,STEEL);
   }
-  hall(out,west,END+.83,153.35,.188,5.249,3,near,true,SHOP.clothes);
+  hall(out,west,END+.83,152.91,.188,5.249,3,near,true,SHOP.clothes);
   // At the stairs, a walker turning away from the door can come
   // within .35 m of the wall. Recess the adjacent display by 7 cm.
   const [x0,,z0] = west.p(0,0,-.07), [x1,,z1] = west.p(west.L,0,-.07);
   const recessed = new Plane(x1,z1,x0,z0,west.zero,west.L);
-  hall(out,recessed,153.71,b-1.04,.192,5.249,2,near,false,SHOP.clothes);
+  hall(out,recessed,153.27,b-1.04,.192,5.249,2,near,false,SHOP.clothes);
   flank(out,west,b,west.L,true,near);
   flank(out,south,0,south.L,false,near);
   bevel(out,corner,near);
