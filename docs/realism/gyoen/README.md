@@ -62,3 +62,14 @@ bun tools/city/gyoen-check.ts 240
 ```sh
 W=1280 H=720 VIEWS=@../docs/realism/views/gyoen-fit.json QUALITY=medium CLOCK=1798099792 TOD=night,dawn node tools/city-look.cjs /tmp/gyoen-fit
 ```
+
+実機の朝の画像で戸の裾から各部までの縦の画素数を読み、元写真の縦319 pxに換算した。2枚とも形状の推定に使った写真であり、別の写真による精度検証は残る。地表の高さと遠近感を含めて、近くでは奥の窓がほぼ隠れ、広場へ下がると2段に分かれる。
+
+| 視点・部位 | 写真（px） | ゲーム内の行（下端 − 上端） | 換算（px） |
+| --- | ---: | ---: | ---: |
+| [近距離](../../visuals/city/gyoen-near.jpg)の棟 | 176 | 597 − 208 | 172 |
+| [遠距離](../../visuals/city/gyoen-far.jpg)の棟 | 67 | 371 − 221 | 66 |
+| 遠距離の奥の窓の頂部 | 62 | 371 − 232 | 62 |
+| 遠距離の軒 | 49 | 371 − 261 | 49 |
+
+ゲーム内の[入口の拡大](../../visuals/city/gyoen-door.jpg)、[門と広場の比較](../../visuals/city/gyoen-gate.jpg)、[門前の車道・園内・上空の比較](../../visuals/city/gyoen-road.jpg)。比較では改修前後の時刻、位置、向きを揃えた。
