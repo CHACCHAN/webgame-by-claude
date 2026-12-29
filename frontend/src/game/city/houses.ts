@@ -37,6 +37,8 @@ import { addHut, hutOf } from './huts';
 import { addMarue, marueLot } from './marue';
 import { addSoutheast, southeastFaces } from './southeast';
 import { addCornerStore, isCornerStore } from './oiwake';
+import { addCentre } from './gyoen';
+import { gyoenCentre } from './gyoenLot';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { guardWest } from './guardWest';
@@ -433,6 +435,7 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   if (isCocoon(b)) return addCocoon(out, b, P, near !== null, pack565);
   if (near && eastStair(out, P, b.base / 10, b.height / 10, near.y)) return;
   if (posts) return addRoof(out, b, posts, b.base / 10, near !== null);
+  if (gyoenCentre(out.corner, b)) return addCentre(out, P, b.base / 10, near !== null);
   const seed = seedOf(b), l = lookOf(b, seed, life, A);
   const zero = b.base / 10, top = zero + b.height / 10, d = new Dice(seed ^ 0x51ed);
   // (what is no house: a shaft, a shed, a pump room …)

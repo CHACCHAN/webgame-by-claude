@@ -55,6 +55,8 @@ import { addSignRing } from './signRing';
 import { Spots } from './things/spots';
 import { strew } from './things/strew';
 import { markerLevel, oiwakePosts } from './southeastLot';
+import { addGyoenGate } from './gyoen';
+import { gyoenRuns } from './gyoenLot';
 import { lightFacts, type LightFacts } from './transport';
 import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
@@ -166,7 +168,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (passage) paveTsunohazu(g, k === 8);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
   digs(layer, tile.borders, seed, tile.glyphs);
-  covers(layer, tile, seed), layWays(layer, tile);
+  covers(layer, tile, seed), layWays(layer, tile, !!near);
   kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
   if (passage && k === 8) clearRamp(layer);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
@@ -207,6 +209,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), land);
   if (arcade) addArcade(out, arcade, over);
   if (lanes) addYanagi(out,lanes,over,passage);
+  addGyoenGate(out, tile, over, true);
   // (the lamps that hang over a bridge or in a tunnel)
   const aloft: number[] = [], hung = (from: number) => {
     for (let l = from / LAMP; l < street.lamps.length / LAMP; l++) aloft.push(l);
@@ -223,7 +226,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   addSignRing(street.tall, tile, corner[0], corner[1], over, street);
   put(over);
   const iron: Railing[] = [];
-  for (const [i, r] of tile.runs.entries()) {
+  for (const [i, r] of gyoenRuns(corner[0], corner[1], tile).entries()) {
     const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
     const runSeed = seed ^ (i * 104729);
     if (flowerBed(r, corner)) addFlowerBed(street, r, on, runSeed);
@@ -477,6 +480,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     // (as high as a pavement stands: from afar nobody sees which ground it is)
     const over = (x: number, z: number) => h.at(x * 100, z * 100) / 100 + 0.12;
     addSignRing(out.solids, tile, x, z, over);
+    addGyoenGate(out, tile, over, false);
     if (planted) treeRows(rooted(treesOf(sheet, k), new Floors(floors), over, kind).filter((t) => t.species !== TREE.shrub), over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
   }
   const shift = (k: number) => [(k % PER) * TILE, Math.floor(k / PER) * TILE];

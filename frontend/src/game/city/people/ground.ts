@@ -7,6 +7,7 @@
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, USE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
 import { CLOSED } from '../traffic/fleet';
 import { oiwakePosts } from '../southeastLot';
+import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
@@ -344,7 +345,7 @@ export class Ground {
       x: Float64Array.from(passage, ([x]) => x - this.x0),
       z: Float64Array.from(passage, ([, z]) => z - this.z0),
     });
-    for (const r of t.runs) {
+    for (const r of gyoenRuns(this.x0 + X, this.z0 + Z, t)) {
       if (r.level !== LEVEL.ground || r.t === RUN.wires) continue;
       const hedge = r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2), wide = r.t === RUN.hedge ? Math.max(0.4, r.p / 10 - 0.1) / 2 + 0.05 : hedge ? 0.3 : r.t === RUN.guard ? 0.06 : 0.09;
       for (let i = 0; i + 3 < r.pts.length; i += 2) this.put(r.t === RUN.guard ? BODY.rail : r.t === RUN.hedge ? BODY.hedge : BODY.fence, X + r.pts[i] / 100, Z + r.pts[i + 1] / 100, X + r.pts[i + 2] / 100, Z + r.pts[i + 3] / 100, wide);
@@ -377,6 +378,14 @@ export class Ground {
       const long = p.t === PROP.piece ? LONG[p.p] : 0;
       if (long) this.put(BODY.post, ...at(-long, 0), ...at(long, 0), PIECE[p.p] ?? 0.3);
       else this.put(BODY.post, x, z, x, z, p.ring ? RING.foot : p.t === PROP.piece ? (PIECE[p.p] ?? 0.3) : (POST[p.t] ?? 0.2));
+    }
+    const gate = gateParts(this.x0 + X, this.z0 + Z, t);
+    if (gate) for (const part of gate) {
+      const p = gateCorners(part);
+      for (const [i, [x, z]] of p.entries()) {
+        const [bx, bz] = p[(i + 1) % 4];
+        this.put(BODY.fence, X + x, Z + z, X + bx, Z + bz, .01);
+      }
     }
     const markers = oiwakePosts(this.x0 + X, this.z0 + Z, t);
     if (markers) for (const { x, z, r } of markers) {

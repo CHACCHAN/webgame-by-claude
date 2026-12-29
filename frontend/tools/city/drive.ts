@@ -1,5 +1,7 @@
 // Drives vehicles along the free mode's streets without a browser: does the ground carry them, what do kerbs, bridges
 // and underpasses do to them, do they get stuck?
+//   bun tools/city/drive.ts hayate,r34 --via=10662,10673,10985 --kmh=35 --parks
+// --via follows a connected sequence of survey nodes including the turns. --parks enables the optional park layer.
 //   npx tsx tools/city/drive.ts [vehicles] [--km=2] [--kmh=60] [--from=x,z] [--seed=1] [--pack=<dir>] [--log] [--trace=<g>]
 //   npx tsx tools/city/drive.ts [vehicles] --structures [--kmh=60] [--near=x,z,r] [--workers=8]
 //   bun tools/city/drive.ts hayate,r34 --streets=14160,13301,14637 --kmh=35
@@ -22,6 +24,8 @@ import { CityPhysics } from '../../src/game/city/CityPhysics';
 import type { CityStream, Near } from '../../src/game/city/CityStream';
 import { KIND, PER, SHEET, TILE, decodeRoads, decodeSheet, type Roads, type Sheet } from '../../src/game/city/format';
 import { withStations } from '../../src/game/city/stations';
+import { decodeParks, withParks } from '../../src/game/city/parks';
+import { lanesOf } from '../../src/game/city/traffic/paths';
 import { landmarksOf } from '../../src/game/city/landmarks';
 import { SHINJUKU } from '../../src/game/city/shinjuku';
 import { Track } from '../../src/game/track/Track';
@@ -33,6 +37,10 @@ const opt = (n: string, d: string) => process.argv.find((a) => a.startsWith(`--$
 const PACK = opt('pack', path.join(path.dirname(fileURLToPath(import.meta.url)), '../../public/city/shinjuku'));
 // The posts of the four entrances are placed in the worker, not in the .bin files.
 const boards = { guides: [], plates: [], marks: landmarksOf(PACK) };
+const via = opt('via', '');
+if (!via && process.argv.some((arg) => arg === '--via' || arg === '--via=')) throw Error('Supply --via=node,node,...');
+if (via && (process.argv.includes('--structures') || opt('streets', ''))) throw Error('Use --via on its own');
+const parks = process.argv.includes('--parks') ? decodeParks(gunzipSync(readFileSync(`${PACK}/parks.bin`))) : null;
 const cars = (process.argv[2] && !process.argv[2].startsWith('--') ? process.argv[2] : 'hayate,r34,e231,type10,roach').split(',') as CarId[];
 
 /** the streamer's part the physics needs, with the tiles built here */
@@ -44,7 +52,7 @@ class Tiles {
     let s = this.sheets.get(name);
     if (s === undefined) {
       try {
-        s = withStations(decodeSheet(gunzipSync(readFileSync(`${PACK}/${name}.bin`))));
+        s = withParks(withStations(decodeSheet(gunzipSync(readFileSync(`${PACK}/${name}.bin`)))), parks);
       } catch {
         s = null;
       }
@@ -142,7 +150,13 @@ function lane(g: Roads, step: Step, whole = false): { pts: Spot[]; length: numbe
   if (!step.away) pts.reverse();
   for (let k = 1; k < n; k++) run.push(run[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
   // (a piece with no open street between its two ends lies in a junction: as wide as that one, it has no lane)
-  const left = (step.away ? s.l : s.r) / 10, right = (step.away ? s.r : s.l) / 10, all = run[n - 1], off = s.ma + s.mb >= 10 * all - 2 ? 0 : s.oneway || left + right < ALONE ? (left - right) / 2 : left * 0.5;
+  const left = (step.away ? s.l : s.r) / 10, right = (step.away ? s.r : s.l) / 10, all = run[n - 1];
+  // Follow the painted left lane for an explicit route. The survey
+  // centreline may run close to one kerb (1.4 m left, 7.1 m right at
+  // the gate). Keep the original default for the random stress runs.
+  const painted = via && (s.fwd || s.back) ? lanesOf(s)[step.away ? 0 : 1][0] : undefined;
+  const off = s.ma + s.mb >= 10 * all - 2 ? 0 : painted !== undefined ? (step.away ? -painted : painted)
+    : s.oneway || left + right < ALONE ? (left - right) / 2 : left * 0.5;
   const cut = whole ? 0 : Math.min(8, Math.hypot(pts[n - 1][0] - pts[0][0], pts[n - 1][1] - pts[0][1]) * 0.3), height = (u: number) => {
     if (s.y.length < 2) return null;
     const f = Math.max(0, Math.min(1, u / (all || 1))) * (s.y.length - 1), i = Math.min(s.y.length - 2, Math.floor(f)), y = (s.y[i] + (s.y[i + 1] - s.y[i]) * (f - i)) / 100;
@@ -470,6 +484,31 @@ if (chosen) {
     load[to] += j.line.length;
     if (k < 0) console.log(`${j.id} ${j.w.name || '-'}: ${(j.line.length / 1000).toFixed(2)} km from ${j.line[0][0].toFixed(0)},${j.line[0][1].toFixed(0)}`), console.log(told(drive(j.id, j.line)));
     else if (to === k) await new Promise<void>((ok) => process.stdout.write(JSON.stringify({ id: j.id, name: j.w.name, x: j.line[0][0], z: j.line[0][1], d: drive(j.id, j.line) }) + '\n', () => ok()));
+  }
+} else if (via) {
+  const nodes = via.split(',').map((str) => {
+    if (!/^\d+$/.test(str) || !roads.nodes[Number(str)]) throw Error(`Invalid node ${str}`);
+    return Number(str);
+  });
+  if (nodes.length < 2) throw Error('Give at least two nodes for --via');
+  const at = entries(roads), chain: Step[] = [];
+  for (let k = 1; k < nodes.length; k++) {
+    const list = at[nodes[k - 1]].filter(({ s, away }) => (away ? roads.streets[s].b : roads.streets[s].a) === nodes[k]);
+    if (list.length !== 1) throw Error(`Expected one connection ${nodes[k - 1]} → ${nodes[k]}, got ${list.length}`);
+    chain.push(list[0]);
+  }
+  const town = new Tiles(), line = smooth(chain.flatMap((step) => lane(roads, step).pts));
+  if (line.length < 8 || !line.every(([x, z]) => town.built(x, z))) throw Error('No complete drive on the requested route');
+  console.log('streets', chain.map(({ s, away }) => (away ? '' : '-') + s).join(','));
+  for (const id of cars) {
+    const d = drive(id, line);
+    const finished = Math.round(1000 * d.km) >= line.length - 4 && !d.hits && !d.hung.length && !d.falls;
+    console.log(JSON.stringify({ id, finished, m: line.length - 1, hits: d.hits, hung: d.hung, falls: d.falls,
+      seconds: +d.s.toFixed(2), hard: Math.round(d.hard), worst: +d.worst.toFixed(2) }));
+    if (!finished) {
+      if (told(d)) console.log(told(d));
+      process.exitCode = 1;
+    }
   }
 } else {
   const from = opt('from', '-430,830').split(',').map(Number) as [number, number], way = stroll(roads, from, +opt('km', '2') * 1000, +opt('seed', '1')), all = smooth(way.line), town = new Tiles();
