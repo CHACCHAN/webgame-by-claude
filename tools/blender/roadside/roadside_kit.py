@@ -43,13 +43,55 @@ def sheet(m, mat, rows, flip=False):
     m.add(bm, mat, closed=False, flip=flip)
 
 
-# Folded returns at both lips, rounded shoulders between the flat lands the bolts sit on.
-# 350 mm tall, the two crests stand 50 mm forward. The span and the terminal share their joining section.
-_HALF = [(-0.012, 0.018), (-0.015, 0.027), (-0.047, 0.065), (-0.05, 0.075), (-0.05, 0.119),
-         (-0.047, 0.129), (-0.008, 0.169), (0.005, 0.175), (0.017, 0.171)]
-W_BEAM = [(x, -y) for x, y in reversed(_HALF)] + _HALF
+# ---------------------------------------------------------------------------------------------- guardrail Gr-C-4E
+# Measured on the standard drawing of Aomori prefecture, VIII-0101 (道路用ガードレール標準型, June 2007), sheet 2, class C, whose lines
+# are vectors: the beam 2.3 x 350 x 4330 (170 + 4000 + 160), 50 deep over all, its middle 0.600 over the ground; six bolts a joint
+# in columns 200 and rows 219 apart; the post 114.3 across, its top at 0.700 under a low domed cap; 83 from the beam's front to
+# the post. In the game's frame the beam's crests stand at x = -0.110.
+BEAM_X = -0.110
 BEAM_Y = 0.6
-BEAM_X = -0.06
+SHEET = 0.0023
+POST_R = 0.05715
+POST_X = BEAM_X + 0.083 + POST_R
+ROW, COLUMN = 0.1095, 0.1
+LAP = 0.0028      # (from the face of one sheet to that of the one it lies on: the sheet and its paint)
+
+
+# Half the section, from the middle up: (metres behind the crest, metres over the middle). Valley land to 27 mm, the bend, a slope
+# of 49 degrees, the bend, the crest's land from 79 to 133 mm, the bend and the outer slope down to the raw edge.
+_TURN, _BEND = 48.8, 0.0126
+
+
+def _half():
+    c = math.cos(math.radians(_TURN))
+    s = math.sin(math.radians(_TURN))
+    valley = [(0.0477 - _BEND * (1 - math.cos(math.radians(a))), 0.0270 + _BEND * math.sin(math.radians(a))) for a in (0, _TURN / 3, _TURN * 2 / 3, _TURN)]
+    inner = [(_BEND * (1 - math.cos(math.radians(a))), 0.0794 - _BEND * math.sin(math.radians(a))) for a in (_TURN, _TURN * 2 / 3, _TURN / 3, 0)]
+    outer = [(_BEND * (1 - math.cos(math.radians(a))), 0.1329 + _BEND * math.sin(math.radians(a))) for a in (0, _TURN / 3, _TURN * 2 / 3, _TURN)]
+    x, y = outer[-1]
+    return valley + inner + outer + [(x + (0.175 - y) * s / c, 0.175)]
+
+
+_HALF = _half()
+W_BEAM = [(x, -y) for x, y in reversed(_HALF)] + _HALF
+
+
+def beam(m, mat, stations, section=None):
+    """A length of the beam: stations (z, metres its face is moved outwards). The sheet's own thickness shows at its two raw edges."""
+    section = section or (lambda z: W_BEAM)
+    rows = [[(BEAM_X + dx + x, BEAM_Y + y, z) for x, y in section(z)] for z, dx in stations]
+    sheet(m, mat, rows)
+    # (across the raw edge, square to the slope that runs out there)
+    ex, ey = SHEET * math.cos(math.radians(_TURN)), SHEET * math.sin(math.radians(_TURN))
+    sheet(m, mat, [[r[-1], (r[-1][0] + ex, r[-1][1] - ey, r[-1][2])] for r in rows])
+    sheet(m, mat, [[(r[0][0] + ex, r[0][1] + ey, r[0][2]), r[0]] for r in rows])
+    return rows
+
+
+def butt(m, mat, row, forwards=True):
+    """the raw end of a sheet across its section"""
+    back = [(x + SHEET, y, z) for x, y, z in row]
+    sheet(m, mat, [row, back] if forwards else [back, row])
 
 
 def bolt(m, mat, x, y, z, r=0.014, h=0.008):
@@ -58,13 +100,51 @@ def bolt(m, mat, x, y, z, r=0.014, h=0.008):
         m.lathe(mat, [(r, 0), (0, h)], seg=8, caps=(False, False))
 
 
+def nut(m, mat, x, y, z, r=0.0139, h=0.013):
+    """hexagon nut with the end of its bolt, on the side away from the traffic"""
+    with m.at(K.move(x, y, z) @ K.rot_z(-math.pi / 2)):
+        m.lathe(mat, [(r, 0), (r, h), (0, h + 0.003)], seg=6, caps=(False, False))
+
+
+def splice(m, mt, z, face, nuts):
+    """the six M16 bolts of a joint (or the four of an end plate) round the post at z: `face(y)` = x of the sheet they sit on"""
+    for dz in (-COLUMN, COLUMN):
+        for y in ((-ROW, ROW, 0) if nuts else (-ROW, ROW)):
+            bolt(m, mt['bare'], face(y), BEAM_Y + y, z + dz, r=0.0165, h=0.008)
+            if nuts:
+                nut(m, mt['bare'], BEAM_X + SHEET + LAP + (0.0477 + 0.0045 if y == 0 else 0), BEAM_Y + y, z + dz)
+
+
 def support(m, mt, z):
-    """114 mm post, pressed-on zinc cap and a folded channel spacer with the centre fastener."""
-    bare = mt['bare']
-    m.lathe(mt['galvanised'], [(0.057, -0.25), (0.057, 0.745)], seg=10, cx=0.057, cz=z, caps=(False, False))
-    m.lathe(bare, [(0.061, 0.735), (0.061, 0.755), (0.052, 0.767), (0, 0.775)],
-            seg=10, cx=0.057, cz=z, caps=(False, False))
-    # The open channel sits over the post. The flanges meet the pipe on either side.
-    sheet(m, bare, [[(x, y, z + dz) for x, dz in [(0.021, -0.044), (-0.07, -0.044),
-                                                 (-0.07, 0.044), (0.021, 0.044)]] for y in (0.514, 0.686)], flip=True)
-    bolt(m, bare, BEAM_X - 0.012, BEAM_Y, z, r=0.019, h=0.012)
+    """The post with its pressed cap, and the bracket (4.5 x 70 x 300): flat on the valley's back where the splice holds it, folded out 31 mm
+    round the post. All of it painted with the beam."""
+    paint = mt['galvanised']
+    m.lathe(paint, [(POST_R, -0.25), (POST_R, 0.676), (POST_R + 0.002, 0.677), (POST_R + 0.002, 0.698), (POST_R - 0.004, 0.7065), (0.034, 0.7125), (0, 0.716)],
+            seg=16, cx=POST_X, cz=z, caps=(False, False))
+    flat = BEAM_X + 0.0477 + LAP / 2 + SHEET          # its face against the beam
+    crown = POST_X - POST_R - 0.0045
+    ring = [(crown + (POST_R + 0.0045) * (1 - math.cos(a)), (POST_R + 0.0045) * math.sin(a)) for a in (0, 0.26, 0.52, 0.72)]
+    half = ring + [(ring[-1][0] - 0.003, 0.050), (flat + 0.008, 0.050), (flat + 0.0023, 0.0523), (flat, 0.058), (flat, 0.150)]
+    path = [(x, -dz) for x, dz in reversed(half)] + half[1:]
+    y0, y1 = BEAM_Y - 0.035, BEAM_Y + 0.035
+    front = [(x, z + dz) for x, dz in path]
+    # square to the strip at every fold, for the plate's thickness
+    back = []
+    for i, (x, zz) in enumerate(front):
+        (xa, za), (xb, zb) = front[max(0, i - 1)], front[min(len(front) - 1, i + 1)]
+        n = math.hypot(xb - xa, zb - za)
+        back.append((x + 0.0045 * (zb - za) / n, zz - 0.0045 * (xb - xa) / n))
+    sheet(m, paint, [[(x, y, zz) for y in (y0, y1)] for x, zz in front])
+    sheet(m, paint, [[(x, y, zz) for y in (y1, y0)] for x, zz in back])
+    sheet(m, paint, [[(a[0], y1, a[1]), (b[0], y1, b[1])] for a, b in zip(front, back)])
+    sheet(m, paint, [[(b[0], y0, b[1]), (a[0], y0, a[1])] for a, b in zip(front, back)])
+    # the M20 through the post
+    nut(m, mt['bare'], POST_X + POST_R, BEAM_Y, z, r=0.0173, h=0.016)
+
+
+def finish(m, sharp=38.0):
+    """the object, with the flat lands' normals square to them: what mirrors in a wave runs into the bend without a kink"""
+    ob = m.build(sharp=sharp)
+    w = ob.modifiers.new('weighted', 'WEIGHTED_NORMAL')
+    w.mode, w.weight, w.keep_sharp = 'FACE_AREA', 100, True
+    return ob
