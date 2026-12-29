@@ -106,7 +106,24 @@ def dark_rows(path, camera, game=False):
     curve = gaussian_filter1d(np.mean(samples, axis=0), 5)
     peaks = find_peaks(-curve, distance=135, prominence=6)[0]
     rows = h[peaks]
-    return rows[(rows > 71) & (rows < 223)]
+    region = (h >= 71) & (h < 223)
+    return rows[(rows > 71) & (rows < 223)], curve[region]
+
+
+def describe(path, rows, curve, photo=None):
+    # A smaller count can mean low contrast or an obstruction. It does
+    # not imply a taller storey, so only fit a complete set of 41 rows.
+    full = len(rows) == len(ROWS)
+    print(path, pitch(rows) if full else f'{len(rows)} dark bands')
+    print('  71-223 m, mean luminance by height, p10/50/90', np.percentile(curve, [10, 50, 90]).round(1))
+    if photo is not None:
+        # Suppress the broad gradient from sun and shade (2 m sigma,
+        # 20 mm sampling). Keep the same heights and the same camera.
+        a, b = (v - gaussian_filter1d(v, 100) for v in (curve, photo))
+        if np.std(a) > 0 and np.std(b) > 0:
+            print(f'  local contrast correlation with NM04 {np.corrcoef(a, b)[0, 1]:.3f}')
+        if full:
+            print('  against NM04', error(rows - ROWS), 'm')
 
 
 def main():
@@ -135,13 +152,13 @@ def main():
     print('NM04 west, surveyed 34 bays', error(intercept(xz, cam, 1400) - BAYS['NM04']), 'px')
     print('NM04', pitch(ROWS))
     print('NM04 rounded grid', error(ROWS - (72.8 + 3.69 * np.arange(len(ROWS)))), 'm')
+    photo = None
     if args.photo:
-        print(args.photo, pitch(dark_rows(args.photo, cam)))
+        rows, photo = dark_rows(args.photo, cam)
+        describe(args.photo, rows, photo)
     for path in args.renders:
-        rows = dark_rows(path, cam, True)
-        print(path, pitch(rows) if len(rows) > 1 else 'no regular pattern')
-        if len(rows) == len(ROWS):
-            print('against NM04', error(rows - ROWS), 'm')
+        rows, curve = dark_rows(path, cam, True)
+        describe(path, rows, curve, photo)
 
 
 if __name__ == '__main__':

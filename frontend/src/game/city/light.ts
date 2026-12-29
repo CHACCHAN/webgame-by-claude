@@ -10,6 +10,7 @@ import { GLOW } from './shops';
 import { isOpenRoof } from './roofPlan';
 import { COCOON, cocoonTops, isCocoon } from './cocoonShape';
 import { LAMP } from './street';
+import { isNomura, nomuraTops } from './nomuraPlan';
 import { isSompo, sompoTops } from './sompoPlan';
 import { assemblyLightRoofs } from './tochoPlan';
 
@@ -51,6 +52,10 @@ export function rasterOf(sheet: Sheet, bare = false): Float32Array {
     for (const b of t.buildings) {
       if (b.build === 3 || (bare && isOpenRoof(b))) continue;
       const put = (h: number) => (i: number, j: number) => (r![j * N + i] = Math.max(r![j * N + i], (b.base + h) / 10));
+      if (isNomura(b)) {
+        nomuraTops(b, (ring, height) => fill(ring, FINE, N, N, put(height), 0.01, ox, oz));
+        continue;
+      }
       if (isSompo(b)) {
         sompoTops(b, (ring, height) => fill(ring, FINE, N, N, put(height), 0.01, ox, oz));
         continue;
