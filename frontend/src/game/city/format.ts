@@ -5,6 +5,7 @@
 //
 // Lengths are whole centimetres (decimetres where said), places are measured from their tile's north-west corner
 // (+x east, +z south, as everywhere in the game).
+import { fitEastRoads } from './eastRoads';
 
 /**
  * The number the pack carries (`index.json` and the first byte of every file). One more with every pack that a game of
@@ -751,7 +752,16 @@ export function encodeRoads(g: Roads): Uint8Array {
   }
   return w.bytes;
 }
+
+/** The map used by the town and all its workers, with local junction corrections. */
 export function decodeRoads(b: Uint8Array): Roads {
+  const roads = readRoadSurvey(b);
+  fitEastRoads(roads);
+  return roads;
+}
+
+/** The network as stored. The packer and the round-trip check need the original lines. */
+export function readRoadSurvey(b: Uint8Array): Roads {
   const r = new Reader(b);
   if (r.u8() !== FORMAT) throw new Error(OTHER_FORMAT);
   const names = many(r, () => r.text());

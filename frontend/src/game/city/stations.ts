@@ -9,6 +9,7 @@ import { openArcade } from './omoidePlan';
 import { fitOmeLamp } from './omePlan';
 import { raiseTochoLink } from './tochoLink';
 import { raiseEastLinks } from './eastLinkPlan';
+import { openKoshu } from './eastKerbs';
 import { enterAssembly } from './tochoPlan';
 
 export interface Station {
@@ -159,6 +160,7 @@ export function withStations(s: Sheet): Sheet {
   openYanagi(s);
   raiseTochoLink(s);
   raiseEastLinks(s);
+  openKoshu(s);
   enterAssembly(s);
   const X = s.i * SHEET, Z = s.j * SHEET;
   for (const [t, p, x, z, a] of SET) {
