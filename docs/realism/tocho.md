@@ -559,3 +559,30 @@ bun tools/city/traffic-clear.ts --kind=truck --step=0.2 --streets=$roads
 タクシー・トラック各24,810点、段差・床の欠け・未支持0。
 トラックのみ道路15014で壁の警告2件（`-4_2_7/112`）が残る。
 ホテルから離れた場所で、`--out` の出力は比較元から全バイト一致。
+
+### 同じ時刻とカメラで再現する
+
+`frontend` のビルドをオフラインでプレビューする。都市用のGPUコンテナを
+1本だけ使う。下の `TRY` は最後の `keio-shift` にだけ画角の補正を掛ける。
+TP04は縦長写真。1280×720の中央472×720相当が写真の全域に対応する。
+水平位置は画面中央、鉛直方向の切り出しは1184.538 px分ずらした。
+これは写真に似せて垂直線の収束を抑えた検査用のカメラ。ゲーム内の運転視点は変えていない。
+
+```sh
+export CLOCK=1798101451 QUALITY=ultra W=1280 H=720 TOD=night,dawn
+export VIEWS=@../docs/realism/views/keio.json
+export TRY='[["lens","if(g.camera.fov===77.368){\n const w=g.renderer.domElement.width,h=g.renderer.domElement.height;\n g.camera.setViewOffset(w,h,0,-1184.538*h/2500,w,h);\n return [\"TP04\",g.camera.fov,g.camera.view];\n}"]]'
+node tools/city-look.cjs "$R/keio-wg"
+QUERY='?webgl=1' QUALITY=medium ONLY=keio-portico,keio-pillar,keio-foyer,keio-tp04,keio-northeast,keio-garden,keio-crown,keio-shift node tools/city-look.cjs "$R/keio-gl"
+```
+
+`c42763eb` でWebGPU最高が朝18・夜11、WebGL 2標準が朝8・夜4。
+同じ朝の比較元と画角・カメラ・時刻・表示寸法が揃ったのは12点。
+旧 `keio-entry` は植込みに入っていたため移動し、比較から外した。
+南館の階段背面から舗装まで隙間がなく、柱脚が地面に付き、
+北東の角では2列に分かれていた縦窓が面取りの1列に揃った。
+西の植込みの角を落とし、南西から二棟を見ると本館の避雷針は空に抜けた。
+窓の奥の内装は既存の事務所と店舗の絵を使い、ロビーの実測はしていない。
+GLでは南館妻面の縦目地に小さな黒点が残り、ドライバが
+`outsideRenderPass queueSerial` の性能警告を4回表示（過去のGL記録にもある）。
+両方式とも描画・都市配信・交通のエラーはなかった。雨天と描画時間は未検査。
