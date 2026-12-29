@@ -23,6 +23,8 @@ import { addHut, hutOf } from './huts';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { guardWest } from './guardWest';
+import { entranceShops } from './omoidePlan';
+import { firstCounter } from './omoideShops';
 import { Plane, frontSigns, hasFront, streetFront } from './shops';
 import type { Spots } from './things/spots';
 
@@ -414,7 +416,8 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       continue;
     }
     shops[i] = true;
-    streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
+    const row = (i === 4 || i === 0) && entranceShops(b) ? firstCounter(out, f, i, l.ground, foot - zero) : f;
+    streetFront(out, row, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
     const o = out.walls.count;
     if (!signed && b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
     if (out.relief) (masts[i] = standsOut(out.walls, o, f)), (signs[i] = hangs(out.walls, o, f));

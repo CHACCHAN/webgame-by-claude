@@ -2,37 +2,46 @@
 // above people's heads. Keep the original walking and driving width.
 import type { HouseOut } from './houses';
 import { STUFF, paint, type Solids, type V3 } from './mesh';
+import { corners } from './omoideShops';
 import { nameBoard } from './omoideSigns';
 import { bar } from './shapes';
 import { Plane, glow } from './shops';
 
 const FRAME = paint('#352c2a', STUFF.paint), RUST = paint('#713d34', STUFF.worn);
-const SOCKET = paint('#51433b', STUFF.metal), AMBER = paint('#f1a01d', STUFF.board);
-const WARM = paint('#ffbf39', STUFF.board), BULB = paint('#ffda91', STUFF.tube);
+const SOCKET = paint('#51433b', STUFF.metal), AMBER = paint('#cd6c10', STUFF.board);
+const EDGE = paint('#8b4414', STUFF.board), MID = paint('#ee931c', STUFF.board);
+const WARM = paint('#f7a61e', STUFF.board), BULB = paint('#ffda91', STUFF.tube);
 
 // Paper bodies with dark metal caps, thinner where they meet the rings.
 function lantern(s: Solids, [x,y,z]: V3, light: boolean) {
-  const c = light ? WARM : AMBER;
-  s.tube(x,z,y - 0.33,y - 0.3,0.06,0.068,8,FRAME,false);
-  s.tube(x,z,y - 0.3,y - 0.245,0.068,0.122,10,c,false);
-  s.tube(x,z,y - 0.245,y - 0.099,0.122,0.122,10,c,false);
-  s.tube(x,z,y - 0.099,y - 0.044,0.122,0.068,10,c,false);
-  s.tube(x,z,y - 0.044,y,0.068,0.052,8,FRAME);
-  s.quad([x-.043,y-.33,z-.043],[x+.043,y-.33,z-.043],[x+.043,y-.33,z+.043],[x-.043,y-.33,z+.043],AMBER);
+  const c = light ? WARM : MID;
+  s.tube(x,z,y - 0.33,y - 0.30,0.060,0.065,8,FRAME,false);
+  s.tube(x,z,y - 0.30,y - 0.277,0.065,0.097,8,EDGE,false);
+  s.tube(x,z,y - 0.277,y - 0.216,0.097,0.124,8,AMBER,false);
+  s.tube(x,z,y - 0.216,y - 0.116,0.124,0.124,8,c,false);
+  s.tube(x,z,y - 0.116,y - 0.052,0.124,0.098,8,AMBER,false);
+  s.tube(x,z,y - 0.052,y - 0.03,0.098,0.068,8,EDGE,false);
+  s.tube(x,z,y - 0.03,y,0.068,0.052,8,FRAME);
+  for (let i = 0; i < 8; i++) {
+    const p = (j: number): V3 => [x+0.06*Math.cos(j*Math.PI/4), y-0.33, z+0.06*Math.sin(j*Math.PI/4)];
+    s.tri([x,y-0.33,z], p(i), p(i+1), i%2 ? MID : AMBER);
+  }
 }
 
 export function northMouth(out: HouseOut) {
-  // Left and right jambs in tile 4. The first strip spans 2.55 m.
-  const s = out.solids, low = out.low;
-  const f = new Plane(67.58,94.01,70.23,93.79,32.86,Math.hypot(2.65,0.22));
+  // The eastern shop reaches the street first. Cant the light box
+  // towards the pedestrian crossing and anchor it into both returns.
+  const s = out.street?.tall ?? out.solids, low = out.low;
+  const f = new Plane(67.10,91.93,69.65,91.10,32.91,Math.hypot(2.55,0.83));
   const w = f.L;
   nameBoard(out, f, w, 2.82);
+  corners(out);
   // Top and bottom rails with two return braces on each wall.
   for (const y of [2.70,3.59]) {
     f.box(s,-0.04,w+0.04,y-0.055,y+0.055,-0.18,-0.04,FRAME,63);
-    for (const u of [0.042,w-0.042]) {
-      f.box(s,u-0.045,u+0.045,y-0.05,y+0.05,-0.84,-0.18,FRAME,63);
-      bar(low,f.p(u,y-0.055,-0.2),f.p(u,y+0.37,-0.79),0.035,0.035,4,RUST);
+    for (const [u, x, z] of [[0.04,70.02,91.77],[w-0.04,67.24,93.54]]) {
+      bar(s,f.p(u,y,-0.17),[x,f.zero+y,z],0.064,0.064,4,FRAME);
+      bar(low,f.p(u,y,-0.21),[x,f.zero+y+0.37,z],0.035,0.035,4,RUST);
     }
   }
   for (const u of [0.02,w-0.02]) f.box(s,u-0.059,u+0.059,2.63,3.68,-0.245,-0.176,FRAME,63);

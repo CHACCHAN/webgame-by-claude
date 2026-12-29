@@ -37,11 +37,11 @@ const SIGNS: Record<string, number[][]> = {
 };
 
 const CASE = paint('#29282b', STUFF.paint), SILVER = paint('#bcbdb8', STUFF.metal);
-const GREEN = paint('#058751', STUFF.board), BLACK = paint('#151919', STUFF.board);
-const GOLD = paint('#ffde44', STUFF.board), WHITE = paint('#ece3cc', STUFF.board);
+const GREEN = paint('#007448', STUFF.board), BLACK = paint('#100f10', STUFF.board);
+const GOLD = paint('#f9d547', STUFF.board), WHITE = paint('#ece3cc', STUFF.board);
 
 export function nameBoard(out: HouseOut, f: Plane, w: number, y: number, inset = false) {
-  const s = out.solids, a = 0.125 * w, b = w - a, h = w * 0.261;
+  const s = out.street?.tall ?? out.solids, a = 0.125 * w, b = w - a, h = w * 0.261;
   f.box(s,-0.034,w + 0.034,y - 0.036,y + h + 0.036,-0.16,0.054,CASE,63);
   f.box(s,0,w,y,y+h,0.054,0.08,BLACK,11);
   f.box(s,a,b,y,y+h,0.081,0.104,GREEN,8);
@@ -67,12 +67,12 @@ export function nameBoard(out: HouseOut, f: Plane, w: number, y: number, inset =
 
 // The board at the station end faces the crossing, inset in the fascia.
 export function toStation(out: HouseOut, f: Plane, top: number) {
-  const y = top - f.zero - 0.55;
+  const s = out.street?.tall ?? out.solids, y = top - f.zero - 0.55;
   nameBoard(out, f, 2.74, y, true);
   const a = 2.78, b = f.L, mid = (a+b)*0.5;
-  f.box(out.solids,a,b,y-0.036,y+0.749,-0.12,0.05,SILVER,63);
-  letters(out.solids,f,'東口',mid - 0.31,mid + 0.31,y+0.085,y+0.39,0.078,BLACK,SIGNS,0.51);
-  f.box(out.solids,mid-0.38,mid+0.37,y+0.51,y+0.58,0.055,0.084,BLACK,8);
+  f.box(s,a,b,y-0.036,y+0.749,-0.12,0.05,SILVER,63);
+  letters(s,f,'東口',mid - 0.31,mid + 0.31,y+0.085,y+0.39,0.078,BLACK,SIGNS,0.51);
+  f.box(s,mid-0.38,mid+0.37,y+0.51,y+0.58,0.055,0.084,BLACK,8);
   const v = y+0.545;
-  out.solids.tri(f.p(mid+0.275,v-0.115,0.084), f.p(mid+0.49,v,0.084), f.p(mid+0.275,v+0.115,0.084),BLACK);
+  s.tri(f.p(mid+0.275,v-0.115,0.084), f.p(mid+0.49,v,0.084), f.p(mid+0.275,v+0.115,0.084),BLACK);
 }

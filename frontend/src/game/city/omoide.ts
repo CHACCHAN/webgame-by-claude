@@ -9,6 +9,7 @@ import { bar } from './shapes';
 import { Plane } from './shops';
 
 const PANEL = paint('#c5c6c4', STUFF.metal), FOOT = paint('#575d61', STUFF.metal);
+const JOINT = paint('#969995', STUFF.metal);
 const COLUMN = paint('#d6d7d1', STUFF.paint), SHADOW = paint('#4d4742', STUFF.paint);
 const SOFFIT = paint('#a19783', STUFF.paint), ROOF = paint('#888780', STUFF.seam);
 const TUBE = paint('#f5eaca', STUFF.tube);
@@ -39,7 +40,7 @@ function bay(out: HouseOut, a: Bent, b: Bent, z0: number, near: boolean) {
   const count = Math.max(1, Math.round(f.L / 0.58));
   for (let i = 1; i < count; i++) {
     const x = f.L * i / count, y = a[4] + (b[4] - a[4]) * i / count;
-    f.box(out.low, x - 0.008, x + 0.008, y - 0.506, y - 0.056, 0, 0.021, FOOT, 11);
+    f.box(out.low, x - 0.008, x + 0.008, y - 0.506, y - 0.056, 0, 0.014, JOINT, 11);
   }
   if (f.L < 2.6) return;
   // Warm, inset strip under each long section of the louvred ceiling.

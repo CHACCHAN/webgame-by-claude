@@ -6,7 +6,9 @@ import { KIND, USE, decodeRoads, decodeSheet, type Sheet } from '../city/format'
 import { Walls, type HouseOut } from '../city/houses';
 import { Solids } from '../city/mesh';
 import { addArcade } from '../city/omoide';
-import { arcadeOf, columnAt, openArcade } from '../city/omoidePlan';
+import { FRONT_NUMBERS } from '../city/rooms/fronts';
+import { SHOP } from '../city/signs';
+import { arcadeOf, columnAt, openArcade, entranceShops } from '../city/omoidePlan';
 import { BODY, BUILT, CELL, Ground, SIDE, Streets } from '../city/people/ground';
 import { Ways } from '../city/people/ways';
 import { withStations } from '../city/stations';
@@ -53,6 +55,7 @@ describe.skipIf(!existsSync(dir + 'index.json'))('思い出横丁, from the corn
       (s: Sheet) => s.i++, (s: Sheet) => s.j--, (s: Sheet) => s.tiles[8] = null,
       (s: Sheet) => edge(s).height--, (s: Sheet) => edge(s).base++, (s: Sheet) => edge(s).build--,
       (s: Sheet) => edge(s).use--, (s: Sheet) => edge(s).storeys++,
+      (s: Sheet) => s.tiles[4]!.buildings[17].ring[7]++, (s: Sheet) => edge(s).town++,
       (s: Sheet) => s.tiles[4]!.buildings[17].ring[4]++, (s: Sheet) => s.tiles[4]!.buildings[3].ring[2]--,
       ...edge(raw).ring.map((_, i) => (s: Sheet) => edge(s).ring[i]++),
     ]) {
@@ -63,6 +66,29 @@ describe.skipIf(!existsSync(dir + 'index.json'))('思い出横丁, from the corn
       for (const k of indices) if (s.tiles[k]) expect(arcadeOf(s.tiles[k]!)).toBeUndefined();
       expect(edge(s)).toEqual(saved);
     }
+  });
+
+  it('adds the two counters only at the matched chamfers', () => {
+    const lot = (s: Sheet) => s.tiles[4]!.buildings[3];
+    expect(entranceShops(lot(after))).toBe(true);
+    expect(entranceShops(lot(before))).toBe(false);
+    const s = structuredClone(raw);
+    lot(s).ring[11]--;
+    openArcade(s);
+    expect(entranceShops(lot(s))).toBe(false);
+    expect(lot(s).use).toBe(lot(raw).use);
+    const rooms = (s: Sheet) => {
+      const a = buildNear(s,4,() => 0.3)!.fronts;
+      const found: number[] = [];
+      for (let k = 0; k < a.length; k += FRONT_NUMBERS) {
+        const x = a[k], z = a[k+2];
+        if (x > 63 && x < 69 && z > 92 && z < 102 &&
+            (a[k+7] === 818 || a[k+7] === 372)) found.push(a[k+8]);
+      }
+      return found;
+    };
+    expect(rooms(before)).toEqual([]);
+    expect(rooms(after)).toEqual([SHOP.izakaya, SHOP.bank]);
   });
 
   it('joins both edges at the boundary in the near and far meshes', () => {

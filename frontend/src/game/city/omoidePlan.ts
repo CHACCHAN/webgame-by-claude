@@ -46,6 +46,9 @@ export interface Arcade {
   columns: Bent[];
 }
 
+const counters = new WeakSet<Building>();
+export const entranceShops = (b: Building) => counters.has(b);
+
 const arcades = new WeakMap<Tile, Arcade>();
 export const arcadeOf = (t: Tile) => arcades.get(t);
 
@@ -57,7 +60,7 @@ export function openArcade(s: Sheet) {
       !outline.every((v, k) => h.ring[k] === v)) return;
   // The sign and the first row of lanterns span the gap between these lots.
   const left = a.buildings[17]?.ring, right = a.buildings[3]?.ring;
-  if (!left || !right || ![7130,10408,6983,9053].every((v, k) => left[k + 4] === v) ||
+  if (!left || !right || ![7130,10408,6983,9053,7121,8943].every((v, k) => left[k + 4] === v) ||
       ![6765,9382,6804,10072].every((v, k) => right[k] === v)) return;
   // As for the other roofs standing over a street, omit the footprint
   // from collision, the raster of closed houses and barriers to pedestrians.
@@ -69,6 +72,7 @@ export function openArcade(s: Sheet) {
       [6310,10504,5745,10607,5692,10274,6700,9315].every((v, k) => right[k + 4] === v)) {
     pub.use = USE.shop;
     pub.lane = 0.15;
+    counters.add(pub);
   }
   arcades.set(a, { house: h, z0: 640, frames: north, columns: north.filter((_, i) => i >= 2 && i !== 3 && i !== 6 && i !== 8 && i < north.length - 1) });
   arcades.set(b, { z0: 768, frames: south, columns: south.slice(1,-1) });
