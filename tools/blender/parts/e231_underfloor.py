@@ -103,6 +103,10 @@ def _box(p, mat, x0, x1, y0, y1, z0, z1, c=0.0, skip=()):
     r = bmesh.ops.create_cube(bm, size=1.0)
     for v in r['verts']:
         v.co = B((x0 + x1) / 2 + v.co.x * (x1 - x0), (y0 + y1) / 2 + v.co.z * (y1 - y0), (z0 + z1) / 2 - v.co.y * (z1 - z0))
+    if c <= .004 and getattr(p, 'flat_shutters', False):
+        # Small hatch edges, underfloor grilles and mounting plates.
+        # Keep the rolled main casework and hardware as separate parts.
+        c = 0
     if c > 0:
         c = min(c, 0.4 * (x1 - x0), 0.4 * (y1 - y0), 0.4 * (z1 - z0))
         bmesh.ops.bevel(bm, geom=list(bm.edges), offset=c, segments=1, profile=0.5, affect='EDGES', clamp_overlap=True)
@@ -499,8 +503,9 @@ def _tc_e230(p):
     _small_box(p, L, 0.55, 1.00, 0.64, TOP, -9.45, -8.75, lids=1)
 
 
-def underfloor_tc(part, car='E231', cab_at_plus_z=True, with_frame=True):
+def underfloor_tc(part, car='E231', cab_at_plus_z=True, with_frame=True, *, flat_shutters=False):
     tmp = K.Part('eu_tmp')
+    tmp.flat_shutters = flat_shutters
     (_tc_e231 if car == 'E231' else _tc_e230)(tmp)
     if with_frame:
         _frame(tmp, -9.5, 9.2)
@@ -587,8 +592,9 @@ def _mc(p):
     _small_box(p, L, 0.55, 1.00, 0.64, TOP, -9.40, -8.85, lids=1)
 
 
-def underfloor_m(part, with_frame=True):
+def underfloor_m(part, with_frame=True, *, flat_shutters=False):
     tmp = K.Part('eu_tmp')
+    tmp.flat_shutters = flat_shutters
     _mc(tmp)
     if with_frame:
         _frame(tmp, -9.5, 9.5)

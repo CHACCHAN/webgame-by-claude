@@ -11,16 +11,16 @@ Variants (the line's name on the displays):
   (none)  Musashino Line, set MU2 (武蔵野線 / Musashino Line), orange / white / maroon
   sobu    Chūō-Sōbu local, set B11 (総武線各駅停車 / Chuo-Sobu Line), yellow 黄1号
   joban   Jōban rapid / Narita line, set 111 (常磐線 / Joban Line): emerald 青緑1号 over a yellow-green line, white cab
-          FRP and skirt, outside-speaker blanks in the upper band, an electric coupler under the head (its only
-          extra geometry)
+          FRP and skirt, outside-speaker blanks in the upper band, an electric coupler at the E231 end
   tozai   E231-800 (Tōzai Line through service, set K5): its own narrower body and asymmetric cab, parts/e231_800_*.py
   kinkou  the suburban type 1000番台 in Shōnan colours (上野東京ライン / Ueno-Tokyo Line): its own body, high cab and
           gear, built by parts/e231_kinkou_build.py (textures: e231_kinkou_textures.py)
-The first three share the meshes, nodes and material names; they differ in paint and sign textures (and joban's
-electric coupler).
+The first three share the body section and node and material names. Paint, signs, set numbers,
+parked wipers and Jōban's electric connector are specific to each line.
 
 The parts live in tools/blender/parts/ (each module's docstring lists its figures and where they come from):
-  e231_body        body shell, cab face, doors, windows, painted side / face textures, LED displays, skirt
+  e231_body        shell, doors, windows, painted side and face textures, LED displays
+  jr_cab, jr_pilot, jr_cab_side   glazed cab fronts and interiors, pilot, thresholds and connections
   e231_roof        AU725 air conditioners, PS33B pantograph and its gear, antennas
   e231_underfloor  the Tc and M cars' underfloor equipment, under frame
   e231_bogie       DT61G / TR246 / TR246M bogies
@@ -38,7 +38,10 @@ sys.dont_write_bytecode = True  # no __pycache__ in the repo
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
-import train_kit as K  # noqa: E402
+import train_kit as K
+import jr_budget  # noqa: E402
+import jr_pilot
+import jr_cab_side  # noqa: E402
 
 _A = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 if '--variant' in _A and _A[_A.index('--variant') + 1] == 'kinkou':
@@ -164,6 +167,8 @@ def _ph_bogie(gear, zc):
 
 def build_car(m, boxes, name, kind, z_offset, flip):
     cab = kind == 'cab'
+    lv = BD.LIVERY
+    coupled = cab and not flip and lv.get('electric_coupler', False)
     root = K.car_empty(name, z_offset)
     if flip:
         root.rotation_euler = (0, 0, math.pi)
@@ -175,7 +180,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
         RF.form_roof(body)
     if cab:
         BD.cab_fittings(body, boxes)
-        BD.skirt(body)
+        BD.skirt(body, coupled)
     BD.side_fittings(body, boxes, kind)
     BD.atlas_uvs(body, name)
     BD.number_decals(body, name, kind)
@@ -191,9 +196,9 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     n = tris(gear)
     if UF is not None:
         if cab:
-            UF.underfloor_tc(gear, car='E230' if flip else 'E231')
+            UF.underfloor_tc(gear, car='E230' if flip else 'E231', flat_shutters=True)
         else:
-            UF.underfloor_m(gear)
+            UF.underfloor_m(gear, flat_shutters=True)
     else:
         gear.box('ph_grey', -1.2, 1.2, 0.45, 0.98, -4.6, 4.6)
     count['underfloor'] = tris(gear) - n
@@ -201,25 +206,32 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
         if BG is not None:
             if cab:
-                BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing)
+                BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing, compact=True)
             else:
-                BG.bogie(gear, zc, 'DT61G', facing=facing)
+                BG.bogie(gear, zc, 'DT61G', facing=facing, compact=True)
         else:
             _ph_bogie(gear, zc)
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if CP is not None:
         if cab:
-            lv = getattr(BD, 'LIVERY', {})      # joban: electric coupler; tozai (E231-800): no corner boxes
-            CP.front_coupler(gear, COUPLER_FACE, corner_boxes=lv.get('corner_boxes', True),
-                             electric=lv.get('electric_coupler', False))
+            CP.front_coupler(gear, COUPLER_FACE, corner_boxes=lv.get('corner_boxes', True))
+            if coupled:
+                # The Ueno end of the 10-car Jōban basic set (car2)
+                # carries only the tight-lock. See j05 / j06.
+                import e231_kinkou_coupler as KC
+                KC.electric_coupler(gear, COUPLER_FACE)
+                jr_pilot.electrical(gear, COUPLER_FACE)
+            jr_pilot.sockets(gear, VARIANT)
         if name != 'car2':      # one bar coupler per gap, carried by the car ahead
             CP.intercar_coupler(gear, -L / 2)
+            jr_cab_side.jumpers(gear, BD.P)
     count['couplers'] = tris(gear) - n
 
     mats = _mats_view(m.mats)
     body.build(root, mats)
     gear.build(root, mats)
+    count.update(jr_budget.slim(root))
     print(f'TRIS {name}: {sum(count.values())} ' + ' '.join(f'{k} {v}' for k, v in count.items()))
     return root
 
