@@ -6,6 +6,7 @@ import { bar, pipe } from './shapes';
 import type { Plane } from './shops';
 import { streetFace } from './yanagiSigns';
 import { feet } from './tsunohazuPlan';
+import { descent } from './tsunohazuPassage';
 
 const STEEL=paint('#8b9698',STUFF.galv), DARK=paint('#3a3d3b',STUFF.metal);
 const HINGE=paint('#887969',STUFF.rust), HANDLE=paint('#b3b5aa',STUFF.metal);
@@ -129,31 +130,32 @@ const lip = [
 
 // Galvanised wire on the lower, pedestrian side. The last four
 // panels step down to the bare return in front of the white spandrel.
-function wire(s: Solids, f: Plane, j: number, n: number, b: (u:number)=>number) {
+function wire(s: Solids, f: Plane, j: number, n: number, b: (u:number)=>number, lip: (u:number)=>number) {
   if (j>3) return;
   const bend=j===3;
   const u=(i:number)=>bend ? 0.292+0.921*i : 0.022+(f.L-0.045)*i/n;
   const h=(i:number)=>bend ? 1.727-0.075*i : 1.594;
   const count=bend?4:n;
   for (let i=0;i<=count;i++) {
-    const r=u(i), base=b(r), top=base+h(i);
+    const r=u(i), base=b(r), top=lip(r)+h(i);
     f.box(s,r-0.017,r+0.017,base-0.177,top,0.045,0.085,STEEL,31);
     f.box(s,r-0.018,r+0.018,top-0.058,top-0.03,0.048,0.087,HANDLE,59);
     if (i===0) continue;
     const a=u(i-1);
-    const p=(k:number,t:number)=>f.p(k,b(k)+t,0.066);
-    // Keep each upper edge parallel to its lower rail.
-    const edge=h(i)-0.057;
-    s.quad(p(a,0.06),p(r,0.06),p(r,edge),p(a,edge),LACE);
-    for (const k of [0.093,edge*0.5,edge-0.031]) bar(s,p(a,k),p(r,k),0.014,0.014,4,STEEL);
-    if (bend) bar(s,p(a,edge),p(r,edge),0.009,0.009,4,HANDLE);
+    // Extend the bottom down the ramp. Leave the heads of the posts
+    // and the stepped profile at the heights fitted to the photograph.
+    const p=(k:number,t:number)=>f.p(k,b(k)+.06+t*(lip(k)+h(i)-.117-b(k)),.066);
+    s.quad(p(a,0),p(r,0),p(r,1),p(a,1),LACE);
+    for (const k of [.02,.5,.98]) bar(s,p(a,k),p(r,k),0.014,0.014,4,STEEL);
+    if (bend) bar(s,p(a,1),p(r,1),0.009,0.009,4,HANDLE);
   }
 }
 
-export function platformEdge(out: HouseOut) {
+export function platformEdge(out: HouseOut, ramp = false) {
   const s=out.low;
   for (const {x,z,y} of feet) {
-    s.tube(x/100,z/100,36.056,y/100-0.274,0.339,0.329,10,RETAIN);
+    const base = ramp && z > 7000 ? descent(z)/100 - .04 : 36.056;
+    s.tube(x/100,z/100,base,y/100-0.274,0.339,0.329,10,RETAIN);
     s.tube(x/100,z/100,y/100-0.417,y/100-0.35,0.351,0.351,10,SOOT);
   }
   // Shallow foundation skirt. Lowering the bank exposed the service
@@ -167,10 +169,12 @@ export function platformEdge(out: HouseOut) {
   for (let j=1; j<lip.length; j++) {
     const [x,z,y]=lip[j-1], [u,v,h]=lip[j], f=streetFace(x,z,u,v);
     const n=Math.max(1,Math.round(f.L/2.158)), top=j===1 ? 37.924 : j===2 ? 38.128 : 38.394;
-    const b=(a: number)=>y+(h-y)*a/f.L;
+    const line=(a: number)=>y+(h-y)*a/f.L;
+    const b=(a: number)=>Math.min(line(a),ramp?descent(f.z(a)*100)/100:Infinity);
+    const base=Math.min(36.094,b(0)-.037,b(f.L)-.037);
     // The cast sections change direction at the covered movement joints.
-    if (j>1) s.tube(x,z,36.101,top-0.047,0.052,0.052,6,SOOT);
-    f.box(s,0.01,f.L-0.01,36.094,top-0.136,-0.079,0.019,RETAIN,31);
+    if (j>1) s.tube(x,z,base+.007,top-0.047,0.052,0.052,6,SOOT);
+    f.box(s,0.01,f.L-0.01,base,top-0.136,-0.079,0.019,RETAIN,31);
     f.box(s,0.018,f.L-0.018,top-0.136,top-0.044,-0.102,0.042,SOOT,59);
     f.box(s,0.015,f.L-0.015,top-0.044,top,-0.028,0.025,SEA,59);
     for (let i=0; i<n; i++) {
@@ -187,10 +191,9 @@ export function platformEdge(out: HouseOut) {
         f.box(s,w-0.021,w+0.021,top-0.378,top-0.334,0.019,0.037,DARK,59);
       }
     }
-    wire(s,f,j,n,b);
+    wire(s,f,j,n,b,line);
     if (j>=4) {
-      // Light cladding above a dark foot. The survey still carries
-      // the tracks at this height. There is no walk surface below them.
+      // Light cladding above a dark foot on the last two returns.
       f.box(s,0.004,f.L-0.004,37.455,top-0.151,0.018,0.052,ENAMEL);
       f.box(s,0.013,f.L-0.013,37.417,37.455,0.015,0.064,STEEL,59);
     }

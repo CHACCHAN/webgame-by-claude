@@ -3,7 +3,7 @@
 // rail yard. Keep the gauge, the catenary and the knots of both mouths.
 // The passage occupies the ground. The ballast above is a second floor.
 import { FLOOR, KIND, LATTICE, NONE, PART, SIDE_POINTS, TILE, type Border, type Floor, type Sheet, type Tile } from './format';
-import type { Mesh2 } from './ground';
+import type { GroundMesh, Mesh2 } from './ground';
 
 const west: Border[] = [
   { left: KIND.ballast, right: KIND.tarred, closed: false, pts: [10347,3828,10353,3872,10360,3915,10367,3958,10391,4084,10503,4672,10596,5179,10699,6526,10729,7037,10673,7180], y: [3757,3757,3757,3658,3757,3659,3757,3722,3757,3722,3758,3650,3758,3636,3760,3619,3760,3620,3761,3619] },
@@ -46,8 +46,8 @@ export const hasPassage = (tile: Tile) => tile.floors.some(f => f.id === TSUNO_R
 export const footway = [
   // Carry the turn up the slope. Stopping the line at the jamb
   // attaches it to two isolated kerb samples beside the mast.
-  [-919.77,837], [-918.91,840], [-918.62,841.86], [-917.78,843.09], [-916.66,843.47],
-  [-915.36,842.91], [-914,842.84], [-896,842.12], [-869.3,841.05], [-865.98,840.96], [-859.24,840.26],
+  [-919.77,837], [-918.91,840], [-918.67,841.92], [-917.89,843.22], [-916.66,843.5],
+  [-915.36,843.19], [-914,842.91], [-896,842.12], [-869.3,841.05], [-865.98,840.96], [-859.24,840.26],
 ] as const;
 
 export function openTsunohazu(s: Sheet) {
@@ -67,12 +67,12 @@ export function openTsunohazu(s: Sheet) {
 // Preserve the surveyed splay east of the last track and the narrow
 // western jamb. The continuous centre fall is interpolated between knots.
 type Knot = readonly [x: number, z: number, rail: number];
-const north: Knot[] = [
+export const north: Knot[] = [
   [-2005,7380,3761], [-1800,7354,3761], [-1200,7330,3765], [-800,7314,3765],
   [-300,7294,3761], [0,7282,3759], [600,7258,3755], [1200,7234,3754],
   [2200,7194,3753], [2670,7175,3752], [2937,7114,3752],
 ];
-const south: Knot[] = [
+export const south: Knot[] = [
   [-2005,7606,3762], [-1800,7614,3762], [-1200,7590,3765], [-800,7574,3765],
   [-300,7554,3762], [0,7542,3760], [600,7518,3757], [1200,7494,3754],
   [2200,7454,3754], [2670,7435,3753], [3077,7469,3753],
@@ -166,7 +166,7 @@ function open(t: Tile, matched: Border[], left: boolean) {
 
 // Elevation in survey cm at x in cm from the tile seam.
 export const floorY = (x: number) => 3491 + Math.max(0, -x - 1000) * 0.012 + Math.max(0, x - 1700) * 0.011;
-const descent = (z: number) => 3503 + Math.max(0, 7360 - z) * 0.061;
+export const descent = (z: number) => 3503 + Math.max(0, 7360 - z) * 0.061;
 const ascent = (x: number,z: number) => {
   const r = Math.max(0, x - 3077, (Math.abs(z - 7291) - 178) * 1.35);
   return floorY(Math.min(x,3077)) + 0.092 * r;
@@ -200,4 +200,19 @@ export function gradeTsunohazu(m: Mesh2, left: boolean) {
     }
   }
   m.raise = (p,k) => lower.get(32 * p + k) ?? base(p,k);
+}
+
+// Cross-laid 20 × 10 cm grey pavers. The surface kind for walking
+// and the tyres was recorded upstream. Keep the tiled terrace to the
+// west, which shares a kerb with the street but no top with this floor.
+export function paveTsunohazu(g: GroundMesh, left: boolean) {
+  const { kind, position: p, way } = g;
+  for (let i = 0; i < kind.length; i++) {
+    if (kind[i] !== KIND.tiled) continue;
+    const x = p[i*3] - (left ? TILE : 0), z = p[i*3+2];
+    if (x < -20.06 || x > 37.95 || z < 70.47 || z > 76.15) continue;
+    kind[i] = KIND.pavement;
+    way[2*i] = Math.PI / 2 - Math.atan(.04);
+    way[2*i+1] = 3.5 / 8;
+  }
 }
