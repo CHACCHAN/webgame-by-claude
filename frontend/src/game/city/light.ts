@@ -10,6 +10,7 @@ import { GLOW } from './shops';
 import { isOpenRoof } from './roofPlan';
 import { COCOON, cocoonTops, isCocoon } from './cocoonShape';
 import { LAMP } from './street';
+import { isSompo, sompoTops } from './sompoPlan';
 import { assemblyLightRoofs } from './tochoPlan';
 
 /** m a cell of the glow and the sky's share; of the shade, the ground's height and the houses' */
@@ -50,6 +51,10 @@ export function rasterOf(sheet: Sheet, bare = false): Float32Array {
     for (const b of t.buildings) {
       if (b.build === 3 || (bare && isOpenRoof(b))) continue;
       const put = (h: number) => (i: number, j: number) => (r![j * N + i] = Math.max(r![j * N + i], (b.base + h) / 10));
+      if (isSompo(b)) {
+        sompoTops(b, (ring, height) => fill(ring, FINE, N, N, put(height), 0.01, ox, oz));
+        continue;
+      }
       if (isCocoon(b)) {
         fill(b.ring, FINE, N, N, put(COCOON.deck * 10), 0.01, ox, oz);
         cocoonTops((ring, h) => fill(ring, FINE, N, N, put(h * 10), 0.01, ox, oz));

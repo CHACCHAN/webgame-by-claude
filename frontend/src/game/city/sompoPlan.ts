@@ -18,7 +18,8 @@ export function isSompo(b: Building) {
     const r = b.roofs[i];
     return r.y[0] === y && r.ring.length === p.length && p.every((v, k) => r.ring[k] === v);
   };
-  return match(11, 1949, [1793, 1039, -7, 6150, -71, 6180, 1763, 974]) &&
+  return b.roofs[6].y[0] === 1942 &&
+    match(11, 1949, [1793, 1039, -7, 6150, -71, 6180, 1763, 974]) &&
     match(13, 1949, [2807, 7176, 4661, 1969, 4730, 1941, 2832, 7239]) &&
     match(24, 777, [1763, 974, -71, 6180, -1225, 5705]) &&
     match(20, 210, [5726, 2358, 3850, 7558, 2832, 7239]) &&
@@ -28,7 +29,7 @@ export function isSompo(b: Building) {
     match(29, 2021, [4193, 1360, 2537, 759, 2463, 622, 4321, 1300]);
 }
 
-export const SOMPO = { sill: 55.8, bend: 124, eaves: 229.7, core: 236.9, pitch: 4.15, step: 3, bays: 18 };
+export const SOMPO = { sill: 55.8, bend: 124, eaves: 229.7, core: 236.9, pitch: 4.15, step: 3, bays: 18, fin: 1 };
 
 export function sompoGrid() {
   const grid = [SOMPO.sill];
@@ -61,6 +62,41 @@ export function outside(east: boolean) {
             (1 - t) * crown.z(x, depth) + t * foot.z(u, depth)];
   };
   return { point, width: crown.L };
+}
+
+// Short missing pieces of the roof coping, in the same centimetres
+// as the survey. Five of the light grid's cell centres fall on them.
+export const SOMPO_COPING = [
+  [1763, 974, 2244, 1150, 2267, 1158, 2203, 1188, 1793, 1039],
+  [-71, 6180, -7, 6150, 331, 6273, 361, 6337],
+  [2244, 1150, 2439, 614, 2463, 622, 2267, 1158],
+  [1950, 1887, 2014, 1857, 2371, 1987, 2314, 2141, 2250, 2171, 2307, 2017],
+  [3605, 2438, 3871, 2535, 3901, 2599, 3635, 2502, 3579, 2656, 3549, 2592],
+];
+
+/** Sections for the 2 m lighting grid, in the survey's cm and dm.
+ * A triangle's mean elevation used to project two different shadows
+ * across one storey. Follow the ribs instead, rounded to the nearest
+ * ledge. Keep the raised roofs and the narrow parapets at full height.
+ */
+export function sompoTops(b: Building, draw: (ring: number[], height: number) => void) {
+  const w = outside(false), e = outside(true), p = b.ring;
+  function section(y: number) {
+    const ends = (f: typeof w) => {
+      const [x, , z] = f.point(f.width, y), [u, , v] = f.point(0, y);
+      return [x * 100, z * 100, u * 100, v * 100];
+    };
+    return [...p.slice(0, 8), ...ends(w), ...p.slice(12, 20), ...ends(e)];
+  }
+  const levels = sompoGrid().filter(y => y < SOMPO.bend);
+  levels.push(SOMPO.bend);
+  draw(p, SOMPO.sill * 10 - b.base);
+  for (let k = 1; k < levels.length; k++) {
+    draw(section((levels[k - 1] + levels[k]) / 2), levels[k] * 10 - b.base);
+  }
+  draw(section(SOMPO.bend), b.roofs[6].y[0]);
+  for (const ring of SOMPO_COPING) draw(ring, SOMPO.eaves * 10 - b.base);
+  for (const r of b.roofs) if (r.y[0] >= 1900) draw(r.ring, r.y[0]);
 }
 
 // The two equipment houses are 7.9 m above the central roof. The old

@@ -1,9 +1,11 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { buildNear } from '../city/build';
-import { decodeSheet } from '../city/format';
+import { buildFar, buildNear } from '../city/build';
+import { decodeSheet, fill, SHEET } from '../city/format';
+import { FRONT } from '../city/fronts';
 import { Walls, pack565, type HouseOut } from '../city/houses';
+import { FINE, rasterOf } from '../city/light';
 import { Solids, type Buffers } from '../city/mesh';
 import { mastsOf, redLamps } from '../city/redlamps';
 import type { Plane } from '../city/shops';
@@ -75,6 +77,72 @@ describe('SOMPO headquarters', () => {
     expect(near.stops.slice(35 * 6, 47 * 6)).toEqual(new Float32Array(barriers));
     expect(model(false).stops).toHaveLength(0);
   });
+  it('retains the 82 glass strips across the switch to the distant sheet', () => {
+    const glass = (m: Buffers, shift: number) => {
+      const { position, face } = m.attributes, p = position.array, f = face.array, result: number[] = [];
+      for (let i = 0; i < f.length; i += 4) {
+        if (f[i] !== FRONT.concrete) continue;
+        const j = i / 4 * 3, x = p[j] - shift, z = p[j + 2] - shift;
+        if (p[j + 1] < 56 || Math.hypot(x - 22.5, z - 42) > 44) continue;
+        if (![1161, 1630].some(seed => (f[i + 1] - seed) % 11 === 0 && f[i + 1] >= seed && f[i + 1] <= seed + 440)) continue;
+        result.push(f[i + 1], x, p[j + 1], z);
+      }
+      return result;
+    };
+    const near = buildNear(sheet, 10, () => .3)!, far = buildFar(sheet, () => .3);
+    const street = glass(near.walls, 0), distance = glass(far.walls, 256);
+    expect(street.length).toBe(82 * 4 * 4);
+    expect(distance.length).toBe(street.length);
+    expect(Math.max(...street.map((value, i) => Math.abs(value - distance[i])))).toBeLessThan(.00002);
+    const lights: number[] = [];
+    redLamps(b, lights, 256, 256);
+    for (let i = 0; i < lights.length; i += 4) {
+      const x = Math.fround(lights[i]), y = Math.fround(lights[i + 1]), z = Math.fround(lights[i + 2]);
+      expect(far.reds.some((v, j) => !(j % 4) && v === x && far.reds[j + 1] === y && far.reds[j + 2] === z)).toBe(true);
+    }
+  });
+  it('changes only its own shade cells and respects overlapping roofs in either order', () => {
+    const n = SHEET / FINE, cells = new Set<number>();
+    fill(b.ring, FINE, n, n, (i, j) => cells.add(i + n * j), .01, 256, 256);
+    const previous = structuredClone(sheet);
+    previous.tiles[10]!.buildings[4].town = 0; // the old triangle averages
+    const without = structuredClone(sheet), isolated = structuredClone(sheet);
+    without.tiles[10]!.buildings.splice(4, 1);
+    for (const tile of isolated.tiles) if (tile) tile.buildings = tile.buildings.filter(isSompo);
+    const neighbour = { ...b, roofs: [], town: 0, height: 2400 };
+    const first = structuredClone(sheet), last = structuredClone(sheet);
+    first.tiles[10]!.buildings.unshift(neighbour);
+    last.tiles[10]!.buildings.push(neighbour);
+    for (const bare of [false, true]) {
+      const after = rasterOf(sheet, bare), old = rasterOf(previous, bare);
+      const beforeTower = rasterOf(first, bare), afterTower = rasterOf(last, bare);
+      const surrounding = rasterOf(without, bare), tower = rasterOf(isolated, bare);
+      const levels = new Set<number>();
+      let changed = 0, holes = 0;
+      for (let k = 0; k < after.length; k++) {
+        if (after[k] !== Math.max(surrounding[k], tower[k])) throw Error('lost a higher roof at ' + k);
+        if (!cells.has(k)) {
+          if (after[k] !== old[k]) throw Error('changed another building at ' + k);
+          continue;
+        }
+        expect(beforeTower[k]).toBeCloseTo(274.8, 3);
+        expect(afterTower[k]).toBeCloseTo(274.8, 3);
+        if (after[k] === old[k]) continue;
+        changed++;
+        if (old[k] < 38) {
+          holes++;
+          expect(after[k]).toBeCloseTo(229.7, 3);
+        } else {
+          expect(after[k]).toBeGreaterThan(55.79);
+          expect(after[k]).toBeLessThanOrEqual(124);
+          levels.add(after[k]);
+        }
+      }
+      expect(changed).toBe(323);
+      expect(holes).toBe(5);
+      expect(levels.size).toBeGreaterThanOrEqual(16);
+    }
+  });
   it('bends smoothly on both sides before reaching the measured lower corners', () => {
     expect(widening(55.8)).toBe(1);
     expect(widening(90)).toBeCloseTo(.286, 2);
@@ -99,6 +167,14 @@ describe('SOMPO headquarters', () => {
             expect(visible(parts, g, x, sill + .5)).toBeCloseTo(-.45, 1);
           }
         }
+      }
+    });
+    it('keeps the one metre fin and the glass immediately behind it ' + (near ? 'near' : 'far'), () => {
+      const h = 163.01;
+      for (const east of [false, true]) for (const sign of [-1, 1]) {
+        const f = at(east, h);
+        expect(visible(parts, f, f.L / 2 + sign * .48, h)).toBeCloseTo(0, 3);
+        expect(visible(parts, f, f.L / 2 + sign * .52, h)).toBeCloseTo(-.79, 3);
       }
     });
     it('retains the dark split between the two halves of each end wall ' + (near ? 'near' : 'far'), () => {

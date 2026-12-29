@@ -13,14 +13,14 @@ export const FINISH = {
   back: paint('#bbb9b6', STUFF.concrete),
   joint: paint('#958f87', STUFF.concrete),
   bronze: paint('#5e4e4b', STUFF.metal),
-  panel: paint('#433b39', STUFF.metal, .76),
+  panel: paint('#433b39', STUFF.metal, .51),
   shade: paint('#382f30', STUFF.metal),
   seal: paint('#27282a', STUFF.metal),
   roof: paint('#878988', STUFF.membrane),
 };
 
 export function office(a: Assembly, east: boolean) {
-  const { bays, step, bend, eaves } = SOMPO;
+  const { bays, step, bend, eaves, fin } = SOMPO;
   const { point: p, width: L } = outside(east);
   const x0 = (L - step * bays) / 2, right = L - x0, s = a.out.solids;
   const { white, back, panel, shade, seal } = FINISH;
@@ -65,7 +65,9 @@ export function office(a: Assembly, east: boolean) {
   sections.push(bend, eaves);
   for (let i = 0; i <= bays; i++) {
     const x = x0 + step * i;
-    const l = i ? x - .423 : 0, r = i === bays ? L : x + .423;
+    // One metre of white in each three-metre bay. In perspective it
+    // measures a little wider because one side of the fin is visible.
+    const l = i ? x - fin / 2 : 0, r = i === bays ? L : x + fin / 2;
     for (let k = 0; k + 1 < sections.length; k++) post(l, r, sections[k], sections[k + 1]);
   }
   // Parapet at the top of the dark curtain.

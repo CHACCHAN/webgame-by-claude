@@ -5,7 +5,7 @@ import type { Building } from './format';
 import { paint, STUFF, type V3 } from './mesh';
 import { bar } from './shapes';
 import { head } from './sompoCores';
-import { outside, side, SOMPO, sompoLamps } from './sompoPlan';
+import { outside, side, SOMPO, SOMPO_COPING, sompoLamps } from './sompoPlan';
 import { FINISH as C } from './sompoSkin';
 import { type Assembly, slab } from './tochoStone';
 
@@ -71,16 +71,11 @@ export function rooftop(a: Assembly, b: Building) {
 
   // Close the short ends omitted from the surveyed parapet, including
   // the 25 cm change in width at the northwest corner.
-  const rim = (p: number[]) => {
+  for (const p of SOMPO_COPING) {
     const points: V3[] = [];
-    for (let i = 0; i < p.length; i += 2) points.push([p[i], eaves, p[i + 1]]);
+    for (let i = 0; i < p.length; i += 2) points.push([p[i] / 100, eaves, p[i + 1] / 100]);
     a.roof(points, C.back);
-  };
-  rim([17.63, 9.74, 22.44, 11.5, 22.67, 11.58, 22.03, 11.88, 17.93, 10.39]);
-  rim([-.71, 61.8, -.07, 61.5, 3.31, 62.73, 3.61, 63.37]);
-  rim([22.44, 11.5, 24.39, 6.14, 24.63, 6.22, 22.67, 11.58]);
-  rim([19.5, 18.87, 20.14, 18.57, 23.71, 19.87, 23.14, 21.41, 22.5, 21.71, 23.07, 20.17]);
-  rim([36.05, 24.38, 38.71, 25.35, 39.01, 25.99, 36.35, 25.02, 35.79, 26.56, 35.49, 25.92]);
+  }
 
   cradle(a);
   const lamps: number[] = [], red = paint('#a12d21', STUFF.paint), s = a.out.solids;
