@@ -57,18 +57,13 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-30 02:36 JST 更新。作業中）
-- **いま**: 枝 `opus/trains`（ツリー `.claude/worktrees/opus-trains`、先端は `git log`）に Astra の電車の枝を全部（`jr-face` は最後に重ねたので外せる）まとめ、灯具・夜の窓の帯・80000/90000 の先頭車の長さ・客室の仕切りを実測値へ直した。新しい `trainLamps.test.ts` がずれを見つける（古い値では 16 件落ちる）。
-  街の列車を焼き直した。**見つけた不具合**: 新しい灯具は本物のガラスの奥にあるので、焼き込み（`frontend/tools/traffic-trains.ts`）が見落とし、街の列車の前照灯・尾灯が消えていた。ガラス越しに描くように直し、三角形も上限 5,600 の中へ収めた。
-- **済んだ検査**（`b929d1cf`）: 全テスト 2,172 件合格。25 両 × 昼夜 12 視点の新旧撮影（`frontend/tools/train-review.cjs`、絵は `opus-trains/.devcontainer/data/review/pics/{old,new2}`）でエラー 0、正面・側面・連結部・尾部を目視。`gpu-errors.cjs` WebGPU 3 回＋WebGL 2 で 0 件。`paint-drawn.cjs` 電車 11 形式、`train-poses.cjs` 両方式とも合格。
-  夜の絵で見つけて直した 2 点: 新しい運転台のガラスに月が白い玉で映る（車のガラスと同じ透明な塗り層へ）、尾灯が橙に見える（赤い LED の並びで描く）。京急の尾灯は「窓の内側半分」のまま（試験に理由つきで例外）。
-- **見てもらうシートはオーナーへ送付済み**（12-30 02時前。正面の新旧 10 形式と、夜の尾灯・側面・連結部・L0・新宿の 2 枚）。返事はまだ。**`main` へは返事のあと。**
-- **作り直しの確認**: 合わせたスクリプトから 11 形式を作り直した。京急・L0 はバイト一致、ほかは鋼板の筋目の画像だけが違う（`hash()` の種が起動ごとに変わるため。`crc32` に直し、2 回作って同じになるのを東武80000・209 で確認）。**E233 は形が違う**: スクリプトに Astra の作りかけの台車・PS33D・床下が入っていて配信中の `fbe44c8e` より先に進んでいる（`fitdata/e233/README.md` に記載）。E235 中央総武緩行は部品の分け方が 1 か所違う（原因を見る）。
-- **コードの見直しで直した**（`653d180e`）: 街の列車の灯具が細切れ（1 灯 1 枚の面にして焼き直し）、埼京線の表示器が中央線の位置（先頭車だけ別の形に）、私鉄線の客室が E233 と一緒にずれていた、京急の連結器カバーがガラス扱い、灯具の試験が隣の灯具を拾う。
-  **Astra へ**: `game/city/traffic/{Trains,trainCars,rails.test}.ts` を枝の上で触った（列車の部分だけ。`shinjuku` 枝の変更とは重ならない）。
-- **済んだ撮影と測定**: 画質 最高・中・低と WebGL 2 で 25 両 × 4 視点、エラー 0。描画負荷は新旧同じ（高: 京急 6.50→6.42、E233 6.43→6.50 ms、最高: 東武30000 10.28→10.24 ms）。
-- **次の一手**: ①全テスト・`gpu-errors` をもう一度 ②サムネイル ③PROGRESS を仕上げてオーナーへ報告。
-- **その次**: 画質「高」の負荷（v3.8.0 比 GPU +22%、目標 +5%）を下げる → `docs/orders/scenery.md` のガードレールほか峠の道ばた（Opus の担当分）→ 撮り直し（小さい写真・コースの動画）。
+### Opus の欄（12-30 03:00 JST 更新。作業中）
+- **電車の候補は完成、オーナーの返事待ち**: 枝 `opus/trains`（ツリー `.claude/worktrees/opus-trains`、先端 `9e77d77c`）。新しいモデル 25 両、灯具・夜の窓・客室の実測値、街の列車の焼き直し、サムネイル 11 枚。シート 3 枚（`.devcontainer/data/review/owner{1,2,3}.jpg`）を送付済み。**`main` へは返事のあと。** 入れるときは版を 3.10.0 に。
+  くわしい記録は枝の `docs/PROGRESS.md` の末尾。全テスト 2,199 件・型・ビルド・`gpu-errors`（両方式）合格。描画負荷は新旧同じ。
+- 最後に直した 1 点: 街の列車のスカートが間引きで片側だけ崩れていた（`frontend/tools/traffic-trains.ts` で別枠に。夜の 4 路線を撮って確認）。E235 中央総武緩行の作り直しの違いは頂点の並びだけで、形は同じと確認。
+- **Astra へ**: `game/city/traffic/{Trains,trainCars,rails.test}.ts` を枝の上で触った（列車の部分だけ。`shinjuku` 枝の変更とは重ならない）。E233 のスクリプトは配信中の `fbe44c8e` より先（作りかけの台車・PS33D・床下）。
+- **次の一手**: 画質「高」の負荷を下げる（v3.8.0 比 GPU +22%、目標 +5%）。まず v3.8.0 と今の `main` を `tools/perf-pair.cjs` で測り直し、増えたパスを `perf-pass.cjs` で探す。作業の枝は `opus/perf`（ツリー `.claude/worktrees/opus-perf`、`main` から）。
+- **その次**: `docs/orders/scenery.md` のガードレールほか峠の道ばた（Opus の担当分）→ 撮り直し（電車以外の小さい写真・コースの動画）→ 作業ファイルの片付け（`r-*`・`w-core`・`fit-tools` のツリーは取り込み済み）。
 - **押さえているもの**: `frontend/src/game/vehicle/trains.ts`、`frontend/src/game/render/`（街の `game/city/` は Astra）、`frontend/public/models/{trains,roadside,nature,props}`、`frontend/public/` の街の電車の焼き込み、`tools/blender/{roadside,nature,props}`。電車のスクリプトは枝の上でだけ合わせる。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
