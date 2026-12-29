@@ -4,28 +4,17 @@
 // changes, where buses can turn and the vehicle's actual hull matter.
 //   bun --smol tools/city/traffic-clear.ts [--near=x,z,r] [--streets=15002,15014]
 //     [--kind=taxi] [--height=metres] [--step=0.5] [--out=/tmp/hits.json]
-import { readFileSync, writeFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
-import { decodeRoads, decodeSheet } from '../../src/game/city/format';
-import crosswalks from '../../src/game/city/people/crosswalks.json';
-import { withStations } from '../../src/game/city/stations';
-import stops from '../../src/game/city/traffic/busStops.json';
-import { cut, levelCrossings } from '../../src/game/city/traffic/crossings';
-import { CLOSED, FLEET, NIGHT, TOWN } from '../../src/game/city/traffic/fleet';
-import { readHead } from '../../src/game/city/traffic/fleetFile';
-import { rank } from '../../src/game/city/traffic/parking';
-import { courseOf, weave, type Spot } from '../../src/game/city/traffic/paths';
-import { railways } from '../../src/game/city/traffic/rails';
-import { Marks, Tracks } from '../../src/game/city/traffic/tracks';
-import { RELEASED } from '../../src/game/release';
-import { initRapier } from '../../src/game/vehicle/PhysicsWorld';
-import { PACK, World, index, opt } from './ride-world';
+import { writeFileSync } from 'node:fs';
+import { TOWN } from '../../src/game/city/traffic/fleet';
+import { courseOf, type Spot } from '../../src/game/city/traffic/paths';
+import { Tracks } from '../../src/game/city/traffic/tracks';
+import { World, opt } from './ride-world';
+import { fleetModels, trafficWorld } from './traffic-world';
 
 const step = +opt('step', '0.5'), near = opt('near', '').split(',').map(Number);
 const wanted = new Set(opt('streets', '').split(',').filter(Boolean).map(Number));
 const kind = TOWN.find(t => t.id === opt('kind', 'taxi'));
-const file = readFileSync(new URL('../../public/models/traffic/fleet.bin', import.meta.url));
-const model = readHead(file[0] === 31 ? gunzipSync(file) : file).head.kinds.find(k => k.id === kind?.id);
+const model = fleetModels().find(k => k.id === kind?.id);
 if (!kind || !model) throw Error('Unknown traffic model');
 const { wheel, box } = model, height = +opt('height', String(box[4]));
 const track = Math.abs(wheel.at[0][0] - wheel.at[1][0]) / 2;
@@ -33,25 +22,13 @@ if (!(step > 0 && step <= 1) || !(height > 0 && height < 10) ||
     (opt('near', '') && (near.length !== 3 || !near.every(Number.isFinite) || near[2] <= 0))) throw Error('Check kind, step, height and near');
 const l = Math.max(kind.length / 2, -box[2], box[5]), w = Math.max(kind.width / 2, -box[0], box[3]), reach = Math.hypot(l, w) + 0.5;
 
-// Use the same crossing cuts, closures, painted lines and kerbs as traffic.worker.ts.
-const bytes = (name: string) => gunzipSync(readFileSync(`${PACK}/${name}.bin`));
-const town = decodeRoads(bytes('roads'));
-const crossings = RELEASED.cityline ? levelCrossings(town, railways(index.tracks, index.lines)) : [];
-const rails = RELEASED.cityline ? [] : index.tracks.filter(t => t.main && !t.level && /山手|中央|埼京|総武/.test(index.lines[t.name] ?? '')).map(t => t.pts.filter((_, i) => i % 3 < 2));
-if (FLEET.some(k => k.waits)) rank(town, NIGHT);
-const roads = crossings.length ? cut(town, crossings) : town;
-const web = weave(roads, { closed: CLOSED, crossings, rails, nights: NIGHT, walkers: RELEASED.citypeople,
-  crosswalks: RELEASED.citypeople ? crosswalks : undefined, stops: FLEET.some(k => k.heavy?.calls) ? stops : undefined });
-const marks = new Marks();
-for (const name of index.sheets) marks.add(name, withStations(decodeSheet(bytes(name))));
-const tracks = new Tracks(web, roads, marks);
-await initRapier();
-const world = new World(), pose: Spot = [0, 0, 0, 1];
+const { web, roads, marks, world } = await trafficWorld();
+const tracks = new Tracks(web, roads, marks), pose: Spot = [0, 0, 0, 1];
 const lengths = roads.streets.map(r => Math.max(1, courseOf(r).length));
 const run = (lane: number) => web.runs[web.runOf[lane]];
 
 // The deck the timetable uses (Schedule.height). A turn takes the deck of the street it enters.
-function surface(e: number, s: number, x: number, z: number, dx: number, dz: number) {
+function place(e: number, s: number) {
   const lane = e < web.lanes, r = run(lane ? e : web.to[e]), at = lane ? Math.min(s, r.length) : 0;
   let p = r.pieces[0];
   for (const q of r.pieces) if (q.at <= at) p = q;
@@ -62,9 +39,32 @@ function surface(e: number, s: number, x: number, z: number, dx: number, dz: num
     const u = Math.min(1, Math.max(0, (p.back ? L - d : d) / L)) * (y.length - 1), i = Math.min(y.length - 2, Math.floor(u));
     deck = (y[i] + (y[i + 1] - y[i]) * (u - i)) / 100;
   }
+  return { street, deck };
+}
+
+// A path is checked by itself. At the very first metre of ground beyond a
+// bridge the centre of the 50 cm cell can still be under its deck. A turn
+// knows the lane it came from. For a lane require the same bridge height on
+// every incoming connection, and no intervening stretch of open junction.
+const approach = new Float64Array(web.n).fill(NaN);
+const entered = new Uint8Array(web.lanes);
+for (let turn = web.lanes; turn < web.n; turn++) {
+  const from = web.from[turn], to = web.to[turn], { street, deck } = place(from, web.length[from]);
+  if (roads.streets[street].level > 0) approach[turn] = deck;
+  const y = web.length[turn] < 1 ? approach[turn] : NaN;
+  if (!entered[to]) approach[to] = y;
+  else if (!(Math.abs(approach[to] - y) < 0.4)) approach[to] = NaN;
+  entered[to] = 1;
+}
+
+function surface(e: number, s: number, x: number, z: number, dx: number, dz: number) {
+  const { street, deck } = place(e, s);
+  // As in Traffic.knot, use an adjacent deck to set the search height only.
+  // Never fill a hole with the height of an earlier street.
+  const previous = s === 0 ? approach[e] : lastY;
   // Traffic.knot measures both wheel lines. An opening under the street
   // centre can just be the seam of two adjoining bridge decks.
-  const from = Number.isFinite(deck) ? deck + 1.4 : Number.isFinite(lastY) ? lastY + 1.6 : (world.physics.heightAt(x, z) ?? 1e4) + 0.6;
+  const from = Number.isFinite(deck) ? deck + 1.4 : Number.isFinite(previous) ? previous + 1.6 : (world.physics.heightAt(x, z) ?? 1e4) + 0.6;
   const support = (side: number) => {
     const h = world.physics.surface(x + dz * side, z - dx * side, from);
     if (Number.isFinite(deck) && (h === null || h < deck - 1.4 || h > deck + (roads.streets[street].level < 1 ? 1.4 : 6))) {

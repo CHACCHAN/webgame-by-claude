@@ -740,6 +740,18 @@ export class Traffic {
   }
 
   // ---- how it stands on the road
+  /** A vehicle first seen on the join of a bridge and a street has no
+   * previous wheel height. The last bridge sample may still be behind
+   * the joint by half a second. Use the height beside it on its own line
+   * to start the search, never to supply a missing surface. */
+  private firstFrom(c: Car, x: number, z: number) {
+    const a = c.line, size = a.length / L, k = c.near;
+    for (let j = k; j < Math.min(k + 2, c.n); j++) {
+      const i = (j % size) * L, y = a[i + 6];
+      if (!Number.isNaN(y) && !a[i + 7]) return y + 1.6;
+    }
+    return (this.ground.heightAt(x, z) ?? 1e4) + 0.6;
+  }
   /** The ground at one of the places along its line: the index of that place's heights. */
   private knot(c: Car, k: number) {
     const i = k & (KNOTS - 1);
@@ -747,7 +759,7 @@ export class Traffic {
     this.onLine(c, k * KNOT);
     const { px: x, pz: z, pdx: dx, pdz: dz, py: deck, pu: under } = this, w = c.build.track;
     // (under a bridge: the road it has come by, not the deck above)
-    const from = !Number.isNaN(deck) ? deck + 1.4 : !Number.isNaN(c.hy) ? c.hy + 1.6 : (this.ground.heightAt(x, z) ?? 1e4) + 0.6;
+    const from = !Number.isNaN(deck) ? deck + 1.4 : !Number.isNaN(c.hy) ? c.hy + 1.6 : this.firstFrom(c, x, z);
     let l = this.ground.surface(x + dz * w, z - dx * w, from), r = this.ground.surface(x - dz * w, z + dx * w, from);
     if (!Number.isNaN(deck)) {
       // a bridge that is not there yet, and the ground over an underpass: its own height. Where the ground lies over a
