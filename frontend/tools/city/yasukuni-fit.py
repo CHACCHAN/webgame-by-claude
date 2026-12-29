@@ -1,6 +1,6 @@
 """Measure the facades east of the railway bridge and at the Shinjuku-sanchome crossing without copying photo pixels.
 
-In frontend, in models: python3 -I tools/city/yasukuni-fit.py [department|oiwake]
+In frontend, in models: python3 -I tools/city/yasukuni-fit.py [department|oiwake|marue]
 Camera xyz in town metres, heading from +x towards +z, pitch up, focal in px.
 """
 import argparse
@@ -46,6 +46,33 @@ def fit(desc):
     return q, err.reshape(-1, 2)
 
 
+def grid(spec):
+    """Recover spacing on a wall from a perspective-corrected photograph."""
+    span, height = spec['metres']
+    system = []
+    for (x, y), (u, v) in zip(spec['corners'], [(0, height), (0, 0), (span, height), (span, 0)]):
+        system.append([x, y, 1, 0, 0, 0, -u*x, -u*y, u])
+        system.append([0, 0, 0, x, y, 1, -v*x, -v*y, v])
+    system = np.asarray(system)
+    uv = np.linalg.solve(system[:, :8], system[:, 8])
+
+    def metres(points):
+        pixels = np.column_stack((points, np.ones(len(points))))
+        projected = pixels @ np.append(uv, 1).reshape(3, 3).T
+        return projected[:, :2] / projected[:, 2:]
+
+    for name, points in spec['entrances'].items():
+        print(name, 'wall coordinates', np.round(metres(points), 2))
+    measured = metres(spec['lights'])
+    pitch = np.asarray(spec['pitch'])
+    origin = np.asarray(spec['origin'])
+    lattice = np.rint((measured - origin) / pitch).astype(int)
+    assert len(np.unique(lattice, axis=0)) == len(lattice)
+    error = np.sqrt(np.mean((measured - (origin + pitch * lattice))**2, axis=0))
+    print(len(lattice), 'lights, x and y RMS (m)', np.round(error, 3))
+    print('grid positions', lattice.ravel().tolist())
+
+
 def measure(label, spec):
     (x, y, z, yaw, pitch, f), errors = fit(spec)
     w, h = spec['size']
@@ -87,8 +114,11 @@ def measure(label, spec):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('area', nargs='?', choices=['yasukuni', 'department', 'oiwake'], default='yasukuni')
+    parser.add_argument('area', nargs='?', choices=['yasukuni', 'department', 'oiwake', 'marue'], default='yasukuni')
     area = parser.parse_args().area
     views = json.loads((ROOT / 'views' / (area + '.json')).read_text())
     for key, data in json.loads((ROOT / area / 'marks.json').read_text()).items():
-        measure(key, data)
+        if 'grid' in data:
+            grid(data['grid'])
+        else:
+            measure(key, data)

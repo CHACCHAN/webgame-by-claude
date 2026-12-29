@@ -1,4 +1,4 @@
-// bun tools/city/department-check.ts [before.json] > after.json
+// bun tools/city/department-check.ts [--marue] [before.json] > after.json
 // Use the same copy of this tool on the two builds, in frontend.
 import { deepStrictEqual, ok } from 'node:assert';
 import { createHash } from 'node:crypto';
@@ -13,6 +13,10 @@ import { withStations } from '../../src/game/city/stations';
 import { AT, PUT, THING } from '../../src/game/city/things/kinds';
 import { lifeOf } from '../../src/game/city/towns';
 
+// --marue checks the two southwest lots. In this case keep every
+// loose sign identical, including its artwork, on all four tiles.
+const southwest = process.argv.includes('--marue');
+const previous = process.argv.slice(2).find((item) => item !== '--marue');
 const base = 'public/city/shinjuku';
 const index: CityIndex = JSON.parse(readFileSync(base + '/index.json', 'utf8'));
 const read = (name: string) => gunzipSync(readFileSync(base + '/' + name + '.bin'));
@@ -39,11 +43,12 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
       const a = near[key];
       if (a) fixed[key] = hash(a);
     }
-    const main = name === '-1_1' && k === 12;
+    const department = !southwest && name === '-1_1' && k === 12;
+    const main = southwest ? name !== '-1_1' : department;
     const stands: number[][] = [];
     if (near.loose) {
-      const a = near.loose.slice(), ring = main ? sheet.tiles[k]!.buildings[1].ring : [];
-      if (main) for (let i = 0; i < a.length; i += PUT) {
+      const a = near.loose.slice(), ring = department ? sheet.tiles[k]!.buildings[1].ring : [];
+      if (department) for (let i = 0; i < a.length; i += PUT) {
         if (a[i + AT.kind] !== THING.lit) continue;
         // Compare all twelve fields except the actual print of a stand
         // against one of the department store's street walls.
@@ -80,9 +85,9 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
   }
 }
 console.log(JSON.stringify(rows, null, 2));
-if (process.argv[2]) {
+if (previous) {
   type Check = { name: string; k: number; finer: boolean; fixed: Record<string, string>; stands: number[][] };
-  const before: Check[] = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  const before: Check[] = JSON.parse(readFileSync(previous, 'utf8'));
   const stable = ({ name, k, finer, fixed }: Check) => ({ name, k, finer, fixed });
   deepStrictEqual(rows.map(stable), before.map(stable));
   for (const [i, row] of rows.entries()) {
