@@ -1,6 +1,9 @@
 // Compare marks from 柳通り (800×600) and the wall by 角筈ガード
 // (1214×971) against an actual city-look camera. Same usable vertical
 // field, wider sides in the game. No photographs are read or copied.
+// Add --ramp to a passage capture log for the new level at the foot
+// of the wall. The four tops and the upper wall are still at the same
+// measured height as in the original (closed passage) check.
 const { readFileSync } = require('node:fs');
 const views = require('../../../docs/realism/views/tsunohazu.json');
 
@@ -45,7 +48,10 @@ const checks={
 };
 
 const file=process.argv[2];
+const ramp=process.argv.includes('--ramp');
 for (const [name,{w,h,marks}] of Object.entries(checks)) {
+  if (ramp && name !== 'steel') continue;
+  if (ramp) marks[0][1] = 35.03 + .061 * (73.60 - 70.37);
   if (!views.find(([label])=>label===name)) throw Error('Missing view '+name);
   if (!file) {
     console.log(name,'reference size',w,h,'marks',marks.length);

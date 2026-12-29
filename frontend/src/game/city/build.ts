@@ -238,12 +238,12 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     for (const v of lies.at(x, z, (t) => t === FLOOR.tunnel)) if (Math.abs(v - y) < 1) return v;
     return y;
   });
-  if (passage) addTsunohazu(out, k === 8, halls);
+  const roofs = roofsOf(tile.parts, roof);
+  if (passage) addTsunohazu(out, k === 8, halls, roofs);
   hung(lamps);
   const under = feetOf(street.lamps, LAMP, aloft, lies);
   for (const [l, hall] of halls) under.get(l)!.hall = hall;
   walled(tile.borders, out.stops, lies);
-  const roofs = roofsOf(tile.parts, roof);
   addWestRotary(out, corner, tile.borders, fronts, tile.props, roofs);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   const mound = near && moundsOf(sheet, k);

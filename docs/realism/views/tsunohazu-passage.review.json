@@ -15,13 +15,14 @@
     "exit": ["東側の上り坂", "east17"],
     "east": ["東側の入口", "east17"],
     "plaza": ["東側の側壁と植込み", "east17"],
+    "oldroad": ["旧青梅街道の道標と東側の案内柵", "east17"],
     "tracks": ["線路の高さから"],
     "deck": ["通路の上を通る線路"]
   },
   "sheets": {
     "tsunohazu-passage": [
       "dawn-descent", "night-corner", "dawn-west",
-      "night-eastward", "dawn-east", "night-plaza"
+      "night-eastward", "dawn-east", "night-oldroad"
     ]
   }
 }

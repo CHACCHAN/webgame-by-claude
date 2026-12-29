@@ -176,6 +176,55 @@ describe('角筈ガード pedestrian passage', () => {
     }
   });
 
+  it('shelters the walk from rain up to both mouths and leaves the approaches open', () => {
+    // As in Rain, all four signed distances must agree.
+    const covered = (x: number,z: number) => {
+      const i = x < -896 ? 0 : 1, a = built[i].roofs;
+      for (let j = 0; j < a.length; j += 9) {
+        if (a[j+8] !== SOFFIT) continue;
+        const sides = [0,2,4,6].map(k => {
+          const m = j+(k+2)%8, u = a[j+k], v = a[j+k+1];
+          return (a[m]-u)*(z-768-v)-(a[m+1]-v)*(x-place(i)-u);
+        });
+        if (Math.min(...sides) >= 0 || Math.max(...sides) <= 0) return true;
+      }
+      return false;
+    };
+    for (const offset of [-.92,0,.92]) {
+      for (let j = 0; j <= 246; j++) {
+        const x = -916+j*.2;
+        expect(covered(x,centre(x)+offset)).toBe(true);
+      }
+      expect(covered(-916.07,842.93+offset)).toBe(false);
+      expect(covered(-865,841+offset)).toBe(false);
+    }
+  });
+
+  it('locates the 12 landmarks measured by tsunohazu-passage-fit in the built east entrance', () => {
+    const vertex = (m: 'solids'|'little',x: number,y: number,z: number,tolerance: number) => {
+      const p = built[1][m].attributes.position.array;
+      let error = Infinity;
+      for (let i = 0; i < p.length; i += 3) {
+        if (Math.abs(p[i]-896-x) > tolerance) continue;
+        error = Math.min(error,Math.hypot(p[i]-896-x,p[i+1]-y,p[i+2]+768-z));
+      }
+      expect(error).toBeLessThan(tolerance);
+    };
+    const base = 35.56103;
+    for (const z of [838.16,837.44]) {
+      for (const h of [2.985,1.282]) vertex('solids',-859.542,base+h,z,.001);
+    }
+    for (const z of [838.113,837.487]) vertex('solids',-859.62,base+.063,z,.001);
+    // The trim extends 24 mm beyond the beam. The 54 mm post is
+    // measured at its centreline, the shoe at the paving.
+    for (const y of [37.527,37.127]) {
+      vertex('little',-865.09,y,842.63,.033);
+      vertex('little',-866.48,y,839.08,.033);
+    }
+    vertex('little',-859.28,36.655,838.61,.039);
+    vertex('little',-859.28,35.62,838.61,.088);
+  });
+
   it('uses the same two railings and sign in both walking maps', () => {
     const samples = railings.map(([x,z,u,v]) => [(x+u)*.5,(z+v)*.5]);
     for (const [x,z] of [...samples,[marker.x,marker.z]]) {

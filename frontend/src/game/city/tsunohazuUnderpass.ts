@@ -22,7 +22,7 @@ const BASE = paint('#544d44',STUFF.stone), MORTAR = paint('#8d7c6f',STUFF.tile);
 const CLAY = ['#b89b7e','#b09578','#c6ab8f','#a98f79','#d2b398'].map(c => paint(c,STUFF.tile));
 type Section = (t: number, d: number, y: number) => V3;
 
-export function addTsunohazu(o: HouseOut, left: boolean, halls?: Map<number,Hall>) {
+export function addTsunohazu(o: HouseOut, left: boolean, halls?: Map<number,Hall>, roofs?: number[]) {
   const X = left ? TILE : 0, fine = !!halls;
   for (let j = 1; j < north.length; j++) {
     if ((north[j][0] <= 0) !== left) continue;
@@ -37,6 +37,12 @@ export function addTsunohazu(o: HouseOut, left: boolean, halls?: Map<number,Hall
     };
     const n = Math.round((north[j][0] - north[j-1][0]) / 100);
     ceiling(o, p, fine ? n : 0, j === 1 ? -1 : j === north.length-1 ? 1 : 0);
+    if (roofs) {
+      // The rail bed carries the train. Its underside stops the rain.
+      // Stay on this tile, right up to the skew edge of the entrance.
+      for (const [x,,z] of [a(0,H), b(0,H), b(1,H), a(1,H)]) roofs.push(x,z);
+      roofs.push(H);
+    }
     for (const d of [0,1]) {
       const [x,,z] = d ? a(d,0) : b(d,0), [u,,v] = d ? b(d,0) : a(d,0);
       const f = new Plane(x,z,u,v,0,Math.hypot(x-u,z-v));
