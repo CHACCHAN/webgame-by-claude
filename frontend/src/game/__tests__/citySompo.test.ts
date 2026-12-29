@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear } from '../city/build';
@@ -50,8 +50,16 @@ function at(east: boolean, y: number) {
 
 describe('SOMPO headquarters', () => {
   it('matches only the two measured elevations and tower roofs', () => {
-    expect(sheet.tiles.flatMap(t => t?.buildings.filter(isSompo) ?? [])).toEqual([b]);
-    for (const i of [3, 11, 13, 20, 24, 29]) {
+    const dir = 'public/city/shinjuku', found: [string, number, number][] = [];
+    for (const file of readdirSync(dir)) {
+      if (!/^-?\d+_-?\d+\.bin$/.test(file)) continue;
+      const pack = decodeSheet(gunzipSync(readFileSync(dir + '/' + file)));
+      for (const [i, tile] of pack.tiles.entries()) tile?.buildings.forEach((house, j) => {
+        if (isSompo(house)) found.push([file, i, j]);
+      });
+    }
+    expect(found).toEqual([['-3_1.bin', 10, 4]]);
+    for (const i of [3, 5, 11, 13, 16, 20, 24, 29]) {
       const changed = structuredClone(b);
       changed.roofs[i].ring[2]++;
       expect(isSompo(changed)).toBe(false);
@@ -101,6 +109,21 @@ describe('SOMPO headquarters', () => {
       }
     });
   }
+  it('closes the two rooftop penthouses and the well without overlapping roof plates', () => {
+    const { solids: m } = model(false), p = m.attributes.position.array;
+    let area = 0;
+    for (let i = 0; i < m.index.length; i += 3) {
+      const a = 3 * m.index[i], b = 3 * m.index[i + 1], c = 3 * m.index[i + 2];
+      const y = p[a + 1];
+      if (p[b + 1] !== y || p[c + 1] !== y || ![229, 229.7, 236.4, 236.9].some(h => Math.abs(h - y) < .001)) continue;
+      const twice = (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[c + 2] - p[a + 2]) * (p[b] - p[a]);
+      expect(twice).toBeGreaterThan(0);
+      area += twice / 2;
+    }
+    // Area enclosed by the two top edges and ten edges of both cores.
+    // The centimetre endpoints of adjacent plates are slightly offset.
+    expect(Math.abs(area - 1994.654)).toBeLessThan(.03);
+  });
   it('puts top lights on eight real corners and intermediate lights on fins', () => {
     expect(mastsOf(b)).toEqual([]);
     const lights: number[] = [];

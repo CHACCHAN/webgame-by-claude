@@ -10,7 +10,8 @@ const RING = [2189, 7004, 1901, 7763, 79, 7134, 361, 6337, -1289, 5735, 604, 551
 
 export function isSompo(b: Building) {
   if (b.height !== 1868 || b.base !== 348 || b.storeys !== 43 || b.use !== USE.office || b.build !== 2 ||
-      b.ring.length !== RING.length || b.roofs.length !== 35 || !RING.every((v, i) => b.ring[i] === v)) return false;
+      b.town !== 47 || b.walls.length !== 12 || b.ring.length !== RING.length ||
+      b.roofs.length !== 35 || !RING.every((v, i) => b.ring[i] === v)) return false;
   // These vertices define both upper faces and the two feet. On a new
   // survey use ordinary walls until the silhouette has been rechecked.
   const match = (i: number, y: number, p: number[]) => {
@@ -22,6 +23,8 @@ export function isSompo(b: Building) {
     match(24, 777, [1763, 974, -71, 6180, -1225, 5705]) &&
     match(20, 210, [5726, 2358, 3850, 7558, 2832, 7239]) &&
     match(3, 2021, [290, 6837, 1911, 7455, 1969, 7584, 163, 6896]) &&
+    match(5, 2021, [3549, 2592, 2314, 2141, 2371, 1987, 3605, 2438]) &&
+    match(16, 2021, [3871, 2535, 2014, 1857, 2158, 1803, 3812, 2407]) &&
     match(29, 2021, [4193, 1360, 2537, 759, 2463, 622, 4321, 1300]);
 }
 

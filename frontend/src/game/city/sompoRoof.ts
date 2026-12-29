@@ -12,8 +12,12 @@ export function rooftop(a: Assembly, b: Building) {
   const edges = new Map<string, number>();
   const key = (x: number, z: number, u: number, v: number) => [x, z, u, v].join(',');
   const sides = [];
-  for (const { ring: p, y } of b.roofs) {
+  for (const [id, { ring, y }] of b.roofs.entries()) {
     if (y[0] < 1900) continue;
+    // The short enclosure #5 shares part of #16's edge. Insert its
+    // endpoints so that there is one seam and no internal flashing.
+    const p = id === 16 ? [...ring.slice(0, 2), ...b.roofs[5].ring.slice(6), ...b.roofs[5].ring.slice(4, 6),
+      ...ring.slice(2)] : ring;
     const top = (b.base + y[0]) / 10, points: V3[] = [];
     for (let i = 0; i < p.length; i += 2) {
       const j = (i + 2) % p.length, x = p[i], z = p[i + 1], u = p[j], v = p[j + 1];
@@ -47,8 +51,8 @@ export function rooftop(a: Assembly, b: Building) {
   rim([17.63, 9.74, 22.44, 11.5, 22.67, 11.58, 22.03, 11.88, 17.93, 10.39]);
   rim([-.71, 61.8, -.07, 61.5, 3.31, 62.73, 3.61, 63.37]);
   rim([22.44, 11.5, 24.39, 6.14, 24.63, 6.22, 22.67, 11.58]);
-  rim([19.5, 18.87, 20.14, 18.57, 38.71, 25.35, 39.01, 25.99, 36.35, 25.02, 35.79, 26.56,
-    35.49, 25.92, 36.05, 24.38, 23.71, 19.87, 23.14, 21.41, 22.5, 21.71, 23.07, 20.17]);
+  rim([19.5, 18.87, 20.14, 18.57, 23.71, 19.87, 23.14, 21.41, 22.5, 21.71, 23.07, 20.17]);
+  rim([36.05, 24.38, 38.71, 25.35, 39.01, 25.99, 36.35, 25.02, 35.79, 26.56, 35.49, 25.92]);
 
   const lamps: number[] = [], red = paint('#a12d21', STUFF.paint), s = a.out.solids;
   sompoLamps(b, lamps, 0, 0);

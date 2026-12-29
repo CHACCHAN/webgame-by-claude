@@ -1,8 +1,11 @@
-"""Reference measurements for the Sompo tower. No images are loaded.
+"""Reference measurements for the Sompo tower. Optional arguments after
+the script name: local paths to C05 or in-game JPEGs to measure tone.
 Run in fit from frontend. Units are metres, original pixels in each photo.
 SP01 shows all nineteen ribs. SP03 shows the silhouette of the first rib.
 The west bays visible in C05 use the camera in sign-ring-fit.ts.
 """
+import sys
+
 import numpy as np
 from scipy.optimize import least_squares
 
@@ -79,6 +82,72 @@ def c05(width=54, inset=.59, depth=0):
     return np.array(residuals), heights
 
 
+# SP03, point correspondences between the two service-core corners,
+# the top of the eastern ribs and the outside of the skirt.
+CORNERS = np.array([
+    [.79, 71.34, 236.9, 434, 126], [19.01, 77.63, 236.9, 559, 35],
+    [28.32, 72.39, 229.7, 608, 107], [47.3, 19.41, 229.7, 789, 391],
+    [38.70, 76.18, 55.8, 676, 1407], [-12.89, 57.35, 55.8, 365, 1423],
+])
+
+
+def project_sp03(xzy, cam):
+    px, pz, py, bearing, tilt, roll, f, shift = cam
+    x, z, y = (xzy - [px, pz, py]).T
+    u = z * np.cos(bearing) - x * np.sin(bearing)
+    v = x * np.cos(bearing) + z * np.sin(bearing)
+    d = v * np.cos(tilt) + y * np.sin(tilt)
+    a = u * f / d
+    b = (v * np.sin(tilt) - y * np.cos(tilt)) * f / d
+    return np.array([533.5 + a * np.cos(roll) - b * np.sin(roll),
+                     800 + shift + b * np.cos(roll) + a * np.sin(roll)]).T
+
+
+def tie_sp03(cam):
+    pred = project_sp03(CORNERS[:, :3], cam) - CORNERS[:, 3:]
+    front = []
+    for x, z, expected in [(.79, 71.34, 418), (19.01, 77.63, 554), (47.3, 19.41, 795), (28.32, 72.39, 608)]:
+        pos = project_sp03(np.array([[x, z, y] for y in [236.9, 87]]), cam)
+        front.append(np.interp(845, pos[:, 1], pos[:, 0]) - expected)
+    return np.r_[pred.flatten(), front, (cam[2] - 38) * 4, cam[5] * 420, cam[7] / 30]
+
+
+def profile_sp03(cam, start, join=.64, stride=1):
+    # Project the same breakpoints as sompoSkin.ts. The old wall was
+    # one inclined plane per triangle, ending abruptly at 112.4 m.
+    if join is None:
+        y = np.array([55.8, start, 229.7])
+        t = np.array([1., 0., 0.])
+    else:
+        i = np.arange(41)[::stride]
+        y = 55.8 + 4.15 * i + 1.5 * (i >= 7)
+        y = np.r_[y[y < start], start, 229.7]
+        t = bend((start - y) / (start - 55.8), join)
+    p = np.stack([28.32 + 10.18 * t, 72.39 + 3.19 * t, y], axis=-1)
+    u, v = project_sp03(p, cam).T
+    return np.interp(PROFILE[:, 0], v[::-1], u[::-1]) - PROFILE[:, 1]
+
+
+def tone(filename):
+    """C05. Sample five rectangles containing several fins and bays.
+    For an in-game capture allow for the wider viewport at the same
+    vertical field of view. Compare percentiles, not individual pixels.
+    """
+    from PIL import Image
+    with Image.open(filename) as image:
+        rgb = np.asarray(image.convert('RGB'), dtype=float)
+    h, w, _ = rgb.shape
+    scale = h / 1500
+    y = rgb @ [.2126, .7152, .0722]
+    results = []
+    for row, left, right in [(52, 393, 503), (196, 377, 492), (384, 356, 474),
+                             (598, 324, 450), (766, 292, 420)]:
+        x0, x1 = (round(w / 2 + (x - 1000) * scale) for x in [left, right])
+        y0, y1 = (round((row + dx) * scale) for dx in [-37, 37])
+        results.append(np.percentile(y[y0:y1, x0:x1], [10, 50, 90]))
+    print(filename, 'C05 median by rectangle Y10/50/90', np.median(results, axis=0).round(1))
+
+
 def report(name, errors):
     print(name, len(errors), 'RMS %.3f max %.3f px' % (np.mean(errors ** 2) ** .5, np.max(np.abs(errors))))
 
@@ -94,8 +163,17 @@ if __name__ == '__main__':
     print('SP03 start, transition, widening, x0', fit.x)
     report('SP03 profile', fit.fun)
     report('SP03 rounded profile', silhouette([891, .64, 63, 607]))
+    cam = least_squares(tie_sp03, [120, 240, 38, -2.06, .28, 0, 1600, 250], max_nfev=300).x
+    print('SP03 camera', cam.round(5))
+    report('SP03 control coordinates', tie_sp03(cam)[:16])
+    for name, args in [('survey', (112.4, None)), ('street', (124, .64)), ('distance', (124, .64, 2))]:
+        d = profile_sp03(cam, *args)
+        report('SP03 ' + name, d)
+        report('SP03 ' + name + ' relative to upright', d - np.mean(d[:5]))
     errors, levels = c05()
     report('C05 ridges', errors)
     print('C05 offsets by row', errors.reshape((-1, 4)).mean(axis=0))
     print('C05 levels', levels.round(2))
     print('C05 step %.3f m' % np.median(-np.diff(levels)))
+    for filename in sys.argv[1:]:
+        tone(filename)
