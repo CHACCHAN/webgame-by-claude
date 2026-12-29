@@ -454,6 +454,17 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   The faces keep 336 samples across. The two WebPs and the coordinates in `people.bin` go together. For a paired view of the same pose
   set `INSTANT=1798100180` with `node tools/people-sheet.cjs <out folder>` (rows, faces from 1.5 m and from
   0.7 m, a walk, the levels) and `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`.
+  The map shows the worker's actual 50 cm cells. At a shared vertex it reads the edges in their order immediately
+  below the row (right of the column for vertical sampling). Otherwise reversing the survey order can change a whole
+  strip of pavement, as it did at the southeast corner of 新宿大ガード. From `frontend`, run
+  `bun tools/city/people-ground.ts -8_5 -7_5` to compare the two tiles, or omit the arguments for the whole ward.
+  Reversing the borders must give identical cells. The raw triangles include both sides at exact boundaries, while
+  the near mesh also straightens kerbs. The two difference counts measure these separately before buildings are added.
+  For the number of people and the routes their parties planned over 20 instants, use
+  `bun tools/city/people-route.ts guard,arcade,ichiban,east,ring night 1798099792 20 37`.
+  `hit` counts plans crossing each section. `both` counts plans that pass through all three in one direction or the other.
+  These are the worker's plans before anyone on the page steps aside for a car.
+
   Tests: `figures.test.ts`, `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people
   may go, in no wall, through no pole, the same answer from any second), `crosswalks.test.ts` (the lights, over the whole
   ward), `schedule.test.ts` (which regions the worker builds, keeps and tells when), `walkers.test.ts`, `round.test.ts` (out

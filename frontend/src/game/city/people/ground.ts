@@ -171,7 +171,7 @@ export class Ground {
       if (t) tiles.push({ t: omePavement(t, ti * TILE, tj * TILE), X: p * TILE, Z: q * TILE });
     }
     for (const { t, X, Z } of tiles) {
-      this.paint(t, X / CELL, Z / CELL);
+      Ground.paint(t, this.kinds, N, X / CELL, Z / CELL);
       const arcade = arcadeOf(t);
       if (arcade) for (const post of arcade.columns) {
         const [u, v] = columnAt(post), x = u + 1024 + X, z = v - arcade.z0 + Z;
@@ -225,25 +225,33 @@ export class Ground {
   }
 
   /** the kinds of a tile: along every row from border to border */
-  private paint(t: Tile, ox: number, oz: number) {
+  static paint(t: Tile, kinds: Uint8Array, stride: number, ox = 0, oz = 0) {
     const T = TILE / CELL, C = 100 * CELL, rows: number[][] = Array.from({ length: T }, () => []), side: number[] = [];
     for (const { pts: p, closed, left, right } of t.borders) {
       const n = p.length / 2;
       for (let i = 0; i < (closed ? n : n - 1); i++) {
         const j = (i + 1) % n, ax = p[2 * i], az = p[2 * i + 1], bx = p[2 * j], bz = p[2 * j + 1];
         // (down the first column, for the rows no border crosses)
-        if (Math.min(ax, bx) <= C / 2 && Math.max(ax, bx) > C / 2) side.push(az + ((bz - az) * (C / 2 - ax)) / (bx - ax), bx > ax ? right : left, bx > ax ? left : right);
+        if (Math.min(ax, bx) <= C / 2 && Math.max(ax, bx) > C / 2) side.push(az + ((bz - az) * (C / 2 - ax)) / (bx - ax), bx > ax ? right : left, bx > ax ? left : right, (bz - az) / (bx - ax));
         if (az === bz) continue;
-        const down = bz > az, z1 = Math.min(T - 1, Math.ceil(Math.max(az, bz) / C - 0.5) - 1);
-        for (let r = Math.max(0, Math.ceil(Math.min(az, bz) / C - 0.5)); r <= z1; r++) rows[r].push(ax + ((bx - ax) * ((r + 0.5) * C - az)) / (bz - az), down ? left : right, down ? right : left);
+        const down = bz > az, slope = (bx - ax) / (bz - az), z1 = Math.min(T - 1, Math.ceil(Math.max(az, bz) / C - 0.5) - 1);
+        for (let r = Math.max(0, Math.ceil(Math.min(az, bz) / C - 0.5)); r <= z1; r++) rows[r].push(ax + ((bx - ax) * ((r + 0.5) * C - az)) / (bz - az), down ? left : right, down ? right : left, slope);
       }
     }
-    // (a handful each: put into their places one by one)
+    // At a vertex on the scan line we include edges that go on below
+    // it, not those ending here. For a tie in x, therefore, take the
+    // order just below it (increasing dx/dz). Likewise just right of
+    // the first column. Otherwise file order may paint an entire span
+    // with the kind inside a pointed wedge, e.g. south of 大ガード.
     const sorted = (a: number[]) => {
       const order: number[] = [];
-      for (let i = 0; i < a.length; i += 3) {
+      for (let i = 0; i < a.length; i += 4) {
         let k = order.length;
-        while (k && a[order[k - 1]] > a[i]) (order[k] = order[k - 1]), k--;
+        while (k) {
+          const j = order[k - 1];
+          if (a[j] < a[i] || (a[j] === a[i] && a[j + 3] <= a[i + 3])) break;
+          order[k--] = j;
+        }
         order[k] = i;
       }
       return order;
@@ -251,12 +259,12 @@ export class Ground {
     let e = 0, first = down.length ? side[down[0] + 2] : any ? any[sorted(any)[0] + 2] : t.mid;
     for (let r = 0; r < T; r++) {
       while (e < down.length && side[down[e]] <= (r + 0.5) * C) first = side[down[e++] + 1];
-      const row = rows[r], o = (oz + r) * N + ox, order = sorted(row);
+      const row = rows[r], o = (oz + r) * stride + ox, order = sorted(row);
       let k = 0, c = 0, kind = order.length ? row[order[0] + 2] : first;
       while (c < T) {
         while (k < order.length && row[order[k]] <= (c + 0.5) * C) kind = row[order[k++] + 1];
         const to = k < order.length ? Math.min(T, Math.max(c + 1, Math.ceil(row[order[k]] / C - 0.5))) : T;
-        this.kinds.fill(kind, o + c, o + to);
+        kinds.fill(kind, o + c, o + to);
         c = to;
       }
     }

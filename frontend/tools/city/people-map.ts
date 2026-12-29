@@ -6,8 +6,7 @@ import { writeFileSync } from 'node:fs';
 import { deflateSync, crc32 } from 'node:zlib';
 import { KIND, LEVEL, PER, PROP, RUN, SHEET, TILE, fill } from '../../src/game/city/format';
 import { walk } from '../../src/game/city/signals';
-import { BODY, heading } from '../../src/game/city/people/ground';
-import { omePavement } from '../../src/game/city/omePlan';
+import { BODY, BUILT, heading } from '../../src/game/city/people/ground';
 import { FIELD, FIELDS, MODE, TICKS } from '../../src/game/city/people/told';
 import { LINK, SORT } from '../../src/game/city/people/ways';
 import { surveyPeople } from './people-survey';
@@ -40,23 +39,16 @@ const each = (size: number, f: (i: number, j: number) => void) => {
   for (let j = Math.floor(z0 / size); j <= Math.floor((z0 + w) / size); j++) for (let i = Math.floor(x0 / size); i <= Math.floor((x0 + w) / size); i++) if (cover(i, j, size)) f(i, j);
 };
 const mod = (a: number, b: number) => ((a % b) + b) % b;
-// the ground, tile by tile
-each(TILE, (i, j) => {
-  const told = sheet(Math.floor(i / PER), Math.floor(j / PER))?.tiles[mod(j, PER) * PER + mod(i, PER)], ox = i * TILE, oz = j * TILE;
-  if (!told) return;
-  const t = omePavement(told, ox, oz);
-  for (let r = Math.max(0, Math.floor((oz - z0) * s)); r < Math.min(n, (oz + TILE - z0) * s); r++) {
-    const z = 100 * ((r + 0.5) / s + z0 - oz), row: [number, number, number][] = [];
-    for (const b of t.borders) for (let p = b.pts, m = p.length / 2, k = 0; k < (b.closed ? m : m - 1); k++) {
-      const q = (k + 1) % m, az = p[2 * k + 1], bz = p[2 * q + 1];
-      if (az <= z === bz <= z) continue;
-      row.push([p[2 * k] + ((p[2 * q] - p[2 * k]) * (z - az)) / (bz - az), bz > az ? b.left : b.right, bz > az ? b.right : b.left]);
-    }
-    row.sort((a, b) => a[0] - b[0]);
-    for (let c = Math.max(0, Math.floor((ox - x0) * s)), k = 0, kind = row.length ? row[0][2] : t.mid; c < Math.min(n, (ox + TILE - x0) * s); c++) {
-      while (k < row.length && row[k][0] <= 100 * ((c + 0.5) / s + x0 - ox)) kind = row[k++][1];
-      dot(c, r, COLOUR[kind] ?? [255, 0, 255]);
-    }
+// Draw the cells the walker actually knows. A finer rendering of the
+// source outlines can hide a one-cell break in a crossing.
+each(SHEET, (i, j) => {
+  const g = cast.region(i, j)?.ground;
+  if (!g) return;
+  const edge = (v: number, start: number) => Math.min(n, Math.max(0, Math.ceil((v * SHEET - start) * s - 0.5)));
+  const left = edge(i, x0), right = edge(i + 1, x0), bottom = edge(j + 1, z0);
+  for (let r = edge(j, z0); r < bottom; r++) for (let c = left; c < right; c++) {
+    const kind = g.kindAt(x0 + (c + 0.5) / s - g.x0, z0 + (r + 0.5) / s - g.z0);
+    dot(c, r, kind === BUILT ? [95, 80, 72] : COLOUR[kind] ?? [255, 0, 255]);
   }
 });
 // (houses reach over their tiles' borders)

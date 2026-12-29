@@ -8,19 +8,20 @@
  *   have neither.)
  * Run it after a new pack, and after a change of how the lanes are woven (`traffic/paths.ts`) or the crossings are found
  * (`people/ways.ts`); it takes a minute:
- *   npx tsx tools/city/crosswalks.ts
+ *   bun tools/city/crosswalks.ts
  * `people/crosswalks.test.ts` finds what is not up to date.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { decodeRoads, decodeSheet, type CityIndex, type Sheet } from '../../src/game/city/format';
+import { withStations } from '../../src/game/city/stations';
 import { clashes, lit } from '../../src/game/city/people/testLights';
 
 const pack = new URL('../../public/city/shinjuku/', import.meta.url).pathname, out = new URL('../../src/game/city/people/', import.meta.url).pathname;
 const read = (f: string) => new Uint8Array(gunzipSync(readFileSync(pack + f))), index = JSON.parse(readFileSync(`${pack}index.json`, 'utf8')) as CityIndex, roads = decodeRoads(read('roads.bin')), sheets = new Map<string, Sheet | null>();
 const sheet = (i: number, j: number) => {
   const n = `${i}_${j}`;
-  if (!sheets.has(n)) sheets.set(n, index.sheets.includes(n) ? decodeSheet(read(`${n}.bin`)) : null);
+  if (!sheets.has(n)) sheets.set(n, index.sheets.includes(n) ? withStations(decodeSheet(read(`${n}.bin`))) : null);
   return sheets.get(n)!;
 };
 const all = lit(index.sheets, sheet, roads, []), flat = (n: number[]) => n.map((v) => Math.round(10 * v)), byPlace = (a: number[], b: number[]) => a[1] - b[1] || a[0] - b[0];
