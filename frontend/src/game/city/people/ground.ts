@@ -8,6 +8,7 @@ import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, 
 import { CLOSED } from '../traffic/fleet';
 import { oiwakePosts } from '../southeastLot';
 import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
+import { gyoenIsland, islandRail } from '../gyoenIslandLot';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
@@ -399,6 +400,10 @@ export class Ground {
     const markers = oiwakePosts(this.x0 + X, this.z0 + Z, t);
     if (markers) for (const { x, z, r } of markers) {
       this.put(BODY.post, X + x, Z + z, X + x, Z + z, r);
+    }
+    if (gyoenIsland(this.x0 + X, this.z0 + Z, t)) {
+      const [[x, z], , [bx, bz]] = islandRail;
+      this.put(BODY.rail, X + x, Z + z, X + bx, Z + bz, .14);
     }
     for (const b of t.bars) {
       bars.push(X + b.x / 100, Z + b.z / 100);
