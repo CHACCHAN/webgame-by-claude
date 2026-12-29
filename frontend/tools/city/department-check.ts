@@ -10,7 +10,7 @@ import { landmarksOf } from '../../src/game/city/landmarks';
 import { asked } from '../../src/game/city/shops';
 import { boardsOf } from '../../src/game/city/signs';
 import { withStations } from '../../src/game/city/stations';
-import { AT, PUT, THING } from '../../src/game/city/things/kinds';
+import { AT, KINDS, PUT, THING } from '../../src/game/city/things/kinds';
 import { lifeOf } from '../../src/game/city/towns';
 
 // --marue checks the two southwest lots. In this case keep every
@@ -25,6 +25,37 @@ const population = index.towns.map((t) => lifeOf(t.name));
 const life = (i: number) => population[i] ?? .28;
 const boards = { ...boardsOf(index), marks: landmarksOf(base) };
 const hash = (data: NodeJS.ArrayBufferView | string) => createHash('sha256').update(data).digest('hex');
+// Sidewalk furniture projected onto each doorway, using the actual
+// scaled and rotated footprint. A negative margin overlaps the door's
+// clear width. Keep the nearest item's name to locate it in the views.
+function approaches(fronts: Float32Array, things: Float32Array) {
+  const doors = [];
+  for (let i = 0; i < fronts.length; i += 12) {
+    const width = fronts[i + 11];
+    if (!width) continue;
+    const ux = fronts[i + 3], uz = fronts[i + 4], x = fronts[i] + ux * fronts[i + 10], z = fronts[i + 2] + uz * fronts[i + 10];
+    let nearest = Infinity, label = '';
+    for (let k = 0; k < things.length; k += PUT) {
+      const dx = things[k + AT.x] - x, dz = things[k + AT.z] - z;
+      const kind = KINDS[things[k + AT.kind]], scale = things[k + AT.scale], rot = things[k + AT.turn];
+      const across = Math.abs(ux * Math.cos(rot) - uz * Math.sin(rot));
+      const along = Math.abs(ux * Math.sin(rot) + uz * Math.cos(rot));
+      const depth = (kind.size[2] * across + kind.size[0] * along) * scale / 2;
+      const d = -dx * uz + dz * ux;
+      if (d - depth > 1.2 || d + depth < 0) continue;
+      const r = (kind.size[0] * across + kind.size[2] * along) * scale / 2;
+      const margin = Math.abs(dx * ux + dz * uz) - r - width / 2;
+      if (margin < nearest) {
+        nearest = margin;
+        label = kind.id;
+      }
+    }
+    const round = (v: number) => Math.round(v * 1000) / 1000;
+    doors.push([round(x), round(z), fronts[i + 8], round(width), label, label ? round(nearest) : null]);
+  }
+  return doors;
+}
+
 const rows = [];
 for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] as const) {
   const sheet = withStations(decodeSheet(read(name)));
@@ -80,7 +111,8 @@ for (const [name, k] of [['-1_1', 12], ['-1_1', 8], ['-2_1', 15], ['-1_2', 0]] a
     }
     if (!main && near.fronts) fixed.fronts = hash(near.fronts);
     const far = main && !finer ? buildFar(sheet, life, true) : null;
-    rows.push({ name, k, finer, fixed, stands, triangles, bytes, fronts: near.fronts?.length, relief: near.relief?.length,
+    const access = southwest && main && near.fronts && near.loose ? approaches(near.fronts, near.loose) : undefined;
+    rows.push({ name, k, finer, access, fixed, stands, triangles, bytes, fronts: near.fronts?.length, relief: near.relief?.length,
       distant: far && (far.solids.index.length + far.walls.index.length) / 3 });
   }
 }
