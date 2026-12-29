@@ -7,7 +7,8 @@ import { frontRoom, PANE } from './glazing';
 import type { HouseOut } from './houses';
 import { paint, STUFF, type Paint, type Solids } from './mesh';
 import { Plane, glow } from './shops';
-import { HALL } from './signs';
+import { HALL, SHOP } from './signs';
+import { raisedLabel } from './yasukuni';
 
 const panel = paint('#c7c4c1', STUFF.paint), zinc = paint('#8c9094', STUFF.metal);
 const groove = paint('#414045', STUFF.paint), trim = paint('#5d5c61', STUFF.metal);
@@ -177,4 +178,228 @@ function pane(o: HouseOut, f: Plane, a: number, b: number, y0: number, y1: numbe
   frontRoom(o.walls, f, a, y0, d, w, h, seed, room, light, opening ? { u, w: opening } : undefined);
   const rgb: [number, number, number] = room === HALL.clinic ? [.59, .77, .83] : [1, .69, .38];
   glow(o.glows, f, u, w / 2, y0 + h / 2, d + .044, rgb, .244 * w * h * light, h / 2, 1.19 * light, 0);
+}
+
+const china = paint('#dbd8d1', STUFF.paint), stone = paint('#c6beb0', STUFF.stone);
+const dyed = paint('#684c39', STUFF.metal), bronze = paint('#8a6c51', STUFF.metal);
+const vein = paint('#a6a39e', STUFF.paint), ink = paint('#292228', STUFF.paint);
+const unlit = paint('#151621', STUFF.board), dining = paint('#473724', STUFF.board);
+const linen = paint('#9c784d', STUFF.board), honey = paint('#644a2c', STUFF.board);
+const candle = paint('#e9be80', STUFF.board), wire = paint('#393336', STUFF.metal);
+
+function band(s: Solids, f: Plane, a: number, b: number, y: number) {
+  f.box(s, a, b, y - .15, y + .15, .079, .179, nickel, 56);
+  flat(s, f, a, b, y - .053, y + .047, .202, groove);
+}
+
+// The narrow strip above the shop and the restaurant windows beyond
+// each screen. Only a few slits of the taller part look into a room.
+function strip(o: HouseOut, f: Plane, a: number, b: number, y0: number, y1: number, seed: number) {
+  const s = o.solids, n = Math.max(2, Math.round((b - a) / 1.72)), w = (b - a) / n;
+  f.box(s, a, b, y0, y1, .075, .148, iron);
+  for (let i = 0; i < n; i++) {
+    const x = a + i * w, y = (i + seed) % 6;
+    flat(lit(o), f, x + .049, x + w - .048, y0 + .08, y1 - .08, .177, y === 1 || y === 4 ? dining : unlit);
+    if (y === 1 || y === 4) {
+      flat(lit(o), f, x + .09, x + w - .09, y1 - .32, y1 - .15, .204, honey);
+      flat(lit(o), f, x + .31, x + .56, y1 - .246, y1 - .15, .233, linen);
+    }
+  }
+  for (const y of [y0, y1]) f.box(s, a, b, y - .069, y + .061, .091, .229, trim, 56);
+}
+
+// Widths and heights come from the long street-side seams in cornerfit.
+// Carry each band beyond the end just far enough to meet the next face.
+function cladding(o: HouseOut, f: Plane, side: number, near: boolean) {
+  const s = o.solids, w = f.L;
+  const a = side === 2 ? 0 : -.088, b = side === 0 ? w : w + .088;
+  f.box(s, a, b, -1.2, 35.37, -.41, .092, china, 31);
+  const lines = [12.53, 16.63, 20.46, 24.36, 28.1, 32.56];
+  if (!near) {
+    for (const y of lines) flat(s, f, a, b, y - .13, y + .13, .136, trim);
+    for (const y of [9.56, 28.64]) flat(lit(o), f, a, b, y, y + 1.57, .153, unlit);
+    return;
+  }
+  for (const y of lines) band(s, f, a, b, y);
+  // Butt joints, one third of a panel out of step above each course.
+  // Keep them behind the glass, moulding and prints.
+  const rows = [8.11, 9.56, 11.15, ...lines, 34.6];
+  const pitch = w / Math.round(w / 2.23);
+  for (let i = 1; i < rows.length; i++) {
+    const lo = rows[i - 1], hi = rows[i];
+    if (i === 2) continue;
+    const n = Math.max(1, Math.round((hi - lo) / 1.57));
+    for (let j = 0; j < n; j++) {
+      const y = lo + (hi - lo) * j / n, y1 = lo + (hi - lo) * (j + 1) / n;
+      if (j) flat(s, f, a, b, y - .013, y + .013, .119, vein);
+      for (let x = pitch * ((j + i) % 3 + 1) / 3; x < w - .1; x += pitch) {
+        if (side === 1 && x > 2 && x < 11.32 && y >= 16.63 && y1 <= 28.1) continue;
+        if (side === 0 && x > 5.79 && x < 14.58 && y >= 16.63 && y1 <= 28.1) continue;
+        flat(s, f, x - .013, x + .013, y, y1, .119, vein);
+      }
+    }
+  }
+  strip(o, f, a, b, 9.56, 11.15, 1 + side);
+  strip(o, f, a, b, 28.64, 30.22, side + 5);
+  if (side !== 1) {
+    const [l, r] = side === 2 ? [1.42, 5.34] : [19.82, 23.59];
+    for (let i = 0; i < 4; i++) {
+      const lo = lines[i], hi = lines[i + 1];
+      strip(o, f, l, r, lo + .47, hi - .92, 7 + side * 9 + i);
+      if (side === 2) strip(o, f, w - 3.41, w - .63, lo + .52, hi - .99, i + 3);
+    }
+  } else {
+    raisedLabel(o, f, 'VALMIE', w * .73, 4.23, 33.57, .578, .178, ink);
+  }
+  f.box(s, a, b, 35.33, 35.45, -.74, .19, panel, 59);
+}
+
+// The panels carry the shop's own collection. Four corner colours on
+// each patch give the dyed fabric and its gold fittings a directional
+// sheen within the existing street mesh, without a texture or a light.
+function shade(s: Solids, f: Plane, left: number, right: number, lo: number, hi: number, d: number, base: Paint, top: Paint) {
+  const i = s.count;
+  for (const [x, y] of [[left, lo], [right, lo], [right, hi], [left, hi]]) {
+    s.vertex(f.x(x, d), f.zero + y, f.z(x, d), f.nx, 0, f.nz, y === lo ? base : top);
+  }
+  s.index.push3(i, i + 1, i + 2);
+  s.index.push3(i, i + 2, i + 3);
+}
+
+const card = paint('#735d53', STUFF.board), silk = paint('#927e6d', STUFF.board);
+const sky = paint('#677186', STUFF.board), night = paint('#323147', STUFF.board);
+const hide = paint('#762527', STUFF.board), berry = paint('#a8312d', STUFF.board);
+const seam = paint('#40191c', STUFF.board), garnet = paint('#3c1719', STUFF.board);
+const pale = paint('#c99457', STUFF.board), dark = paint('#2f2026', STUFF.board);
+const labelInk = paint('#251a20', STUFF.board), reflected = paint('#633d23', STUFF.board);
+const powder = paint('#b59274', STUFF.board), hem = paint('#654633', STUFF.board);
+
+function silkPrint(o: HouseOut, f: Plane, corner: boolean, near: boolean) {
+  const a = corner ? 1.81 : 5.63, b = corner ? 11.4 : 14.78, x = (a + b) / 2;
+  const s = lit(o), lo = 16.62, hi = 27.92;
+  f.box(o.solids, a, b, lo, hi, .063, .279, stone);
+  shade(s, f, a + .061, b - .061, lo + .07, hi - .07, .308, corner ? card : night, corner ? silk : sky);
+  flat(s, f, a + .074, b - .074, lo + .08, lo + 1.45, .335, silk);
+
+  // A cast shadow and a two-tone folded leather clutch, with opposite
+  // lighting on the two panels. The fillet and turnlock have their own
+  // height. Its handle follows the rise of the upper edge.
+  const p = (u: number, y: number, d: number) => f.p(x + u, 19.88 + y + u * (corner ? .165 : -.257), .37 + d);
+  const face = corner ? hide : powder, edge = corner ? garnet : hem;
+  s.quad(p(-3.4, -.5, 0), p(3.6, -.35, 0), p(2.58, 3.74, 0), p(-2.9, 3.78, 0), corner ? hem : night);
+  s.quad(p(-3, 0, .034), p(3, 0, .034), p(2.42, 3.59, .034), p(-2.45, 3.59, .034), face);
+  s.quad(p(-3.04, -.09, .07), p(3.02, -.09, .07), p(2.99, .18, .07), p(-2.99, .18, .07), edge);
+  const q = (u: number, y: number) => p(u, y, .105);
+  s.quad(q(-2.69, 2.07), q(2.72, 2.07), q(2.5, 3.75), q(-2.5, 3.75), corner ? berry : pale);
+  s.tri(q(-2.69, 2.07), q(0, 1.6), q(2.72, 2.07), corner ? berry : pale);
+  const count = near ? 24 : 12;
+  for (let i = 0; i < count; i++) {
+    const at = (j: number, r: number, d: number) => {
+      const t = j * Math.PI / count;
+      return p(r * Math.cos(t), 3.53 + 1.32 * r * Math.sin(t), d);
+    };
+    s.quad(at(i, 1.86, .07), at(i + 1, 1.86, .07), at(i + 1, 1.59, .07), at(i, 1.59, .07), edge);
+    if (near) s.quad(at(i, 1.8, .11), at(i + 1, 1.8, .11), at(i + 1, 1.71, .11), at(i, 1.71, .11), corner ? berry : powder);
+  }
+  if (!near) return;
+  for (const side of [-1, 1]) {
+    const a = side * 1.74;
+    s.quad(p(a - .21, 3.14, .15), p(a + .21, 3.14, .15), p(a + .22, 3.92, .15), p(a - .22, 3.92, .15), pale);
+    const u = 2.69 * side;
+    if (side > 0) s.quad(p(0, 1.43, .15), p(u, 1.9, .15), p(u, 2.05, .15), p(0, 1.59, .15), seam);
+    else s.quad(p(u, 1.9, .15), p(0, 1.43, .15), p(0, 1.59, .15), p(u, 2.05, .15), seam);
+  }
+  for (const [dx, dy, d, c] of [[.61, .38, .17, dark], [.48, .31, .21, pale], [.2, .127, .24, reflected]] as const) {
+    s.quad(p(-dx, 1.72 - dy, d), p(dx, 1.72 - dy, d), p(dx, 1.72 + dy, d), p(-dx, 1.72 + dy, d), c);
+  }
+  raisedLabel(o, f, 'VALMIE', x + .87, 5.27, lo + .71, .64, .347, labelInk);
+  for (let i = 0; i < 5; i++) {
+    const u = a + (b - a) * (i + .5) / 5;
+    f.box(o.solids, u - .06, u + .06, 28.31, 28.43, .18, .9, wire);
+    f.box(o.solids, u - .19, u + .19, 28.19, 28.38, .71, .96, zinc);
+    f.box(s, u - .156, u + .156, 28.12, 28.2, .727, .927, candle, 43);
+  }
+}
+
+// A glass floor with fine vertical fins, a dark bronze lintel, then a
+// white band with the name of the shop in raised metal. The front of
+// the lower room is on a different plane from the glass above it.
+function shop(o: HouseOut, f: Plane, side: number, near: boolean) {
+  const s = o.solids, a = side === 2 ? 6.34 : 0, b = side === 0 ? 17.86 : f.L;
+  const n = side === 0 ? 4 : side === 1 ? 3 : 2, w = (b - a) / n;
+  if (!near) {
+    flat(lit(o), f, a, b, .49, 3.98, .14, linen);
+    flat(lit(o), f, a, b, 4.89, 8.09, .14, honey);
+    return;
+  }
+  f.box(s, a - .13, b + .13, -.56, .14, -.26, .127, stone);
+  f.box(s, a - .095, b + .095, 3.967, 4.931, -.25, .297, dyed, 59);
+  f.box(s, a - .13, b + .13, 8.104, 9.46, .119, .273, china, 59);
+  f.box(s, a - .145, b + .145, 8.061, 8.145, .125, .351, bronze);
+  for (let j = 0; j < n; j++) {
+    const start = a + j * w, end = start + w, l = start + .115, r = end - .115;
+    const door = (side === 1 && j === 0) || (side === 0 && j === 1) || (side === 2 && j === n - 1);
+    if (!door) f.box(s, start, end, .08, .65, .089, .205, stone);
+    pane(o, f, l, r, door ? .107 : .634, 3.934, .152, 724 + side * 29 + j * 7,
+      door ? SHOP.lobby : SHOP.clothes, door ? .97 : .75, door ? 1.92 : 0);
+    f.box(s, l, r, 3.902, 4.037, .057, .318, bronze, 56);
+    flat(lit(o), f, l, r, 3.908, 3.954, .345, linen);
+    for (const u of door ? [l + .96, r - .96, (l + r) / 2] : [(l + r) / 2]) {
+      f.box(s, u - .029, u + .029, door ? .094 : .588, 3.925, .13, .229, bronze, 11);
+    }
+    if (door) for (const u of [(l + r) / 2 - .12, (l + r) / 2 + .12]) {
+      f.box(s, u - .027, u + .027, 1.17, 2.09, .141, .348, brass);
+    }
+    shade(lit(o), f, start, end, 4.93, 8.106, .156, j % 2 ? honey : reflected, linen);
+    const fins = Math.ceil(w / .155);
+    for (let i = 1; i < fins; i++) {
+      const x = start + i * w / fins;
+      flat(s, f, x - .023, x + .023, 4.93, 8.106, .203, bronze);
+    }
+    flat(lit(o), f, l + .54, l + 1.08, 7.75, 7.86, .179, candle);
+    if (door || (side === 0 && j === 3)) {
+      raisedLabel(o, f, 'VALMIE', (l + r) / 2, 2.99, 4.43, .339, .315, candle);
+    }
+  }
+  for (let j = 0; j <= n; j++) {
+    const u = a + j * w;
+    f.box(s, u - .122, u + .122, -.46, 3.995, .061, .27, bronze);
+    f.box(s, u - .053, u + .053, 4.878, 8.1, .091, .23, wire);
+  }
+  if (side !== 2) raisedLabel(o, f, 'VALMIE', a + (b - a) * .31, 5.36, 8.804, .56, .294, ink);
+}
+
+// The lift and the narrow panel of tenants at each end are in the
+// existing walls and signs batches. No extra sign sheet.
+function lobby(o: HouseOut, f: Plane, east: boolean) {
+  const s = o.solids, l = east ? 18.01 : .09, r = east ? f.L - .09 : 6.2;
+  const u = east ? r - 1.05 : l + 1.05;
+  f.box(s, l, r, -.8, 8.08, -.16, .148, trim);
+  pane(o, f, l + .28, r - .28, .23, 4.1, .183, east ? 318 : 159, HALL.stone, .71, 1.95);
+  strip(o, f, l + .12, r - .12, 4.7, 7.56, east ? 2 : 6);
+  f.box(s, l, r, 4.1, 4.31, .17, .95, wire);
+  flat(lit(o), f, l + .13, r - .13, 4.15, 4.22, .978, honey);
+  // Individual backlit plates, including a small duplicate beside the
+  // entrance. They use fictitious names from the town's directory.
+  const ids = [49, 39, 101, 12, 52, 18, 41, 42];
+  f.box(s, u - .688, u + .688, 5.75, 30.21, .08, .802, wire, 59);
+  for (const [j, id] of ids.entries()) {
+    const lo = .81 + j * .341, y = 5.89 + j * 3.03;
+    const x = u + (east ? .36 : -.36);
+    f.box(s, x - .454, x + .454, lo - .016, lo + .325, .08, .342, ink);
+    f.board(o.walls, 'N', id, x - .425, x + .425, lo, lo + .308, .383, .35);
+    flat(s, f, u - .599, u + .599, y, y + 2.906, .837, j % 3 ? panel : bronze);
+    f.board(o.walls, 'N', id, u - .592, u + .592, y + .92, y + 1.86, .886, .65);
+  }
+}
+
+export function addCornerStore(o: HouseOut, P: readonly number[], zero: number, near: boolean) {
+  for (const i of [2, 1, 0]) {
+    const a = P[2 * i], c = P[2 * i + 1], b = P[2 * i + 2], d = P[2 * i + 3];
+    const f = new Plane(a, c, b, d, zero, Math.hypot(b - a, d - c));
+    cladding(o, f, i, near);
+    shop(o, f, i, near);
+    if (i !== 2) silkPrint(o, f, i === 1, near);
+    if (near && i !== 1) lobby(o, f, i === 0);
+  }
 }

@@ -103,6 +103,8 @@ const words: Record<string, Letter> = {
   '4': [[68, 6, 68, 92, 59, 92, 9, 38, 9, 30, 93, 30]],
   h: [[19, 96, 19, 3], [22, 54, 43, 66, 65, 66, 81, 56, 81, 3]],
 };
+// Also used by the shop at the 追分 police box.
+export { label as raisedLabel };
 function label(o: HouseOut, f: Plane, text: string, centre: number, width: number, mid: number, height: number,
   depth: number, colour: Paint) {
   const bay = width / text.length, wire = Math.min(height * .097, bay * .095) * (text === '質' ? .4 : 1);
