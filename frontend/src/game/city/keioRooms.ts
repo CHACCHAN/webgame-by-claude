@@ -8,8 +8,8 @@ import type { Plane } from './shops';
 import { type Assembly, slab } from './tochoStone';
 
 export const K = {
-  china: paint('#d7d5ce', STUFF.paint),
-  cast: paint('#c9c8c3', STUFF.concrete),
+  china: paint('#e2e1db', STUFF.concrete),
+  cast: paint('#d6d6d2', STUFF.concrete),
   flank: paint('#b4b5b1', STUFF.concrete),
   joint: paint('#85867f', STUFF.concrete),
   shade: paint('#615f58', STUFF.concrete),
@@ -36,7 +36,7 @@ function row(a: Assembly, f: Plane, x: number, end: number, cols: number, lo: nu
       if (clear) break;
     }
     const face: Face = { front: FRONT.hotel, seed: id, bays: cols, storeys: count, ground: h, storey: h, gap: 7,
-      age: 1, has: HAS.home, clad: CLAD.coat, colour: a.code(south ? '#d6d5d1' : '#d5d3cb') };
+      age: 1, has: HAS.home, clad: CLAD.coat, colour: a.code(south ? '#e1e1de' : '#e0dfda') };
     a.out.walls.panel([f.p(x, y, 0), f.p(end, y, 0), f.p(end, z, 0), f.p(x, z, 0)],
       0, 0, w, h * count, w, h * count, face);
   }
@@ -44,7 +44,7 @@ function row(a: Assembly, f: Plane, x: number, end: number, cols: number, lo: nu
 
 // Section of a precast rib. Both chamfers turn the actual surface normal.
 function rib(a: Assembly, f: Plane, l: number, r: number, lo: number, hi: number, d: number, k: Paint) {
-  const cut = Math.min((r - l) * .28, d * .76), s = a.out.solids;
+  const cut = Math.min((r - l) * .38, d * .96), s = a.out.solids;
   slab(a.out, f, l + cut, r - cut, lo, hi, k, d);
   if (a.near || r - l > .52) {
     s.quad(f.p(l, lo, 0), f.p(l + cut, lo, d), f.p(l + cut, hi, d), f.p(l, hi, 0), K.cast);
@@ -86,8 +86,8 @@ export function rooms(a: Assembly, f: Plane, south: boolean, groups: number, key
       if (base < 49) for (let i = 0; i < 4; i++) window(46.12 + i * 4.07, 2.08);
     } else window(159.13, 1.95);
     if (a.near) for (let j = 1; j < columns; j++) {
-      const x = u + cell * j, w = south ? .134 : .213;
-      rib(a, f, x - w, x + w, main ? Math.max(base, 44.92) : Math.max(base, 61.45), crest, south ? .132 : .255, K.china);
+      const x = u + cell * j, w = south ? .228 : .335;
+      rib(a, f, x - w, x + w, main ? Math.max(base, 44.92) : Math.max(base, 61.45), crest, south ? .168 : .248, K.china);
     }
   }
   for (let k = 0; k <= groups; k++) {

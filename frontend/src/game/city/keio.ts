@@ -4,11 +4,13 @@
 import type { Building } from './format';
 import type { HouseOut, pack565 } from './houses';
 import { type Paint, type V3 } from './mesh';
-import { Plane } from './shops';
+import type { Plane } from './shops';
 import { Assembly, slab } from './tochoStone';
 import { K, rooms } from './keioRooms';
 import { mainEnd, panel, southEnd, topLights } from './keioEnds';
-import { hall, lobby, terrace } from './keioHall';
+import { hall, hotelPlane, lobby, terrace } from './keioHall';
+import { portico, southCorner } from './keioPortico';
+import { addKeioMasts } from './keioPlan';
 
 type Roof = { p: number[]; y: number };
 function inside(p: number[], x: number, z: number) {
@@ -75,8 +77,8 @@ function edge(a: Assembly, f: Plane, i: number, j: number, base: number, h: numb
     if (i === 34) topLights(a, f, .48, f.L - .7);
     return;
   }
-  if (i === 53 && j === 0) return southEnd(a, f, 66.3, 4.53);
-  if (i === 5 && j === 6) return southEnd(a, f, 50.6, 6.19);
+  if (i === 53 && j === 0) return southEnd(a, f, 66.3, 2.19);
+  if (i === 5 && j === 6) return southEnd(a, f, 50.6, 1.88);
   if ((i === 43 && j === 0) || (i === 25 && j === 0)) return panel(a, f, 0, f.L, 51.4, 165.7, 2.78, 3.23);
   if ((i === 26 && j === 3) || (i === 47 && j === 0)) {
     panel(a, f, 0, f.L, 35.2, 165.7, 3.57, 3.23);
@@ -86,7 +88,7 @@ function edge(a: Assembly, f: Plane, i: number, j: number, base: number, h: numb
   // The podium is not an extension of the bedroom grid.
   if (i === 20 && j === 3) return hall(a, f, h, 1914);
   if (i === 31 && j === 6) return hall(a, f, h, 2024, true);
-  if (i === 38 && j === 4) return hall(a, f, h, 2029);
+  if (i === 38 && (j === 4 || j === 5)) return southCorner(a, f, j === 4, h);
   if (i === 39 && j === 0) return terrace(a, f, 35.2, h, true);
   if ((i === 41 && j === 0) || (i === 56 && j === 0)) return terrace(a, f, i === 41 ? 49 : 51, h, false);
   if ((i === 12 && j === 2) || (i === 9 && j === 3)) return hall(a, f, h, 2470 + i);
@@ -106,13 +108,14 @@ export function addKeio(o: HouseOut, b: Building, P: number[], near: boolean, co
     const { p, y } = roofs[i], points: V3[] = [];
     for (let j = 0; j < p.length; j += 2) {
       points.push([p[j], y, p[j + 1]]);
-      const k = (j + 2) % p.length, L = Math.hypot(p[k] - p[j], p[k + 1] - p[j + 1]);
-      if (L < .007) continue;
-      const f = new Plane(p[j], p[j + 1], p[k], p[k + 1], 0, L);
+      const f = hotelPlane(p, j);
+      if (f.L < .007) continue;
       edge(a, f, i, j / 2, foot(f, roofs, i), y);
     }
     a.roof(points, cover((b.base + b.roofs[i].y[0]) / 10));
   }
+  portico(a, P);
+  addKeioMasts(o.solids);
   if (near) for (let i = 0; i < P.length; i += 2) {
     const j = (i + 2) % P.length;
     o.stops.push(P[i], P[i + 1], P[j], P[j + 1], b.base / 10 - 1.2, (b.base + b.height) / 10);

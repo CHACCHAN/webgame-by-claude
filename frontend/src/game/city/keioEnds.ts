@@ -68,6 +68,9 @@ export function topLights(a: Assembly, f: Plane, x: number, end: number) {
 export function southEnd(a: Assembly, f: Plane, base: number, depth: number) {
   slab(a.out, f, 0, f.L, base, 165.7, K.shade);
   const out = a.out.solids;
+  // TP04 looks obliquely into the south slot. The gallery must end
+  // behind the return or it reads as another projecting staircase.
+  f.box(out, 0, f.L, 162.94, 165.7, 0, depth - .12, K.china, 56);
   for (let i = 0; i < 29; i++) {
     const y = 65.93 + i * 3.23;
     f.box(out, 0, f.L, y - .21, y + .09, 0, depth - .25, K.flank, 56);

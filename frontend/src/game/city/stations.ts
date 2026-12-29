@@ -10,6 +10,7 @@ import { fitOmeLamp } from './omePlan';
 import { raiseTochoLink } from './tochoLink';
 import { raiseEastLinks } from './eastLinkPlan';
 import { enterAssembly } from './tochoPlan';
+import { openKeio } from './keioPlan';
 
 export interface Station {
   /** its board in the signs' pictures (`signs.ts` `squareUv`) */
@@ -160,6 +161,7 @@ export function withStations(s: Sheet): Sheet {
   raiseTochoLink(s);
   raiseEastLinks(s);
   enterAssembly(s);
+  openKeio(s);
   const X = s.i * SHEET, Z = s.j * SHEET;
   for (const [t, p, x, z, a] of SET) {
     const i = Math.floor((x - X) / TILE), j = Math.floor((z - Z) / TILE), tile = i >= 0 && j >= 0 && i < PER && j < PER ? s.tiles[j * PER + i] : null;

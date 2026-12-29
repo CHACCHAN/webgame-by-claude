@@ -2,12 +2,17 @@
 // northeast corner (TP03), one row on the west and a sheltered forecourt
 // at the southeast end (TP04/05). Floor elevations are estimates from
 // the local road surface; the two sides differ by up to four metres.
-import type { Plane } from './shops';
+import { Plane } from './shops';
 import { type Assembly, slab } from './tochoStone';
 import { panel } from './keioEnds';
 import { K } from './keioRooms';
 
-function door(a: Assembly, f: Plane, x: number, w: number, ground: number, lintel: number, key: number) {
+export function hotelPlane(p: number[], i: number) {
+  const j = (i + 2) % p.length, x = p[i], z = p[i + 1], u = p[j], v = p[j + 1];
+  return new Plane(x, z, u, v, 0, Math.hypot(x - u, z - v));
+}
+
+export function door(a: Assembly, f: Plane, x: number, w: number, ground: number, lintel: number, key: number) {
   const s = a.out.solids;
   a.pane(f, x, x + w, ground, lintel, 4, key, .087, '#293634');
   f.box(s, x - .14, x + w + .14, lintel, lintel + .23, 0, .48, K.frame);

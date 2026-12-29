@@ -15,6 +15,7 @@ import { yanagiAt } from '../yanagiPlan';
 import { arcadeOf, columnAt } from '../omoidePlan';
 import { stationBodies } from '../stations';
 import { RING } from '../signRingPlan';
+import { isKeio, KEIO_POST } from '../keioPlan';
 
 /** the raster's cells (m); tiles round the sheet; the window's side in m and in cells */
 export const CELL = 0.5, RIM = 1, SIDE = SHEET + 2 * RIM * TILE, N = SIDE / CELL;
@@ -318,6 +319,14 @@ export class Ground {
   private build(b: Building, X: number, Z: number) {
     const p = b.ring, n = p.length / 2, h = this.houses.push(b) - 1;
     this.corner.push(X, Z);
+    if (isKeio(b)) {
+      const pier = KEIO_POST;
+      fill(pier, CELL, N, N, (u, v) => void (this.kinds[v * N + u] = BUILT), 0.01, X, Z);
+      for (let i = 0; i < pier.length; i += 2) {
+        const j = (i + 2) % pier.length;
+        this.put(BODY.post, X + pier[i] / 100, Z + pier[i + 1] / 100, X + pier[j] / 100, Z + pier[j + 1] / 100, 0);
+      }
+    }
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       this.put(BODY.wall, X + p[2 * i] / 100, Z + p[2 * i + 1] / 100, X + p[2 * j] / 100, Z + p[2 * j + 1] / 100, 0, h, i);
