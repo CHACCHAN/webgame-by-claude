@@ -15,17 +15,23 @@ const NARROW = 2.1, BROAD = 5, REACH = 3.2;
 /** what stands in the streets on a foot of its own (some of it on the road itself, as the poles at an island's tip) */
 const POSTS = new Set<number>([PROP.signal, PROP.walkSignal, PROP.lamp, PROP.pole, PROP.sign, PROP.piece, PROP.guide, PROP.busStop]);
 
-// At 都庁通り north of the plaza and eastbound at 中央通り's
-// portal, the short link between two straight lanes runs sideways.
+// At 都庁通り north of the plaza and eastbound on 中央通り and 甲州街道,
+// a short link between two straight lanes runs sideways.
 // Carry the lane heading through it. A sample aimed across the road
 // otherwise swings even the next second of the Hermite curve into a wall.
 function westJoin(web: Web, e: number) {
   if (web.length[e] > 0.3) return false;
   const a = web.from[e], b = web.to[e];
-  if (web.slotOf[a] || web.slotOf[b]) return false;
+  if (web.slotOf[a] !== web.slotOf[b]) return false;
   const from = web.runs[web.runOf[a]].pieces.at(-1)!, next = web.runs[web.runOf[b]], to = next.pieces[0];
   if (from.back || to.back) return false;
   const [x, z] = next.from;
+  // All three deck lanes cross the joint in 14–27 cm. The shift
+  // onto the next lane is already eased out by the timetable.
+  if (from.street === 15072 && to.street === 15067) {
+    return next.lanes === 3 && web.runs[web.runOf[a]].lanes === 3 && Math.hypot(x + 898.5, z - 1213.4) < .5;
+  }
+  if (web.slotOf[a]) return false;
   if (from.street === 14114 && to.street === 14115) return Math.hypot(x + 1628, z - 978) < 6;
   return from.street === 14573 && to.street === 14122 && Math.hypot(x + 1393, z - 1004) < 4;
 }

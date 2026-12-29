@@ -25,7 +25,9 @@ if (!process.argv[2]) throw Error('Pass the directory with before/ and after/ an
 const root = path.resolve(process.argv[2]), html = path.join(root, 'review.html');
 const sheets = process.argv.includes('--sheets'), check = sheets || process.argv.includes('--check');
 const only = process.env.ONLY?.split(',') ?? Object.keys(names);
-const times = (process.env.TOD || 'night,dawn').split(',');
+const times = process.env.TOD?.split(',') ?? config?.times ?? ['night', 'dawn'];
+const detail = config?.detail ?? 1;
+assert.ok(times.length && times.every(t => hours[t]) && Number.isInteger(detail) && detail >= 0 && detail <= 3);
 const rows = [];
 assert.deepEqual(views.map(([label]) => label).sort(), Object.keys(names).sort());
 assert.ok(!sheets || (!process.env.ONLY && !process.env.TOD), 'The full set is required for the sheets');
@@ -38,7 +40,7 @@ function index(side) {
     for (const line of fs.readFileSync(path.join(root, log), 'utf8').split('\n')) {
       const start = /^the town stands after .* s (webgpu|webgl2)$/.exec(line);
       if (start) backend = start[1];
-      const match = /^(night|dawn|rain) (\w+) (\{.*\})$/.exec(line);
+      const match = /^(night|dawn|rain) ([\w-]+) (\{.*\})$/.exec(line);
       if (!match) continue;
       const m = JSON.parse(match[3]);
       if (m.sha256) found.set(match[1] + '-' + match[2] + '-' + m.sha256, { ...m, backend });
@@ -57,9 +59,9 @@ const before = index('before'), after = index('after');
 for (const label of only) {
   const [title, ...refs] = names[label], [, from, aim, opt] = views.find(([id]) => id === label);
   for (const time of times) {
-    assert.ok(/^\w+$/.test(label) && refs.every((id) => /^[a-z0-9_-]+$/i.test(id)), 'Invalid view or reference name');
+    assert.ok(/^[\w-]+$/.test(label) && refs.every((id) => /^[a-z0-9_-]+$/i.test(id)), 'Invalid view or reference name');
     const key = time + '-' + label, a = before(key), b = after(key);
-    assert.ok(hours[time] && a.hour === time && a.detail === 1 && a.fov === opt.fov && a.clock === 1798099792, key);
+    assert.ok(hours[time] && a.hour === time && a.detail === detail && a.fov === opt.fov && a.clock === (opt.clock ?? 1798099792), key);
     assert.deepEqual(a.size, [1280, 720], key);
     for (const m of [a, b]) {
       assert.ok(m.view.length === 16 && m.view.every(Number.isFinite), key);
@@ -71,6 +73,16 @@ for (const label of only) {
       assert.ok(-(dx * m.view[8] + dz * m.view[10]) > 0.999999 * dist * yaw, key + ' direction');
       assert.deepEqual(m.streetErrors, [], key + ' traffic');
       assert.ok(m.cars > 0 && m.walkers > 0, key + ' empty streets');
+    }
+    for (const id of opt.watchCars ?? []) {
+      const vehicle = (frame) => {
+        const c = frame.watchedCars?.find(o => o.id === id);
+        assert.ok(c?.vehicle && Number.isFinite(c.heading) && c.position.length === 3 && c.position.every(Number.isFinite),
+          key + ' missing vehicle ' + id);
+        if (opt.framed) assert.ok(c.ndc.length === 3 && c.ndc.every(x => Math.abs(x) <= 1), key + ' vehicle out of view ' + id);
+        return c.vehicle;
+      };
+      assert.equal(vehicle(a), vehicle(b), key + ' vehicle ' + id);
     }
     assert.ok(a.backend, key + ' missing renderer in capture log');
     for (const field of ['hour', 'detail', 'size', 'at', 'view', 'fov', 'clock', 'backend'])

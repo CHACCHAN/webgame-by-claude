@@ -1,6 +1,6 @@
 // Three short joins and a companion lane flagged by traffic-clear.ts. Check the attitude and
 // dimensions that Traffic really gives the car, using the local colliders.
-//   bun --smol tools/city/tocho-turns.ts [--epoch=1498416] [--stress] [--short]
+//   bun --smol tools/city/tocho-turns.ts [--epoch=1498416] [--stress] [--short] [--koshu]
 import { Euler, Quaternion, Vector3 } from 'three';
 import { LevelCrossings } from '../../src/game/city/traffic/crossings';
 import { FLEET, fleetOf } from '../../src/game/city/traffic/fleet';
@@ -17,7 +17,16 @@ const { roads, web, crossings, marks, world } = await trafficWorld();
 const models = fleetModels(), builds = FLEET.map(k => buildFrom(models.find(m => m.id === k.id)!, k));
 const tracks = new Tracks(web, roads, marks), gates = () => crossings.length ? new LevelCrossings(crossings) : null;
 const epoch = +opt('epoch', String(Math.floor(1798099200 / EPOCH))), start = epoch * EPOCH;
-const turns = [10040, 10484, 10485, 10829], pose = (e: number, s: number) => tracks.pose(e, s, 0, [0, 0, 0, 1]);
+const koshu = process.argv.includes('--koshu');
+const turns: number[] = koshu ? [] : [10040, 10484, 10485, 10829];
+if (koshu) {
+  for (let e = web.lanes; e < web.n; e++) {
+    const a = web.runs[web.runOf[web.from[e]]].pieces.at(-1)!, b = web.runs[web.runOf[web.to[e]]].pieces[0];
+    if (a.street === 15072 && b.street === 15067 && !a.back && !b.back) turns.push(e);
+  }
+  if (turns.length !== 3) throw Error('Check all three Koshu bridge lanes');
+}
+const pose = (e: number, s: number) => tracks.pose(e, s, 0, [0, 0, 0, 1]);
 
 // Read the same walls and cylinders as CityPhysics.stand. A wall has
 // two triangles. Check it irrespective of the contact groups of the cars.
@@ -63,7 +72,7 @@ function beside(c: Car, e: number, source: string, tick: number) {
     const h = shapes[c.type].contactShape(p, q, shapes[other.type], other.p, other.q, 2);
     if (!h) continue;
     const a = Math.min(c.id, other.id), b = Math.max(c.id, other.id);
-    const pair = key + '/' + a + '/' + b;
+    const pair = key + '/' + Math.min(e, other.e) + '-' + Math.max(e, other.e) + '/' + a + '/' + b;
     gaps.set(pair, Math.min(h.distance, gaps.get(pair) ?? 2));
     if (h.distance < 0) process.exitCode = 1;
   }
@@ -82,7 +91,7 @@ function sweep(e: number, id: number, seconds: Second[], t: number, source: stri
     traffic.update(now, 1 / 120, eye, []);
     const c = traffic.shown.find((c: Car) => c.id === id);
     if (!c) continue;
-    if (e === 10484 || e === 10485) beside(c, e, source, Math.round(now * 120));
+    if (koshu || e === 10484 || e === 10485) beside(c, e, source, Math.round(now * 120));
     if (Math.hypot(c.x - x, c.z - z) > 4) continue;
     n++;
     kind = c.kind.id;
@@ -173,7 +182,7 @@ for (const { e, id, t } of trips) {
 // Where a short movement gets a timetable sample of its own. Also try
 // the car laid on both lanes with no sample inside the joint. Keep the
 // speed fixed. These are driven poses, not a claim about trips at this hour.
-if (process.argv.includes('--stress')) for (const k of ['truck', 'taxi', 'saloon']) {
+if (process.argv.includes('--stress')) for (const k of koshu ? FLEET.map(k => k.id) : ['truck', 'taxi', 'saloon']) {
   const type = FLEET.findIndex(f => f.id === k), h = FLEET[type].heavy;
   const allowed = h && routes(web, h);
   for (const e of turns) {

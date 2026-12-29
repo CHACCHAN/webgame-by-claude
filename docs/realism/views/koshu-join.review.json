@@ -1,0 +1,28 @@
+{
+  "title": "甲州街道の橋と北側の側道　同じ時刻の同じ車を比べる",
+  "before": "車体の向きを直す前（2d30b41c）",
+  "views": "koshu-join.json",
+  "times": [
+    "dawn"
+  ],
+  "detail": 3,
+  "names": {
+    "taxi-wall": ["甲州街道の歩道側からタクシーと鉄柵を見る"],
+    "taxi-above": ["鉄柵の真上から車体を見る"],
+    "taxi-join": ["タクシーが橋の継ぎ目に差しかかる"],
+    "taxi-from": ["進行方向から1列目を見る"],
+    "cab-above": ["中央車線のタクシーを真上から見る"],
+    "cab-join": ["中央車線と隣の車線の向き"],
+    "cab-deck": ["橋の上から中央車線を振り返る"],
+    "inner": ["北から側道に進入する車"],
+    "innerturn": ["側道の交差点と車体の向き"]
+  },
+  "sheets": {
+    "koshu-join": [
+      "dawn-taxi-above",
+      "dawn-taxi-join",
+      "dawn-cab-join",
+      "dawn-cab-deck"
+    ]
+  }
+}
