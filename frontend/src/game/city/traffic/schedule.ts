@@ -265,7 +265,8 @@ export class Schedule {
     }
     const s = T.trailS[i] + o - T.trailOdo[i], L = T.shiftLen[c], q = (o - T.shiftAt[c]) / L;
     // (moving over into its lane; before it began to it was in the middle of the other)
-    const over = q >= 0 && q < 1 && !this.tracks.movedOver(e, s, o - T.shiftAt[c], T.shiftBy[c]), shift = over ? T.shiftBy[c] * (1 - q * q * (3 - 2 * q)) : 0, slope = over ? (-T.shiftBy[c] * 6 * q * (1 - q)) / L : 0;
+    const over = q >= 0 && q < 1, by = over ? this.offset(T, c) : 0;
+    const shift = over ? by * (1 - q * q * (3 - 2 * q)) : 0, slope = over ? (-by * 6 * q * (1 - q)) / L : 0;
     this.tracks.pose(e, s, shift, out);
     if (slope) {
       const dx = out[2] - out[3] * slope, dz = out[3] + out[2] * slope, m = Math.hypot(dx, dz);
@@ -273,6 +274,21 @@ export class Schedule {
     }
     this.free = this.web.speed[e];
     return this.height(e, s);
+  }
+
+  /** Distance still to move over at the beginning of this transition.
+   * The move can outlast a short run. Look up the join where it began
+   * so a subsequent lane change on the same street keeps its own width. */
+  private offset(T: State, c: number) {
+    const by = T.shiftBy[c], oldest = Math.max(1, T.trail[c] - TRAIL + 1);
+    for (let j = T.trail[c]; j > oldest; j--) {
+      const n = c * TRAIL + j % TRAIL, start = T.trailOdo[n] - T.trailS[n] - T.shiftAt[c];
+      if (start > 1e-5) continue;
+      const from = T.trailEl[c * TRAIL + (j - 1) % TRAIL];
+      if (start > -1e-5 && from >= this.web.lanes) return this.tracks.entry(from, by);
+      break;
+    }
+    return by;
   }
 
   /** the street's own height where it does not lie on the ground */
@@ -314,7 +330,10 @@ export class Schedule {
         break;
       }
       if (t !== TURN.ahead && line - T.s[c] < 34) f |= t === TURN.left ? FLAG.left : FLAG.right;
-      else if (q >= 0 && q < 0.7 && Math.abs(T.shiftBy[c]) > 1.8) f |= T.shiftBy[c] > 0 ? FLAG.left : FLAG.right;
+      else if (q >= 0 && q < 0.7) {
+        const by = this.offset(T, c);
+        if (Math.abs(by) > 1.8) f |= by > 0 ? FLAG.left : FLAG.right;
+      }
     }
     return f;
   }

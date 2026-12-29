@@ -39,9 +39,8 @@ it.skipIf(!existsSync(pack + 'roads.bin'))('keeps cars parallel to the road at t
     const a = web.from[e], b = web.to[e];
     expect(pose(e, 0).slice(0, 2)).toEqual(pose(a, web.length[a]).slice(0, 2));
     expect(pose(e, web.length[e]).slice(0, 2)).toEqual(pose(b, 0).slice(0, 2));
-    expect(tracks.movedOver(b, 3, 3, web.aside[e])).toBe(true);
-    expect(tracks.movedOver(b, 3, 1, web.aside[e])).toBe(false);
-    expect(tracks.movedOver(b, 3, 3, -3)).toBe(false);
+    expect(tracks.entry(e, web.aside[e])).toBe(0);
+    expect(tracks.entry(e, -3)).toBe(-3);
   }
   for (let i = -320; i <= 200; i++) {
     const at = (e: number) => i < 0 ? pose(web.from[e], web.length[web.from[e]] + i / 10) : pose(web.to[e], i / 10);

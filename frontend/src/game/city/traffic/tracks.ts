@@ -4,6 +4,7 @@
 // rounded, and the ways across the junctions bent to meet them. Nothing here changes what a vehicle does
 // (`timetable.ts` counts metres along the lane), only where it is seen.
 import { KIND, PER, PROP, SHEET, TILE, type Roads, type Sheet, type Street } from '../format';
+import { PaintedJoins, throughJoin } from './paintedJoins';
 import type { Ranked } from './parking';
 import { courseOf, lanesOf, placeOn, type Course, type Spot, type Web } from './paths';
 
@@ -14,27 +15,6 @@ const NARROW = 2.1, BROAD = 5, REACH = 3.2;
 
 /** what stands in the streets on a foot of its own (some of it on the road itself, as the poles at an island's tip) */
 const POSTS = new Set<number>([PROP.signal, PROP.walkSignal, PROP.lamp, PROP.pole, PROP.sign, PROP.piece, PROP.guide, PROP.busStop]);
-
-// At 都庁通り north of the plaza and eastbound on 中央通り and 甲州街道,
-// a short link between two straight lanes runs sideways.
-// Carry the lane heading through it. A sample aimed across the road
-// otherwise swings even the next second of the Hermite curve into a wall.
-function westJoin(web: Web, e: number) {
-  if (web.length[e] > 0.3) return false;
-  const a = web.from[e], b = web.to[e];
-  if (web.slotOf[a] !== web.slotOf[b]) return false;
-  const from = web.runs[web.runOf[a]].pieces.at(-1)!, next = web.runs[web.runOf[b]], to = next.pieces[0];
-  if (from.back || to.back) return false;
-  const [x, z] = next.from;
-  // All three deck lanes cross the joint in 14–27 cm. The shift
-  // onto the next lane is already eased out by the timetable.
-  if (from.street === 15072 && to.street === 15067) {
-    return next.lanes === 3 && web.runs[web.runOf[a]].lanes === 3 && Math.hypot(x + 898.5, z - 1213.4) < .5;
-  }
-  if (web.slotOf[a]) return false;
-  if (from.street === 14114 && to.street === 14115) return Math.hypot(x + 1628, z - 978) < 6;
-  return from.street === 14573 && to.street === 14122 && Math.hypot(x + 1393, z - 1004) < 4;
-}
 
 /** The painted lines along the roads and the kerbs of the sheets round the eye. */
 export class Marks {
@@ -271,6 +251,8 @@ export class Tracks {
   /** per way across a junction: m it keeps to the right of its curve because of the kerbs, a place every 1.6 m or so */
   private readonly bent = new Map<number, Float64Array>();
 
+  private readonly joins: PaintedJoins;
+
   // At the westbound mouth of the underpass the kerb starts only two
   // metres past the joint. The normal sideways move after the join would
   // put the left wheels on the pavement. Bring both lanes over together
@@ -280,6 +262,7 @@ export class Tracks {
   private past = -1;
 
   constructor(private readonly web: Web, private readonly roads: Roads, private readonly marks: Marks) {
+    this.joins = new PaintedJoins(web);
     for (let e = web.lanes; e < web.n; e++) {
       if (web.length[e] > .3) continue;
       const a = web.from[e], b = web.to[e], r = web.runs[web.runOf[a]], t = web.runs[web.runOf[b]];
@@ -446,6 +429,7 @@ export class Tracks {
     if (close) more.forEach((m, u) => round(m, Math.max(1, Math.round(5 / step))).forEach((by, i) => (o[u][i] += by)));
     // off the taxis that wait at its kerb (all along it: nobody weaves in and out between them)
     if (ranks.some((v) => v)) smooth(ranks, 2).forEach((by, i) => o.forEach((q) => (q[i] += by)));
+    this.joins.align(run, r.length, step, o);
     if (run === this.into || run === this.past) {
       // Relative to the surveyed centre at the mouth: kerb at −1.31 m,
       // divider at +3.84 m, two tracks 2.50 m apart. Ease into this gap
@@ -462,12 +446,10 @@ export class Tracks {
     return l;
   }
 
-  /** The offset from this particular join is already in the approach.
-   * Keep any other shift on the same lane (a genuine lane change). */
-  movedOver(e: number, s: number, since: number, by: number) {
-    if (this.web.runOf[e] !== this.past || Math.abs(s - since) > 1e-5) return false;
-    const way = this.mouth.get(e);
-    return way !== undefined && by === this.web.aside[way];
+  /** Shift onto the lane after this specific join, from its actual entry point. */
+  entry(e: number, by: number) {
+    if (by !== this.web.aside[e]) return by;
+    return this.mouth.get(this.web.to[e]) === e ? 0 : this.joins.shifts.get(e) ?? by;
   }
 
   /** The middle of a lane or way, `s` m along it (`shift` m to the right of it), and the direction there. */
@@ -485,6 +467,12 @@ export class Tracks {
       return p;
     }
     const { way } = web, a = way.at[e], b = way.at[e + 1], L = web.length[e], A = this.end(web.from[e], 1), B = this.end(web.to[e], 0);
+    const by = this.joins.shifts.get(e);
+    if (by !== undefined) {
+      const d = by - web.aside[e], r = web.runs[web.runOf[web.to[e]]].from;
+      B[0] -= r[3] * d;
+      B[1] += r[2] * d;
+    }
     const at = (q: number): [number, number] => {
       const t = Math.min(L, Math.max(0, q));
       let i = a;
@@ -497,7 +485,7 @@ export class Tracks {
       let dx = v[0] - u[0], dz = v[1] - u[1];
       const m = Math.sqrt(dx * dx + dz * dz);
       // (hardly any way: straight on)
-      if (m < 0.2 || westJoin(web, e)) {
+      if (m < 0.2 || throughJoin(web, e)) {
         const r = web.runs[web.runOf[web.to[e]]];
         (dx = r.from[2]), (dz = r.from[3]);
       } else (dx /= m), (dz /= m);

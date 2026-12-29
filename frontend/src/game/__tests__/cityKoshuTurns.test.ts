@@ -34,7 +34,7 @@ it.skipIf(!existsSync(pack + 'roads.bin'))('carries all three through lanes acro
       if (!i) expect(Math.hypot(x - left[0], z - left[1])).toBeLessThan(.001);
       if (i === 8) expect(Math.hypot(x - right[0], z - right[1])).toBeLessThan(.001);
     }
-    expect(tracks.movedOver(b, 1, 1, web.aside[e])).toBe(false);
+    expect(tracks.entry(e, web.aside[e])).toBe(web.aside[e]);
     lanes[slot] = e;
   }
   expect(lanes.filter(Number.isInteger)).toHaveLength(3);

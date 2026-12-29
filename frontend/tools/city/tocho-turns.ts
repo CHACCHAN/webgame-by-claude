@@ -1,7 +1,8 @@
 // Three short joins and a companion lane flagged by traffic-clear.ts. Check the attitude and
 // dimensions that Traffic really gives the car, using the local colliders.
-//   bun --smol tools/city/tocho-turns.ts [--epoch=1498416] [--stress] [--short] [--koshu | --snapshots]
+//   bun --smol tools/city/tocho-turns.ts [--epoch=1498416] [--stress] [--short] [--limit=1] [--koshu | --approaches | --snapshots]
 import { Euler, Quaternion, Vector3 } from 'three';
+import { TILE } from '../../src/game/city/format';
 import { LevelCrossings } from '../../src/game/city/traffic/crossings';
 import { FLEET, fleetOf } from '../../src/game/city/traffic/fleet';
 import { BACK, FIELD, FIELDS, SPOT, Schedule, type Second } from '../../src/game/city/traffic/schedule';
@@ -17,18 +18,24 @@ const { roads, web, crossings, marks, world } = await trafficWorld();
 const models = fleetModels(), builds = FLEET.map(k => buildFrom(models.find(m => m.id === k.id)!, k));
 const tracks = new Tracks(web, roads, marks), gates = () => crossings.length ? new LevelCrossings(crossings) : null;
 const epoch = +opt('epoch', String(Math.floor(1798099200 / EPOCH))), start = epoch * EPOCH;
-const koshu = process.argv.includes('--koshu');
+const koshu = process.argv.includes('--koshu'), approaches = process.argv.includes('--approaches');
+const joins = new Map([[9311, 9317], [15497, 15834], [17128, 17127], [4960, 4970], [11897, 11898], [12126, 11757], [15743, 15394], [17708, 17700]]);
 // A sample is the instant on a join that can feed a sideways tangent to Traffic.
 // Include successive seconds at a red light, and count samples separately from cars.
-const snapshots = process.argv.includes('--snapshots');
-if (snapshots && (koshu || process.argv.includes('--stress'))) throw Error('Run --snapshots separately from --koshu and --stress');
-const turns: number[] = koshu || snapshots ? [] : [10040, 10484, 10485, 10829];
-if (koshu) {
+const snapshots = process.argv.includes('--snapshots'), limit = +opt('limit', '1');
+if (!Number.isFinite(limit) || limit <= 0) throw Error('Use a positive length in metres');
+if ([koshu, approaches, snapshots].filter(Boolean).length > 1) throw Error('Select only one set of joins');
+if ((snapshots || approaches) && process.argv.includes('--stress')) throw Error('The city survey needs scheduled trajectories, including the adjoining turns');
+const turns: number[] = koshu || approaches || snapshots ? [] : [10040, 10484, 10485, 10829];
+if (koshu || approaches) {
   for (let e = web.lanes; e < web.n; e++) {
     const a = web.runs[web.runOf[web.from[e]]].pieces.at(-1)!, b = web.runs[web.runOf[web.to[e]]].pieces[0];
-    if (a.street === 15072 && b.street === 15067 && !a.back && !b.back) turns.push(e);
+    if (a.back !== b.back) continue;
+    if (koshu ? !a.back && a.street === 15072 && b.street === 15067 :
+      a.back ? (a.street === 65 && b.street === 8) || (a.street === 18055 && b.street === 18058) :
+        joins.get(a.street) === b.street) turns.push(e);
   }
-  if (turns.length !== 3) throw Error('Check all three Koshu bridge lanes');
+  if (turns.length !== (koshu ? 3 : 22)) throw Error('Check the approaches on this survey, found ' + turns.length);
 }
 const pose = (e: number, s: number) => tracks.pose(e, s, 0, [0, 0, 0, 1]);
 
@@ -97,7 +104,7 @@ function sweep(e: number, id: number, seconds: Second[], t: number, source: stri
     traffic.update(now, 1 / 120, eye, []);
     const c = traffic.shown.find((c: Car) => c.id === id);
     if (!c) continue;
-    if (koshu || e === 10484 || e === 10485) beside(c, e, source, Math.round(now * 120));
+    if (koshu || approaches || e === 10484 || e === 10485) beside(c, e, source, Math.round(now * 120));
     if (Math.hypot(c.x - x, c.z - z) > 4) continue;
     n++;
     kind = c.kind.id;
@@ -140,13 +147,13 @@ const scan = process.argv.includes('--short'), across = new Set<number>();
 if (scan) {
   let short = 0;
   for (let e = web.lanes; e < web.n; e++) {
-    if (web.length[e] > 1) continue;
+    if (web.length[e] > limit) continue;
     short++;
     const a = web.from[e], b = web.to[e];
     const [, , u, v] = pose(a, web.length[a]), [, , p, q] = pose(b, 0), [, , x, z] = pose(e, web.length[e] / 2);
     if (u * p + v * q > Math.cos(Math.PI / 12) && Math.min(u * x + v * z, p * x + q * z) < Math.SQRT1_2) across.add(e);
   }
-  console.log('ways', web.n - web.lanes, 'up to 1m', short, 'crosswise', across.size);
+  console.log('ways', web.n - web.lanes, 'up to', limit, 'm', short, 'crosswise', across.size);
 }
 const active = new Set<number>(), occupied = new Set<number>();
 let passed = 0, samples = 0;
@@ -155,7 +162,7 @@ while (T.t < start + EPOCH - 6) {
   T.step();
   for (let c = 0; c < T.n; c++) {
     const on = T.el[c];
-    if (snapshots && T.t >= start + 5 && on >= web.lanes && web.length[on] <= 1) trips.push({ e: on, id: c, t: T.t });
+    if (snapshots && T.t >= start + 5 && on >= web.lanes && web.length[on] <= limit) trips.push({ e: on, id: c, t: T.t });
     if (scan && T.t >= start + 5 && across.has(on)) {
       samples++;
       occupied.add(T.el[c]);
@@ -185,7 +192,8 @@ const schedule = new Schedule(web, roads, fleetOf(FLEET), 20, marks, () => true,
 // A red light can keep a car on the joint for many seconds. Keep the
 // first report of the approach. By the last second of a long stop the
 // worker may already have dropped the trail on which the car arrived.
-const previous = new Map<number, { e: number; t: number; seconds: Second[] }>();
+type Replay = { e: number; id: number; t: number; seconds: Second[] };
+const previous = new Map<number, Replay>(), ready: Replay[] = [];
 for (const { e, id, t } of trips) {
   const [x, z] = pose(e, 0);
   let seconds = schedule.advance(t - 2, x, z, 1e9, { again: true }).map(s => select(s, id));
@@ -195,10 +203,20 @@ for (const { e, id, t } of trips) {
       const told = p.seconds.at(-1)!.t;
       seconds = p.seconds.concat(seconds.filter(s => s.t > told));
     }
-    previous.set(id, { e, t, seconds });
   }
-  sweep(e, id, seconds, t, 'schedule');
+  const replay = { e, id, t, seconds };
+  if (snapshots) previous.set(id, replay);
+  ready.push(replay);
 }
+// Schedule in time order. Replay by location to avoid repeatedly
+// rebuilding the same collision tiles on opposite sides of the city.
+const cells = new Map<number, number>();
+for (const { e } of ready) if (!cells.has(e)) {
+  const [x, z] = pose(e, 0);
+  cells.set(e, Math.floor(x / TILE) * 8192 + Math.floor(z / TILE));
+}
+ready.sort((a, b) => cells.get(a.e)! - cells.get(b.e)! || a.e - b.e);
+for (const { e, id, t, seconds } of ready) sweep(e, id, seconds, t, 'schedule');
 
 // Where a short movement gets a timetable sample of its own. Also try
 // the car laid on both lanes with no sample inside the joint. Keep the
@@ -213,7 +231,7 @@ if (process.argv.includes('--stress')) for (const k of koshu ? FLEET.map(k => k.
       const point = (d: number) => {
         // Timetable.step moves into the new lane from its measured
         // lateral offset. Schedule.pose also turns the heading with it.
-        const off = tracks.movedOver(b, d - len, d - len, web.aside[e]) ? 0 : web.aside[e], span = Math.min(45, Math.max(9 + 3 * Math.abs(off), 3.2 * speed));
+        const off = tracks.entry(e, web.aside[e]), span = Math.min(45, Math.max(9 + 3 * Math.abs(web.aside[e]), 3.2 * speed));
         const q = (d - len) / span, over = Math.abs(off) > .05 && q > 0 && q < 1;
         const by = over ? off * (1 - q * q * (3 - 2 * q)) : 0;
         const slope = over ? -off * 6 * q * (1 - q) / span : 0;

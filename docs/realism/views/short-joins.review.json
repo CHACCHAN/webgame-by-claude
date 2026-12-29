@@ -1,0 +1,52 @@
+{
+  "title": "新宿の一般車　合流と橋の継ぎ目を同じ車で照合",
+  "before": "修正前（e9e20db2）",
+  "views": "short-joins.json",
+  "times": [
+    "dawn"
+  ],
+  "detail": 3,
+  "names": {
+    "waseda": [
+      "女子医大通りの電柱と白線"
+    ],
+    "bridge": [
+      "甲州街道の新宿駅東側"
+    ],
+    "yamate": [
+      "山手通りの車線が減る所"
+    ],
+    "koshu": [
+      "甲州街道の分岐"
+    ],
+    "nishi": [
+      "西側の交差点を通るタクシー"
+    ],
+    "tocho": [
+      "都庁通りとその南"
+    ],
+    "taxi": [
+      "高架沿いを走るタクシー"
+    ],
+    "truck": [
+      "高架沿いを走るトラック"
+    ],
+    "compact": [
+      "合流する小型車"
+    ],
+    "west": [
+      "西側の高架道路を通る小型車"
+    ],
+    "meiji": [
+      "明治通りの橋とガードレール"
+    ]
+  },
+  "sheets": {
+    "short-joins": [
+      "dawn-bridge",
+      "dawn-taxi",
+      "dawn-meiji",
+      "dawn-yamate"
+    ]
+  }
+}
