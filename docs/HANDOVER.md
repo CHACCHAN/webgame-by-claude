@@ -67,10 +67,10 @@ docker compose ps -a
 - **途中で止まっていたら**: 各ツリーの `git log real/all..HEAD` と `git status`。担当への指示は `…/scratchpad/real/round2/<名前>.md`、続きの起こし方は `…/real/notes/integrator.md`。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-29 13:45 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku 5b6d2b0e 先読み後と時刻飛び後の車輪高を修正。19ファイル154件・型、ふれあい現行3期間と旧地形1期間、議事堂・都庁再測で異常なし。初台の甲州街道#17484は右幅25.9 mで車線が反対側に飛び、山手通り#17793は立体路に乗り上げる。次は両地点で配信の縁石・白線と車体位置を照合し実機と再生検査。
+### Astra の欄（12-29 14:09 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 89976f3e 初台の甲州街道・山手通り6街路補正。14組83試験・型・横断歩道一致。修正前8走失敗→延長含む18走2.322km、3車種各9,210点で壁・柱・段差0。次は京王店781cb8a4、損保af381271統合、初台実機と時刻表・山手陸橋側壁下の隙間、C05右。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
-- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。親はtraffic/Traffic・初台の道路とサインリング右側。左塔・二丁目・京王店は別枝。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲートと /tmp/astra-draw.lock を併用。
+- **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。親は初台の道路・structures・stations・traffic、サインリング右側、別枝の統合。二丁目、野村、京王店隣棟は別担当。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲートと /tmp/astra-draw.lock を併用。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・新宿西口** 14:07 UTC astra/shinjuku-nomura（shinjuku-west）の frontend/src/game/city/{nomura*,houses・redlamps・lightの野村ビルだけ}、専用試験、tools/city/nomura* と docs/{realism,visuals/city,PROGRESS}。損保本社af381271を親に送達、C05幅写真1.116→実機1.098m。そこから分岐、次は野村ビルの公式寸法・写真・配信輪郭の同定、5タイル旧版試験、14:19実機比較。 中央通りbaeed0ca(高+9.1%揺れ大、統合後再測)・繭73442fb6・西口23b2d851親へ送達済。保留JR顔09a49f22、46件・型・ビルド済、新75枚・実機は次、照明案はjr-face/README。
 - **Astra・角筈地下道** 14:08 UTC astra/shinjuku-west-station-link（shinjuku-signs）frontend/src/game/city/{westStation*,westStore*,housesの西口本館,bankGreenの西口植栽だけ}、専用試験、frontend/tools/city、docs/{realism,visuals/city,PROGRESS}。角筈6f1d74b1・西口本館7a666e5b親へ連絡。f07e866e の視線24本すべて開口、隣棟下へ139人夜・朝37人・雨15人、足から1.91mの上に余裕≥2.453m。旧版の比較を2つの看板同時、反対側、低木の3入口を含む18景に追加。14:23に新版撮影、14:39 GL2、次に植栽全域。 保留 astra/tobu-early-face 078efe3a（実機810枚、46件、GPU4回、tobu-early-face/.devcontainer/data/review/review.html）。Opusへ灯具変更案は同枝PROGRESS末尾。台車・屋根高・側灯は未着手。
