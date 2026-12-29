@@ -397,8 +397,8 @@ function weathered(src: THREE.Material): THREE.Material {
   return mat as unknown as THREE.Material;
 }
 
-/** the cab's panes and the clear covers over its lamps */
-const PANE = /glass$|_cover$|_lens$/;
+/** the cab's panes and the clear covers over its lamps (a `_cover` one cannot see through is a painted lid: the Keikyu's under its coupler) */
+export const isPane = (m: THREE.Material) => /glass$|_lens$/.test(m.name) || (m.transparent && /_cover$/.test(m.name));
 /**
  * How bright a street lamp's image in such a pane is at most. Two faces of glass send back about 6 % of the lamp's lens (22), and the
  * pane's own alpha (about 0.4) takes its share of this.
@@ -532,7 +532,7 @@ export function buildTrain(spec: CarSpec, opts: { bodyColor?: string } = {}): Ca
         const own = m.material as THREE.Material;
         const glazed = lamps && hasSaloonGlass(own.name);
         let copy = copies.get(own);
-        if (!copy) copies.set(own, (copy = glazed ? lightWindows(own) : PANE.test(own.name) ? pane(own) : probing() && ROOF.test(own.name) ? weathered(own) : own.clone()));
+        if (!copy) copies.set(own, (copy = glazed ? lightWindows(own) : isPane(own) ? pane(own) : probing() && ROOF.test(own.name) ? weathered(own) : own.clone()));
         m.material = copy;
         if (glazed) {
           const toCar = m.matrixWorld.clone();

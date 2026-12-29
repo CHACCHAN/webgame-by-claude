@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { isPane } from './TrainModel';
 import { TRAIN_INFO, TRAIN_ORDER, trainModelKey, trainNoseZ, trainTailZ, type LampPair } from '../vehicle/trains';
 
 /**
@@ -67,6 +68,17 @@ describe('the trains\' glowing lenses', () => {
         }
       }
     }
+  });
+
+  it.each(lines)('$key: what mirrors like a pane is smooth in the model', async ({ key }) => {
+    const panes = new Map<string, number>();
+    for (const car of await cars(key)) car.traverse((o) => {
+      const m = (o as THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>).material;
+      if (m && isPane(m)) panes.set(m.name, m.roughness);
+    });
+    for (const [name, roughness] of panes) expect(roughness, name).toBeLessThan(0.2);
+    // (a Shinkansen's windscreen belongs to the picture of its body)
+    expect(panes.size, `${key}: panes`).toBeGreaterThan(key.startsWith('e5') ? -1 : 0);
   });
 
   it.each(lines)('$key: the end cars are as long as the model', async ({ key, train }) => {
