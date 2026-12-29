@@ -131,6 +131,29 @@ describe.skipIf(!existsSync(path))('追分 and the southeast facade of 新宿三
     expect([far.walls.fronts, far.o.glows, far.o.stops, far.low.count]).toEqual([[], [], [], 0]);
   });
 
+  it('separates the two upper galleries and hanging lights from the shop displays', () => {
+    const { walls, planes, tall } = model();
+    const entries: number[] = [];
+    for (let k = 0; k < walls.fronts.length; k += 12) {
+      if (walls.fronts[k + 1] < planes[2].zero + 4) continue;
+      expect(walls.fronts[k + 8]).toBe(HALL.stone);
+      expect(walls.fronts[k + 9]).toBeLessThan(.5);
+      expect(walls.fronts[k + 11]).toBe(0);
+      entries.push(k);
+    }
+    expect(entries).toHaveLength(2);
+    rays([tall], (cast) => {
+      const f = planes[2], eye = (u: number, h: number) =>
+        cast(new THREE.Vector3(...f.p(u, h, 1)), new THREE.Vector3(-f.nx, 0, -f.nz));
+      for (const u of [8.51, 9.73, 12.17, 13.39]) expect(eye(u, 5.644)).toBeCloseTo(.589, 3);
+      expect(eye(10.93, 5.644)).toBe(Infinity);
+      for (const u of [6.14, 7.42, 8.71, 11.28]) {
+        expect(eye(u, 19.05)).toBeCloseTo(.731, 3);
+        expect(eye(u, 21.91)).toBe(Infinity);
+      }
+    });
+  });
+
   it('rests the disk on the slope and inclines the granite cap toward the reader', () => {
     const { low } = model();
     rays([low], (cast) => {

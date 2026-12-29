@@ -29,6 +29,8 @@ const flute = paint('#84909d', STUFF.glass), steel = paint('#a7b0b9', STUFF.meta
 const grey = paint('#939da9', STUFF.paint), foil = paint('#c3c8ce', STUFF.metal);
 const seam = paint('#666770', STUFF.metal), pewter = paint('#cbc9c1', STUFF.metal);
 const ivory = paint('#f4dbb0', STUFF.board), lamp = paint('#c39e7d', STUFF.board);
+const amber = paint('#a06c43', STUFF.board), tint = paint('#59402c', STUFF.board);
+const dim = paint('#201915', STUFF.board);
 const shoulder = 16.73, roof = 33.207, canopy = 3.67, shop = 7.53, belt = 8.92;
 
 // End of a strip d metres in front of this wall, on the bisector
@@ -93,11 +95,35 @@ function silver(o: HouseOut, f: Plane, turn: Bend, count: number, centre: number
       if (y >= y0 && y <= y1) joint(left, x0), joint(x1, right);
       else joint(left, right);
     }
-    // Only a few panels reveal the warm lights behind the veil.
-    for (let i = 0; i < count; i++) {
-      if (i % 5 !== 1 && i % 5 !== 2) continue;
-      const u = left + (i + .844) * step, y = i % 5 === 1 ? 19.29 : 27.73;
-      flat(lit(o), f, u - .052, u + .052, y, y + .54, .285, lamp);
+    // Lamps seen through the flutes. The light dwindles along the glass
+    // and ends at the joint above and below, within one fold.
+    const strip = (i: number, y: number, side = false) => {
+      const u = left + (i + (side ? .606 : .844)) * step;
+      const d = side ? .217 : .269, w = (side ? .093 : .06) * step, glass = lit(o);
+      const row = (v: number, c: Paint) => {
+        for (const x of [u - w, u + w]) glass.vertex(...f.p(x, y + v, d), f.nx, 0, f.nz, c);
+      };
+      const start = glass.count;
+      row(-.55, dim);
+      row(0, side ? tint : amber);
+      row(.12, side ? tint : amber);
+      row(.43, dim);
+      for (let j = start; j < start + 6; j += 2) {
+        glass.index.push3(j, j + 1, j + 3);
+        glass.index.push3(j, j + 3, j + 2);
+      }
+    };
+    if (count === 12) {
+      // Two groups below the recess in both oblique photographs.
+      for (const i of [4, 5, 6, 8]) {
+        strip(i, 19.02);
+        strip(i, 19.02, true);
+      }
+    } else {
+      for (const [i, y] of count === 13 ? [[4, 22.31], [7, 25.6], [9, 28.9]] : [[3, 19.02], [8, 22.31], [9, 25.6]]) {
+        strip(i, y);
+        strip(i, y, true);
+      }
     }
   }
   turn.edge(s, 0, f.L, roof, .339, -.101, steel);
@@ -152,6 +178,17 @@ function limestone(s: Solids, f: Plane, a: number, b: number, framed: boolean, n
     if (framed) {
       const x = (left + right) / 2;
       f.box(s, x - .047, x + .047, lo + .156, hi - .156, .154, .254, seam, 11);
+      // A carrier spans the top, with a pair of hanging brackets
+      // and the thin lower return on each stone slab.
+      f.box(s, left + .168, right - .168, hi - .214, hi - .136, .142, .276, steel, 56);
+      for (const u of [x - .31, x + .31]) {
+        f.box(s, u - .069, u + .069, hi - .421, hi - .123, .16, .296, foil, 43);
+        flat(s, f, u - .026, u + .026, hi - .353, hi - .297, .311, seam);
+      }
+      for (let j = 0; j < 3; j++) {
+        const y = lo + .195 + j * h;
+        for (const a of [left + .145, x]) flat(s, f, a + .096, a + w - .096, y + .091, y + .123, .185, pewter);
+      }
       for (const x of [left + .092, right - .092]) for (let k = 0; k < 13; k++) {
         const y = lo + .39 + k * .51;
         f.box(s, x - .074, x + .074, y, y + .074, .148, .291, steel);
@@ -184,10 +221,22 @@ function bronzeWall(o: HouseOut, f: Plane, a: number, b: number, main: boolean, 
   }
   const centre = main ? 11.56 : (a + b) / 2;
   raisedLabel(o, f, 'VEMI', centre, 2.18, 8.21, .397, .321, pewter, .44, .69);
-  // The second storey is one lit interior with narrow hanging frames.
-  room(o, f, a + .161, b - .161, 4.52, shop - .121, .358, SHOP.clothes, .582);
+  // A stone gallery behind the bronze frames. Twin pendants are held
+  // by two thin cables each, clear of the mullions, over a display rail.
+  room(o, f, a + .161, b - .161, 4.52, shop - .121, .358, HALL.stone, .375);
+  const bay = (b - a - .322) / 6;
+  for (const k of [1, 4]) {
+    const x = a + .161 + k * bay;
+    for (const sign of [-1, 1]) {
+      const u = x + sign * .5 * bay, w = bay * .341;
+      for (const c of [u - w * .72, u + w * .72]) flat(s, f, c - .009, c + .009, 5.72, shop - .118, .378, bronze);
+      f.box(s, u - w, u + w, 5.66, 5.737, .367, .414, bronze, 11);
+      flat(lit(o), f, u - w + .038, u + w - .038, 5.63, 5.669, .411, lamp);
+      f.box(s, u - w, u + w, 4.66, 4.746, .367, .418, bronze, 27);
+    }
+  }
   for (let k = 0; k <= 6; k++) {
-    const x = a + .161 + k * (b - a - .322) / 6;
+    const x = a + .161 + k * bay;
     f.box(s, x - .027, x + .027, 4.49, shop - .073, .306, .409, ebony, 11);
   }
   f.box(s, a, b, 4.41, 4.53, .316, .428, bronze, 56);
