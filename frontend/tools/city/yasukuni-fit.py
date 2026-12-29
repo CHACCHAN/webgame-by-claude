@@ -1,8 +1,9 @@
-"""Measure the signs east of the railway bridge without copying photo pixels.
+"""Measure the facades east of the railway bridge and at the department store without copying photo pixels.
 
-In frontend, in models: python3 -I tools/city/yasukuni-fit.py
+In frontend, in models: python3 -I tools/city/yasukuni-fit.py [department]
 Camera xyz in town metres, heading from +x towards +z, pitch up, focal in px.
 """
+import argparse
 import json
 from math import atan, cos, degrees, hypot, sin, tan
 from pathlib import Path
@@ -54,8 +55,8 @@ def measure(label, spec):
     print('  camera %.3f %.3f %.3f, heading %.3f°, tilt %.3f°, focal %.3f px' %
           (x, y, z, degrees(yaw), degrees(pitch), f))
     # Compare with the camera actually requested in the game. Keep the
-    # image height when going from 982 x 655 to a 16:9 canvas.
-    view = 'bridgefit' if label == 'day' else 'avenuefit'
+    # image height when going from a photograph to a 16:9 canvas.
+    view = spec.get('view', 'bridgefit' if label == 'day' else 'avenuefit')
     eye, aim, opts = next(row[1:] for row in views if row[0] == view)
     dx, dy, dz = np.float64(aim) - np.float64(eye)
     assert np.allclose(np.float64(eye), (x, y, z), rtol=0, atol=.001)
@@ -64,13 +65,13 @@ def measure(label, spec):
     assert abs(opts['fov'] - 2*degrees(atan(h/(2*f)))) < .001
 
     # Intersect a scanline with an upright edge at fixed town x,z.
-    for name, a, c, row in spec['elevations']:
+    for name, a, c, row in spec.get('elevations', []):
         depth = (a-x)*cos(yaw) + (c-z)*sin(yaw)
         level = y + depth*tan(pitch + atan((h/2-row)/f))
         print('  %-14s altitude %.2f m' % (name, level))
 
     # Intersect a ray with the vertical plane through a wall segment.
-    for name, col, row, ax, az, bx, bz in spec['panels']:
+    for name, col, row, ax, az, bx, bz in spec.get('panels', []):
         side, up = (col-w/2)/f, (h/2-row)/f
         ahead = cos(pitch) - up*sin(pitch)
         rx = ahead*cos(yaw) - side*sin(yaw)
@@ -85,6 +86,9 @@ def measure(label, spec):
 
 
 if __name__ == '__main__':
-    views = json.loads((ROOT / 'views/yasukuni.json').read_text())
-    for key, data in json.loads((ROOT / 'yasukuni/marks.json').read_text()).items():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('area', nargs='?', choices=['yasukuni', 'department'], default='yasukuni')
+    area = parser.parse_args().area
+    views = json.loads((ROOT / 'views' / (area + '.json')).read_text())
+    for key, data in json.loads((ROOT / area / 'marks.json').read_text()).items():
         measure(key, data)
