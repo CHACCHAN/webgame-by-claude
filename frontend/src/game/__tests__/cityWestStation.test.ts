@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Triangle, Vector3 } from 'three';
+import { DoubleSide, Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Triangle, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildNear } from '../city/build';
+import { buildFar, buildNear } from '../city/build';
 import { geometryOf } from '../city/CityStream';
 import { decodeSheet } from '../city/format';
 import { Walls, type HouseOut } from '../city/houses';
@@ -11,7 +11,8 @@ import { GLOW, Plane } from '../city/shops';
 import { postsOf, STATIONS, withStations } from '../city/stations';
 import { LAMP } from '../city/street';
 import { addWestStation, isWestStation } from '../city/westStation';
-import { CRANES } from '../city/westStationCranes';
+import { CRANES, WEST_LIGHTS } from '../city/westStationPlan';
+import { redLamps } from '../city/redlamps';
 
 const read = () => withStations(decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-2_1.bin'))));
 const corner = [-1024,896] as const;
@@ -48,12 +49,18 @@ function good({attributes: a,index}: Buffers) {
 describe('新宿駅西口 during dismantling', () => {
   const near = onlyStation(true), far = onlyStation(false);
   let station: ReturnType<typeof buildNear>;
+  let sheet: ReturnType<typeof buildFar>;
   let detailed: Mesh[], distant: Mesh[];
 
   beforeAll(() => {
     station = buildNear(s,12,()=>.35);
     detailed = [station!.walls,station!.solids,station!.little,station!.tall].map(geometry);
-    distant = [geometry(far.out.solids.buffers())];
+    sheet = buildFar({...s,tiles:s.tiles.map((t,i)=>i===12?t:null)},()=>.35);
+    distant = [sheet.solids,sheet.walls].map(geometry);
+    for (const mesh of distant) {
+      mesh.position.z = -384;
+      mesh.updateMatrixWorld();
+    }
   });
   afterAll(() => {
     for (const m of [...detailed,...distant]) m.geometry.dispose();
@@ -70,7 +77,7 @@ describe('新宿駅西口 during dismantling', () => {
       const ring = [...block.ring]; ring[i]++;
       expect(isWestStation(corner,{ ...block, ring })).toBe(false);
     }
-    for (const i of [14,20,26,38,41,51]) {
+    for (const i of [10,14,18,20,26,38,41,51]) {
       const roofs = block.roofs.slice();
       roofs[i] = {...roofs[i],y:[roofs[i].y[0]+1]};
       expect(isWestStation(corner,{...block,roofs})).toBe(false);
@@ -107,7 +114,53 @@ describe('新宿駅西口 during dismantling', () => {
       for (const objects of [detailed,distant]) {
         const ray = new Raycaster(new Vector3(...f.p(u-reach,turn+rise+2,d+1.58)),new Vector3(0,-1,0),0,4);
         const hit = ray.intersectObjects(objects,false)[0];
-        expect(hit?.point.y).toBeCloseTo(f.zero+turn+rise+.38,1);
+        expect(hit?.point.y).toBeCloseTo(f.zero+turn+rise+.62,1);
+      }
+    }
+  });
+
+  it('sets all six red lights on the matching supports, including the two roof levels', () => {
+    const lights: number[] = [];
+    redLamps(block,lights,0,384);
+    expect(lights).toHaveLength(24);
+    expect(sheet.tiles).toBe(1<<12);
+    expect(sheet.high).toBeGreaterThan(119);
+    for (const [i,[u,d,h,rise]] of WEST_LIGHTS.entries()) {
+      const [X,Y,Z] = f.p(u,h+rise,d);
+      const [x,y,z,when] = lights.slice(i*4,i*4+4);
+      expect([x,y,z,when]).toEqual([expect.closeTo(X,4),expect.closeTo(Y,4),expect.closeTo(Z+384,4),-1]);
+      const all = sheet.reds;
+      expect(all.some((v,k) => !(k%4) && Math.hypot(v-x,all[k+1]-y,all[k+2]-z)<.0001 && all[k+3]===-1)).toBe(true);
+      for (const parts of [detailed,distant]) {
+        const ray = new Raycaster(new Vector3(X,y+.45,Z),new Vector3(0,-1,0),0,.7);
+        expect(ray.intersectObjects(parts,false)[0]?.point.y).toBeCloseTo(y,2);
+      }
+      // Ray through the foot (open inside) to the roof slab below.
+      if (i>=4) continue;
+      const foot = new Raycaster(new Vector3(X,f.zero+h+.3,Z),new Vector3(0,-1,0),0,.46);
+      expect(foot.intersectObjects(detailed,false)[0]?.point.y).toBeCloseTo(f.zero+h,0);
+    }
+  });
+
+  it('places both jibs in the calibrated 1200 by 800 photograph', () => {
+    // The eleven control marks for the camera are on the old building,
+    // excluding the following six points used to place the cranes.
+    const camera = new PerspectiveCamera(42.008,1.5,.1,1000);
+    camera.position.set(-1079.4,45.015,851.082);
+    camera.lookAt(-1035.297,56.183,874.639);
+    camera.updateMatrixWorld();
+    const points = [
+      [[502,246],[380,108],[527,187]],
+      [[560,308],[475,214],[576,268]],
+    ];
+    for (const [i,{u,d,turn,spread,reach,rise}] of CRANES.entries()) {
+      const marks = [
+        f.p(u,turn,d), f.p(u-reach,turn+rise,d+1.58), f.p(u+3.57*spread,turn+9.71*spread,d),
+      ];
+      for (const [j,mark] of marks.entries()) {
+        const p = new Vector3(...mark).add(new Vector3(corner[0],0,corner[1])).project(camera);
+        const [x,y] = points[i][j];
+        expect(Math.hypot(600*(1+p.x)-x,400*(1-p.y)-y)).toBeLessThan(4);
       }
     }
   });
@@ -160,6 +213,28 @@ describe('新宿駅西口 during dismantling', () => {
         row.push(x*f.rx+z*f.rz);
     }
     expect(row).toEqual([54.32,62.32,70.32].map(x=>expect.closeTo(x,2)));
+  });
+
+  it('fits the slatted lining between the two rows of ceiling lights', () => {
+    const height = (u: number,d: number) => {
+      const ray = new Raycaster(new Vector3(...f.p(u,3.01,d)),new Vector3(0,1,0),0,.67);
+      return ray.intersectObjects(detailed,false)[0]?.point.y-f.zero;
+    };
+    for(let i=0;i<10;i++) {
+      const u = 51.52+2.4*i;
+      for(const d of [1.484,3.266]) expect(height(u,d)).toBeCloseTo(3.575,2);
+      for(const d of [.863,2.375,3.779]) expect(height(u,d)).toBeCloseTo(3.543,2);
+    }
+  });
+
+  it('continues the glass and copper round the two roof steps', () => {
+    for (const objects of [detailed,distant]) {
+      for(const [u,h,d,sign,want] of [[41,46,-4,1,42.22],[86,58,-3.24,1,86.461],[105.78,58,-10,-1,105.142]]) {
+        const ray = new Raycaster(new Vector3(...f.p(u,h,d)),new Vector3(f.rx*sign,0,f.rz*sign),0,1.8);
+        const hit = ray.intersectObjects(objects,false)[0];
+        expect(u+sign*hit.distance).toBeCloseTo(want,1);
+      }
+    }
   });
 
   it('renders the setback, the elevator face and the protective fans at both distances', () => {

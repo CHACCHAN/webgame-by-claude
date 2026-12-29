@@ -11,30 +11,18 @@ import { bar } from './shapes';
 import { SHOP } from './signs';
 import { Plane, glow } from './shops';
 import { westCranes } from './westStationCranes';
+import { isWestStationBlock } from './westStationPlan';
 
 export const WEST_SIDES = [14,15] as const;
 
 export function isWestStation(corner: HouseOut['corner'], b: Building) {
-  const p = b.ring;
-  if (corner?.[0] !== -1024 || corner[1] !== 896) return false;
-  // Coordinates in cm. Check both breaks in height, the roof slab
-  // under the cranes and the outline before replacing two shop faces.
-  const roof = (height: number, j: number, x: number, z: number, u: number, v: number) =>
-    b.roofs.some(({ring,y}) => y.length===1 && y[0]===height &&
-      ring[j]===x && ring[j+1]===z && ring[j+2]===u && ring[j+3]===v);
-  return b.storeys === 14
-    && b.base === 375 && b.height === 419 && p.length === 78
-    && p[28] === 5136 && p[29] === 9801 && p[30] === 7447 && p[31] === -1608
-    && p[32] === 7090 && p[33] === -4649 && b.roofs.length === 66
-    && roof(351,0,6606,2540,7447,-1608) && roof(500,4,5728,6876,6606,2540)
-    && roof(647,0,5729,6875,5793,6888) && roof(647,2,5439,8638,5361,8690)
-    && roof(500,6,5136,9801,5361,8690) && roof(326,18,6686,2557,7528,-1596);
+  return corner?.[0] === -1024 && corner[1] === 896 && isWestStationBlock(b);
 }
 
 const WHITE = paint('#e6e6e3',STUFF.paint), FRAME = paint('#c3c4c5',STUFF.metal);
 const STEEL = paint('#73787e',STUFF.metal), DARK = paint('#323941',STUFF.metal);
 const INSET = paint('#292e32',STUFF.paint), LINING = paint('#b9a992',STUFF.wood);
-const BLUE = paint('#257898',STUFF.paint), NET = paint('#4585a0',STUFF.net);
+const BLUE = paint('#2c8fac',STUFF.paint), NET = paint('#5691aa',STUFF.net);
 const SEAM = paint('#858d94',STUFF.paint);
 
 function panel(s: Solids, f: Plane, a: number, b: number, bottom: number, top: number, d: number, c: Paint) {
@@ -91,6 +79,70 @@ function penthouse(s: Solids, f: Plane, a: number, b: number, near: boolean) {
   }
 }
 
+// The curtain wall turns onto the north face of roof 0. Along the
+// front, one level of screens and handrails hides the roof plant.
+function machineRoom(s: Solids, f: Plane, near: boolean) {
+  const [ax,,az] = f.p(42.32,0,.015), [bx,,bz] = f.p(42.39,0,-37.93);
+  const flank = new Plane(ax,az,bx,bz,f.zero,Math.hypot(bx-ax,bz-az));
+  penthouse(s,flank,0,flank.L,near);
+
+  // Metal enclosure over the stairs, the louvres above the windows
+  // and the lower cooling bank on the roof behind them.
+  f.box(s,42.94,54.95,47.61,54.03,-5.71,-.94,FRAME,63);
+  f.box(s,42.85,55.06,53.74,54.16,-5.79,-.85,STEEL,63);
+  panel(s,f,43.21,54.62,50.49,53.56,-.835,SEAM);
+  f.box(s,60.13,86.45,47.6,56.82,-7.92,-7.57,DARK);
+  for (const [a,b] of [[42.32,86.54],[105.07,116.35]]) {
+    const n = Math.ceil((b-a)/2.85);
+    for (let i=0;i<=n;i++) {
+      const u = a+(b-a)*i/n;
+      bar(s,f.p(u,49.9,-.223),f.p(u,51.17,-.223),.034,.034,4,STEEL);
+    }
+    for (const h of [50.54,51.13]) bar(s,f.p(a,h,-.223),f.p(b,h,-.223),.038,.038,4,STEEL);
+  }
+  if (!near) return;
+  for (let i=0;i<=5;i++) {
+    const u = 43.15+i*2.307;
+    f.box(s,u-.05,u+.05,50.26,53.87,-.937,-.781,FRAME,11);
+  }
+  for (let i=0;i<16;i++) {
+    const y = 50.54+i*.181;
+    panel(s,f,43.22,54.64,y,y+.083,-.803,FRAME);
+  }
+  for (let i=0;i<11;i++) {
+    const u = 60.39+i*2.375;
+    panel(s,f,u,u+2.15,50.38,56.31,-7.52,STEEL);
+  }
+  for (let j=0;j<18;j++) {
+    const y = 50.51+j*.32;
+    f.box(s,60.25,86.36,y,y+.08,-7.59,-7.39,DARK,59);
+  }
+  for (const x of [46.7,50.2]) bar(s,f.p(x,54,-2.6),f.p(x,58,-2.6),.056,.021,6,STEEL);
+}
+
+// Match both sloping parapets of the lift tower. The far ends descend
+// to the parapets of roofs 48 and 2, on the north and south respectively.
+function liftFlanks(s: Solids, f: Plane) {
+  for (const [left,u,b] of [[true,86.461,-8.47],[false,105.142,-15.36]] as const) {
+    const end = (y: number) => b+(-.66-b)*Math.max(0,(y-56.9)/(64.7-56.9));
+    for (const [j,c] of BANDS.entries()) {
+      const low = 37.3+(64.7-37.3)*j/BANDS.length;
+      const high = 37.3+(64.7-37.3)*(j+1)/BANDS.length;
+      if (high<=49.8) continue;
+      const lower = Math.max(49.8,low);
+      const places = lower<56.9 && high>56.9 ? [lower,56.9,high] : [lower,high];
+      for (let i=1;i<places.length;i++) {
+        const a = places[i-1], h = places[i];
+        const p = f.p(u,a,end(a)), q = f.p(u,a,.24), r = f.p(u,h,.24), t = f.p(u,h,end(h));
+        if (left) s.quad(p,q,r,t,c);
+        else s.quad(q,p,t,r,c);
+      }
+    }
+    bar(s,f.p(u,56.92,b),f.p(u,64.73,-.66),.114,.114,5,FRAME);
+    f.box(s,u-.1,u+.1,49.9,64.72,.067,.297,FRAME,11);
+  }
+}
+
 function lift(s: Solids, f: Plane, near: boolean) {
   const a = 86.55, b = 105.07, h = (64.7-37.3)/BANDS.length;
   for (const [i,tint] of BANDS.entries()) {
@@ -135,6 +187,7 @@ function fan(s: Solids, f: Plane, a: number, b: number, y: number, near: boolean
   s.quad(D,C,B,A,BLUE);
   f.box(s,a,b,h-.05,h+.059,d-.063,d+.032,STEEL,63);
   panel(s,f,a,b,h,h+.646,d,BLUE);
+  panel(s,f,b,a,h,h+.646,d,BLUE);
   if (!near) return;
   f.box(s,a,b,h+.632,h+.684,d-.037,d+.026,FRAME,63);
   const n = Math.round((b-a)/1.82);
@@ -157,7 +210,7 @@ function cabinets(s: Solids, f: Plane, north: boolean, near: boolean) {
     panel(s,f,a+.12,b-.12,lo+.11,hi-.11,-.264,paint(c,STUFF.paint));
     if (!north) {
       for(let i=0;i<11;i++) {
-        f.box(s,a,b,lo+.29+i*.385,lo+.358+i*.385,-.272,-.11,FRAME);
+        f.box(s,a,b,lo+.29+i*.385,lo+.422+i*.385,-.272,-.11,FRAME);
       }
     }
     letters(s,f,name,a+1,b-1,lo+(north ? 2 : 5.12),hi-1.46,-.095,north ? WHITE : SIGN,SIGNS,.635);
@@ -173,6 +226,11 @@ function cabinets(s: Solids, f: Plane, north: boolean, near: boolean) {
 // separate canopy with an actual collision box and gates in squares.ts.
 const PRINT = {
   ...SIGNS,
+  改: [[.35,1.25,3.56,1.25,3.56,4.61,.91,4.61,.91,8.43,3.52,7.22],
+    [5.88,.28,5.19,2.79,4.18,4.52], [5.4,2.63,9.58,2.63],
+    [8.5,2.66,8.08,5.4,6.64,7.86,4.43,9.39], [5.25,3.69,6.03,6.44,7.38,8.16,9.5,9.43]],
+  札: [[.45,2.94,5.17,2.94],[2.64,.28,2.64,9.68],[2.64,3.35,1.48,5.51,.19,7.04],
+    [2.75,3.89,4.47,6.14],[6.33,.47,6.33,8.35,6.74,8.99,8.88,8.99,9.36,8.63,9.67,6.98]],
   工: [[1.35,1.55,8.65,1.55],[.55,8.6,9.45,8.6],[5,1.55,5,8.6]],
   事: [[.35,1.35,9.65,1.35],[5,.25,5,9.4,3.75,9.4],[1.7,2.5,8.3,2.5,8.3,3.9,1.7,3.9,1.7,2.5],
     [1.4,5.1,8.6,5.1,8.6,8.8],[.3,6.55,9.7,6.55],[1.4,7.9,8.6,7.9]],
@@ -205,9 +263,46 @@ function placard(s: Solids, f: Plane, x: number) {
   for (const h of [.028,.104]) panel(s,f,a-h,a+h,y-(.134-h),y+(.134-h),.116,SEA);
 }
 
+// Fixed lining between the two rows of strip lights in squares.ts.
+// The 3.35 m ceiling there is relative to the forecourt (+0.243 m).
+function canopy(out: HouseOut, f: Plane) {
+  const s = out.low, light = out.street?.tall ?? out.solids;
+  const top = 3.595, oak = paint('#ae835a',STUFF.wood), walnut = paint('#8f633f',STUFF.wood);
+  // Leave the existing lenses over both rows of tubes completely clear.
+  for (let i=0;i<36;i++) {
+    const d = .431+i*.108;
+    if (Math.abs(d-1.484)<.146 || Math.abs(d-3.266)<.146) continue;
+    f.box(s,50.42,74.22,top-.052,top,d-.041,d+.041,i%5===3 ? walnut : oak,47);
+  }
+  // A short, deep return conceals the gap between the eaves and the
+  // perimeter screens. Narrow ribs line the strip above the fascia.
+  f.box(s,50.36,74.28,3.547,4.311,.035,.383,walnut,47);
+  f.box(s,50.34,74.3,4.31,5.38,.035,.295,DARK,59);
+  for(let j=0;j<10;j++) {
+    const y = 4.35+.102*j;
+    f.box(s,50.35,74.29,y,y+.048,.221,.355,oak,43);
+  }
+
+  // The gates run from u=58.92 to 63.52. The sign stands above the
+  // adjacent glazing, pointing left towards the actual gate housings.
+  f.box(s,64.04,66.85,2.979,3.493,.061,.319,DARK,59);
+  panel(light,f,64.09,66.8,3.005,3.463,.341,paint('#ede9dc',STUFF.board,.39));
+  panel(s,f,66.57,66.8,3.006,3.46,.36,SEA);
+  panel(s,f,64.37,64.64,3.189,3.266,.365,LETTER);
+  s.tri(f.p(64.207,3.229,.365),f.p(64.403,3.07,.365),f.p(64.403,3.392,.365),LETTER);
+  letters(s,f,'改札口',64.831,65.844,3.098,3.382,.361,LETTER,PRINT,.483);
+  // Front view of a train with two windows and the two headlights.
+  f.box(s,66.054,66.35,3.114,3.401,.364,.386,SIGN,8);
+  for (const x of [66.09,66.21]) {
+    panel(s,f,x,x+.097,3.244,3.337,.393,WHITE);
+    panel(s,f,x+.032,x+.065,3.157,3.191,.393,WHITE);
+    panel(s,f,x+.021,x+.076,3.069,3.129,.394,SIGN);
+  }
+}
+
 function foot(out: HouseOut, f: Plane, north: boolean, near: boolean) {
   const { solids: s,low } = out;
-  // The northern stair enclosure in tile 8 abuts the first 18.4 m.
+  // The northern stair enclosure in tile 8 occupies the first 20.17 m.
   panel(s,f,0,f.L,-1.2,6.85,.029,SEAM);
   if (!near) return;
   const n = Math.round(f.L / .91), pitch = f.L/n;
@@ -223,8 +318,8 @@ function foot(out: HouseOut, f: Plane, north: boolean, near: boolean) {
   for (const x of [33.2,42.83,86.12,94.35]) placard(low,f,x);
   const lamps = out.street?.tall ?? s;
 
-  // Behind the row of machines the door to the right of the gates
-  // looks through to the side hall. No extra footprint on its apron.
+  // The door to the right of the gates looks through to the side hall.
+  // No extra footprint on its apron.
   for(let i=0;i<4;i++) {
     const x = 64.12+2.47*i, w = 2.36, h = 2.74;
     out.walls.pane(f.p(x,.29,.073),f.p(x+w,.29,.073),f.p(x+w,.29+h,.073),f.p(x,.29+h,.073),
@@ -234,11 +329,7 @@ function foot(out: HouseOut, f: Plane, north: boolean, near: boolean) {
   }
   f.box(s,64.02,73.94,3.04,3.41,.041,.278,LINING);
   glow(out.glows,f,69,4.82,1.64,.11,[1,.86,.71],3.24,1.37,.65,0);
-  // The existing fascia is in front of this slatted lining.
-  for(let j=0;j<25;j++) {
-    const y = 3.83+.093*j;
-    f.box(low,50.35,74.29,y,y+.043,.099,.349,LINING,40);
-  }
+  canopy(out,f);
   for(const x of [22.35,32.56,43.45,76.22,85.32,96.46,107.21,114.42]) {
     f.box(s,x-.87,x+.87,3.323,3.542,.056,.296,STEEL);
     f.box(lamps,x-.754,x+.754,3.303,3.332,.119,.283,LED,40);
@@ -266,7 +357,9 @@ export function addWestStation(out: HouseOut, p: number[], zero: number, near: b
   glazing(s,f,105.07,f.L,5,near);
   penthouse(s,f,42.32,86.55,near);
   penthouse(s,f,105.07,f.L,near);
+  machineRoom(s,f,near);
   lift(s,f,near);
+  liftFlanks(s,f);
   // Parapet, roof sign cabinets and the two lifting masts behind them.
   for (const q of [f,fold]) {
     const right = q===f ? 42.32 : q.L;
