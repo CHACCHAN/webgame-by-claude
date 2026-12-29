@@ -104,8 +104,32 @@ describe('Kita-dori, the folded hoods below the ring', () => {
       };
       const back = distances(mesh, STUFF.paint), blades = distances(low, STUFF.metal);
       expect(back.length).toBe(4);
-      expect(blades.length).toBe((12 * 2 + 2) * 4);
+      expect(blades.length).toBe((12 * 2 + 2 * 3) * 4);
       expect(Math.min(...back, ...blades)).toBeGreaterThan(.05);
+    }
+  });
+
+  it('sets a flat back behind the blades, including their centre at the diagonal', () => {
+    for (const i of [2, 3]) {
+      const { mesh, low } = model(i, true);
+      const points = (m: Buffers, stuff: number) => {
+        const p = m.attributes.position.array, l = m.attributes.look.array;
+        const out: number[][] = [];
+        for (let j = 0; j < p.length; j += 3) {
+          if (l[j / 3 * 4 + 3] === stuff) out.push([p[j], p[j + 1], p[j + 2]]);
+        }
+        return out;
+      };
+      const [a, b, c, d] = points(mesh, STUFF.paint);
+      const u = b.map((x, j) => x - a[j]), v = c.map((x, j) => x - a[j]);
+      const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+      const dist = (p: number[]) => n.reduce((s, x, j) => s + (p[j] - a[j]) * x, 0) / Math.hypot(...n);
+      expect(n[1]).toBeLessThan(0);
+      expect(Math.abs(dist(d))).toBeLessThan(1e-5);
+      const clearance = points(low, STUFF.metal).map(dist);
+      // The upright dividers meet the back. The blades must stay clear.
+      expect(Math.min(...clearance)).toBeGreaterThan(-1e-5);
+      expect(Math.min(...clearance.slice(0, 12 * 2 * 4))).toBeGreaterThan(.006);
     }
   });
 

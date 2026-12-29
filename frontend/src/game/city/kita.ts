@@ -1,9 +1,9 @@
 import type { HouseOut } from './houses';
 import { kitaFaces, type KitaTower } from './kitaPlan';
-import { paint, STUFF, type Solids, type V3 } from './mesh';
+import { paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
 
 const stone = paint('#c6c4be', STUFF.concrete), foot = paint('#999790', STUFF.concrete);
-const joint = paint('#85827e', STUFF.concrete), edge = paint('#dad8d2', STUFF.concrete);
+const edge = paint('#dad8d2', STUFF.concrete);
 const lining = paint('#77776f', STUFF.concrete), lid = paint('#858783', STUFF.metal);
 const voids = paint('#272c2b', STUFF.paint), steel = paint('#777d7a', STUFF.metal);
 const mix = (a: V3, b: V3, t: number): V3 =>
@@ -12,14 +12,20 @@ const mix = (a: V3, b: V3, t: number): V3 =>
 // The opening under the projecting end. The blades sit behind the two
 // cheeks. They face down and out so their leading edges catch the sky.
 function mouth(s: Solids, low: Solids, a: V3, b: V3, c: V3, d: V3, near: boolean) {
+  // The concrete flares by different amounts at the two cheeks. Put
+  // the metalwork in the plane of the midpoints of the four edges.
+  // Following all four corners twists the back through the blades.
+  const lo = mix(a, b, .5), hi = mix(d, c, .5), left = mix(a, d, .5), right = mix(b, c, .5);
   const p = (u: number, v: number, recess: number): V3 => {
-    const q = mix(mix(a, b, u), mix(d, c, u), v);
+    const q = mix(lo, hi, v);
+    q[0] += (u - .5) * (right[0] - left[0]);
     q[1] += recess;
+    q[2] += (u - .5) * (right[2] - left[2]);
     return q;
   };
   // The thicker rim at the upper edge leaves room for the back of
   // the recess below the pitched roof, even at the narrower cheek.
-  const start = .06, end = .89, pitch = (end - start) / 12;
+  const start = .125, end = .84, pitch = (end - start) / 12;
   const frame = [a, b, c, d];
   const opening = [p(.064, start, 0), p(.936, start, 0), p(.936, end, 0), p(.064, end, 0)];
   const back = opening.map(([x, y, z]): V3 => [x, y + .14, z]);
@@ -35,20 +41,34 @@ function mouth(s: Solids, low: Solids, a: V3, b: V3, c: V3, d: V3, near: boolean
     low.quad(p(.064, v, .125), p(.936, v, .125), p(.936, top, .056), p(.064, top, .056), steel);
     low.quad(p(.064, top, .04), p(.936, top, .04), p(.936, top, .056), p(.064, top, .056), lid);
   }
-  for (const u of [.35, .65])
-    low.quad(p(u - .006, start, .03), p(u + .006, start, .03), p(u + .006, end, .03), p(u - .006, end, .03), steel);
+  for (const u of [.35, .65]) {
+    const l = u - .006, r = u + .006;
+    low.quad(p(l, start, .03), p(r, start, .03), p(r, end, .03), p(l, end, .03), steel);
+    low.quad(p(l, start, .14), p(l, start, .03), p(l, end, .03), p(l, end, .14), lid);
+    low.quad(p(r, start, .03), p(r, start, .14), p(r, end, .14), p(r, end, .03), lid);
+  }
 }
 
-function joints(low: Solids, a: V3, b: V3, c: V3, d: V3) {
-  const x = b[0] - a[0], z = b[2] - a[2], step = .007 / Math.hypot(x, z);
-  const at = (p: V3, q: V3, t: number): V3 => {
+// A 16 mm hard line breaks into dashes when seen across the junction.
+// Spread the same darkening over 80 mm with a linear falloff on each side.
+function joints(low: Solids, a: V3, b: V3, c: V3, d: V3, base: Paint) {
+  const x = b[0] - a[0], z = b[2] - a[2], length = Math.hypot(x, z);
+  const nx = -z / length, nz = x / length;
+  const middle: Paint = [.78 * base[0], .78 * base[1], .78 * base[2], base[3]];
+  const at = (p: V3, q: V3, t: number, tint: Paint) => {
     const [u, y, v] = mix(p, q, t);
-    return [u - z * step, y, v + x * step];
+    low.vertex(u + .007 * nx, y, v + .007 * nz, nx, 0, nz, tint);
   };
   const h = d[1] - a[1], levels = Math.max(1, Math.round(h / 1.22));
-  for (let k = 1; k <= levels; k++) {
-    const t = k / levels, f = t - .016 / h;
-    low.quad(at(a, d, f), at(b, c, f), at(b, c, t), at(a, d, t), joint);
+  for (let k = 1; k <= levels; k++) for (let row = 0; row < 3; row++) {
+    const t = k / levels - (2 - row) * .04 / h;
+    const tint = row === 1 ? middle : base, i = low.count;
+    at(a, d, t, tint);
+    at(b, c, t, tint);
+    if (row > 0) {
+      low.index.push3(i - 2, i - 1, i + 1);
+      low.index.push3(i - 2, i + 1, i);
+    }
   }
 }
 
@@ -63,6 +83,6 @@ export function addKitaTower({ solids, low }: HouseOut, { rings, mouth: outer }:
       solids.tri(a, b, c, material);
       solids.tri(a, c, d, material);
     }
-    if (near && gable) joints(low, a, b, c, d);
+    if (near && gable) joints(low, a, b, c, d, material);
   });
 }

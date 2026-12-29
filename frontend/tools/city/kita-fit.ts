@@ -8,7 +8,7 @@ import { tileOf } from '../../src/game/city/ground';
 import { addBuilding, type HouseOut, Walls } from '../../src/game/city/houses';
 import { Solids, type V3 } from '../../src/game/city/mesh';
 import { withStations } from '../../src/game/city/stations';
-import { projectC05 } from './kita-camera';
+import { eyeC05, projectC05, rayC05 } from './kita-camera';
 
 // [y, x] on the 2000 × 1500 source. Ignore the portions under foliage,
 // inside the signal beam or obscured by the panel board at the foot.
@@ -85,4 +85,10 @@ for (const near of [false, true]) for (const kiosk of [true, false]) {
 }
 
 const path = process.argv.find(arg => arg.startsWith('--caps='))?.slice(7);
-if (path) writeFileSync(path, JSON.stringify({ west: caps.get(3), east: caps.get(2) }) + '\n');
+const rays = profiles.flatMap(({ readings }) => readings.map(([v, u]) => {
+  const ray = rayC05(u, v), [x, y, z] = ray;
+  const q = projectC05([eyeC05[0] + x, eyeC05[1] + y, eyeC05[2] + z]);
+  if (!q || Math.hypot(q[0] - u, q[1] - v) > 1e-6) throw Error('C05 projection does not invert');
+  return ray;
+}));
+if (path) writeFileSync(path, JSON.stringify({ west: caps.get(3), east: caps.get(2), eye: eyeC05, rays }) + '\n');

@@ -2,7 +2,7 @@
 
 In frontend run bun tools/city/kita-fit.ts --caps=/path/to/caps.json, then
 in fit run "$PY" tools/city/kita-roof.py /path/to/caps.json. Coordinates
-come from the game. Only readings, no source images, are needed here.
+come from the game. Append any 1280 × 720 kita-head JPEGs to compare contrast. Only readings, no source images, are needed here.
 """
 import json
 import runpy
@@ -88,7 +88,37 @@ def height_at(points, x):
     return min(hits)
 
 
-def main(file):
+def contrast(caps, path):
+    """Look on opposite sides of the 50 measured edges in a kita-head
+    frame. Contrast includes background detail and the light of the scene.
+    """
+    from PIL import Image
+    views = Path(__file__).resolve().parents[3] / 'docs/realism/views/kita.json'
+    eye, aim, options = next(v[1:] for v in json.loads(views.read_text()) if v[0] == 'kita-head')
+    eye = np.asarray(eye, float)
+    if np.linalg.norm(eye - caps['eye']) > .001:
+        raise ValueError('Zoom must have the same eye as C05')
+    forward = np.asarray(aim, float) - eye
+    forward /= np.linalg.norm(forward)
+    right = np.cross(forward, [0, 1, 0])
+    right /= np.linalg.norm(right)
+    rays = np.asarray(caps['rays'])
+    f = 360 / np.tan(np.deg2rad(options['fov']) / 2)
+    points = rays @ np.stack([right, np.cross(forward, right)]).T
+    points *= (f / (rays @ forward))[:, None]
+    with Image.open(path) as frame:
+        if frame.size != (1280, 720) or not path.name.endswith('-kita-head.jpg'):
+            raise ValueError('Expected a 1280 × 720 kita-head frame')
+        q = np.asarray(frame.convert('L'), float)
+    values = []
+    for x, y in np.rint(points + [640, 360]).astype(int):
+        left = q[y-1:y+2, x-6:x-3].mean()
+        right = q[y-1:y+2, x+4:x+7].mean()
+        values.append(abs(left - right))
+    print(path, len(values), 'edges, mean %.2f, median %.2f / 255' % (np.mean(values), np.median(values)))
+
+
+def main(file, images):
     caps = json.loads(Path(file).read_text())
     for source in ('NM04', 'NM05'):
         cam = survey(source)
@@ -98,7 +128,9 @@ def main(file):
             q = project(cap[np.argsort(np.arctan2(z, x))], cam)
             diff = np.array([height_at(q, u) - v for u, v in readings])
             print(source, name, 'roof', nomura['error'](diff), 'px')
+    for path in images:
+        contrast(caps, Path(path))
 
 
 if __name__ == '__main__':
-    main(sys.argv[1])
+    main(sys.argv[1], sys.argv[2:])
