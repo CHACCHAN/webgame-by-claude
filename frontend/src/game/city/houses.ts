@@ -31,6 +31,7 @@ import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
 import { eastFacade, eastStair } from './eastStation';
 import { southFacade, southOpening } from './southStation';
 import { addWestStation, isWestStation, WEST_SIDES } from './westStation';
+import { addWestLink, LINK_SOFFIT, westLink } from './westStationLink';
 import { addWestStore } from './westStore';
 import { isWestStore, STORE_SIDES } from './westStorePlan';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
@@ -654,6 +655,11 @@ export function wallTops(b: Building, P: number[], len: number[], zero: number, 
 function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look, shops: boolean[], sides: Side[], masts: Side['mast'][], southGate: number) {
   const n = P.length / 2, area = Math.abs(area2(P)) / 2, key = (x: number, z: number) => Math.round(x) * 20011 + Math.round(z);
   const pavilion = isChuoPavilion(b);
+  const link = westLink(out.corner,b);
+  if (link) {
+    underside(out.solids, link.upper.ring.map(v=>v/100), zero+LINK_SOFFIT);
+    addWestLink(out,P,zero,near);
+  }
   if (pavilion) addPavilionEaves(out.solids, P, zero);
   const chuo = l.high ? chuoTower(b) : null;
   if (chuo) for (let i = 0; i < n; i++) {
@@ -710,7 +716,11 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
         continue;
       }
       if (chuo && beside === undefined) continue;
-      out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
+      // Four edges on the lower piece coincide with the upper walls.
+      if (link?.lower === r && i < 4) continue;
+      const bottom = link && (link.upper === r || link.lower === r) ? zero + LINK_SOFFIT :
+        beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f];
+      out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], bottom, y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
     if (near && out.relief && level && wide > 40 && b.build !== 3) {
       const box = boxOf(Q, wide, 0.5), own = Math.max(1, Math.round((y[0] - zero) / l.storey));

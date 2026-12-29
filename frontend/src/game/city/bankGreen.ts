@@ -9,6 +9,7 @@ import { THING } from './planting';
 import type { Spots } from './things/spots';
 import { entered } from './mounds';
 import { clump } from './weeds';
+import { westStoreDoors } from './westStoreApproach';
 
 const cos = (deg: number) => Math.cos((deg * Math.PI) / 180);
 /** the slope from which on shrubs hold a bank, on planted ground, in a yard, on a mound (`mounds.ts`) and beside a railway's tracks, and from which on it is faced with stone */
@@ -113,7 +114,7 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
   if (!any) return 0;
   const built = housesIn(o.houses);
   /** whether one goes in and out there */
-  const way = entered(o.spots, false, OUT, WAY);
+  const way = entered(o.spots, false, OUT, WAY), store = westStoreDoors(o.corner);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
     if (!steep[Math.min(N - 1, Math.floor(((j + 0.5) * EVERY) / LATTICE)) * N + Math.min(N - 1, Math.floor(((i + 0.5) * EVERY) / LATTICE))]) continue;
     const X = x0 + i * EVERY, Z = z0 + j * EVERY, x = (i + 0.5) * EVERY + (hash(X, Z, 61) - 0.5) * 0.6, z = (j + 0.5) * EVERY + (hash(X, Z, 62) - 0.5) * 0.6;
@@ -142,7 +143,7 @@ export function bankShrubs(o: BankPlace, out: number[]): number {
       seen = street || (g === KIND.island && r < 2);
     }
     // (… and that a long one: a bush every other metre beside a stepped way was a row of loaves)
-    if (!seen || way(x, z) || (!street && clump(x0 + x, z0 + z, 17, 69) < 0.62)) continue;
+    if (!seen || way(x, z) || store?.(x,z) || (!street && clump(x0 + x, z0 + z, 17, 69) < 0.62)) continue;
     // (… and further from such an edge than that: whether the ground itself slopes says its height a step to each side)
     if (((o.y(x + 0.8, z) - o.y(x - 0.8, z)) ** 2 + (o.y(x, z + 0.8) - o.y(x, z - 0.8)) ** 2) / 2.56 < 0.36 * (1 / (up[1] * up[1]) - 1)) continue;
     for (let p = 0; free && o.posts && p < o.posts.length; p += 4) free = (o.posts[p] - x) ** 2 + (o.posts[p + 1] - z) ** 2 > (o.posts[p + 2] + 0.45) ** 2;

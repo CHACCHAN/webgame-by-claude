@@ -239,7 +239,7 @@ const PRINT = {
 const LETTER = paint('#293845',STUFF.paint), ORANGE = paint('#ec7929',STUFF.paint);
 const SEA = paint('#138467',STUFF.paint), CRATE = paint('#f8f8f1',STUFF.paint);
 
-function notice(s: Solids, f: Plane, x: number, side: number) {
+export function westExitNotice(s: Solids, f: Plane, x: number, side: number) {
   // Route to the west exit. A horizontal flip only changes the arrow.
   f.box(s,x-1.22,x+1.22,1.45,2.47,.071,.094,STEEL);
   panel(s,f,x-1.19,x+1.19,1.48,2.44,.101,CRATE);
@@ -314,7 +314,7 @@ function foot(out: HouseOut, f: Plane, north: boolean, near: boolean) {
   panel(s,f,0,f.L,-1.2,.42,.064,STEEL);
   panel(s,f,0,f.L,4.24,4.29,.059,FRAME);
   if (north) return;
-  for (const x of [26.95,45.76,77.45,102.33]) notice(out.solids,f,x,x<50 ? 1 : -1);
+  for (const x of [26.95,45.76,77.45,102.33]) westExitNotice(out.solids,f,x,x<50 ? 1 : -1);
   for (const x of [33.2,42.83,86.12,94.35]) placard(low,f,x);
   const lamps = out.street?.tall ?? s;
 
