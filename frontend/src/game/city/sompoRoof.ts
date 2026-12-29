@@ -1,0 +1,60 @@
+// The two raised enclosures, their recessed roofs, and the parapet
+// of the lower roof between them. Keep the survey's centimetre edges
+// until opposing pairs at different elevations have been identified.
+import type { Building } from './format';
+import { paint, STUFF, type V3 } from './mesh';
+import { side, SOMPO, sompoLamps } from './sompoPlan';
+import { FINISH as C } from './sompoSkin';
+import { type Assembly, slab } from './tochoStone';
+
+export function rooftop(a: Assembly, b: Building) {
+  const { eaves } = SOMPO;
+  const edges = new Map<string, number>();
+  const key = (x: number, z: number, u: number, v: number) => [x, z, u, v].join(',');
+  const sides = [];
+  for (const { ring: p, y } of b.roofs) {
+    if (y[0] < 1900) continue;
+    const top = (b.base + y[0]) / 10, points: V3[] = [];
+    for (let i = 0; i < p.length; i += 2) {
+      const j = (i + 2) % p.length, x = p[i], z = p[i + 1], u = p[j], v = p[j + 1];
+      points.push([x / 100, top, z / 100]);
+      edges.set(key(x, z, u, v), top);
+      sides.push({ x, z, u, v, top });
+    }
+    a.roof(points, top === eaves ? C.back : top === SOMPO.core ? C.white : C.roof);
+  }
+  for (const { x, z, u, v, top } of sides) {
+    // Where no neighbour exists the roof meets the exterior of the
+    // building. The well in the middle has its own inward facing rim.
+    const other = edges.get(key(u, v, x, z)) ?? eaves;
+    if (other === top || (other > top && top >= eaves)) continue;
+    if (top < eaves) {
+      const f = side(x / 100, z / 100, u / 100, v / 100);
+      slab(a.out, f, 0, f.L, top, eaves, C.joint);
+    } else if (other >= eaves) {
+      const f = side(u / 100, v / 100, x / 100, z / 100);
+      slab(a.out, f, 0, f.L, other, top, C.back);
+    }
+  }
+
+  // Close the short ends omitted from the surveyed parapet, including
+  // the 25 cm change in width at the northwest corner.
+  const rim = (p: number[]) => {
+    const points: V3[] = [];
+    for (let i = 0; i < p.length; i += 2) points.push([p[i], eaves, p[i + 1]]);
+    a.roof(points, C.back);
+  };
+  rim([17.63, 9.74, 22.44, 11.5, 22.67, 11.58, 22.03, 11.88, 17.93, 10.39]);
+  rim([-.71, 61.8, -.07, 61.5, 3.31, 62.73, 3.61, 63.37]);
+  rim([22.44, 11.5, 24.39, 6.14, 24.63, 6.22, 22.67, 11.58]);
+  rim([19.5, 18.87, 20.14, 18.57, 38.71, 25.35, 39.01, 25.99, 36.35, 25.02, 35.79, 26.56,
+    35.49, 25.92, 36.05, 24.38, 23.71, 19.87, 23.14, 21.41, 22.5, 21.71, 23.07, 20.17]);
+
+  const lamps: number[] = [], red = paint('#a12d21', STUFF.paint), s = a.out.solids;
+  sompoLamps(b, lamps, 0, 0);
+  for (let i = 0; i < lamps.length; i += 4) {
+    const x = lamps[i], y = lamps[i + 1], z = lamps[i + 2];
+    s.tube(x, z, y - .33, y - .082, .152, .122, 6, C.joint, false);
+    s.tube(x, z, y - .082, y + .082, .122, .113, 6, red);
+  }
+}

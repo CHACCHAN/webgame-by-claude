@@ -16,6 +16,8 @@ import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
+import { addSompo } from './sompo';
+import { isSompo } from './sompoPlan';
 import { isCocoon } from './cocoonShape';
 import { addCocoon } from './cocoon';
 import { addTochoDeck } from './tochoDeck';
@@ -434,6 +436,7 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   if (assemblyHall(b)) return addAssembly(out, b, P, near !== null, pack565);
   const wing = wingOf(b);
   if (wing) return addWing(wing, out, P, near !== null, pack565);
+  if (isSompo(b)) return addSompo(out, b, P, near !== null, pack565);
   if (isCocoon(b)) return addCocoon(out, b, P, near !== null, pack565);
   if (near && eastStair(out, P, b.base / 10, b.height / 10, near.y)) return;
   if (posts) return addRoof(out, b, posts, b.base / 10, near !== null);

@@ -1,0 +1,71 @@
+// West and east office elevations. Each spandrel follows the two
+// rails of the flared skirt. The upper storeys share a vertical face.
+import { CLAD } from './cladding';
+import { FRONT, HAS } from './fronts';
+import type { Face } from './houses';
+import { paint, STUFF, type Paint } from './mesh';
+import { outside, SOMPO, sompoGrid } from './sompoPlan';
+import type { Assembly } from './tochoStone';
+
+export const FINISH = {
+  white: paint('#e8e6e0', STUFF.concrete),
+  back: paint('#bbb9b6', STUFF.concrete),
+  joint: paint('#958f87', STUFF.concrete),
+  bronze: paint('#685451', STUFF.metal),
+  shade: paint('#382f30', STUFF.metal),
+  glass: paint('#243238', STUFF.glass),
+  seal: paint('#27282a', STUFF.metal),
+  roof: paint('#878988', STUFF.membrane),
+};
+
+export function office(a: Assembly, east: boolean) {
+  const { bays, step, bend, eaves } = SOMPO;
+  const { point: p, width: L } = outside(east);
+  const x0 = (L - step * bays) / 2, right = L - x0, s = a.out.solids;
+  const { white, back, bronze, shade, seal } = FINISH;
+  function strip(y: number, h: number, d: number, skin: Paint) {
+    s.quad(p(x0, y, d), p(right, y, d), p(right, h, d), p(x0, h, d), skin);
+  }
+  function lip(y: number, d: number, end: number, skin: Paint) {
+    s.quad(p(x0, y, d), p(right, y, d), p(right, y, end), p(x0, y, end), skin);
+  }
+  const grid = sompoGrid();
+  const post = (x: number, u: number, y: number, h: number) => {
+    s.quad(p(x, y), p(u, y), p(u, h), p(x, h), white);
+    if (x) s.quad(p(x, y, -.84), p(x, y), p(x, h), p(x, h, -.84), back);
+    if (u < L) s.quad(p(u, y), p(u, y, -.84), p(u, h, -.84), p(u, h), back);
+  };
+
+  // A single continuous glass band at each level, behind the fins.
+  // Clip the curtain's opaque margins, leaving the coloured spandrels
+  // and their turned edges in front of the opening.
+  for (let i = 0; i + 1 < grid.length; i++) {
+    const bottom = grid[i], top = grid[i + 1], height = top - bottom;
+    const lo = bottom + (i === 6 ? 2.39 : .96), hi = top - 1.18;
+    strip(bottom, lo, -.45, bronze);
+    strip(hi, top, -.45, bronze);
+    lip(lo, -.45, -.8, back);
+    lip(hi, -.8, -.45, shade);
+    if (a.near) strip(lo - .062, lo, -.413, seal);
+    const face: Face = { front: FRONT.curtain, seed: (east ? 1630 : 1161) + i * 11,
+      bays, storeys: 1, ground: height, storey: height, has: HAS.home,
+      colour: a.code('#443b3c'), clad: CLAD.curtain, gap: 7, age: 1 };
+    const glass = (x: number, y: number) => p(x, y, -.79);
+    a.out.walls.panel([glass(x0, lo), glass(right, lo), glass(right, hi), glass(x0, hi)],
+      0, .68, step * bays, height - .26, step * bays, height, face);
+  }
+
+  // A fin at each end as well. The two end faces are closed by the
+  // brown walls of the service cores. Above the tangent one upright is
+  // enough, even on the street model.
+  const sections = grid.filter((y, i) => y < bend && (a.near || i % 2 === 0));
+  sections.push(bend, eaves);
+  for (let i = 0; i <= bays; i++) {
+    const x = x0 + step * i;
+    const l = i ? x - .423 : 0, r = i === bays ? L : x + .423;
+    for (let k = 0; k + 1 < sections.length; k++) post(l, r, sections[k], sections[k + 1]);
+  }
+  // Parapet at the top of the dark curtain.
+  lip(eaves - .21, -.45, -.069, shade);
+  strip(eaves - .21, eaves, -.069, back);
+}
