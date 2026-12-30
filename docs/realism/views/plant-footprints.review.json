@@ -1,0 +1,69 @@
+{
+  "title": "新宿　建物に沿う低木と草",
+  "before": "391e2d74",
+  "quality": "ultra",
+  "times": [
+    "dawn"
+  ],
+  "views": "plant-footprints.json",
+  "names": {
+    "porch": [
+      "京王北側の壁ぎわ"
+    ],
+    "west": [
+      "百貨店の西正面"
+    ],
+    "south": [
+      "甲州街道に面した角"
+    ],
+    "cafe": [
+      "駅西口の二つの入口"
+    ],
+    "east": [
+      "線路の東、歩道から"
+    ],
+    "tiled": [
+      "建物に沿う斜面"
+    ],
+    "low": [
+      "タイル張りの壁と保守扉"
+    ],
+    "slope": [
+      "坂道の店舗の前"
+    ],
+    "front": [
+      "高い歩道の縁"
+    ],
+    "terrace": [
+      "坂の途中の建物"
+    ],
+    "garden": [
+      "坂道に沿う塀"
+    ],
+    "boundary": [
+      "通りに面した棟の足元"
+    ],
+    "hedge": [
+      "住宅の前の植え込み"
+    ],
+    "belt": [
+      "並木脇の植栽帯"
+    ],
+    "bank": [
+      "南東の坂"
+    ],
+    "wing": [
+      "坂に沿った住宅の壁"
+    ]
+  },
+  "sheets": {
+    "plant-footprints": [
+      "dawn-west",
+      "dawn-low",
+      "dawn-tiled",
+      "dawn-belt",
+      "dawn-hedge",
+      "dawn-wing"
+    ]
+  }
+}

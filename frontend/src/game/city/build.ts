@@ -31,6 +31,7 @@ import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
 import { straightened } from './kerbLines';
 import { bankShrubs, parkShrubs } from './bankGreen';
+import { plantFootprints, type PlantGround } from './plantFootprints';
 import { moundsOf, tellSeams, tellYards } from './mounds';
 import { nearness } from './nearness';
 import { layWays, tread } from './parks';
@@ -150,8 +151,9 @@ function outlines(sheet: Sheet, k: number): number[][] {
  * `strewn`: with what stands loosely before its houses; without it the lit stands and the pots there are part of the walls.
  * `relieved`: what sticks out of its houses comes as parts (`relief/`), not as plain boxes in the walls' own meshes.
  * `near`: with what each place of its ground is near to, by the town's streets.
+ * `survey`: collect roots before checking the neighbouring sheets for the offline index (tools/city/plant-edges.ts).
  */
-export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, relieved = false, near?: { roads: Roads | null }): NearTile | null {
+export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, relieved = false, near?: { roads: Roads | null }, survey?: PlantGround['survey']): NearTile | null {
   const { tile: told, h } = tileOf(sheet, k);
   if (!told) return null;
   const lanes = yanagiAt(told);
@@ -265,6 +267,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (out.covers) roofs.push(...out.covers);
   addWestRotary(out, corner, tile.borders, fronts, tile.props, roofs);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
+  const occupied = planted || near ? plantFootprints(tile.buildings, sheet, k, survey && []) : undefined;
   const mound = near && moundsOf(sheet, k);
   if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, spots);
   tellSeams(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, g.kind.length);
@@ -276,10 +279,10 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     const plantedKind = surveyed.borders === told.borders ? walked :
       (x: number, z: number) => inEastMouth(x / 100, z / 100) ? KIND.island : walked(x, z);
     const kind = lanes?.railSide ? pavedBank(!!lanes.above, plantedKind) : plantedKind;
-    const place = { h, houses: tile.buildings, kindAt: kind, y: over, corner, spots, posts: street.posts, mound };
+    const place = { h, houses: tile.buildings, occupied, survey, kindAt: kind, y: over, corner, spots, posts: street.posts, mound };
     bankShrubs(place, things), parkShrubs(place, things);
   }
-  if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low), atRoots({ kindAt, y: over, corner }, trees, street.low);
+  if (near) weeds({ houses: tile.buildings, occupied, survey, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low), atRoots({ kindAt, y: over, corner }, trees, street.low);
   // The marker belongs to the paving. Keep the numbering of posts
   // used for vegetation, then reserve both footprints for loose props.
   const markers = oiwakePosts(corner[0], corner[1], tile);
