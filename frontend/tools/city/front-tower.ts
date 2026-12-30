@@ -1,16 +1,23 @@
 // Before/after check on the four streets around Shinjuku Front Tower.
 //   bun --smol tools/city/front-tower.ts > before.json
 //   bun --smol tools/city/front-tower.ts before.json [tiles-before.json tiles-after.json]
+//   bun --smol tools/city/front-tower.ts --mesh  # wall and fitting buffers, without the ground
 // The optional tile sets are the outputs of door-apron.ts on both builds.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Vector3 } from 'three';
-import { buildNear } from '../../src/game/city/build';
+import { buildFar, buildNear } from '../../src/game/city/build';
+import { decodeRoads, decodeTops } from '../../src/game/city/format';
+import { landmarksOf } from '../../src/game/city/landmarks';
+import type { Buffers } from '../../src/game/city/mesh';
+import { RED } from '../../src/game/city/redlamps';
+import { boardsOf } from '../../src/game/city/signs';
+import { lifeOf } from '../../src/game/city/towns';
 import { standingOf } from '../../src/game/city/people/round';
 import { AT, PUT, KINDS, whenOf } from '../../src/game/city/things/kinds';
-import { citySheet } from './plant-survey';
+import { cityIndex, citySheet, readCity } from './plant-survey';
 import { decodeFar, farHeight } from '../../src/game/city/far';
 import { Walkers } from '../../src/game/city/people/Walkers';
 import { Closed } from '../../src/game/city/people/closed';
@@ -23,6 +30,28 @@ import { buildFrom } from '../../src/game/city/traffic/TrafficView';
 import { surveyPeople } from './people-survey';
 import { PACK } from './ride-world';
 import { fleetModels, trafficWorld } from './traffic-world';
+
+if (process.argv[2] === '--mesh') {
+  const sheet = citySheet('-4_0'), levels = cityIndex.towns.map(t => lifeOf(t.name));
+  const life = (i: number) => levels[i] ?? .3, far = buildFar(sheet, life);
+  const roads = decodeRoads(readCity('roads')), tops = decodeTops(readCity('tops'));
+  const boards = { ...boardsOf(cityIndex), marks: landmarksOf(PACK) };
+  const total = (meshes: Buffers[]) => ({
+    triangles: meshes.reduce((sum,b)=>sum+b.index.length/3,0),
+    vertices: meshes.reduce((sum,b)=>sum+b.attributes.position.array.length/3,0),
+    bytes: meshes.reduce((sum,b)=>sum+b.index.byteLength+
+      Object.values(b.attributes).reduce((n,attr)=>n+attr.array.byteLength,0),0),
+  });
+  console.log('far sheet', total([far.walls,far.solids]), 'red lamps', far.reds.length/RED);
+  for (const level of ['low','medium','high','ultra']) {
+    const fine = level==='ultra', rich = fine || level==='high';
+    const near = buildNear(sheet,13,life,{ tops,key:[-.5,.45,.6],depths:false,finer:fine },
+      boards,true,level!=='low',fine,rich ? { roads } : undefined)!;
+    console.log(level,'tile',total([near.walls,near.solids,near.little,near.tall,near.wires]),
+      'relief bytes',near.relief?.byteLength ?? 0,'fronts',near.fronts?.length ?? 0);
+  }
+  process.exit(0);
+}
 
 const { roads, web, crossings, marks, world } = await trafficWorld();
 const { cast } = surveyPeople(), eye = new Vector3(-1877, 29, 457);

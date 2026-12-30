@@ -131,6 +131,38 @@ def calibrate():
     return p
 
 
+def outline(img):
+    # Inside the sky beside the office, take the outermost strong
+    # gradient. Intersect straight lines fitted to the roof edges. This
+    # excludes the small chamfer and estimates the virtual sharp corner.
+    scale = img.width//728
+    rgb = np.asarray(img.convert('RGB'), dtype=np.float32)
+    dx = np.linalg.norm(np.diff(rgb[320*scale:615*scale], axis=1), axis=2).mean(axis=0)
+    edges = []
+    for x, outer in [(265, 0), (567.5, -1)]:
+        left = round((x-6)*scale)
+        hit = np.flatnonzero(dx[left:left+12*scale] > 18)
+        edges.append((left+1+hit[outer])/scale)
+    dy = np.linalg.norm(np.diff(rgb, axis=0), axis=2)
+    lines = []
+    for xa, xb, ya, yb in [(265, 389, 264.5, 64.5), (389, 567.5, 64.5, 250.5)]:
+        x = np.arange(int((xa+7)*scale), int((xb-7)*scale))
+        y = ya*scale+(yb-ya)/(xb-xa)*(x+.5-xa*scale)
+        rows = y.astype(int)[:, None]+np.arange(-8*scale, 8*scale)
+        hit = dy[rows, x[:, None]] > 18
+        valid = hit.any(axis=1)
+        assert valid.mean() > .85
+        top = (rows[:, 0]+1+np.argmax(hit, axis=1))/scale
+        # Ignore isolated JPEG edges above the rim.
+        delta = top-y/scale
+        valid &= np.abs(delta-np.median(delta[valid])) < 2.5
+        assert valid.mean() > .65
+        lines.append(np.polyfit((x[valid]+.5)/scale, top[valid], 1))
+    (a, b), (c, d) = lines
+    corner = (d-b)/(a-c)
+    return corner, a*corner+b, edges[1]-edges[0], corner-edges[0], edges[1]-corner
+
+
 def columns(img, marks):
     # Average RGB over the common unoccluded height. For each marked
     # strip, sample the central 96% of its bay. Report contrast in RGB
@@ -190,6 +222,7 @@ def compare(root, camera):
     for title, name in pictures:
         with Image.open(root/name) as img:
             assert img.size == ((1456, 2000) if name == 'south.jpg' else (728, 1000))
+            print(name, 'roof apex / width / south and east shares', np.round(outline(img), 2))
             for side, marks in [('south', SOUTH_X), ('east', EAST_X)]:
                 print(name, side, 'contrast / mean and max horizontal offset',
                       np.round(columns(img, marks), 2))
