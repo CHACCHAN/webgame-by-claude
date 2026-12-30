@@ -137,3 +137,23 @@ done
 | 朝の歩行者 | 28 | 9,096 | 4.848 m |
 | 夜の歩行者 | 56 | 16,618 | 4.298 m |
 | 雨の歩行者 | 23 | 6,933 | 4.848 m |
+
+## 実機での見比べ方
+
+比較用の二塔は `views/kita.json`、案内板は `views/kita-garden.json` で撮影する。
+二塔は15視点の朝と8視点の夜、案内板は14視点の朝と7視点の夜。
+案内板の `kita-109` と `kita-111` はタイルの西端からそれぞれ109 mと111 m。
+110 mで小物が消える際に銘板だけが宙に残らないか、輪の支柱の両脇で確認する。
+
+`P` を配信用ツリー外の検査用フォルダーとする。画像はその中の `review/kt-before`、
+`review/kt-after`、`review/kt-gl2` に、それぞれ旧版のWebGPU、新版のWebGPU、
+新版のWebGL 2を保存する。ログは `P` 直下に同名で拡張子だけ `.log` として置く。
+案内板では `kt-` を `kg-` に置き換える。各撮影には前述の縦横と画質を使う。
+
+```sh
+node tools/city/west-review.cjs "$P" --kita --webgl --sheets
+node tools/city/west-review.cjs "$P" --kita-garden --webgl --sheets
+```
+
+ログのSHA-256で画像を特定し、描画方式、設定、時刻、カメラ、交通処理を確かめる。
+比較ページは `P/review/` 内に朝と夜を分けて作る。資料に残す比較表はゲーム画面だけで組む。
