@@ -60,6 +60,10 @@
 
 [御苑トンネルへの分岐](../../visuals/city/yotsuya.jpg)・[北面と階段](../../visuals/city/yotsuya-front.jpg)・[西玄関・車庫と南の大窓](../../visuals/city/yotsuya-detail.jpg)はゲーム内の朝と夜を改修前後で並べた。時刻1798099792、画質「中」、1280×720。WebGPUで22か所を確認し、さらに分岐、東端、北玄関、車庫と西玄関の7か所でも雨の反射と明暗を確認した。雨の再試写は `ONLY=divide,fork,blade,lobby,garage,entrance,west` と `TOD=rain` を指定する。
 
+WebGL 2では朝夜9か所ずつと雨7か所を照合した。夜の先頭を交差点の `divide` にした短い組では車104台、近景13区画。WebGPUでは交差点の手前2か所を経てから `divide` へ進んでおり、車109台、近景16区画だった。
+
+そこでWebGL 2も夜22か所をWebGPUと同じ順に揃えて撮り直した。22枚すべてで時刻、カメラ、車・人・明かり・区画・三角形の数が一致した。東と北東から撮った階段、西・北・車庫脇の扉の中央値は順に71、80、88、84、63、階段の22灯と周囲の差は113〜152。描画呼び出し数は最大5回の差。WebGL 2では両試写ともドライバーの `queueSerial` の性能警告が4行ずつあり、ページや街路で検出したエラーはなかった。端末や画質を変えた試写と、走行中の負荷の比較はしていない。
+
 ## 再検証
 
 `frontend` から `bun tools/city/yotsuya-check.ts 7200` を実行する。末尾は歩行時間（秒）。[二丁目と共通の照合](../../../frontend/tools/city/landmark-check.ts)と[四谷の自動試験](../../../frontend/src/game/__tests__/cityYotsuya.test.ts)で次の点を確認する。
