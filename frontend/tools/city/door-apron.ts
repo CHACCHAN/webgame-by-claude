@@ -2,6 +2,8 @@
 // triangles (leading points, trailing indices) independently of the overlay.
 //   bun --smol tools/city/door-apron.ts > /path/to/old.json
 //   bun --smol tools/city/door-apron.ts /path/to/old.json
+// Also check the Naruko paint, allowing a difference only on -4_0/12:
+//   bun --smol tools/city/door-apron.ts /path/to/old.json --crossings
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -48,11 +50,12 @@ const file = process.argv[2];
 if (!file) console.log(JSON.stringify(rows));
 else {
   const old: typeof rows = JSON.parse(readFileSync(file, 'utf8'));
+  const tile = process.argv.includes('--crossings') ? 12 : 14;
   assert.equal(old.length, rows.length);
   for (const [i, { paving, triangles, vertices, ...m }] of rows.entries()) {
     const { paving: previous, triangles: before, vertices: count, ...a } = old[i];
     assert.deepEqual(m, a);
-    const change = m.name === '-4_0' && m.k === 14;
+    const change = m.name === '-4_0' && m.k === tile;
     assert.equal(previous !== paving, change, [m.name, m.k, m.quality].join('/'));
     if (change) {
       assert(triangles > before && vertices > count);
