@@ -1,6 +1,6 @@
 // Footprints of the walls of 青梅街道ガード. Shared by the tile builder
 // and the pedestrian survey. Use town metres here, tile metres in the mesh.
-import { FLOOR, LEVEL, PER, PROP, SIGN, TILE, type Sheet, type Tile } from './format';
+import { FLOOR, LEVEL, PART, PER, PROP, SIGN, TILE, type Part, type Sheet, type Tile } from './format';
 import { galleryBorders, openGallery } from './omePassage';
 
 export const FOOT = 31.10, SEAT = 36.94;
@@ -54,6 +54,12 @@ export function omeWalks(x: number, z: number, tile: Tile) {
   if (x !== X) return east;
   return openGallery(tile.borders) ? opened : west;
 }
+
+/** The survey's seven square props under the northern walk and their crossbeam:
+ * the bearing walls stand in their place, for the page and for whoever walks. */
+export const omeProp = (x: number, { t, p, pts }: Part) =>
+  x === X && pts[1] >= 3900 && pts[1] <= 4700 && pts[0] >= 8200 && pts[0] <= 11600 &&
+  ((t === PART.pier && p[0] === 135 && p[1] === 1 && p[2] === 8 && p[3] === 8) || (t === PART.beam && p[0] === 10 && p[1] === 9));
 
 /** The lamp on the east pavement stood in the walking line on
  * the narrow return. Set its foot 35 cm behind the low wall, high

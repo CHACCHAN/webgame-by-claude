@@ -5,9 +5,9 @@
 import type { BridgeOut } from './bridges';
 import type { Storey } from './floors';
 import type { Walls } from './houses';
-import { FLOOR, PART, type Tile } from './format';
+import { FLOOR, type Tile } from './format';
 import { omePlates } from './omePlates';
-import { DIVIDERS, FOOT, SEAT, X, Z, omeWalks, type End, type Point } from './omePlan';
+import { DIVIDERS, FOOT, SEAT, X, Z, omeProp, omeWalks, type End, type Point } from './omePlan';
 import { addOmeWalk } from './omeWalk';
 import { omeGirders } from './omeSteel';
 import { paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
@@ -133,10 +133,6 @@ export function addOmeGuard(o: GuardOut, x0: number, z0: number, tile: Tile, flo
   omePlates(o, deck, z0, far);
   if (main) for (const [west, east] of DIVIDERS) wall(o, west, east, far);
   for (const w of walks) addOmeWalk(o, x0, w, far);
-  const parts = !main ? tile.parts : tile.parts.filter(({ t, pts, p }) => {
-    if (pts[1] < 3900 || pts[1] > 4700 || pts[0] < 8200 || pts[0] > 11600) return true;
-    return !(t === PART.pier && p[0] === 135 && p[1] === 1 && p[2] === 8 && p[3] === 8)
-      && !(t === PART.beam && p[0] === 10 && p[1] === 9);
-  });
+  const parts = !main ? tile.parts : tile.parts.filter((part) => !omeProp(x0, part));
   return far ? parts : omeGirders(o.low, parts, main);
 }

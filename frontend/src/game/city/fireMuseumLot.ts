@@ -85,14 +85,14 @@ export function landing(door: FireDoor | undefined, a: number, b: number) {
 
 const doors = Object.values(FIRE_DOORS).map(({ wall, u, depth }) => {
   const i = 2 * wall, j = (i + 2) % ring.length, dx = ring[i] - ring[j], dz = ring[i + 1] - ring[j + 1];
-  const len = Math.hypot(dx, dz), ux = -dz / len, uz = dx / len;
+  const len = Math.sqrt(dx * dx + dz * dz), ux = -dz / len, uz = dx / len;
   return { wall, x: ring[j] / 100 + uz * u - ux * depth, z: ring[j + 1] / 100 - ux * u - uz * depth, ux, uz, depth };
 });
 
 export function fireDoor(side: number, x: number, z: number, ox: number, oz: number) {
   let best = Infinity, at;
   for (const door of doors) if (side === door.wall) {
-    const d = (door.x + ox - x) ** 2 + (door.z + oz - z) ** 2;
+    const a = door.x + ox - x, b = door.z + oz - z, d = a * a + b * b;
     if (d < best) {
       best = d;
       at = { x: door.x + ox, z: door.z + oz, ux: door.ux, uz: door.uz, depth: door.depth };
