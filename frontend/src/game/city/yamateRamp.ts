@@ -2,6 +2,7 @@
 // survey has two banks on deck 8, leaving deck 7 hollow.
 // Use its own edges on both tiles, just as bearings.ts does for 8.
 import type { Storey } from './floors';
+import type { Relief } from './ground';
 import { FLOOR, KIND, PART, TILE, type Border, type Floor, type Sheet } from './format';
 
 const deck = 7;
@@ -103,4 +104,33 @@ export function fitYamateApron(s: Sheet) {
       b.slice(184,187).some(q => q.closed || q.left !== KIND.tarred || q.right !== KIND.road)) return;
   b[183].right = KIND.road;
   for (let i = 184; i <= 186; i++) b[i].left = KIND.road;
+}
+
+// Where the ramp climbs from the ground onto deck 8, cellsOf extends
+// the last deck sample one cell over the approach. A wheel gets the
+// deck there even though it is still as much as 6 cm below it. Seat
+// only those extra cells on the approach. floorAt holds the last
+// value for half a cell, so meet the road at that outer boundary.
+export function seatYamateJoint(corner: [number, number], borders: readonly Border[], floors: readonly Storey[],
+                               h: Relief, kinds: Uint8Array, raise: Int16Array, stride: number) {
+  if (corner[0] !== -2048 || corner[1] !== 2304 || borders[183]?.right !== KIND.road ||
+      borders[183].pts.join() !== '7392,10000,7601,10044' ||
+      borders[187]?.pts.join() !== '7601,10044,7822,10091,7904,10109,7986,10126,8418,10218,8453,10225,8486,10177,8501,10111') return;
+  const f = floors.find(f => f.floor.t === FLOOR.viaduct && f.floor.id === 8);
+  const end = f?.floor.borders[6];
+  if (!f || end?.pts.join() !== '7338,9988,7601,10044,7823,10091,7904,10109,7986,10126,8418,10218,8464,10228' ||
+      end.y?.join() !== '3473,3473,3473,3473,3476,3476,3493,3493,3507,3507,3511,3511,3513,3513') return;
+  const c = f.cells, step = TILE * 100 / stride;
+  for (let j = Math.floor(9988 / step); j <= Math.floor(10328 / step); j++) {
+    for (let i = Math.floor(7338 / step); i <= Math.floor(8464 / step); i++) {
+      const q = j * stride + i, x = (i + .5) * step, z = (j + .5) * step;
+      if (x < 7338 || x > 8464 || (kinds[q] & 127) !== KIND.road || (kinds[q + stride] & 127) !== KIND.road ||
+          i < c.i0 || i >= c.i0 + c.w || j < c.j0 || j >= c.j0 + c.h) continue;
+      const k = (j - c.j0) * c.w + i - c.i0;
+      if (!Number.isFinite(c.y[k])) continue;
+      const here = (h.at(x, z) + raise[q]) / 100, next = (h.at(x, z + step) + raise[q + stride]) / 100;
+      if (Math.abs(c.y[k] - here) > .25 || Math.abs(here - next) > .14) continue;
+      c.y[k] = Number.isFinite(c.y[k + c.w]) ? here : (here + next) / 2;
+    }
+  }
 }

@@ -177,6 +177,22 @@ describe.runIf(existsSync(pack + '/index.json'))('the two levels below Yamate-do
     expect(gap).toBeLessThan(3);
   });
 
+  it('lets the car, bus and scooter roll onto the first deck cells without a step', () => {
+    // On the last ground cells the extended deck used to raise the
+    // right wheel by 6 cm within a single suspension step.
+    for (const offset of [-1.075, -.76, -.21, 0, .21, .76, 1.075]) {
+      let jump = 0, last: number | null = null;
+      for (let k = -200; k <= 140; k++) {
+        const [x, z, dx, dz] = k < 0 ? at(cut.first, cut.length + k / 40) : at(ramp.first, k / 40);
+        const y = city.surface(x - offset * dz, z + offset * dx, 38);
+        if (y === null || y < 34.3 || y > 35.1) throw Error('missing ramp joint');
+        if (last !== null) jump = Math.max(jump, Math.abs(y - last));
+        last = y;
+      }
+      expect(jump, 'wheel at ' + offset).toBeLessThan(.012);
+    }
+  });
+
   it('keeps the short joint straight and clears the high cell by the left wheel', () => {
     const [u, v, dx, dz] = at(cut.first, cut.length);
     const [a, b, ex, ez] = at(ramp.first, 0);

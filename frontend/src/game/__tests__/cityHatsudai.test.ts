@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { buildNear } from '../city/build';
+import { buildNear, RASTER } from '../city/build';
 import { floorAt, storeys } from '../city/floors';
-import { decodeRoads, decodeSheet, encodeRoads, encodeSheet, PART, readRoadSurvey } from '../city/format';
+import { decodeRoads, decodeSheet, encodeRoads, encodeSheet, KIND, PART, readRoadSurvey } from '../city/format';
+import { tileOf } from '../city/ground';
 import { fitHatsudai } from '../city/hatsudai';
 import { withStations } from '../city/stations';
 import { closeYamateRamp } from '../city/yamateRamp';
@@ -121,13 +122,30 @@ describe.runIf(existsSync(pack + '/index.json'))('surface streets beside the ram
     const floor = built.floors.find(c => c.id === 7)!;
     // The extra cell beyond each edge keeps a wheel on the very
     // edge supported, unless another car can drive alongside it.
-    let changed = 0, last = 0;
+    const { h } = tileOf(sheet, 8);
+    let changed = 0, last = 0, joint = 0;
     for (const current of built.floors) {
       const before = raw.find(f => f.cells.id === current.id)!.cells;
       for (let i = 0; i < before.y.length; i++) {
         if (Object.is(before.y[i], current.y[i])) continue;
         const z = (before.j0 + Math.floor(i / before.w) + .5) * .5;
         const x = (before.i0 + i % before.w + .5) * .5;
+        // Deck 8 retains every cell. At the end shared with the ground
+        // only its extra row over the approach takes the height below.
+        if (current.id === 8) {
+          expect(x).toBeGreaterThan(73.38);
+          expect(x).toBeLessThan(84.64);
+          const excess = z - (99.88 + (x - 73.38) * 2.4 / 11.26);
+          expect(excess).toBeGreaterThan(-.01);
+          expect(excess).toBeLessThan(.65);
+          const q = Math.floor(z * 2) * RASTER + Math.floor(x * 2);
+          expect(built.kinds[q] & 127).toBe(KIND.road);
+          const y = (h.at(x * 100, z * 100) + built.raise[q]) / 100;
+          expect(Math.abs(current.y[i] - y)).toBeLessThan(.045);
+          expect(Math.abs(current.y[i] - before.y[i])).toBeLessThan(.105);
+          joint++;
+          continue;
+        }
         expect(current.id).toBe(7);
         expect(current.y[i]).toBeNaN();
         expect(z).toBeLessThan(52);
@@ -140,6 +158,7 @@ describe.runIf(existsSync(pack + '/index.json'))('surface streets beside the ram
         changed++;
       }
     }
+    expect(joint).toBeGreaterThan(20);
     expect(changed).toBeGreaterThan(60);
     // At z = 44 m the raised edge used to tip the passing taxi onto
     // its left wheels. The joint with the ramp is further south.

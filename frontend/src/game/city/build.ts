@@ -23,7 +23,7 @@ import { yanagiAt } from './yanagiPlan';
 import { addYanagi } from './yanagi';
 import { levelApron, pavedBank, paveVerge } from './tsunohazuPlan';
 import { yamateGate } from './yamateGate';
-import { clearYamateLip } from './yamateRamp';
+import { clearYamateLip, seatYamateJoint } from './yamateRamp';
 import { clearRamp, gradeTsunohazu, hasPassage, paveTsunohazu } from './tsunohazuPassage';
 import { addTsunohazu } from './tsunohazuUnderpass';
 import { arcadeOf } from './omoidePlan';
@@ -206,6 +206,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const floors = storeys(tile, corner, seed), lies = new Floors(floors), fronts = frontsOf(tile.parts), daylight = daylightOf(fronts);
 
   clearYamateLip(corner, told.borders, floors, kinds, RASTER, STEPS);
+  seatYamateJoint(corner, told.borders, floors, h, kinds, raise, RASTER);
   const over = (x: number, z: number) => {
     const X = x * 100, Z = z * 100;
     if (kindAt(X, Z) < 0) return h.at(X, Z) / 100;
