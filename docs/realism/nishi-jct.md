@@ -215,7 +215,8 @@ done
 
 - `city/nishiJctSeats.ts` では対象の8列だけ下端と支柱を10～50 cm延ばし、コンクリートの中へ差し込んだ。元の上端と透明部分は固定した。板の平面位置・材質・枚数・柱の間隔・車の当たり判定は維持。
 - `cityNishiSeats.test.ts` では近景・遠景両方で板の縁から対応する床版の縁を10 cm以内ごとに探す。平面距離2 cm未満、路面から板の下端まで0 cm超65 cm未満。遠景は壁がより高いが、同じ基準で調べる。
-- [継ぎ目を直す前と後](../visuals/city/nishi-jct-ends.jpg)。[カメラ](views/nishi-ends.json)と[比較設定](views/nishi-ends.review.json)を使う。配車・建物などの変更も含む。西側の壁は別の[上段のカメラ](views/nishi-split.json)。東の分岐の先端にある鋭い壁や区画線はまだそのまま。
+- [継ぎ目を上から見た比較](../visuals/city/nishi-jct-ends.jpg)と[運転席からの比較](../visuals/city/nishi-jct-ends-drive.jpg)。[カメラ](views/nishi-ends.json)と[比較設定](views/nishi-ends.review.json)を使う。配車・建物などの変更も含む。西側の壁は別の[上段のカメラ](views/nishi-split.json)。東の分岐の先端にある鋭い壁や区画線はまだそのまま。
+- 継ぎ目と遮音板を直した後のWebGPUとWebGL 2を同じビルドで比較した。朝・夜計26景、1280×720、高。全景でカメラ、時刻、歩行者・車・近景区画・遠景区画・灯の数が一致、合計44,961,009三角形。街と描画のエラー0。WebGL 2に `queueSerial` の性能通知4件。東の分岐の壁を両方式で見比べ、下端から空が見えていた隙間が閉じたことを確認した。
 
 ## 本線に合流する長さを比べる
 

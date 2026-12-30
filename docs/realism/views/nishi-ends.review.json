@@ -64,6 +64,12 @@
     ]
   },
   "sheets": {
+    "nishi-jct-ends-drive": [
+      "dawn-east-left",
+      "dawn-north-front",
+      "dawn-south-front",
+      "night-east-left"
+    ],
     "nishi-jct-ends": [
       "dawn-east-above",
       "dawn-north-over",
