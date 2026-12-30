@@ -22,7 +22,7 @@ const NORTH: readonly Move[] = [
   ['lit', 41.716, .55, 42.18, .55], ['board', 45.981, .36, 44.94, .36],
   ['sack', 46.115, .29, 44.67, .29], ['sack', 46.615, .29, 45.17, .29],
   ['stool', 47.081, .22, 48.75, .22], ['stool', 47.472, .22, 49.15, .22],
-  ['poster', 50.539, .36, 54.1, .31, true], ['lit', 57.914, .5, 55.64, .5],
+  ['poster', 50.539, .36, 56.51, .31, true], ['lit', 57.914, .5, 55.64, .5],
 ];
 
 // Each of the west stands is on a single plane of the stone apron.

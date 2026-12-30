@@ -6,7 +6,8 @@ const views = require('../../../docs/realism/views/halc-north.json');
 function checkExtra(index) {
   const before = index('before'), after = index('after');
   const gl = process.argv.includes('--webgl') && index('gl2');
-  const people = frame => frame.watched.filter(w => w.drawn && w.there >= .5 && w.ndc.every(v => Math.abs(v) <= 1));
+  const people = frame => frame.watched.filter(w => w.drawn && w.there >= .5 && w.ndc.every(v => Math.abs(v) <= 1))
+    .sort((a, b) => a.id - b.id);
   for (const [id, , , opt] of views) {
     if (!opt.watch.length) continue;
     for (const hour of opt.tod) {
@@ -14,6 +15,13 @@ function checkExtra(index) {
       const old = people(before(key)), now = people(after(key));
       const ids = key === 'dawn-hn-chalk' ? [] : opt.watch;
       for (const row of [old, now]) assert.deepEqual(row.map(w => w.id), ids, key);
+      if (id === 'hn-angle' || id === 'hn-cut') {
+        const [a, b] = now;
+        const distance = Math.hypot(a.position[0] - b.position[0], a.position[2] - b.position[2]);
+        const pixels = Math.hypot((a.ndc[0] - b.ndc[0]) * 640, (a.ndc[1] - b.ndc[1]) * 360);
+        console.log(key, 'pair', distance.toFixed(3), 'm', pixels.toFixed(1), 'px');
+        assert(distance > .48 && pixels > 65, 'Inspect the two shoulders');
+      }
       if (gl) {
         const positions = row => row.map(({ id, position }) => ({ id, position }));
         assert.deepEqual(positions(now), positions(people(gl(key))), key);
@@ -38,6 +46,10 @@ module.exports = {
     court: ['路地の二つの避難階段'],
     stair: ['上から見た踊り場'],
     turn: ['北東の角を曲がる人'],
+    cut: ['東から見た二人の間隔'],
+    angle: ['角を真上に近い位置から'],
+    poster: ['北面の看板の前を通る人'],
+    bank: ['面取りした柱と東の入口の室内'],
     east: ['東の店舗と通用口の境'],
     leaf: ['東端の通用口'],
     twin: ['二つの来訪先を持つ開口'],
@@ -57,6 +69,7 @@ module.exports = {
   },
   sheets: [
     ['halc-north', '新宿西口　北の窓と通用口', ['dawn-hn-west', 'dawn-hn-sills', 'night-hn-leaf', 'night-hn-twin']],
+    ['halc-return', '新宿西口　北東の角と荷受け口', ['night-hn-cut', 'night-hn-angle', 'night-hn-poster', 'night-hn-fold']],
     ['halc-alley', '新宿西口　路地と店舗の足元', ['dawn-hn-court', 'night-hn-chalk', 'night-hn-board', 'rain-hn-rain']],
   ],
 };

@@ -3,7 +3,7 @@
 // bun --smol tools/city/halc-doors.ts [seconds] [--fade]
 import { strict as assert } from 'node:assert';
 import { buildNear } from '../../src/game/city/build';
-import type { Buffers } from '../../src/game/city/mesh';
+import { surface } from './halc-surface';
 import { onDoorstep } from '../../src/game/city/doorSteps';
 import { edge } from '../../src/game/city/halcParts';
 import { HALC_DOORS, HALC_RECESS, apronDepth, apronHeight, halcHalf, isHalc } from '../../src/game/city/halcPlan';
@@ -29,42 +29,16 @@ const sides = [2, 5, 6, 10, 11].map(side => ({
   f: edge(hall.ring.map(p => p / 100), side), centres: HALC_DOORS[side]!, side,
 }));
 
-// Collect rising faces from the emitted buffers around the doors, then
-// cast down through both the stone and the original terrain separately.
-function surface(mesh: Buffers, origin: number) {
-  const p = mesh.attributes.position.array, ix = mesh.drawIndex ?? mesh.index;
-  const parts: number[][] = [];
-  for (let i = 0; i < ix.length; i += 3) {
-    const a = ix[i] * 3, b = ix[i + 1] * 3, c = ix[i + 2] * 3;
-    if (Math.min(p[a + 1], p[b + 1], p[c + 1]) > 39) continue;
-    const l = origin + Math.min(p[a], p[b], p[c]), r = origin + Math.max(p[a], p[b], p[c]);
-    const m = 768 + Math.min(p[a + 2], p[b + 2], p[c + 2]), n = 768 + Math.max(p[a + 2], p[b + 2], p[c + 2]);
-    const u = p[b] - p[a], v = p[b + 2] - p[a + 2], h = p[c] - p[a], k = p[c + 2] - p[a + 2];
-    const det = u * k - v * h;
-    if (det >= -1e-7) continue;
-    if (sides.some(({ f, centres }) => centres.some(t => {
-      const x = f.x(t) - 1152, z = f.z(t) + 768;
-      return x + 1.5 >= l && x - 1.5 <= r && z + 1.5 >= m && z - 1.5 <= n;
-    }))) parts.push([a, b, c, u, v, h, k, det, l, r, m, n]);
-  }
-  return (x: number, z: number) => {
-    let peak = -Infinity;
-    for (const t of parts) {
-      if (x < t[8] || x > t[9] || z < t[10] || z > t[11]) continue;
-      const [a,b,c,u,v,h,k,det] = t;
-      const dx = x - origin - p[a], dz = z - 768 - p[a + 2];
-      const f = (dx * k - dz * h) / det, g = (u * dz - v * dx) / det;
-      if (f < -1e-6 || g < -1e-6 || f + g > 1.000001) continue;
-      const y = p[a + 1] + f * (p[b + 1] - p[a + 1]) + g * (p[c + 1] - p[a + 1]);
-      if (y < 39) peak = Math.max(peak, y);
-    }
-    return peak;
-  };
+function nearDoors(l: number, r: number, m: number, n: number) {
+  return sides.some(({ f, centres }) => centres.some(t => {
+    const x = f.x(t) - 1152, z = f.z(t) + 768;
+    return x + 1.5 >= l && x - 1.5 <= r && z + 1.5 >= m && z - 1.5 <= n;
+  }));
 }
 const west = buildNear(world.sheet('-3_1')!, 11, () => .3)!;
 const east = buildNear(world.sheet('-2_1')!, 8, () => .3)!;
-const threshold = surface(west.solids, -1152);
-const terrain = [surface(west.ground, -1152), surface(east.ground, -1024)];
+const threshold = surface(west.solids, -1152, nearDoors);
+const terrain = [surface(west.ground, -1152, nearDoors), surface(east.ground, -1024, nearDoors)];
 
 const round = (x: number) => +x.toFixed(5);
 const seen = new Set<string>();
@@ -211,5 +185,10 @@ for (const hour of ['dawn', 'night', 'rain']) {
   assert(insideLow < .01, 'A foot fell below the inner threshold');
   assert(mismatch < .0001, 'Measured mesh disagrees with apron height');
   assert(jump < .05, 'Inspect frame-to-frame change of the foot');
+  if (seconds === 720) {
+    assert.equal(after, 0, 'Visible foot over ten centimetres below the apron');
+    assert(centre < .004 && stoneGap < .04, 'Check the stone and west corner release');
+    assert(joined && outside && above < .002, 'Check the continuation onto the footway');
+  }
 }
 assert.equal(seen.size, 10);

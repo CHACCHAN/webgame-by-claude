@@ -1,4 +1,4 @@
-// bun --smol tools/city/halc-north-walk.ts [seconds] [--start=1798099792] [--fps=20] [--before]
+// bun --smol tools/city/halc-north-walk.ts [seconds] [--start=1798099792] [--fps=20] [--before] [--entry=33.6]
 // Follow both regions together. The local avoidance pass sees the actual
 // GLB records, including parking exclusions. No moving vehicles or player.
 // Measure shoulders against the closed collision volumes used by Things.
@@ -37,6 +37,8 @@ const args = process.argv.slice(2);
 const seconds = Number(args.find(a => !a.startsWith('--')) ?? 720);
 const value = (key: string, v: number) => Number(args.find(a => a.startsWith('--' + key + '='))?.split('=')[1] ?? v);
 const start = value('start', 1798099792), fps = value('fps', 20), before = args.includes('--before');
+const entry = value('entry', 0);
+if (entry !== 0) assert(NORTH_ENTRIES.some(([u]) => u === entry), 'Unknown entry');
 for (const n of [start, fps, seconds]) assert(Number.isSafeInteger(n) && n > 0);
 const eye = { x: -1034, y: 38, z: 801 }, origin = new THREE.Vector3(eye.x, eye.y, eye.z);
 await initRapier();
@@ -105,6 +107,7 @@ for (const hour of ['night', 'dawn', 'rain']) {
   let next = start * TICKS - 1;
   let jamb = Infinity, tried = 0, tested = 0, who: number[] = [];
   const visits = new Set<string>();
+  const traced = new Map<number, { gap: number; depth: number }>();
   for (let frame = 0; frame < seconds * fps; frame++) {
     const now = start + frame / fps;
     while (next <= now * TICKS + 3) people.feed(cast.at(next++, eye.x, eye.z, hour));
@@ -127,6 +130,10 @@ for (const hour of ['night', 'dawn', 'rain']) {
             visits.add(t + '/' + w.id);
             reached.add(t);
           }
+          if (entry === t && Math.abs(t - u) < half && d <= .075) {
+            const old = traced.get(w.id);
+            traced.set(w.id, { gap: Math.min(gap, old?.gap ?? Infinity), depth: Math.min(d, old?.depth ?? Infinity) });
+          }
           tried++;
         }
         if (w.there < .5 || u < -.1 || u > f.L + .1 || d > 4.1) continue;
@@ -147,6 +154,7 @@ for (const hour of ['night', 'dawn', 'rain']) {
       }
     }
   }
+  for (const [id, w] of traced) console.log(hour, 'entry', entry, id, 'gap', round(w.gap), 'depth', round(w.depth));
   console.log(hour, 'visits', visits.size, 'jamb', tried, round(jamb), who.join('/'), 'prop tests', tested);
   if (!before) assert(jamb > 0, 'Shoulder at a jamb');
   for (const { side, props } of sides) {
@@ -162,4 +170,5 @@ for (const hour of ['night', 'dawn', 'rain']) {
   }
 }
 things.dispose();
+if (entry !== 0) assert(reached.has(entry), 'No visits at ' + entry);
 console.log('north doors visited', [...reached].sort((a, b) => a - b).join(', '));
