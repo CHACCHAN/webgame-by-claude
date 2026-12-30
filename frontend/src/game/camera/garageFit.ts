@@ -272,7 +272,7 @@ export function roadsideOccluders(scope: THREE.Object3D, near: THREE.Vector3, wi
 /**
  * Flat bounding-volume hierarchy over a geometry's triangles in its own space, built lazily on the first ray that
  * enters the geometry's box and kept per geometry via a WeakMap: a lamp's box is mostly air (2 478 triangles), a
- * vending machine has 7 240, so scanning every triangle per ray cost ~1 s on trains.
+ * drinks machine thousands, so scanning every triangle per ray cost ~1 s on trains.
  */
 interface TriAccel {
   /** leaf triangles packed contiguously: 9 floats per triangle (v0, e1 = v1 − v0, e2 = v2 − v0) */

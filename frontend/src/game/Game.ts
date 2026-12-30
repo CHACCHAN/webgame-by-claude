@@ -288,6 +288,8 @@ interface Racer {
   departure?: Departure;
 }
 
+/** the light of a pass' drinks machines on the road before them, by night (cd) */
+const VENDING = 9;
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _f = new THREE.Vector3();
 /** the garage camera as it would stand at a point of its swing (`garageExtent`, `garageClearPart`) */
 const _fitCam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
@@ -305,7 +307,7 @@ const _clearPass1 = new Uint8Array(CLEAR_SAMPLES);
 const _clearEyes = new Float32Array(CLEAR_SAMPLES * 3);
 /** what the garage camera never counts as standing between it and the vehicle: the land and the road (their own rules), the forest (cleared round the camera), the traffic, the people */
 const NOT_OCCLUDING = new Set([
-  'trees', 'clutter', 'traffic', 'town-people', 'terrain-near', 'terrain-far', 'road', REFLECTED,
+  'trees', 'clutter', 'traffic', 'town-people', 'terrain-near', 'terrain-far', 'road', REFLECTED, 'vending-lit',
   'city-ground', 'city-wires', 'city-ground-far', 'city-walls-far', 'city-solids-far',
 ]);
 const _tip = new THREE.Vector3(), _replayVelocity = new THREE.Vector3(), _houseFrom = new THREE.Vector3();
@@ -1095,7 +1097,6 @@ export class Game {
     if (this.city) this.city.relight();
     else this.lights.lamps.show(this.scenery.lamps, this.scenery.lampDepth);
     if (this.vending) this.lights.vending.position.copy(this.vending);
-    this.lights.vending.intensity = this.vending ? 9 : 0;
     this.applyTimeOfDay(this.timeOfDay);
     this.chase.reset();
   }
@@ -1241,6 +1242,8 @@ export class Game {
     this.lights.lamps.intensity = LAMP_CANDELA * burning;
     volume.lamps = this.scenery.lamps;
     volume.lampIntensity = LAMP_CANDELA * burning;
+    // (by day the machines' light is nothing beside the sky's; never quite 0 where they stand)
+    this.lights.vending.intensity = this.vending ? VENDING * Math.max(burning, 0.03) : 0;
     illuminateMist(this.lights.key, this.scenery.shades?.sun ?? null);
     this.lights.farShade.show(this.scenery.shades?.[tod === 'dawn' ? 'sun' : 'moon'] ?? null);
     // Under closed cloud, and where a town's light leaves nothing of the moon's (Shinjuku), nothing throws a sharp

@@ -351,13 +351,31 @@ class BeamLightNode extends SpotLightNode {
   }
 }
 
-/** a small light that is there on few courses (the vending machine's): worked out within its reach, while it is on */
+/**
+ * a small light that is there on few courses (the vending machine's): worked out within its reach, while it is on. It stands before the
+ * machines for what comes out of their cases, so they themselves take little of it or none: `nearShare` of a material
+ */
 export class NearLight extends THREE.PointLight {}
+
+/** what share of the near light a material takes (before its shader is built; part of its key) */
+export function nearShare<M extends THREE.Material>(material: M, share: number): M {
+  const key = material.customProgramCacheKey.bind(material);
+  material.userData.nearShare = share;
+  material.customProgramCacheKey = () => `${key()}|near:${share}`;
+  return material;
+}
+const shareOf = (b: NodeBuilder) => (b.material?.userData.nearShare as number | undefined) ?? 1;
+
 class NearLightNode extends PointLightNode {
   static get type() {
     return 'NearLightNode';
   }
+  override setupDirect(builder: NodeBuilder) {
+    const light = super.setupDirect(builder) as unknown as { lightColor: N }, share = shareOf(builder);
+    return (share === 1 ? light : { ...light, lightColor: light.lightColor.mul(share) }) as never;
+  }
   override setup(builder: NodeBuilder) {
+    if (!shareOf(builder)) return undefined as never;
     const { colorNode: c, cutoffDistanceNode: most } = this as unknown as { colorNode: N; cutoffDistanceNode: N }, to: N = (this as unknown as { getLightVector(b: NodeBuilder): N }).getLightVector(builder);
     whereLit(builder, max(max(c.x, c.y), c.z).greaterThan(0).and(to.dot(to).lessThan(most.mul(most))), () => super.setup(builder));
     return undefined as never;

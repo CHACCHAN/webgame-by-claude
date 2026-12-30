@@ -418,7 +418,7 @@ def shine(lit, leds, out, mat):
     glow_from = link.from_socket
     nt.links.remove(link)
     nt.nodes['Principled BSDF'].inputs['Emission Color'].default_value = (0, 0, 0, 1)
-    sc.cycles.samples = 256
+    sc.cycles.samples = 512
     bpy.ops.object.select_all(action='DESELECT')
     for ob in lit:
         ob.select_set(True)
@@ -470,7 +470,7 @@ def build(out):
         ob.hide_render = True                                        # (no pane takes part in the bakes)
     bpy.context.view_layer.update()
     quick = 2 if os.environ.get('QUICK') else 1
-    PB.finish(body, out, 'vending_body', size=2048 // quick, orm_size=1024 // quick, normal_size=1024 // quick, near=0.05, wide=0.35, edge=0.006, max_len=2.0, margin=0.002)
+    PB.finish(body, out, 'vending_body', size=2048 // quick, orm_size=1024 // quick, normal=False, near=0.05, wide=0.35, edge=0.006, max_len=2.0, margin=0.0045)   # (the masks are blurred: islands nearer than that stain each other)
     mat = PB.finish(lit, out, 'vending_lit', size=2048, orm_size=512, normal=False, near=0.03, wide=0.12, edge=0.004, max_len=2.0, margin=0.0015, roughness_floor=0.25)
     leds = []
     for ob in lit:

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { lights } from 'three/tsl';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { nearShare } from './coatGlint';
 import type { PropModel, PropPiece } from './props';
 
 /**
@@ -10,13 +11,16 @@ import type { PropModel, PropPiece } from './props';
  * one for what shines (the display cases, the figures; their glow is the case's own light, worked out in Blender), one for the panes.
  *
  * What shines hangs in the list `glowing`: the time of day sets its strength (`Game.applyTimeOfDay`). A machine's lamps burn by day too,
- * where one hardly sees them: `userData.dayShare`.
+ * where one hardly sees them: `userData.dayShare`. The light that stands before them for the road's sake (`LightRig.vending`) is their
+ * own: the cases take nothing of it, the cabinets a little (the roof's tube, the neighbours, the lit ground).
  */
 
 /** how bright a case is by night: 1 = its white wall in the picture's units */
-const GLOW = 1.3;
+const GLOW = 2.2;
 /** the same by day, as a share of it */
-const DAY_SHARE = 0.12;
+const DAY_SHARE = 0.08;
+/** what a cabinet takes of the light before it */
+const CABINET = 0.2;
 
 let panes: MeshStandardNodeMaterial | undefined;
 
@@ -44,10 +48,11 @@ export function vendingMachines(model: PropModel, at: THREE.Matrix4[], centre: T
     const pieces = model.pieces.filter((p) => kind(p) === of);
     if (!pieces.length || (of === 'pane' && detail < 2)) continue;
     const geometry = mergeGeometries(pieces.map((p) => p.geometry.clone().applyMatrix4(home.clone().multiply(at[(p.sign ?? 0) % at.length]))))!;
-    let material: THREE.Material = pieces[0].material;
+    let material: THREE.Material;
     if (of === 'pane') material = paneMaterial();
-    if (of === 'lit') {
-      const lit = pieces[0].material.clone();
+    else if (of === 'body') material = nearShare(pieces[0].material.clone(), CABINET);
+    else {
+      const lit = nearShare(pieces[0].material.clone(), 0);
       lit.emissive.set('#ffffff');
       lit.emissiveIntensity = GLOW;
       lit.userData.dayShare = DAY_SHARE;
