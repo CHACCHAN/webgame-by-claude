@@ -128,6 +128,47 @@ it('keeps the entire pedestrian-height envelope inside the surveyed collision ri
   expect(outside).toEqual([]);
 });
 
+// Intersect horizontal cuts with the front-facing triangles in each
+// elevation. A reversed reveal or an open junction leaves a gap.
+it.each(['far','full'] as const)('closes both wings and the office envelope at %s', detail => {
+  const { solids, walls } = draw(detail);
+  const heights = [26.8,27.76,28.9,29.97,31.22,31.56,32.73,34.46,36.7,39.91,41.5,
+    44.13,44.62,44.89,45.69,46.51,78.01,133.25,176.63,178.33,186.1,188.81];
+  for (const east of [false,true]) for (const sign of [-1,1]) {
+    const cuts = heights.map(()=>[] as [number,number][]);
+    for (const mesh of [solids,walls]) {
+      const p = mesh.attributes.position.array, idx = mesh.index;
+      const project = (i: number) => {
+        const [s,d] = local(p[i*3],p[i*3+2]);
+        return [east ? -d : s,p[i*3+1]];
+      };
+      for (let k=0; k<idx.length; k+=3) {
+        const a = project(idx[k]), b = project(idx[k+1]), c = project(idx[k+2]);
+        if (sign*((b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])) < 1e-6) continue;
+        const q = [a,b,c];
+        for (const [i,y] of heights.entries()) {
+          if (y<Math.min(a[1],b[1],c[1]) || y>=Math.max(a[1],b[1],c[1])) continue;
+          const cross = [];
+          for (let m=0; m<3; m++) {
+            const [l,bottom] = q[m], [r,top] = q[(m+1)%3];
+            if ((bottom<=y) !== (top<=y)) cross.push(l+(r-l)*(y-bottom)/(top-bottom));
+          }
+          cuts[i].push([Math.min(...cross),Math.max(...cross)]);
+        }
+      }
+    }
+    for (const [i,y] of heights.entries()) {
+      const end = east ? (y<44.38 ? 76.17 : 51.9) : 44.2;
+      let covered = east ? (y<44.78 ? 2.18 : .5) : 1;
+      for (const [left,right] of cuts[i].sort((a,b)=>a[0]-b[0])) {
+        if (left>covered+.001 || covered>=end) break;
+        covered=Math.max(covered,right);
+      }
+      expect(covered,JSON.stringify({east,sign,y})).toBeGreaterThanOrEqual(end-.001);
+    }
+  }
+});
+
 it('keeps coplanar rectangles edge-to-edge at slab returns and stepped parapets', () => {
   const { solids, walls } = draw('full');
   const groups = new Map<string, Rect[]>(), overlaps = [];

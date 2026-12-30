@@ -75,6 +75,18 @@ def survey(points):
                                     np.median(np.diff(lengths[24:30]))], 3))
         rim = plane & (y > 188.95) & (y < 189.45)
         print('roof', rim.sum(), np.round(np.quantile(y[rim], [.1, .5, .9]), 3))
+    # Isolate the podium walls above the colonnade. The first and
+    # last percentiles avoid point outliers at the ends of the returns.
+    for side, along, out, lo, hi in [
+        ('east', -d, s-45.2, 11, 77), ('west', -d, -s, 37, 77),
+        ('north', s, -d-76.45, 0, 46),
+    ]:
+        limit = (along > lo) & (along < hi) & (out > -.3) & (out < .45)
+        face = limit & (y > 32) & (y < 43.7)
+        edge = limit & (y > 30.95) & (y < 31.85)
+        print('podium', side, face.sum(), 'offset', round(np.median(out[face]), 3),
+              'span', np.round(np.quantile(along[face], [.01, .99]), 2),
+              'ledge', round(np.median(y[edge]), 3))
     for name, along, out in [('south', s, d), ('east', -d, s - 45.2)]:
         for start in np.arange(0, 72 if name == 'east' else 43, 7.2):
             walk = (along > start) & (along < start + 7.2) & (out > 0) & (out < 3) & (cls == 2)

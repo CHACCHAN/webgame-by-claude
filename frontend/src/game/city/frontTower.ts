@@ -19,7 +19,7 @@ const tile = paint('#473630', STUFF.tile), grout = paint('#72574d', STUFF.stone)
 const letter = paint('#e8e0cf', STUFF.metal), strip = paint('#ded0a8', STUFF.tube);
 const roofing = paint('#868988', STUFF.membrane), foil = paint('#2b4359', STUFF.glass);
 const green = paint('#54664a', STUFF.leaf), lens = paint('#a02a1c', STUFF.glass);
-const GLASS = -.075, OUT = .055, FOOT = 25.2, CUT = .50, REAR = 76.45;
+const GLASS = -.075, OUT = .055, FOOT = 25.2, CUT = .50;
 
 // (s,d) is local to the tower. Looking north from the avenue, s is
 // to the right. Every edge runs left to right as viewed from outside.
@@ -196,7 +196,9 @@ function portal(o: HouseOut, f: Plane, a: number, b: number, y: number, h: numbe
   plate(s,f,u-.85,u+.85,y+2.515,y+2.565,d+.253,strip);
 }
 
-const HEAD = 44.78, LOW = 31.6;
+// The survey puts the two masonry faces at s=45.26 and s=−.04,
+// with the north wall at d=−76.73. Keep the lower walls inset.
+const HEAD = 44.78, LOW = 31.6, BACK = 31.24, OPEN = 14.6, EAST = .065, WEST = .04, REAR = 76.73, WALL = 76.17;
 function column(s: Solids, f: Plane, u: number, d: number, near: boolean) {
   const a = u-.79, b = u+.79;
   f.box(s,a,b,FOOT,HEAD,d-1.63,d,stone,15);
@@ -245,11 +247,11 @@ function lobby(o: HouseOut, f: Plane, near: boolean) {
   }
   // The glass turns the corners behind the end piers.
   for (const [a,side] of [[1,-1],[W-1,1]]) {
-    const g = side<0 ? line(a,-8.2,a,depth) : line(a,depth,a,-8.2);
-    panes(o,g,0,g.L,FOOT,LOW,0,side+716,4);
-    panes(o,g,0,g.L,LOW,HEAD,0,side+681,4);
-    if (near) for (let i=1; i<4; i++) {
-      const u=g.L*i/4;
+    const g = side<0 ? line(a,-OPEN,a,depth) : line(a,depth,a,-OPEN);
+    panes(o,g,0,g.L,FOOT,LOW,0,side+716,8);
+    panes(o,g,0,g.L,LOW,HEAD,0,side+681,8);
+    if (near) for (let i=1; i<8; i++) {
+      const u=g.L*i/8;
       g.box(s,u-.046,u+.046,FOOT,HEAD,0,.15,frame,11);
     }
   }
@@ -278,9 +280,9 @@ function ribbon(o: HouseOut, f: Plane, a: number, b: number, y: number, h: numbe
   }
 }
 
-function retail(o: HouseOut, f: Plane, a: number, b: number, h: number, d: number, near: boolean) {
-  const s = o.solids;
-  for (const [lo,hi] of [[LOW,33.9],[35.94,39.5],[40.61,h]]) {
+function retail(o: HouseOut, f: Plane, a: number, b: number, h: number, d: number, near: boolean, low = LOW) {
+  const s = o.solids, bands = [[low,33.9],[35.94,39.5],[40.61,h]];
+  for (const [lo,hi] of bands) {
     plate(s,f,a,b,lo,hi,d,tile);
     if (near) for (let y=lo+.52; y<hi-.04; y+=.52) plate(s,f,a,b,y,y+.014,d+.018,grout);
   }
@@ -296,20 +298,20 @@ function retail(o: HouseOut, f: Plane, a: number, b: number, h: number, d: numbe
   const n = Math.max(1,Math.round((b-a)/7.2));
   for (let k=1; k<n; k++) {
     const u=a+(b-a)*k/n;
-    plate(s,f,u-.017,u+.017,LOW,h,d+.029,grout);
+    for (const [lo,hi] of bands) plate(s,f,u-.017,u+.017,lo,hi,d+.029,grout);
   }
 }
 
 // Set the service side back at eye level, including where the road
 // descends. Do not sink the surrounding pavement or add a ramp to it.
 function eastSide(o: HouseOut, near: boolean) {
-  const s = o.solids, f = line(W,0,W,-REAR), a = 8.2;
-  const d = .26, back = -.98;
+  const s = o.solids, f = line(W,0,W,-REAR), a = OPEN;
+  const d = EAST, back = -.98;
   retail(o,f,a,D,HEAD,d,near);
   retail(o,f,D,REAR,44.38,d,near);
   f.box(s,a,REAR,LOW-.19,LOW,back,d+.08,edge,43);
-  f.box(s,a,a+.04,LOW,HEAD,back,d,tile,2);
-  for (const [l,r] of [[a,17.1],[22.5,35.2],[40.6,REAR]]) {
+  f.box(s,a,a+.04,LOW,HEAD,-1,d,tile,2);
+  for (const [l,r] of [[a,17.1],[22.5,35.2],[40.6,WALL]]) {
     plate(s,f,l,r,FOOT,LOW-.19,back,shade);
     if (near) {
       const n = Math.ceil((r-l)/3);
@@ -323,33 +325,41 @@ function eastSide(o: HouseOut, near: boolean) {
   }
   portal(o,f,17.1,22.5,27.84,LOW-.19,back,872,HALL.stone,near);
   portal(o,f,35.2,40.6,27.51,LOW-.19,back,873,HALL.clinic,near);
-  for (const u of [8.92,16.49,23.11,29.79,34.59,41.21,48.7,55.9,63.1,70.3,75.8])
+  for (const u of [16.49,23.11,29.79,34.59,41.21,48.7,55.9,63.1,70.3,75.6])
     f.box(s,u-.41,u+.41,FOOT,LOW-.19,back,-.33,stone,11);
   // Return the outer edge of the cladding behind the entrance canopy.
   f.box(s,a,a+.01,FOOT,LOW-.19,-1,back,stone,2);
 }
 
 function westSide(o: HouseOut, f: Plane, near: boolean) {
-  const s = o.solids, west = line(0,-REAR,0,-8.2), back = -.92;
-  plate(s,west,0,west.L,FOOT,LOW,back,shade);
-  f.box(s,.92,1,FOOT,HEAD,-8.21,-8.2,frame,8);
-  for (let i=0; i<9; i++) {
+  const s = o.solids, west = line(0,-REAR,0,-OPEN), back = -.92;
+  plate(s,west,REAR-WALL,west.L,FOOT,BACK-.19,back,shade);
+  west.box(s,0,west.L,BACK-.19,BACK,back,WEST+.08,edge,43);
+  f.box(s,.92,1,FOOT,BACK,-OPEN-.01,-OPEN,frame,8);
+  for (let i=0; i<6; i++) {
     const t=2+7.2*i;
-    west.box(s,t-.43,t+.43,FOOT,LOW,back,-.79,stone,11);
+    west.box(s,t-.43,t+.43,FOOT,BACK-.19,back,-.79,stone,11);
   }
-  retail(o,west,0,REAR-D,44.38,back,near);
-  retail(o,west,REAR-D,west.L,HEAD,back,near);
+  retail(o,west,0,REAR-D,44.38,WEST,near,BACK);
+  retail(o,west,REAR-D,REAR-37.5,HEAD,WEST,near,BACK);
   // The contact outline narrows below the projecting lift shaft.
-  west.box(s,REAR-36.4,REAR-14.95,FOOT,HEAD,back,2.23,frame,11);
+  west.box(s,REAR-36.4,REAR-14.95,FOOT,BACK,back,2.23,frame,11);
+  west.box(s,REAR-37.5,west.L,BACK,HEAD,back,2.78,frame,43);
+  west.box(s,REAR-37.5,west.L,HEAD,BASE,.45,2.78,frame,11);
+  west.box(s,REAR-15.3,west.L,HEAD,BASE,.45,2.78,sill,16);
   if (near) for (let i=0; i<9; i++) {
     const u=REAR-35.75+i*2.47;
-    west.box(s,u-.048,u+.048,26.4,HEAD,2.23,2.31,sill,11);
+    west.box(s,u-.048,u+.048,26.4,BACK,2.23,2.31,sill,11);
+    west.box(s,u-.048,u+.048,BACK,HEAD,2.78,2.86,sill,11);
   }
-  f.box(s,-2.78,-.45,HEAD,BASE,-37.1,-14.9,frame,46);
-  const rear = line(W+.26,-REAR,.92,-REAR);
-  plate(s,rear,0,rear.L,LOW,44.38,0,tile);
-  plate(s,rear,1.24,rear.L,FOOT,LOW-.19,-.48,shade);
-  rear.box(s,1.24,rear.L,LOW-.19,LOW,-.48,0,edge,40);
+  const rear = line(W+EAST,-REAR,-WEST,-REAR), a = EAST+.98, b = rear.L-WEST-.92;
+  // The kerb descends towards the north-west. The horizontal edge
+  // around the back sits 36 cm below the one above the east doors.
+  plate(s,rear,0,a,LOW,44.38,0,tile);
+  plate(s,rear,a,rear.L,BACK,44.38,0,tile);
+  plate(s,rear,a,b,FOOT,BACK-.19,WALL-REAR,shade);
+  rear.box(s,a,b,BACK-.19,BACK,WALL-REAR,0,edge,42);
+  rear.box(s,a,a+.01,BACK,LOW-.19,WALL-REAR,0,tile,2);
   if (near) for (let i=0; i<5; i++) {
     const u=5.2+i*8.62;
     rear.box(s,u-2.85,u+2.85,33.8,41.06,0,.12,frame,59);
@@ -364,9 +374,10 @@ function podium(s: Solids, f: Plane, near: boolean) {
   // The overhang is outside the ground survey, its columns stay inside.
   f.box(s,-.45,W+.45,HEAD,BASE,-D-.2,.45,frame,63);
   f.box(s,-.45,W+.45,BASE-.14,BASE,-D-.2,.48,edge,8);
-  f.box(s,.92,W+.26,44.05,44.38,-REAR,-D-.2,roofing,48);
-  for (const u of [1.06,W+.11]) f.box(s,u-.14,u+.14,44.38,45.09,-REAR,-D-.2,edge,31);
-  f.box(s,1.2,W-.03,44.38,45.09,-REAR,-REAR+.25,edge,28);
+  f.box(s,-WEST,W+EAST,44.05,44.38,-REAR,-D,roofing,48);
+  f.box(s,-WEST,W+EAST,44.38,HEAD,-D,-D+.01,frame,4);
+  for (const u of [.14-WEST,W+EAST-.14]) f.box(s,u-.14,u+.14,44.38,45.09,-REAR,-D-.2,edge,31);
+  f.box(s,.28-WEST,W+EAST-.28,44.38,45.09,-REAR,-REAR+.25,edge,28);
   if (!near) return;
   for (let j=0; j<3; j++) {
     const d = -58.2-6.14*j;
