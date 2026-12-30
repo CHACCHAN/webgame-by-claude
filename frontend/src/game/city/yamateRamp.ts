@@ -74,7 +74,11 @@ export function clearYamateLip(corner: [number, number], borders: readonly Borde
       borders[31]?.pts.slice(-4).join() !== '7992,7714,7389,9811' ||
       borders[32]?.pts.join() !== '7389,9811,7359,9886,7348,9964,7392,10000') return;
   const ramp = floors.find(f => f.floor.id === 8 && f.floor.t === FLOOR.viaduct);
-  if (ramp?.floor.borders[4]?.pts.join() !== '8418,6107,7992,7714,7338,9988') return;
+  // At the far end fitNishiEnds joins the two decks at x=8417
+  // instead of 8418. The last 23 m above this void are unchanged.
+  if (!ramp) return;
+  const edge = ramp.floor.borders[4]?.pts.join();
+  if (edge !== '8417,6107,7992,7714,7338,9988' && edge !== '8418,6107,7992,7714,7338,9988') return;
   const cell = TILE * 100 / stride;
   for (let j = Math.floor(7714 / cell); j < 9988 / cell; j++) {
     const z = (j + .5) * cell, west = 7338 + (9988 - z) * (7992 - 7338) / (9988 - 7714);

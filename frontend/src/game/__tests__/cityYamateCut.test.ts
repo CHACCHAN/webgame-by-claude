@@ -2,17 +2,21 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { buildFar, buildNear, type NearTile } from '../city/build';
+import { buildFar, buildNear, RASTER, rasterOf, STEPS, type NearTile } from '../city/build';
 import { CityPhysics } from '../city/CityPhysics';
 import { geometryOf, type CityStream, type Near } from '../city/CityStream';
+import { storeys } from '../city/floors';
 import { decodeRoads, decodeSheet, encodeSheet, KIND, POINTS, type Sheet } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
+import { letDown } from '../city/kerbDrops';
+import { straightened } from '../city/kerbLines';
 import { SHINJUKU } from '../city/shinjuku';
 import { withStations } from '../city/stations';
 import { CLOSED, NIGHT } from '../city/traffic/fleet';
 import { weave, type Run } from '../city/traffic/paths';
 import { Marks, Tracks } from '../city/traffic/tracks';
 import { fitYamateCut } from '../city/yamateCut';
+import { clearYamateLip } from '../city/yamateRamp';
 import { Track } from '../track/Track';
 import { initRapier } from '../vehicle/PhysicsWorld';
 
@@ -191,6 +195,30 @@ describe.runIf(existsSync(pack + '/index.json'))('the two levels below Yamate-do
       }
       expect(jump, 'wheel at ' + offset).toBeLessThan(.012);
     }
+  });
+
+  it('clears only the void over deck 8 with the old or the seated viaduct end', () => {
+    const survey = withStations(raw()), { tile, h } = tileOf(survey, 8);
+    const road = { ...tile!, borders: straightened(tile!.borders) };
+    const corner: [number,number] = [-2048,2304], floors = storeys(road,corner,0);
+    const edge = floors.find(f => f.floor.id === 8)!.floor.borders[4];
+    const { kinds } = rasterOf(triangulate(road,h,letDown(road)),h);
+    const test = (x: number) => {
+      edge.pts[0] = x;
+      const cells = kinds.slice();
+      clearYamateLip(corner,tile!.borders,floors,cells,RASTER,STEPS);
+      return Array.from(cells.keys()).filter(i => cells[i] !== kinds[i])
+        .map(i => [i,kinds[i],cells[i]]);
+    };
+    expect(edge.pts[0]).toBe(8417);
+    const cleared = test(8417);
+    expect(cleared).toHaveLength(30);
+    expect(cleared.every(([,a,b]) => a === (KIND.void | STEPS) && b === KIND.void)).toBe(true);
+    expect(test(8418)).toEqual(cleared);
+    expect(test(8416)).toEqual([]);
+    expect(test(8419)).toEqual([]);
+    edge.pts[2]++;
+    expect(test(8417)).toEqual([]);
   });
 
   it('keeps the short joint straight and clears the high cell by the left wheel', () => {
