@@ -43,12 +43,13 @@ export function addGyoenTunnel(o: PortalOut, f: Front, far: boolean) {
     return { v: .15 - (radius + stand) * s, h: i <= rows ? spring + radius - (radius + stand) * c : crown - stand * 5, s, c };
   }
   function band(left: number, right: number, stand: number, p: Paint, shade: Paint) {
-    for (let i = 0; i <= rows + 1; i++) {
+    const first = stand ? 1 : 0;
+    for (let i = first; i <= rows + 1; i++) {
       const { v, h, s, c } = profile(i, stand);
       const col = i < 2 ? shade : p;
       const a = main.vertex(...at(left, v, h), -dx * s, -c, -dz * s, col);
       const b = main.vertex(...at(right, v, h), -dx * s, -c, -dz * s, col);
-      if (i) main.index.push3(a - 2, b - 2, b), main.index.push3(a - 2, b, a);
+      if (i > first) main.index.push3(a - 2, b - 2, b), main.index.push3(a - 2, b, a);
     }
   }
   band(-end, end, 0, stone, shadow);
@@ -112,7 +113,6 @@ export function addGyoenTunnel(o: PortalOut, f: Front, far: boolean) {
     barrier(dir * 1.9, .15, dir * 1.9, dir < 0 ? 2.60 : 1.48, -.5, 3.5);
   }
 
-
   // Wing wall along the left side. The kerb stops short of the
   // bank, but this wall continues into the bore to cover the seam
   // between the cut, the stepped ground and the ceiling.
@@ -128,11 +128,16 @@ export function addGyoenTunnel(o: PortalOut, f: Front, far: boolean) {
   skin(main, length, 0, -.36, -1.9, 0, side);
   main.quad(wing(0, -.36, cap(0)), wing(length, -.36, cap(length)), wing(length, 0, cap(length)), wing(0, 0, cap(0)), stone);
   main.quad(wing(length, -.36, 0), wing(length, 0, 0), wing(length, 0, cap(length)), wing(length, -.36, cap(length)), facing);
-  // Taller stone courses retain the inclined earth behind the wire.
-  main.quad(wing(5.7, -.25, cap(5.7)), wing(0, -.25, cap(0)), wing(0, -.25, 3.87), wing(5.7, -.25, 3.09), tile);
-  main.quad(wing(0, -.36, cap(0)), wing(5.7, -.36, cap(5.7)), wing(5.7, -.36, 3.09), wing(0, -.36, 3.87), tile);
-  main.quad(wing(0, -.36, 3.87), wing(5.7, -.36, 3.09), wing(5.7, -.25, 3.09), wing(0, -.25, 3.87), side);
-  main.quad(wing(5.7, -.36, cap(5.7)), wing(5.7, -.25, cap(5.7)), wing(5.7, -.25, 3.09), wing(5.7, -.36, 3.09), side);
+  // The bank comes to 15 cm behind the lip of the coping.
+  // Leave a full tile thickness in front of it. The courses turn
+  // up towards the portal where the bank climbs to roof level.
+  const wall = -.104;
+  for (const [a, b, A, B] of [[0, 1.44, 3.89, 3.13], [1.44, 8.12, 3.13, 3.26]]) {
+    main.quad(wing(b, wall, cap(b)), wing(a, wall, cap(a)), wing(a, wall, A), wing(b, wall, B), tile);
+    main.quad(wing(a, -.36, cap(a)), wing(b, -.36, cap(b)), wing(b, -.36, B), wing(a, -.36, A), tile);
+    main.quad(wing(a, -.36, A), wing(b, -.36, B), wing(b, wall, B), wing(a, wall, A), side);
+  }
+  main.quad(wing(8.12, -.36, cap(8.12)), wing(8.12, wall, cap(8.12)), wing(8.12, wall, 3.26), wing(8.12, -.36, 3.26), side);
   barrier(edge(0), .28, edge(length), .28 - length, -.05, 2.48);
   barrier(edge(length) - .36, .28 - length, edge(0) - .36, .28, -.05, 2.48);
   barrier(edge(length), .28 - length, edge(length) - .36, .28 - length, -.05, 2.48);
@@ -141,23 +146,31 @@ export function addGyoenTunnel(o: PortalOut, f: Front, far: boolean) {
 
   if (!far) {
     const wire = paint('#4c5556', STUFF.net);
-    skin(low, 0, length, -.11, .02, .96, wire);
-    skin(low, length, 0, -.11, .02, .96, wire);
+    skin(low, 0, length, -.056, .02, .96, wire);
+    skin(low, length, 0, -.056, .02, .96, wire);
     for (let i = 0; i <= 8; i++) {
-      const s = .09 + i * (length - .18) / 8, u = edge(s) - .11;
+      const s = .09 + i * (length - .18) / 8, u = edge(s) - .056;
       block(low, u - .036, u + .036, .25 - s, .31 - s, cap(s) - .02, cap(s) + 1, iron);
     }
     for (const h of [.01, .95]) {
-      skin(low, 0, length, -.08, h, h + .046, iron);
-      skin(low, length, 0, -.14, h, h + .046, iron);
+      skin(low, 0, length, -.026, h, h + .046, iron);
+      skin(low, length, 0, -.086, h, h + .046, iron);
       const a = cap(0) + h + .046, b = cap(length) + h + .046;
-      low.quad(wing(0, -.14, a), wing(length, -.14, b), wing(length, -.08, b), wing(0, -.08, a), zinc);
+      low.quad(wing(0, -.086, a), wing(length, -.086, b), wing(length, -.026, b), wing(0, -.026, a), zinc);
     }
     skin(low, 0, length, .008, -.07, .002, finish);
     for (let h = -.1; h > -1.1; h -= .095) skin(low, 0, length, .005, h, h + .012, shadow);
     const label = paint('#ece3cf', STUFF.paint);
-    block(low, edge(4.7) - .26, edge(4.7) - .18, -4.63, -4.2, 2.53, 3.24, iron, 0b111111);
-    block(low, edge(4.7) - .19, edge(4.7) - .168, -4.59, -4.24, 2.56, 3.2, label, 1);
+    // Two narrow notice boards and a red cabinet above the wire.
+    const board = (s: number, w: number, base: number, top: number, p: Paint) => {
+      const u = edge(s), v = .28 - s;
+      block(low, u - .14, u - .085, v - w / 2, v + w / 2, base, top, iron, 0b111111);
+      block(low, u - .09, u - .079, v - w / 2 + .025, v + w / 2 - .025, base + .025, top - .025, p, 1);
+    };
+    board(4.73, .44, 2.54, 3.32, label);
+    board(2.97, .3, 2.58, 2.91, paint('#a13b29', STUFF.paint));
+    board(1.31, .34, 2.05, 2.75, label);
+    block(low, edge(4.73) - .085, edge(4.73) - .071, -4.59, -4.31, 3.13, 3.25, paint('#365e80', STUFF.paint), 1);
     block(low, edge(length) - .25, edge(length) - .1, -12.48, -12.44, cap(length) - .6, cap(length) - .13, label, 0b011011);
   }
 
@@ -222,7 +235,9 @@ export function addGyoenTunnel(o: PortalOut, f: Front, far: boolean) {
   block(low, 1.02, 1.37, -23.07, -23.05, .83, 1.19, paint('#eabd4d', STUFF.paint), 8);
 
   // Narrow tooling ribs and darker reveals; the latter carry the
-  // stains that follow the water round the lip.
+  // stains that follow the water round the lip. Seat the lower
+  // ends in the drip moulding just before the face turns flat.
+  block(low, -10.84, 10.84, -.149, -.092, 5.397, 5.445, shadow, 0b101111);
   for (let i = -35; i <= 35; i++) {
     const u = i * .3;
     band(u - .021, u + .021, .015, finish, side);

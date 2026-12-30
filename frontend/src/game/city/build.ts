@@ -43,7 +43,7 @@ import { addGyoenGate } from './gyoen';
 import { gyoenRuns } from './gyoenLot';
 import { gyoenIsland } from './gyoenIslandLot';
 import { layIsland, railIsland } from './gyoenIsland';
-import { GYOEN_GRADE_POINTS, gradeGyoenMouth, gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
+import { GYOEN_GRADE_POINTS, gradeGyoenMouth, gyoenApproach, gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
 import { lightFacts, type LightFacts } from './transport';
 import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
@@ -154,7 +154,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   if (near) bands(layer, tile.borders, g.seams);
   tactile(layer, tile, kindAt);
-  paintRoad(layer, tile);
+  paintRoad(layer, survey === told ? tile : gyoenApproach(tile));
   const limit = gyoenLimit(sheet, k, tile);
   if (limit) paintRoad(layer, { lines: [], bars: [], glyphs: [limit] });
   if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);

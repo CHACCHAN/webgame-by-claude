@@ -67,6 +67,28 @@ export function joinGyoenCut(sheet: Sheet, k: number, tile: Tile): Tile {
   return { ...tile, borders, floors: tile.floors.map((f) => f === cut ? { ...cut, borders: inside } : f) };
 }
 
+// The first underpass line begins 6 m before the road goes under.
+// Continue each of the three painted strips on the surface up to
+// that cut. The last point inside the cut lets Layer clip to the
+// common edge. Use this copy for painting the ground alone.
+export function gyoenApproach(tile: Tile) {
+  const lines = tile.lines.slice();
+  const extend = (colour: number, end: number[], start: number[]) => {
+    const i = lines.findIndex((q) => q.level === LEVEL.ground && q.colour === colour &&
+      q.width === 15 && !q.on && same(q.pts.slice(-4), end));
+    if (i < 0) return;
+    const other = tile.lines.some((q) => q.level === LEVEL.under && q.colour === colour &&
+      q.width === 15 && !q.on && same(q.pts.slice(0, start.length), start));
+    if (!other) return;
+    const shared = end[2] === start[0] && end[3] === start[1];
+    lines[i] = { ...lines[i], pts: [...lines[i].pts, ...start.slice(shared ? 2 : 0)] };
+  };
+  extend(1, [5276, 890, 4983, 954], [4983, 954, 4293, 1065]);
+  extend(0, [5741, 1123, 5175, 1253], [5038, 1281, 4538, 1369, 4044, 1445]);
+  extend(0, [5587, 443, 5020, 603], [4929, 622, 4543, 693, 4147, 754]);
+  return { ...tile, lines };
+}
+
 // The centre of this 60 lies 3 cm north of the tile edge. Reuse its
 // angle and position when draping the rest, without feeding a second
 // glyph to the lane finder or moving any of the service trenches.

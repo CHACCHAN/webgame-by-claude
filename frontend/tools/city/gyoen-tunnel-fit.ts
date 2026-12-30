@@ -33,3 +33,16 @@ const mesh = [[373, 114], [370, 151], [740, 102], [639, 76], [457, 99], [295, 16
 console.log({ plate, mesh });
 ok(Math.abs(plate[1][0] - plate[0][0] - 2.93) < .03 && Math.abs(plate[0][1] - plate[2][1] - .41) < .03);
 ok(mesh[3][1] > 9.7 && mesh[3][1] < 10 && mesh[1][1] > 8.5 && mesh[1][1] < 8.9);
+
+// Camera-left retaining wall. Its face runs along the kerb with
+// a lateral drift of 28 mm/m. At its foot the camera sees almost
+// eight metres of wall before it runs out of the photograph.
+const wing = {
+  bx: x + .28 * dx + 9.464 * dz, bz: z + .28 * dz - 9.464 * dx, zero: y,
+  nx: -dz + .028 * dx, nz: dx + .028 * dz, rx: -dx, rz: -dz,
+};
+const coping = [[0, 355], [150, 380], [290, 412]].map(([a, b]) => read(wing, a, b));
+const notices = [[160, 375], [181, 431], [298, 434], [305, 473], [248, 416], [248, 438]]
+  .map(([a, b]) => read(wing, a, b));
+console.log({ coping, notices });
+ok(coping[0][0] > 7.3 && coping[0][0] < 7.5 && coping.every((p) => p[1] > 3 && p[1] < 3.3));
