@@ -98,7 +98,7 @@ def photo_marks():
     return w, h, near + far
 
 
-def photo_view(align):
+def fit_camera(align, omit=None):
     # Fit a level-horizon pinhole camera, principal point at centre.
     # Parameterise the direction by its rise and shift over 45 m west.
     w, h, points = photo_marks()
@@ -123,10 +123,33 @@ def photo_view(align):
     for _ in range(10):
         delta = np.eye(len(q)) * 1e-5
         jac = np.column_stack([(residual(q + d) - residual(q - d)) / 2e-5 for d in delta])
-        step = np.linalg.lstsq(jac, -residual(q), rcond=None)[0]
+        rhs = -residual(q)
+        if omit is not None:
+            take = np.arange(len(rhs)) // 2 != omit
+            jac, rhs = jac[take], rhs[take]
+        step = np.linalg.lstsq(jac, rhs, rcond=None)[0]
         q += step
         if np.linalg.norm(step) < 1e-7:
             break
+    return q, np.linalg.norm(residual(q).reshape(-1, 2), axis=1)
+
+
+def sensitivity(align):
+    # Vary the control set without moving any geometry. Several controls
+    # share a plate, so these are not eleven independent measurements.
+    q, errors = fit_camera(align)
+    trials = [fit_camera(align, i) for i in range(len(errors))]
+    held = np.array([values[i] for i, (_, values) in enumerate(trials)])
+    cameras = np.array([cam for cam, _ in trials])
+    drift = np.linalg.norm(cameras[:, :3] - q[:3], axis=1)
+    assert np.isfinite(held).all() and np.isfinite(drift).all()
+    print('held-out error px', np.round(held, 1), 'rms', round(np.sqrt((held ** 2).mean()), 1))
+    print('max displacement m', round(max(drift), 3),
+          'fov range', np.round([cameras[:, 5].min(), cameras[:, 5].max()], 2))
+
+
+def photo_view(align):
+    q, _ = fit_camera(align)
     x, y, z, rise, shift, fov = q.tolist()
     return ['photo', [round(x, 5), f'{y:.5f}', round(z, 5)],
             [round(x - 45, 5), f'{y + rise:.5f}', round(z + shift, 5)], {'fov': round(fov, 5)}]
@@ -234,6 +257,8 @@ if __name__ == '__main__':
         print(json.dumps(cameras(True)))
     elif not args.folders:
         parser.error('provide a capture directory or use --fit')
+    if args.weather:
+        sensitivity(next(v[1:] for v in cameras(False) if v[0] == 'align'))
     baseline = None
     for folder in args.folders:
         observed = verify(folder, args.before, args.weather)
