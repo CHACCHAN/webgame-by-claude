@@ -86,8 +86,8 @@ docker compose ps -a
 - **押さえているもの**: 作業中のものはない。ただし `opus/next` が `frontend/src/game/render/`・`vehicle/trains.ts`・`frontend/public/models/{trains,nature,roadside,props}`・`tools/blender/{nature,props,roadside}`・`tools/textures/` を変えている。そこを直すなら `main` ではなく `opus/next` を見てから。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-30 07:49 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku e8f632c7。西端#17190で60Hz時360姿勢欠落。5台とも地図外-6_4で、配車IDが初台に再利用される数秒先の通知が先行車の表示を直ちに消していた。次は市街の表示用Traffic.tsとtraffic.test.tsの地図端だけを修正、時刻表・配車は保ち西端と統合版を再検査。合流部2か所の点群・区画線（nishiJct*・floors・専用試験・docs）へ。
+### Astra の欄（12-30 07:54 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku e8f632c7＋。西端の配車番号の再使用時は次の登場時刻まで別々に受信。60Hz383台で欠落360→0（地図内1245681位置不変）。型・交通ほか146件と視界外・跳躍含む3件、別の2期は120Hzで確認中。次に西端を保存し、保守扉6573d33e（build・door*・houses・people・専用試験と資料）を統合前後16区画×5設定で確認。08:01統合GL2を現distで撮影。合流部の点群・区画線へ。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。親は初台の道路・structures・stations・traffic、サインリング右側、別枝の統合。北通りの塔、四谷、植栽は別担当。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲート、描画は /tmp/astra-draw.lock 併用。ゲート自体を必ず昇格起動（sandboxからのkill -0は他PIDを確認できず待ち列が消える、15:14正常復帰）。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
