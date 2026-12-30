@@ -10,35 +10,12 @@ import { EAST, openWell } from './eastSquare';
 import { frame, hanging } from './squares';
 import { bar } from './shapes';
 import { placeOf } from './stations';
+import { stationGlyphs as NAME } from './stationGlyphs';
 
 const TILE = paint('#dcd9d0', STUFF.tile), PANEL = paint('#d8d9de', STUFF.paint), GRILLE = paint('#727982', STUFF.metal);
 const MULLION = paint('#464e55', STUFF.metal), RECESS = paint('#2e353b', STUFF.paint), GLASS = paint('#516773', STUFF.glass);
 const BRIGHT = paint('#a9b3b8', STUFF.metal);
 const LIGHT = paint('#f5f5de', STUFF.board), GREEN = paint('#08663b', STUFF.board), EDGE = paint('#053421', STUFF.paint);
-
-// Each stroke is one path in a 100-unit square, read from above. A
-// trailing odd value is a thinner stroke width. No brand lettering.
-const NAME = [
-  [ // 新
-    [25, 9, 25, 17], [7, 18, 42, 18], [14, 20, 19, 36], [37, 20, 31, 36],
-    [5, 39, 42, 39], [9, 57, 43, 57], [25, 42, 25, 92],
-    [21, 58, 6, 81], [28, 62, 38, 73],
-    [89, 9, 57, 17, 57, 53, 54, 73, 47, 90], [56, 42, 94, 42], [77, 44, 77, 92],
-  ],
-  [ // 宿
-    [50, 8, 50, 15], [8, 28, 8, 17, 92, 17, 92, 28],
-    [26, 31, 16, 47, 6, 56], [19, 46, 19, 92],
-    [37, 35, 94, 35], [65, 36, 59, 50], [40, 92, 40, 52, 86, 52, 86, 92],
-    [41, 70, 85, 70], [41, 87, 85, 87],
-  ],
-  [ // 駅
-    [46, 11, 9, 11, 9, 54, 45, 54, 42, 83, 38, 90, 28, 91], [28, 13, 28, 53],
-    [10, 26, 43, 26], [10, 40, 43, 40],
-    [8, 65, 5, 83, 6], [17, 65, 18, 81, 5.6], [25, 65, 28, 78, 5.6], [33, 63, 35, 72, 5.6],
-    [52, 91, 57, 76, 58, 56, 58, 11, 89, 11, 89, 43, 58, 43],
-    [71, 45, 77, 66, 84, 80, 94, 90],
-  ],
-];
 
 const BLUE = paint('#34559e', STUFF.paint), BLUE_EDGE = paint('#1b2c56', STUFF.metal);
 

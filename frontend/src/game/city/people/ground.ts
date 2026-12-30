@@ -9,6 +9,7 @@ import { CLOSED } from '../traffic/fleet';
 import { oiwakePosts } from '../southeastLot';
 import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
 import { markerAt, nose, verge, yotsuyaSplit } from '../yotsuyaSplitLot';
+import { crowns, refuge, signposts, wall, yotsuyaCurb } from '../yotsuyaCurbLot';
 import { gyoenIsland, islandRail } from '../gyoenIslandLot';
 import { nichome, NICHOME } from '../nichomeLot';
 import { yotsuya, yotsuyaDoor } from '../yotsuyaLot';
@@ -168,10 +169,15 @@ export class Ground {
   /** `sheet(i, j)`: the survey's sheets, null where there is none */
   constructor(readonly i: number, readonly j: number, sheet: (i: number, j: number) => Sheet | null, streets: Streets) {
     (this.x0 = i * SHEET - RIM * TILE), (this.z0 = j * SHEET - RIM * TILE);
-    const tiles: { t: Tile; X: number; Z: number }[] = [], n = SIDE / TILE;
+    const tiles: { t: Tile; route: Tile; X: number; Z: number }[] = [], n = SIDE / TILE;
     for (let q = 0; q < n; q++) for (let p = 0; p < n; p++) {
       const ti = i * PER - RIM + p, tj = j * PER - RIM + q, s = sheet(Math.floor(ti / PER), Math.floor(tj / PER)), t = s?.tiles[mod(tj, PER) * PER + mod(ti, PER)];
-      if (t) tiles.push({ t: yotsuyaSplit(t, ti * TILE, tj * TILE), X: p * TILE, Z: q * TILE });
+      if (t) {
+        // The new paving leads to a separate channel without a controller.
+        // Keep sampling the existing route round the garage to the doors.
+        const route = yotsuyaSplit(t, ti * TILE, tj * TILE);
+        tiles.push({ t: yotsuyaCurb(route, ti * TILE, tj * TILE), route, X: p * TILE, Z: q * TILE });
+      }
     }
     for (const { t, X, Z } of tiles) this.paint(t, X / CELL, Z / CELL);
     // (houses reach over the border of the tile they are filed in, some by a tile's length: those round the window count too)
@@ -259,10 +265,10 @@ export class Ground {
   }
 
   /** Joins the borders of the carriageways from tile to tile: they meet to the centimetre. */
-  private trace(tiles: { t: Tile; X: number; Z: number }[]) {
+  private trace(tiles: { route: Tile; X: number; Z: number }[]) {
     interface Piece { p: number[]; kind: number; used: boolean }
     const pieces: Piece[] = [], from = new Map<number, Piece[]>(), into = new Map<number, number>(), key = (x: number, z: number) => x * 131072 + z;
-    for (const { t, X, Z } of tiles) for (const b of t.borders) {
+    for (const { route, X, Z } of tiles) for (const b of route.borders) {
       // A raised divider occupied by metalwork or planting has no
       // path around its rim. Keep its surface and all the obstacles.
       if (b === nose || b === verge) continue;
@@ -354,7 +360,14 @@ export class Ground {
     if (markers) for (const { x, z, r } of markers) {
       this.put(BODY.post, X + x, Z + z, X + x, Z + z, r);
     }
-    if (t.borders.at(-1) === nose) {
+    const civic = t.borders.at(-1) === refuge;
+    if (civic) {
+      for (const [x, z, r] of signposts) this.put(BODY.post, X + x / 100, Z + z / 100, X + x / 100, Z + z / 100, r);
+      for (const { x, z } of crowns) this.put(BODY.post, X + x / 100, Z + z / 100, X + x / 100, Z + z / 100, .30);
+      for (let i = 2; i < wall.length; i += 2)
+        this.put(BODY.hedge, X + wall[i - 2] / 100, Z + wall[i - 1] / 100, X + wall[i] / 100, Z + wall[i + 1] / 100, .40);
+    }
+    if (t.borders.at(civic ? -2 : -1) === nose) {
       const a = X + markerAt[0] / 100, b = Z + markerAt[1] / 100;
       this.put(BODY.post, a, b, a, b, .192);
     }
