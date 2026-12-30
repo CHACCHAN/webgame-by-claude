@@ -141,7 +141,7 @@ def display(frame, image):
     return [*lenses, np.median(rgb[:, 0]), np.percentile(rgb.mean(axis=1), 95)]
 
 
-def compare(frame, name):
+def survey(name):
     # The reference crops have different aspect ratios. Use the
     # vertical field of view, with the principal point at the centre.
     # Locations read from the photographs, independent of the raster
@@ -159,6 +159,11 @@ def compare(frame, name):
         points = [(face(1.89, .025), 423, 266), ((477.15, 39.085, 1401.78), 667, 267),
                   ((473.25, 39.085, 1386.12), 1155, 282), (over(6.711, 39.624), 754, 257),
                   (over(1.924, 39.624), 877, 263), (over(-3.49, 39.624), 1022, 269)]
+    return w, h, points
+
+
+def compare(frame, name):
+    w, h, points = survey(name)
     residuals = []
     for p, u, v in points:
         x, y = project(frame, p)

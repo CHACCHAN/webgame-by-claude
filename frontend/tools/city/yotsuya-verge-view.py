@@ -18,14 +18,15 @@ signal = runpy.run_path(str(scripts / 'signal-image.py'))
 display = runpy.run_path(str(scripts / 'gyoen-display-view.py'))
 
 
+def panel(u, v, d):
+    return 502.45 + (3 * d - u) / math.sqrt(10), 35.43 + v, 1406.78 - (d + 3 * u) / math.sqrt(10)
+
+
 def sign(frame, image):
     # The traffic side of the white plate. Project the red annulus,
     # the two blue fields and four positions across the narrow slash.
-    def position(u, v, d):
-        return 502.45 + (3 * d - u) / math.sqrt(10), 35.43 + v, 1406.78 - (d + 3 * u) / math.sqrt(10)
-
     def read(uv, d):
-        return display['sample'](frame, image, lambda i, _: position(*uv[i], d), range(len(uv)), [0])
+        return display['sample'](frame, image, lambda i, _: panel(*uv[i], d), range(len(uv)), [0])
 
     angles = np.arange(72) * math.tau / 72
     rim = read([(.194 * math.cos(a), .194 * math.sin(a)) for a in angles], .154)
@@ -84,12 +85,81 @@ def tactile(frame, image):
     return [level(x) for x in [493.7, 494.6, 495.5]]
 
 
-def verify(folder, before):
+def photo_marks():
+    # Read on n-tokyo-9.jpg. A different date from the Tokyo cloud.
+    # Keep the six distant controls from the portal survey, including
+    # the foreshortened beam where our supporting leg was moved.
+    w, h, far = display['survey']('align')
+    near = [(panel(0, 0, .154), 229, 236),
+            (panel(-.3365, .541, .1445), 175, 135),
+            (panel(.3365, .541, .1445), 285, 139),
+            (panel(.3365, -.541, .1445), 283, 326),
+            (panel(-.3365, -.541, .1445), 174, 323)]
+    return w, h, near + far
+
+
+def photo_view(align):
+    # Fit a level-horizon pinhole camera, principal point at centre.
+    # Parameterise the direction by its rise and shift over 45 m west.
+    w, h, points = photo_marks()
+    xyz = np.array([p for p, _, _ in points])
+    centres = np.array([(u, v) for _, u, v in points])
+
+    def residual(q):
+        x, y, z, rise, shift, fov = q
+        across = math.hypot(45, shift)
+        length = math.hypot(across, rise)
+        a, b, c = (xyz - [x, y, z]).T
+        along = (-45 * a + shift * c) / across
+        depth = (along * across + b * rise) / length
+        assert min(depth) > 0
+        f = (h / 2) / math.tan(math.radians(fov) / 2) / depth
+        u = w / 2 - f * (shift * a + 45 * c) / across
+        v = h / 2 - f * (b * across - along * rise) / length
+        return (np.column_stack([u, v]) - centres).ravel()
+
+    eye, target, opts = align
+    q = np.array([*map(float, eye), float(target[1]) - float(eye[1]), target[2] - eye[2], opts['fov']])
+    for _ in range(10):
+        delta = np.eye(len(q)) * 1e-5
+        jac = np.column_stack([(residual(q + d) - residual(q - d)) / 2e-5 for d in delta])
+        step = np.linalg.lstsq(jac, -residual(q), rcond=None)[0]
+        q += step
+        if np.linalg.norm(step) < 1e-7:
+            break
+    x, y, z, rise, shift, fov = q.tolist()
+    return ['photo', [round(x, 5), f'{y:.5f}', round(z, 5)],
+            [round(x - 45, 5), f'{y + rise:.5f}', round(z + shift, 5)], {'fov': round(fov, 5)}]
+
+
+def survey(frame, name):
+    w, h, points = photo_marks()
+    residuals = []
+    for p, u, v in points:
+        x, y = display['project'](frame, p)
+        residuals.append(math.hypot((x - 640) * h / 720 + w / 2 - u, y * h / 720 - v))
+    rms = np.sqrt(np.mean(np.square(residuals)))
+    print(name, 'photo px', np.round(residuals, 1), 'rms', round(rms, 1))
+    if name == 'photo':
+        assert rms < 15 and max(residuals[:5]) < 11 and max(residuals) < 40
+
+
+def cameras(weather):
     views = json.loads(Path('../docs/realism/views/yotsuya-verge.json').read_text())
+    if not weather:
+        return views
+    photo = photo_view(next(v[1:] for v in views if v[0] == 'align'))
+    return [photo] + [[n, a, b, dict(o, tod=['rain'])] for n, a, b, o in views]
+
+
+def verify(folder, before, weather):
+    views = cameras(weather)
     camera = {name: (eye, target, options) for name, eye, target, options in views}
-    needed = {t + '-' + name for t in ('dawn', 'night') for name, *_ in views}
+    hours = ('dawn', 'night', 'rain') if weather else ('dawn', 'night')
+    needed = {t + '-' + name for name, _, _, o in views for t in o.get('tod', hours)}
+    sources, still, cast = set(), {}, {}
     for line in (folder / 'capture.log').read_text().splitlines():
-        if not line.startswith(('dawn ', 'night ')):
+        if not line.startswith(('dawn ', 'night ', 'rain ')):
             continue
         time, label, record = line.split(' ', 2)
         q = json.loads(record)
@@ -98,7 +168,10 @@ def verify(folder, before):
         path = folder / (name + '.jpg')
         eye, target, options = camera[label]
         m = q['view']
-        assert len(m) == 16 and q['entry'].endswith('.js')
+        assert len(m) == 16 and q['entry'].endswith('.js') and q['size'] == [1280, 720]
+        sources.add((q['entry'], q['backend']))
+        assert still.setdefault(label, m) == m, name
+        cast[name] = (m, q['cars'], q['walkers'])
         if q['backend'] == 'webgpu':
             assert q['finer'] and q['lit']
         else:
@@ -108,6 +181,9 @@ def verify(folder, before):
         assert not isinstance(eye[1], str) or abs(float(eye[1]) - m[13]) < .005
         dx, dz = target[0] - m[12], target[2] - m[14]
         assert -(dx * m[8] + dz * m[10]) / (math.hypot(dx, dz) * math.hypot(m[8], m[10])) > .999999
+        if isinstance(target[1], str):
+            dy = float(target[1]) - m[13]
+            assert -(dx * m[8] + dy * m[9] + dz * m[10]) / math.hypot(dx, dy, dz) > .99999
         assert not q['errors'] and not q['streetErrors']
         assert q['hour'] == time and q['clock'] == 1798099792 and q['detail'] == 3
         assert q['sha256'] == sha256(path.read_bytes()).hexdigest()
@@ -126,7 +202,9 @@ def verify(folder, before):
                 values = display['verge'](q, image)
                 print(folder.name, name, 'rim', [round(v, 1) for v in values])
                 assert min(values) > 60, name
-            if label in ('gate', 'front', 'align', 'slope'):
+            if label in ('align', 'photo') and not before:
+                survey(q, label)
+            if label in ('gate', 'front', 'align', 'slope', 'photo'):
                 values = sign(q, image)
                 print(folder.name, name, 'plate', [round(v, 1) for v in values])
                 if not before:
@@ -137,13 +215,28 @@ def verify(folder, before):
                 assert min(values[:2] if before else values) > 24, name
                 paint, blocks = shoulder(q, image), tactile(q, image)
                 print(folder.name, name, 'edge', [round(v, 1) for v in paint], 'guide', [round(v, 1) for v in blocks])
+                if not before:
+                    assert min(paint) > 24 and min(blocks) > 10, name
     assert not needed, sorted(needed)
+    assert len(sources) == 1, sources
+    return cast
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--before', action='store_true')
-    parser.add_argument('folders', nargs='+', type=Path)
+    flags = parser.add_mutually_exclusive_group()
+    flags.add_argument('--before', action='store_true')
+    flags.add_argument('--weather', action='store_true')
+    flags.add_argument('--fit', action='store_true', help='emit the fitted camera and the rain views for city-look')
+    parser.add_argument('folders', nargs='*', type=Path)
     args = parser.parse_args()
+    if args.fit:
+        print(json.dumps(cameras(True)))
+    elif not args.folders:
+        parser.error('provide a capture directory or use --fit')
+    baseline = None
     for folder in args.folders:
-        verify(folder, args.before)
+        observed = verify(folder, args.before, args.weather)
+        if baseline is not None:
+            assert observed == baseline, 'different cameras, walker or vehicle counts'
+        baseline = observed
