@@ -1,6 +1,9 @@
 // Compare queuing and westbound flow with and without the common deck.
 //   bun --smol tools/city/nishi-jct-flow.ts [1498415 1498416 ...]
 //   bun --smol tools/city/nishi-jct-flow.ts --study   # four layouts over 35 epochs
+//   bun --smol tools/city/nishi-jct-flow.ts --confirm # 17.0 and 17.2 m, 35 different epochs
+//   bun --smol tools/city/nishi-jct-flow.ts --departures 1498417
+// Print the last street, lane or turn and time at rest for removals to stderr.
 // The number and IDs of cars can change with the network. Count seconds
 // per vehicle, not just the length of the longest queue in a photograph.
 import { readFileSync } from 'node:fs';
@@ -15,15 +18,19 @@ import { PACK } from './ride-world';
 import { trafficPlan } from './traffic-world';
 
 const bytes = gunzipSync(readFileSync(PACK + '/roads.bin'));
-const study = process.argv.length === 3 && process.argv[2] === '--study';
-const epochs = study ? [
+const args = process.argv.slice(2).filter(s => s !== '--departures');
+const logDepartures = args.length !== process.argv.length - 2;
+const study = args.length === 1 && args[0] === '--study';
+const confirm = args.length === 1 && args[0] === '--confirm';
+const epochs = confirm ? Array.from({ length: 35 }, (_, i) => 1498468 + i) : study ? [
   ...Array.from({ length: 25 }, (_, i) => 1498408 + i),
   1498438, 1498441, 1498443, 1498446, 1498451, 1498452, 1498454, 1498459, 1498464, 1498467,
-] : process.argv.length > 2 ? process.argv.slice(2).map(Number) : [1498415, 1498416, 1498417];
+] : args.length ? args.map(Number) : [1498415, 1498416, 1498417];
 if (!epochs.every(Number.isSafeInteger)) throw Error('Expected epoch numbers');
 const slips = new Set([15697, 16915, 17913, 17794, 16918, 16914, 17205, 16933]);
 // 0 reverts the four streets, null uses the shipping taper (decimetres).
-for (const choice of study ? [0, 150, 170, null] : [0, null]) {
+const choices = confirm ? [170, 172] : study ? [0, 150, 170, 172] : [0, null];
+for (const choice of choices) {
   const common = choice !== 0;
   const network = decodeRoads(bytes);
   if (network.streets[17205].fwd !== 4) throw Error('Missing common deck');
@@ -57,20 +64,28 @@ for (const choice of study ? [0, 150, 170, null] : [0, null]) {
       const e = t.el[c], id = street[e];
       return !!id && (id !== 17190 || (e < web.lanes && t.s[c] < at));
     };
-    const previous = new Uint8Array(t.n), delay = new Int32Array(t.n);
+    const previous = new Int32Array(t.n), delay = new Int32Array(t.n);
     let stopped = 0, peak = 0, longest = 0, seconds = 0, passed = 0, removed = 0;
     while (t.t < (epoch + 1) * EPOCH - 6) {
-      for (let c = 0; c < t.n; c++) previous[c] = Number(inside(c));
+      for (let c = 0; c < t.n; c++) previous[c] = inside(c) ? t.el[c] : -1;
       t.step();
       if (t.t < epoch * EPOCH + 4) continue;
       seconds++;
       let queue = 0;
       for (let c = 0; c < t.n; c++) {
         const now = inside(c);
-        if (previous[c] && !now) {
+        if (previous[c] >= 0 && !now) {
           if (street[t.el[c]] === 17190) passed++;
-          else if (t.el[c] < 0) removed++;
-          else throw Error('Unexpected exit upstream of the section');
+          else if (t.el[c] < 0) {
+            removed++;
+            if (logDepartures) {
+              const e = previous[c], turn = e >= web.lanes;
+              console.error(JSON.stringify({
+                epoch, taper, second: t.t - epoch * EPOCH, car: c, id: street[e],
+                lane: web.slotOf[turn ? web.from[e] : e], turn, stopped: delay[c],
+              }));
+            }
+          } else throw Error('Unexpected exit upstream of the section');
         }
         if (!now || t.v[c] >= .5) delay[c] = 0;
         else {
