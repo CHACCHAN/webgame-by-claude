@@ -4,7 +4,7 @@
 //   CITY_WORK=… CITY_SRC=… npx tsx tools/city/roads.ts → roads.bin, roadindex.json, deckways.json
 import { writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { ROAD, HOLD, decodeRoads, encodeRoads, type Roads, type Street } from '../../src/game/city/format';
+import { ROAD, HOLD, readRoadSurvey, encodeRoads, type Roads, type Street } from '../../src/game/city/format';
 import { Files } from './cover';
 import { streetsOf } from './crossings';
 import { bandsOf } from './express';
@@ -169,7 +169,7 @@ for (const st of net.strands) {
     (g.streets[i] = oneWay(g.streets[i], back === vote < 0 ? 1 : -1, Math.round(q.e.length * 10))), (single += q.e.length / 1000);
   }
 }
-const bytes = encodeRoads(g), same = JSON.stringify(decodeRoads(bytes).streets) === JSON.stringify(g.streets);
+const bytes = encodeRoads(g), same = JSON.stringify(readRoadSurvey(bytes).streets) === JSON.stringify(g.streets);
 if (!same) throw new Error('the streets do not come back as they were written');
 writeFileSync(path.join(work, 'roads.bin'), bytes);
 writeFileSync(path.join(work, 'roadindex.json'), JSON.stringify(index));

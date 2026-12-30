@@ -1,0 +1,46 @@
+{
+  "title": "西新宿八丁目　坂の店の出入り",
+  "before": "9fadeed6",
+  "quality": "ultra",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "door-visits.json",
+  "names": {
+    "shops": [
+      "坂の二つの店"
+    ],
+    "pair": [
+      "店を出る二人"
+    ],
+    "side": [
+      "坂を上る二人"
+    ],
+    "along": [
+      "店を通り過ぎる人"
+    ],
+    "window": [
+      "店の窓と扉"
+    ],
+    "step": [
+      "店から出て踊り場へ"
+    ],
+    "uphill": [
+      "歩道への合流"
+    ],
+    "downhill": [
+      "坂の上から見た二人"
+    ]
+  },
+  "sheets": {
+    "door-visits": [
+      "dawn-pair",
+      "dawn-side",
+      "dawn-window",
+      "night-step",
+      "night-uphill",
+      "dawn-along"
+    ]
+  }
+}

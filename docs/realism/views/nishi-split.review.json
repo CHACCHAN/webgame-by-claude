@@ -1,0 +1,107 @@
+{
+  "title": "西新宿JCT　上り本線から南北へ",
+  "before": "上段の元の路面（cebb44cb）",
+  "views": "nishi-split.json",
+  "quality": "high",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "names": {
+    "four-rising": [
+      "初台出口の先"
+    ],
+    "four-opening": [
+      "4号上りから分岐を望む"
+    ],
+    "four-guide": [
+      "本線の分離帯"
+    ],
+    "four-low": [
+      "本線の左車線"
+    ],
+    "fork-strip": [
+      "左のランプ"
+    ],
+    "joint-left": [
+      "登りの継ぎ目・左"
+    ],
+    "joint-right": [
+      "登りの継ぎ目・右"
+    ],
+    "rising": [
+      "上り坂の区画線"
+    ],
+    "start-arrows": [
+      "分岐の手前"
+    ],
+    "fork-north": [
+      "左車線から北へ"
+    ],
+    "fork-south": [
+      "右車線から南へ"
+    ],
+    "north-nose": [
+      "分岐の北側"
+    ],
+    "south-nose": [
+      "分岐の南側"
+    ],
+    "north-wall": [
+      "北へ向かう外壁"
+    ],
+    "north-turn": [
+      "北へ向かうカーブ"
+    ],
+    "north-open": [
+      "北の下り坂"
+    ],
+    "north-screen": [
+      "北の連絡路"
+    ],
+    "north-end": [
+      "北の終端"
+    ],
+    "south-turn": [
+      "南へ向かうカーブ"
+    ],
+    "south-wrap": [
+      "南のカーブがほどける位置"
+    ],
+    "south-open": [
+      "南の下り坂"
+    ],
+    "south-screen": [
+      "南の連絡路"
+    ],
+    "south-foot": [
+      "南の橋台"
+    ],
+    "south-end": [
+      "南の終端"
+    ],
+    "split-top": [
+      "上空から分岐を見る"
+    ],
+    "joint-top": [
+      "継ぎ目と本線を見下ろす"
+    ],
+    "route-top": [
+      "上空から4号上りを見る"
+    ]
+  },
+  "sheets": {
+    "nishi-jct-split": [
+      "dawn-split-top",
+      "dawn-fork-north",
+      "dawn-north-turn",
+      "night-south-turn"
+    ],
+    "nishi-jct-inbound": [
+      "dawn-route-top",
+      "dawn-four-opening",
+      "dawn-joint-right",
+      "night-four-low"
+    ]
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "title": "新宿駅西口　改札と工事中の旧本館",
+  "before": "8fecdb23",
+  "views": "west-station.json",
+  "names": {
+    "january": [
+      "西口に架かる歩道橋から",
+      "jan-west"
+    ],
+    "cranes": [
+      "屋上の2基と空",
+      "jan-west",
+      "may-west"
+    ],
+    "lift": [
+      "南から見上げる塔と養生",
+      "jan-west"
+    ],
+    "bus": [
+      "バスの乗り場から見上げる北側",
+      "jan-west",
+      "may-west"
+    ],
+    "street": [
+      "車道側から横断歩道と駅名",
+      "jan-west"
+    ],
+    "exit": [
+      "横断歩道の正面と乗降口",
+      "jan-station"
+    ],
+    "under": [
+      "庇の下の改札と表示",
+      "jan-station"
+    ],
+    "walls": [
+      "白い仮囲いの継ぎ目と掲示",
+      "jan-work",
+      "jan-station"
+    ],
+    "net": [
+      "青い朝顔と柱の端部",
+      "may-west",
+      "jan-west"
+    ],
+    "outlet": [
+      "百貨店との境目の通路",
+      "jan-west"
+    ],
+    "south": [
+      "売店と仮囲いを北向きに",
+      "jan-station"
+    ],
+    "rotary": [
+      "地下広場の向こうの駅前",
+      "jan-west"
+    ],
+    "far": [
+      "高層街からの遠景",
+      "jan-west"
+    ],
+    "north": [
+      "北面の折れから駅前へ",
+      "may-west",
+      "jan-west"
+    ],
+    "track": [
+      "線路からの背面の確認"
+    ]
+  },
+  "sheets": {
+    "west-station": [
+      "dawn-january",
+      "dawn-cranes",
+      "dawn-lift",
+      "night-street",
+      "night-exit",
+      "dawn-walls"
+    ]
+  }
+}

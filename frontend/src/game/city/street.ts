@@ -4,6 +4,7 @@
 import { LEVEL, PROP, RUN, STAIRS, type Run } from './format';
 import { LACK, LINES, ZINC, aged, backOf, cabinet, guardPipe, phoneBox, plate, pole, post, postBox, shelter, signal, splice, stairway, walkSignal } from './furniture';
 import type { Walls } from './houses';
+import { IRON, type Railing } from './eastRailings';
 import { Dice, STUFF, outer, paint, type Paint, type Solids, type V3, type Wires } from './mesh';
 import { bar, disc, rounded } from './shapes';
 import { DISC, MAKE, SIGNS, SUBWAY, guideUv, plateUv, signUv, type Boards } from './signs';
@@ -243,7 +244,7 @@ function gate(o: StreetOut, q: Placed) {
 }
 
 /** something along a line; `y(x, z)`: the ground there (m) */
-export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number, seed: number) {
+export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number, seed: number, iron?: Railing[]) {
   if (r.level !== LEVEL.ground) return;
   const n = r.pts.length / 2, X = (i: number) => r.pts[2 * i] / 100, Z = (i: number) => r.pts[2 * i + 1] / 100, out = o.low;
   if (r.t === RUN.wires) {
@@ -305,7 +306,9 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
       if (i % 2 === 0) o.posts.push(x, z, Math.min(0.4, wide / 2), 0.5);
     }
   } else if (r.t === RUN.fence) {
-    const d = new Dice(seed), blocks = r.p === 0, H = blocks ? d.range(1.1, 1.75) : 1.3, k = Math.max(1, Math.round(total / 2)), col = blocks ? paint(d.pick(['#a7a59d', '#9a948a', '#b8b2a5']), STUFF.block) : r.p === 1 ? paint(d.pick(['#4b4f52', '#8f8f8a', '#5a4a3c']), STUFF.paint) : GREY;
+    const d = new Dice(seed), blocks = r.p === 0, H = blocks ? d.range(1.1, 1.75) : IRON.top, k = Math.max(1, Math.round(total / 2)), col = blocks ? paint(d.pick(['#a7a59d', '#9a948a', '#b8b2a5']), STUFF.block) : r.p === 1 ? paint(d.pick(['#4b4f52', '#8f8f8a', '#5a4a3c']), STUFF.paint) : GREY;
+    const line: V3[] | undefined = iron ? [] : undefined;
+    if (iron && line) iron.push({ first: o.posts.length / 4, line });
     let last: [number, number, number] | null = null;
     for (let i = 0; i <= k; i++) {
       const [x, z, dx, dz] = at((total * i) / k), g = y(x, z);
@@ -314,18 +317,19 @@ export function addRun(o: StreetOut, r: Run, y: (x: number, z: number) => number
         if (blocks) {
           out.box(mx, mz, low - 0.15, low + H, L + 0.02, 0.12, dx, dz, col), out.box(mx, mz, low + H, low + H + 0.05, L + 0.02, 0.15, dx, dz, paint('#96938b', STUFF.concrete));
         } else {
-          for (const h of [0.12, H]) bar(out, [last[0], last[1] + h, last[2]], [x, g + h, z], 0.02, 0.02, 4, col);
+          for (const h of [IRON.bottom, H]) bar(out, [last[0], last[1] + h, last[2]], [x, g + h, z], IRON.bar, IRON.bar, 4, col);
           const m = r.p === 1 ? Math.max(1, Math.round(L / 0.16)) : 0;
           for (let j = 1; j < m; j++) {
             const t = j / m, px = last[0] + (x - last[0]) * t, pz = last[2] + (z - last[2]) * t, py = last[1] + (g - last[1]) * t;
-            out.box(px, pz, py + 0.12, py + H, 0.018, 0.018, dx, dz, col, 15);
+            out.box(px, pz, py + IRON.bottom, py + H, 0.018, 0.018, dx, dz, col, 15);
           }
           if (r.p === 3) out.quad([last[0], last[1] + 0.1, last[2]], [x, g + 0.1, z], [x, g + H, z], [last[0], last[1] + H, last[2]], [col[0], col[1], col[2], STUFF.net]), out.quad([x, g + 0.1, z], [last[0], last[1] + 0.1, last[2]], [last[0], last[1] + H, last[2]], [x, g + H, z], [col[0], col[1], col[2], STUFF.net]);
         }
         o.posts.push(mx, mz, 0.5, H), o.posts.push(x, z, 0.5, H);
       }
-      if (!blocks) bar(out, [x, g, z], [x, g + H + 0.05, z], 0.03, 0.03, 5, col);
+      if (!blocks) bar(out, [x, g, z], [x, g + H + IRON.cap, z], IRON.upright, IRON.upright, 5, col);
       last = [x, g, z];
+      line?.push(last);
     }
   }
 }

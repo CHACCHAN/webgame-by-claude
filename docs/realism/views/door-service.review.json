@@ -1,0 +1,41 @@
+{
+  "title": "西新宿八丁目　WebGL 2 の鋼製扉と足元",
+  "before": "298eecb7",
+  "quality": "ultra",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "door-service.json",
+  "sameActors": true,
+  "names": {
+    "service": [
+      "路地の鋼製扉"
+    ],
+    "step": [
+      "脇から見た二段"
+    ],
+    "leaves": [
+      "下段と踊り場"
+    ],
+    "enter": [
+      "上段に立つ人"
+    ],
+    "oblique": [
+      "階段を斜めから見た足元"
+    ],
+    "outside": [
+      "段に上がる直前"
+    ]
+  },
+  "sheets": {
+    "door-service": [
+      "dawn-service",
+      "dawn-step",
+      "night-leaves",
+      "dawn-enter",
+      "dawn-oblique",
+      "night-outside"
+    ]
+  }
+}

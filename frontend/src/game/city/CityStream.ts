@@ -73,7 +73,7 @@ export const LOW = 110;
  */
 const MIRRORED = 150;
 const COPY = { near: 72, far: 260 };
-const bytesOf = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, 0) + b.index.byteLength;
+const bytesOf = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, 0) + (b.drawIndex ?? b.index).byteLength;
 
 /**
  * What hangs under `group` goes for good. three.js (0.186) keeps what it knows of every object it has drawn, its arrays
@@ -99,7 +99,7 @@ export function geometryOf(b: Buffers, middle: THREE.Vector3): THREE.BufferGeome
     const at = new THREE.BufferAttribute(a.array, a.size, a.normalized);
     g.setAttribute(name, at);
   }
-  const index = new THREE.BufferAttribute(b.index, 1);
+  const index = new THREE.BufferAttribute(b.drawIndex ?? b.index, 1);
   g.setIndex(index);
   const p = b.attributes.position.array;
   let most = 0;

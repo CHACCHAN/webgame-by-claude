@@ -108,8 +108,14 @@ export class Fours<T extends Uint8Array | Int8Array> {
 export interface Buffers {
   attributes: Record<string, { array: Float32Array | Uint8Array | Int8Array | Uint16Array; size: number; normalized?: boolean }>;
   index: Uint32Array | Uint16Array;
+  /** The station stairwell is cut only in the rendered surface. Physics
+   * keeps the original index and point order, including under the roof. */
+  drawIndex?: Uint32Array | Uint16Array;
 }
-export const buffersOf = (b: Buffers): ArrayBufferLike[] => [...Object.values(b.attributes).map((a) => a.array.buffer), b.index.buffer];
+export const buffersOf = (b: Buffers): ArrayBufferLike[] => [
+  ...Object.values(b.attributes).map((a) => a.array.buffer), b.index.buffer,
+  ...(b.drawIndex ? [b.drawIndex.buffer] : []),
+];
 /** 16 bit indices where they reach */
 export const small = (index: Uint32Array, vertices: number) => (vertices < 65536 ? Uint16Array.from(index) : index);
 

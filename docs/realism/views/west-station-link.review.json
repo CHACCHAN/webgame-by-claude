@@ -1,0 +1,71 @@
+{
+  "title": "新宿駅西口　本館の仮囲いと駅の入口",
+  "before": "781cb8a4",
+  "views": "west-station-link.json",
+  "names": {
+    "arcade": [
+      "本館の前から駅の角へ"
+    ],
+    "joint": [
+      "仮囲いの折れと青い庇"
+    ],
+    "porch": [
+      "歩道から駅の開口を望む"
+    ],
+    "lantern": [
+      "下の駅名板と天井"
+    ],
+    "roof": [
+      "張り出しを下から見る"
+    ],
+    "reverse": [
+      "駅の入口から仮囲いへ"
+    ],
+    "awning": [
+      "本館側の軒下から西へ"
+    ],
+    "preview": [
+      "サービス通路から開口の東端へ"
+    ],
+    "north": [
+      "駅前から百貨店の上階へ"
+    ],
+    "station": [
+      "駅の上下の案内とガラス戸"
+    ],
+    "shade": [
+      "百貨店正面と歩道の勾配"
+    ],
+    "exit": [
+      "本館正面の改札"
+    ],
+    "outlet": [
+      "西口の仮囲いの南端"
+    ],
+    "both": [
+      "本館と店の駅名板"
+    ],
+    "booth": [
+      "奥から仮囲いの案内へ"
+    ],
+    "lounge": [
+      "百貨店西の入口"
+    ],
+    "aqua": [
+      "西のアーチの下の入口"
+    ],
+    "bevel": [
+      "甲州街道側の高い歩道"
+    ]
+  },
+  "sheets": {
+    "west-station-link": [
+      "night-both",
+      "dawn-porch",
+      "night-roof",
+      "dawn-preview",
+      "night-booth",
+      "dawn-station"
+    ]
+  }
+}

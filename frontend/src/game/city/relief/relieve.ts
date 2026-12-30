@@ -13,12 +13,14 @@ import { pack565, type Face, type Look } from '../houses';
 import { Dice, STUFF, hash, outer, paint, type Paint } from '../mesh';
 import { Plane, glow } from '../shops';
 import { CASE, MAKE } from '../signs';
+import { serviceStep } from '../doorThresholds';
 import { free, pillar, slab } from './masonry';
 import { flue, lane, overhead, years, type Lane } from './lane';
 import { STAIN, type Part, type Put, type Relief, type Lamps } from './parts';
 import { ribs, ribsOf, turns, type Rect } from './ribs';
 
 export interface ReliefOut extends HomeOut {
+  corner?: readonly [number, number];
   relief: Relief;
   /** where a wire from the street's pole may take hold (`HOOK` numbers each: `drops.ts`) */
   hooks: number[];
@@ -612,8 +614,8 @@ function service(out: ReliefOut, l: Look, f: Plane, face: Face, floor: (u: numbe
     taken.push([a - 0.08, a + wide + 0.08, -9, 2.62]);
     if (k < 0.44) {
       // a steel door in its frame, of one leaf or two, on a step
-      const n = k < 0.24 ? 2 : 1, leaf = (wide - 0.12) / n, post = paint(steel, STUFF.paint, 0.86), y = g + 0.06;
-      doors.push(m), slab(solids, f, a - 0.02, a + wide + 0.02, g - 0.3, y, 0, 0.5, CONCRETE);
+      const n = k < 0.24 ? 2 : 1, leaf = (wide - 0.12) / n, post = paint(steel, STUFF.paint, 0.86), y = serviceStep(out, f, a - 0.02, a + wide + 0.02, g, CONCRETE);
+      doors.push(m);
       for (const x of [a, a + wide - 0.06]) f.box(solids, x, x + 0.06, y, y + 2.12, 0, 0.055, post);
       f.box(solids, a, a + wide, y + 2.06, y + 2.12, 0, 0.056, post, 63);
       for (let i = 0; i < n; i++) r.on(f, 'shaft', a + 0.06 + (i + 0.5) * leaf, y + 0.03, 0, { tint: steel, dirt, sx: leaf / 0.47, sy: 1.02, sz: 1.3 });

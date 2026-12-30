@@ -1,0 +1,29 @@
+{
+  "title": "新宿駅東側と甲州街道北側の側道",
+  "before": "開口修正前（567dca45）",
+  "views": "east-kerbs.json",
+  "names": {
+    "sidegate": ["駅側から東向きに側道を見る"],
+    "sidelane": ["西端の歩道と擁壁の間から"],
+    "sidelook": ["西端の曲がり角を上空から"],
+    "sidebend": ["側道から西の入口を振り返る"],
+    "sideeast": ["東向きの走行位置から"],
+    "sidewall": ["擁壁の足元と歩道"],
+    "sidestep": ["東端と横断歩道の手前を上から"],
+    "sidemouth": ["東側の横断歩道から西へ"],
+    "sidewide": ["甲州街道から両端を見渡す"],
+    "frontbend": ["東口の広場から新宿停車場前線へ"],
+    "frontpost": ["歩道の張り出しと鉄柵"],
+    "frontturn": ["南側の車寄せのカーブ"],
+    "frontlane": ["新宿通りの歩道と鉄柵"],
+    "koshu": ["甲州街道の橋へ西から近づく"]
+  },
+  "sheets": {
+    "east-kerbs": [
+      "dawn-sidewide",
+      "dawn-sidelane",
+      "night-sidebend",
+      "dawn-sidemouth"
+    ]
+  }
+}

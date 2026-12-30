@@ -1,0 +1,56 @@
+{
+  "title": "西新宿八丁目　税務署通りの路地と坂",
+  "before": "fc812063",
+  "quality": "high",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "naruko-road.json",
+  "names": {
+    "tax-from": [
+      "税務署通りから路地へ"
+    ],
+    "tax-mouth": [
+      "路地から税務署通りへ"
+    ],
+    "tax-post": [
+      "北側の電柱"
+    ],
+    "tax-out": [
+      "北口への見通し"
+    ],
+    "bank-post": [
+      "坂の北行"
+    ],
+    "bank-return": [
+      "坂の南行"
+    ],
+    "bank-wall": [
+      "擁壁とガードレール"
+    ],
+    "bank-all": [
+      "歩道と店舗"
+    ],
+    "tax-shoulder": [
+      "南側の路肩"
+    ],
+    "tax-pole": [
+      "電柱脇を北上"
+    ],
+    "tax-car": [
+      "乗入口と街路樹"
+    ],
+    "bank-car": [
+      "擁壁沿いを北上"
+    ]
+  },
+  "sheets": {
+    "naruko-road": [
+      "dawn-tax-from",
+      "dawn-tax-mouth",
+      "dawn-tax-car",
+      "night-tax-mouth"
+    ]
+  }
+}

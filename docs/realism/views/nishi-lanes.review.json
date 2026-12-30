@@ -1,0 +1,59 @@
+{
+  "title": "西新宿JCT　登りの行先文字と色",
+  "before": "赤一色のカーブ（6533c600）",
+  "views": "nishi-lanes.json",
+  "quality": "high",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "names": {
+    "joint-left": [
+      "登りの継ぎ目・左"
+    ],
+    "joint-right": [
+      "登りの継ぎ目・右"
+    ],
+    "rising": [
+      "上り坂の区画線"
+    ],
+    "start-arrows": [
+      "分岐の手前"
+    ],
+    "fork-north": [
+      "左車線から北へ"
+    ],
+    "fork-south": [
+      "右車線から南へ"
+    ],
+    "north-nose": [
+      "分岐の北側"
+    ],
+    "south-nose": [
+      "分岐の南側"
+    ],
+    "north-wall": [
+      "北へ向かう外壁"
+    ],
+    "north-turn": [
+      "北へ向かうカーブ"
+    ],
+    "south-turn": [
+      "南へ向かうカーブ"
+    ],
+    "split-top": [
+      "上空から分岐を見る"
+    ],
+    "joint-top": [
+      "継ぎ目と本線を見下ろす"
+    ]
+  },
+  "sheets": {
+    "nishi-jct-lanes": [
+      "dawn-rising",
+      "dawn-start-arrows",
+      "dawn-split-top",
+      "night-south-nose"
+    ]
+  }
+}

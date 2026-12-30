@@ -1,0 +1,82 @@
+{
+  "title": "新宿三丁目交差点と百貨店の列柱",
+  "before": "5e05f065",
+  "views": "department.json",
+  "names": {
+    "frontfit": [
+      "交差点から角の2・3・2連のガラスを見上げる",
+      "dept-01",
+      "dept-00"
+    ],
+    "northfit": [
+      "新宿通りを挟んで明治通りを北に望む",
+      "iset-5"
+    ],
+    "westfit": [
+      "明治通りを挟んで新宿通りを西に望む",
+      "iset-4"
+    ],
+    "toWest": [
+      "新宿通りを西進",
+      "iset-4"
+    ],
+    "toEast": [
+      "新宿通りを東進"
+    ],
+    "toNorth": [
+      "明治通りを北進",
+      "iset-5"
+    ],
+    "toSouth": [
+      "明治通りを南進"
+    ],
+    "north": [
+      "北行き車線から角を望む",
+      "dept-00"
+    ],
+    "chase": [
+      "西行きで交差点へ",
+      "iset-4"
+    ],
+    "across": [
+      "横断歩道の向こうの開口",
+      "dept-00"
+    ],
+    "meiji": [
+      "明治通りに続く柱",
+      "iset-5"
+    ],
+    "eastgate": [
+      "明治通り側の低層部"
+    ],
+    "shop": [
+      "角のショーウィンドー",
+      "dept-01"
+    ],
+    "shopside": [
+      "南から斜めに見る灯具と旗",
+      "iset-5"
+    ],
+    "westgate": [
+      "新宿通り側の低層部"
+    ],
+    "roof": [
+      "明治通り越しに見る屋上の塔",
+      "dept-00"
+    ]
+  },
+  "sheets": {
+    "department-corner": [
+      "dawn-frontfit",
+      "night-frontfit",
+      "night-northfit",
+      "dawn-westfit"
+    ],
+    "department-fronts": [
+      "night-north",
+      "night-meiji",
+      "dawn-across",
+      "night-shop"
+    ]
+  }
+}

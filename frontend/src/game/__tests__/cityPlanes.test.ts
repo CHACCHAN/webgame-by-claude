@@ -3,7 +3,20 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear, type NearTile } from '../city/build';
 import { PER, SHEET, TILE, decodeSheet } from '../city/format';
-import { STUFF, type Buffers } from '../city/mesh';
+import { STUFF, Solids, type Buffers } from '../city/mesh';
+import { landmarksOf } from '../city/landmarks';
+import { Walls, lookFor } from '../city/houses';
+import { guardWest, westBlock, westEdge } from '../city/guardWest';
+import { screenFrame } from '../city/visionScreenFrame';
+import { addYanagi } from '../city/yanagi';
+import { yanagiAt } from '../city/yanagiPlan';
+import { addArcade } from '../city/omoide';
+import { eastLink } from '../city/eastLinkPlan';
+import { addEastLink } from '../city/eastLinks';
+import { Plane } from '../city/shops';
+import { firstCounter } from '../city/omoideShops';
+import { arcadeOf } from '../city/omoidePlan';
+import { withStations } from '../city/stations';
 import { MARK } from '../city/paving';
 
 const PACK = `${process.cwd()}/public/city/shinjuku`;
@@ -69,6 +82,25 @@ const shared = (A: Face[], B: Face[], gap: number) => {
 };
 
 describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never show through each other out of one plane', () => {
+  it('keeps the frames and parapets of the three overhead links separate', () => {
+    let checked = 0;
+    for (const key of ['-2_1', '-2_2']) {
+      const sheet = withStations(decodeSheet(gunzipSync(readFileSync(`${PACK}/${key}.bin`))));
+      for (const t of sheet.tiles) for (const b of t?.buildings ?? []) {
+        const link = eastLink(b);
+        if (!link) continue;
+        for (const near of [false, true]) {
+          const s = new Solids();
+          addEastLink(s, link, b.ring.map(v => v / 100), near);
+          const parts = faces(s.buffers());
+          expect(shared(parts, parts, .003), link).toBeLessThan(.001);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(6);
+  });
+
   it('a gable end and the wall it reaches down over', () => {
     const t = tileAt(-3127, -3050.2), gables = faces(t.solids, 'look', (q, o) => q[o + 3] === STUFF.siding);
     expect(gables.length).toBeGreaterThan(10);
@@ -98,5 +130,85 @@ describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never
     const t = tileAt(-374.1, -267.8), cuts = faces(t.ground, 'area', (q, o) => q[o + 1] === MARK.patch || q[o + 1] === MARK.tar);
     expect(cuts.length).toBeGreaterThan(100);
     expect(shared(cuts, cuts, 0.00005)).toBeLessThan(0.1);
+  });
+
+  it('the station screens and their continuous band have no double skins', () => {
+    const frames = new Solids(), windows = new Walls();
+    for (const s of landmarksOf('/city/shinjuku').screens) if (s.mount) screenFrame(frames, s, -1024, 640, windows);
+    const boards = faces(frames.buffers()).concat(faces(windows.buffers()));
+    expect(boards.length).toBeGreaterThan(0);
+    expect(shared(boards, boards, 0.005)).toBeLessThan(0.001);
+  });
+
+  it('separates the lettering of the western signs from their steelwork', () => {
+    let checked = 0;
+    for (const plain of [true, false]) for (const sheet of ['-2_1', '-3_1']) {
+      for (const tile of decodeSheet(gunzipSync(readFileSync(`${PACK}/${sheet}.bin`))).tiles) {
+        for (const b of tile?.buildings ?? []) {
+          const id = westBlock(b);
+          if (!id) continue;
+          const solids = new Solids(plain), walls = new Walls();
+          guardWest({ solids, walls, low: new Solids(), stops: [], glows: [], names: new Map() },
+            b, b.ring.map((v) => v / 100), lookFor(b, 0.95), true);
+          // Like-coloured strokes join at the corners of painted letters.
+          // A stroke sharing a plane with a different colour would flicker.
+          const mesh = solids.buffers(), q = mesh.attributes.look.array;
+          const paintAt = (o: number) => q[o] + 256 * q[o + 1] + 65536 * q[o + 2] + 16777216 * q[o + 3];
+          const colours = new Set<number>();
+          for (let o = 0; o < q.length; o += 4) colours.add(paintAt(o));
+          const other = faces(walls.buffers());
+          let area = shared(other, other, 0.005);
+          for (const colour of colours) {
+            const group = faces(mesh, 'look', (_, o) => paintAt(o) === colour);
+            area += shared(group, other, 0.005);
+            other.push(...group);
+          }
+          expect(area, id).toBeLessThan(0.001);
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(24);
+  });
+
+  it('separates the coloured panels and lettering at the entrances to 思い出横丁 and 柳通り', () => {
+    const sheet = withStations(decodeSheet(gunzipSync(readFileSync(`${PACK}/-2_1.bin`))));
+    for (const k of [4,8]) for (const plain of [true,false]) {
+      const a = arcadeOf(sheet.tiles[k]!)!, solids = new Solids(plain), low = new Solids(plain);
+      const walls = new Walls();
+      const out = { solids, low, walls, stops: [], glows: [], names: new Map() };
+      const ground = () => k === 4 ? 33 : 36;
+      addArcade(out,a,ground);
+      addYanagi(out,yanagiAt(sheet.tiles[k]!)!,ground);
+      if (k === 4) {
+        const b = sheet.tiles[k]!.buildings[3], h = lookFor(b,0.3).ground;
+        for (const i of [0,4] as const) {
+          const f = westEdge(b.ring.map(v => v/100),i);
+          firstCounter(out,new Plane(f.ax,f.az,f.bx,f.bz,b.base/10,f.L),i,h,-1.2);
+        }
+      }
+      const by = new Map<number,Face[]>();
+      for (const mesh of [solids.buffers(),low.buffers()]) {
+        const q = mesh.attributes.look.array;
+        const colour = (o: number) => q[o] + 256 * q[o+1] + 65536 * q[o+2] + 16777216 * q[o+3];
+        for (let o = 0; o < q.length; o += 4) if (!by.has(colour(o))) by.set(colour(o), []);
+        for (const [id,group] of by) group.push(...faces(mesh,'look',(_,o) => colour(o) === id));
+      }
+      // Single-colour lettering can join itself. Check it against every
+      // other colour and against the housings, frame and little fittings.
+      const seen = faces(walls.buffers());
+      let area = 0;
+      const marks: string[] = [];
+      for (const [id,group] of by) {
+        const overlap = shared(group,seen,0.005);
+        if (overlap > 0.00001) {
+          const hit = group.find(f => shared([f],seen,0.005) > 0.000001);
+          marks.push(id.toString(16) + ' at ' + hit?.v.slice(0,3).map(q => q.toFixed(3)) + ' area ' + overlap.toFixed(5));
+        }
+        area += overlap;
+        seen.push(...group);
+      }
+      expect(area, 'tile ' + k + ' ' + marks.join(', ')).toBeLessThan(0.001);
+    }
   });
 });

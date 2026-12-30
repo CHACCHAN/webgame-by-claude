@@ -31,13 +31,34 @@ CITY_SRC=<dir, ~5 GB> npx tsx tools/city/fetch.ts                       # downlo
 CITY_SRC=<same> CITY_WORK=<dir, ~3 GB> npx tsx tools/city/run.ts        # all steps, ~3 min
 CITY_SRC=… CITY_WORK=… npx tsx tools/city/run.ts levels pack            # from one step to another
 CITY_WORK=… npx tsx tools/city/check.ts                                 # nothing on the road, no paint beside it
-npx tsx tools/city/ride.ts [--level=1]                                  # one wheel along every lane: holes, steps, walls in the way
+bun --smol tools/city/ride.ts --progress [--level=1]                    # support, steps and bodies along the street and both outer lanes
 npx tsx tools/city/drive.ts r34,e231 --km=2                             # drives through it without a screen
 npx tsx tools/city/drive.ts r34 --structures --kmh=100                  # over every bridge and through every underpass
 ```
 
-`ride.ts` and `drive.ts --structures` start eight processes of ~0.55 GB each: `--workers=5` where others work on the same
-machine, and one of them at a time (`CITY_WORKERS=5` does the same for the step `tiles`).
+Run the long jobs through the CPU gate. `ride.ts` defaults to a single worker and retains only the wheel rasters,
+floor data and collision bodies. `drive.ts --structures` defaults to eight. Set `--workers` to match available memory,
+up to four at the gate (`CITY_WORKERS` for the step `tiles`). In the centre the full meshes of 60 near tiles alone
+can occupy over a gigabyte per worker.
+
+The street check uses the worker's stations, park paths and landmarks. `--raw` skips those three additions when
+comparing the packed survey. `--near=-1633,1253,40` selects whole streets that pass within 40 m of the point.
+Use `--out=/tmp/ride.json` to keep every hit. A body such as `-4_2_7/68` is on sheet `-4_2`, tile 7, at wall 68
+(six numbers per wall) or post 68 (four numbers per post), counted from zero in the near tile.
+Samples every 50 cm on the centreline and the two outer strips can include a kerb, a median or the closed end
+of a street. Check an apparent obstruction against actual traffic lanes and the view from a car before altering it.
+
+The traffic worker can put two lanes on one surveyed line and carry a car from one street to another through a short turn.
+Use `bun --smol tools/city/traffic-clear.ts --streets=4950 --kind=truck --step=0.1` to see the bounds of a vehicle along all
+those paths, then `bun --smol tools/city/traffic-replay.ts --streets=4950 --epoch=1498416 --hz=120` to follow the hulls
+actually scheduled there, including the intervals between whole seconds. The second check compares against nearby vehicles,
+walls and posts. It leaves out parked vehicles and responses to a player. A scheduled run can leave some turns unused.
+For an approach that starts just beyond a sheet boundary use e.g. `--streets=17991 --outside=-4_5`.
+The named sheet must be absent from the index and every tested path must reach built ground. Positions beyond
+that edge use the distant terrain, as in the game. They are included in the totals and also reported as
+`outsideCars` and `outsideSamples`. Obstacles there are unknown.
+See [the bridge on Shin-Mejiro-dori](realism/shin-mejiro.md), [the surface roads at Hatsudai](realism/hatsudai.md),
+[short joins](realism/short-joins.md), [Koshu-kaido](realism/koshu-join.md) and [Fureai-dori](realism/fureai.md).
 
 `CITY_SRC` holds `citygml_2025.zip`, `gml/`, `codelists/` and `osm/{b_roads,b_misc,bound,sights}.json`. Steps, in order
 (`run.ts` runs those of one row side by side; each writes its own messages to `CITY_WORK/log/<step>.txt`):
@@ -135,12 +156,90 @@ picture of its own before the scene is drawn, and the pane reads it at its own p
 its lamps are, how its walls and floor are painted, who is there, which of two sets of things stands at the window, none of them where the door is. The pane tells the
 frames' gathering how far behind it lies what one sees (`paneSeen`). `npx tsx tools/city/rooms.ts` counts how often the same room comes again within 60 m.
 
-**What is only once in the city** (`landmarks.ts`): the great screens at 新宿駅東口, 大ガード西, 高田馬場 and the four gates
-of 歌舞伎町, a list of places by hand. Their steel and the light they throw on the street are made in the tile they stand
-in; their moving pictures are one mesh for the whole city (`Visions.ts`, one draw call). What a screen shows follows from
-the clock, so everyone sees the same. The heights in the list are above the sea and were read off the present pack:
-`cityLandmarks.test.ts` fails when a screen is no longer flat on its wall, or a gate's posts stand on the carriageway,
-after the ground or the houses have changed. No other sign hangs where a screen does.
+**Landmarks** (`landmarks.ts`) include the screens at 新宿駅東口, 西武新宿駅前, 新宿通り, 大ガード西 and 高田馬場 and
+the four gates of 歌舞伎町. Each tile builds the steel and light of the landmarks it holds. All moving pictures in
+the city share one mesh (`Visions.ts`, one draw call). Their content follows the clock, so everyone sees the same.
+The heights were read from the present pack, in metres above sea level. After a new survey, `cityLandmarks.test.ts`
+checks the distance to the supporting wall, sampling around each [bend](realism/vision-screens.md). It also checks
+that no other sign occupies that wall and the gate posts stay off the carriageway.
+
+**新宿警察署裏** ([新宿サインリング](https://www.gk-design.co.jp/sekkei/Shinjuku-Sign-Ring.html)).
+The four arms of 東通り and 北通り bend at the crossing. The [diameter of 54 m](https://n510.com/project/syasin_de_kataru_project/seika/2010sakuhin/2010_04.html)
+and the [view looking east](https://commons.wikimedia.org/wiki/File:Kita_dori_center_231214.jpg)
+give the scale and profile. The fit is an estimate. In the game the girder is 0.78 m deep, with four
+posts about 13 m high. This differs from the overall height of 15 m in the written account. The camera
+fit uses the visible tips in the photo. In `frontend/`, `bun tools/city/sign-ring-fit.ts` projects the
+actual mesh, with the camera and pixel readings stored in the script. Use the [16 views](realism/views/sign-ring.json)
+for the game. The reference photo is 4:3. A 16:9 picture with the same vertical angle shows more at the sides.
+
+`signRingPlan.ts` checks the ten supports in the old survey before moving any. After unpacking, all
+workers see the four new posts and the eight original walk lights. Remaining street furniture keeps
+its original random seed. The two arcs share their boundary at x = −1408 m. In `signRing.ts` the three
+heads facing each approach read the same channel as the cars on it (controller 528). This includes
+the northern approach whose stop is inferred by `traffic/paths.ts`. On a survey change, check every
+lane again in `citySignRing.test.ts`, including turning buses and the overhead lights.
+The [comparison and camera check](realism/sign-ring.md) includes views from all four stop lines.
+
+**新宿大ガード** (`omeGuard.ts`, `omeSteel.ts`). Below rail floor 149, between
+[青梅街道](https://san-tatsu.jp/articles/386495/) and [靖国通り](https://nabephoto.jp/map/en/spot/shinjuku-o-guard/),
+two bearing walls split the ten lanes into groups of three, four and three. Their centres and radii fit the gaps
+between paths on streets 13256, 13250, 13272 and 13268 in the pack. Both the faces and the collision segments follow
+the common tangents of two circles. The north wall starts a little further in at the west end, where the road
+narrows. The foot is at 31.10 m above sea level and the cap enters the slab at 36.94 m. The [cross braces and
+wall lights](https://ameblo.jp/masakon0308/entry-12657999676.html) follow the girders of the nine tracks and the
+two walls respectively. These dimensions are estimates for the game. The mesh on either side of the tile joint
+keeps the same flange depth (0.8 m). `cityOmeGuard.test.ts` checks the joint, the facing and material of the lamps,
+vertical clearance on the lane paths and the swept outline of a bus. For a new survey check the [views from
+the two ends and below](realism/views/ome-guard.json) with `tools/city-look.cjs`.
+
+At the three exposed ends, `omeLanes.ts` carries the white lines around the bearings. The tapers and
+chevrons are estimates fitted to the traffic paths. Only the paint layer sees them. Cut both arms of each
+chevron 5 cm inside the edges and mitre them at the tip. The traffic solver keeps the survey lines and
+the wheel surface stays put. A change to either set of endpoint ties restores both tiles to the
+survey. Test both sides of the tile edge using the [marking cameras](realism/views/ome-lanes.json).
+The test checks the actual triangles, including the shader's 2 cm allowance on each side, against the bearing
+profiles and a bus turning into and out of the crossing.
+
+Each incoming lane has a blue direction plate (`omePlates.ts`). The [eastern fork](https://awazo.com/ja/article/crosswalk_on_the_other_side_of.html)
+and the [west approach](https://townphoto.net/tokyo/shinjuku3.html) give the layouts. The western right turns are
+labelled 新宿駅 東口 in the game after their destination. The small lettering on those two plates is uncertain.
+The drawing uses two adjacent cells per design, 193–202 in the bottom row of `boards`, followed by the existing
+subway plate at 203. Keep these cells free when updating the crossings. The arrow and name of each plate are
+checked from the road against both tiles' meshes. One bracket is longer to clear the broad foot of a catenary mast.
+
+Between the rail bed and the pavements, `omePlan.ts` contains the two abutments. The geometry and the
+pedestrian survey use the same positions. The seven columns and crossbeam previously at the north walk
+were replaced in both levels of detail. The [north](https://shinjuku.mypl.net/article/scf_shinjuku/6771)
+and [south](https://shinjuku.mypl.net/article/scf_shinjuku/6772) walks carry different exhibitions.
+The [twenty prints](https://shinjuku.mypl.net/article/scf_shinjuku) in vertical enamel frames and the four
+broad panels in this version all have original designs (`omePrints.ts`). Each is drawn into the local street
+mesh with a shared edge between colours. The survey and pictures informed the setting and proportions.
+Check the [additional close views](realism/views/ome-walks.json) as well as the approaches. Use heights
+above sea level beneath the tracks when a relative camera would stand on the railway.
+
+The north walk forks at the [western abutment](https://townphoto.net/tokyo/shinjuku3.html).
+`omePassage.ts` opens the gallery behind the twenty prints. Its four tie points and elevations are in survey
+centimetres in tile (−8, 5), sheet `-2_1`. The terrain lattice here follows the old embankment up to the tracks.
+The ground, wheel support and pedestrian survey all use the new strip. Any internal lattice points in its
+triangulation get the grade of the walk. Changes to the survey that break the ties leave the abutment closed.
+`cityOmeGallery.test.ts` checks both ends, the old road surface and smoothing, and the sight line in both
+levels of detail. Recheck the [sixteen cameras](realism/views/ome-gallery.json) after a survey change.
+
+The [18 comparison cameras](realism/views/ome-route.json) fix the eye and target in metres above sea
+level. In the old survey a ground-relative camera could land on the railway. The same coordinates inside
+the new gallery were partly in the old embankment. Use the capture procedure for `entrances.json` below
+with `VIEWS=@../docs/realism/views/ome-route.json` in both runs, then add
+`--set=../docs/realism/views/ome-route.review.json` to the review command. See the game captures of the
+[crossing](visuals/city/ome-bridge.jpg), [walks](visuals/city/ome-walks.jpg) and
+[gallery](visuals/city/ome-gallery.jpg).
+
+The [ward's facility guide, p. 50](https://www.regasu-shinjuku.or.jp/regasu/wp-content/uploads/2014/11/201710_shisetsuguide.pdf#page=50)
+gives the arrangement and approximate exhibit sizes. Ten cabinets on the road side measure 120 cm high,
+90 cm wide and 85 cm deep. Five frames opposite measure 120 × 85 × 8 cm. The placements within each run,
+the fall of the ceiling, its splayed corners and the two rows of light fittings are estimates. `omeGallery.ts`
+uses the existing street meshes and light grid. `omeCraft.ts` makes the folded birds, pots and fan prints for
+the game. The paper has two sides. All 15 exhibits are checked from the walk, with depth probes through
+each opening.
 
 **Draw calls**: about five a tile, 35–40 near tiles, 30 sheets: ~200. A part that would add one per tile has to be worth
 it; one that would add one per object is out. **Triangles**: 1.0–1.9 M at ultra now.
@@ -331,6 +430,10 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   has to be told there too, or people walk through it. Over rails on which trains run people go only at the level
   crossings that `cityline` shuts (`Region.barred` in `trips.ts`): whoever would step onto one after its bell has begun waits
   outside the arms until they are up, whoever is on it by then walks on and is over long before the train.
+  The tiled walk behind the north wall of 新宿大ガード has no kerb. Its survey follows the gap between the walls
+  (`omePlan.ts`) and starts before the little street on the west. `Ways.passage` adds the strip after the kerbs
+  and joins both ends to them, only if the width is clear throughout. The street at its west end has no through
+  traffic. The regular kerb walk in front of the exhibits stays open as well.
   A wide crossing with an island has a light for each half: that of the lamp at the far end of the half. No crossing lets
   people over while vehicles that go straight on have green there (`crosswalks.test.ts`, over the whole ward): the 32 of
   1437 at which the survey's signals would do that (big junctions whose halves are not told apart, pairs of junctions with
@@ -377,10 +480,214 @@ quality shows some of the same people (`SHARE` in `People.ts`: a fifth on low, t
   The faces keep 336 samples across. The two WebPs and the coordinates in `people.bin` go together. For a paired view of the same pose
   set `INSTANT=1798100180` with `node tools/people-sheet.cjs <out folder>` (rows, faces from 1.5 m and from
   0.7 m, a walk, the levels) and `tools/city-look.cjs`; from above, with strips, links and doors: `tools/city/people-map.ts`.
+  The map shows the worker's actual 50 cm cells. At a shared vertex it reads the edges in their order immediately
+  below the row (right of the column for vertical sampling). Otherwise reversing the survey order can change a whole
+  strip of pavement, as it did at the southeast corner of 新宿大ガード. From `frontend`, run
+  `bun tools/city/people-ground.ts -8_5 -7_5` to compare the two tiles, or omit the arguments for the whole ward.
+  Reversing the borders must give identical cells. The raw triangles include both sides at exact boundaries, while
+  the near mesh also straightens kerbs. The two difference counts measure these separately before buildings are added.
+  For the number of people and the routes their parties planned over 20 instants, use
+  `bun tools/city/people-route.ts guard,arcade,ichiban,east,ring night 1798099792 20 37`.
+  `hit` counts plans crossing each section. `both` counts plans that pass through all three in one direction or the other.
+  These are the worker's plans before anyone on the page steps aside for a car.
+  For trips through the gallery itself, run `bun tools/city/people-gallery.ts night 1798099792 3600 --ticks`.
+  Each party counts once when its leader walks through three sections and reaches the centre within this hour.
+  The tool measures all party members at half-second intervals before giving way. With `--ticks` it also checks
+  for each leader inside the passage in the worker's output at the time they pass the middle.
+
   Tests: `figures.test.ts`, `ways.test.ts`, `people.test.ts` (nobody on a carriageway but on a crossing while its people
   may go, in no wall, through no pole, the same answer from any second), `crosswalks.test.ts` (the lights, over the whole
   ward), `schedule.test.ts` (which regions the worker builds, keeps and tells when), `walkers.test.ts`, `round.test.ts` (out
   of the way of vehicles, round boards and bicycles), `page.test.ts` (late files, the first word).
+
+### Entrances on 靖国通り and the east side of the station
+
+The survey supplies positions and footprints. Proportions in this section are estimates
+from photographs. These references were used for measurement and visual comparison only.
+The game uses our meshes, type and artwork. There are no photographs of the real signs
+in the build.
+
+- [一番街, front view](https://www.moneypost.jp/641255). On a 660 px wide copy the post
+  centres are about 460 px apart, the name 230 px wide, the bands about 24 px wide and
+  the bend radius about 116 px. With the game's existing 10.50 m span these suggest
+  5.25 m, 0.55 m and 2.65 m. The lower band crosses in front and turns up. The upper one
+  comes down to the posts. Three rows of bulbs follow the bend. The side boxes give the
+  district name with the existing letters.
+- [さくら通り](https://commons.wikimedia.org/wiki/File:Sakura_Dori_street_Kabukicho-Sinjyuku-Tokyo.jpg).
+  Of the roughly 500 px between posts in the detail, the arch rises about 145 px and the
+  fan occupies about three fifths of the opening. The count and pattern of the stained
+  panes are approximate. The district name curves above the street name. The letters
+  are read in the same order from either side.
+- [セントラルロード, the association's design](https://kabukichojimukyoku.seesaa.net/article/2014-09-05-1.html)
+  and [the entrance in 2024](https://commons.wikimedia.org/wiki/File:Godzilla_Street_over_Yasukuni-dori_in_Shinjuku,_Tokyo,_Japan,_2024_May.jpg).
+  Two L-shaped standards leave the centre open. The arms reach about 22% of the span
+  apiece. We use the district and street names without the commercial marks.
+- [東通り](https://townphoto.net/tokyo/shinjuku9.html) and
+  [another view along it](https://shinjukuku2shin.com/archives/19883390.html). The lamps
+  at the sides are the basis for the two standards. The exact fittings, blade signs and
+  dimensions at the entrance are uncertain.
+
+`entrances.ts` puts the metalwork in the tile's existing batch, with two posts and
+two area samples at each entrance. `entranceSigns.ts` specifies the boxes and which
+part of the existing atlas supplies the letters. `Visions.ts` takes their coverage
+from the green channel and colours the face and ink separately. The films keep their
+own UVs and colours. After redrawing `visions.webp`, check both faces of さくら通り
+and the vertical word and long vowel mark on セントラルロード. An atlas layout or
+typeface change can move the individual letters.
+
+The [east entrance in 2023](https://commons.wikimedia.org/wiki/File:Shinjuku-STA_East-entrance_2023.jpg)
+shows the horizontal fins, window bands and covered stair on the square. We estimated
+the front plane on a 910 × 607 px copy. Clockwise from upper left its corners are
+approximately (268,43), (736,125), (793,540), (220,533). The lower corners are
+extrapolated. The building's representative height of 32.3 m leaves part of
+the top storey exposed. Its outer roof strip is 33.6 m above the foot.
+The front including the half metre parapet therefore measures 36.48 × 34.1 m.
+Mapping the four corners to this plane puts the poster at 10.7–20.6 m from
+the left and 11.9–22.5 m above the foot. We centre the square artwork in
+that opening. The dark bands at x ≈ 328 px have a pitch of about 0.50 m
+after rectification. The positions of the roof rails and three masts
+are inferred from the skyline. Their depth and heights are estimates.
+`eastStation.ts` builds 45 courses at 0.50 m, a frame for our square poster O7,
+and the name 新宿駅 in raised green strokes. The layers of the facade share the
+tile's solids. Emit the large opaque pieces near the square first, then the
+backing behind the fins and window frames. This lets the depth test skip
+shading parts of the wall hidden from the square. We retain the game's canopy
+and gates at street level. The 5.94 × 6.46 m structure in front is interpreted as the covered
+stair. A landing, two pairs of rails and sixteen steps of 30.5 × 15.8 cm show
+one flight descending under the paving. These are estimates. The lower level
+has no route into it. The four collision edges follow the original survey.
+`eastSquare.ts` clips the paving inside those walls. Only this tile has a
+second index buffer (`drawIndex`). The physical surface retains its original
+indices, vertex order and elevations. `geometryOf` uses the visible surface,
+as do the sight lines and triangle counts in the tools. `weigh.ts --audit`
+also checks the ground data used by the wheels and the ground triangles
+used by the body. The station lettering and stair lights must go in the
+street batch, which draws a luminous `STUFF.board` at night.
+
+The painted upper sign and the light behind the slats are separate. In the
+daylight photo the letters span roughly 3.1 to 16.8 m from the left and
+28.3 to 30.5 m in height. The game spells EAST HALL in original raised
+letters held by a pair of rails. In the [night view from 2008](https://commons.wikimedia.org/wiki/File:ShinjyukuSt_EastGate_at_night_in_2008.jpg)
+there is a bright room behind the fins. On a 640 px wide crop from 40%
+to 97% across that frame the poster corners (198,178), (381,164),
+(386,352), (200,362) give a second mapping. If the poster is the same size,
+the visible light around (179,89) to (355,98) falls between heights
+26.4 and 27.9 m. The six panes and their different brightnesses are
+estimates for this effect, with the visible portion set by the actual
+openings between the blades. The name 新宿駅 below the poster is green
+in both photographs.
+
+The 2023 photograph also shows a pink directory in four columns behind the stair.
+The numbers and names on ours come from sixteen of the game's tenant cards,
+sorted by the floor printed on each. In the forecourt the colour changes
+across the survey's hard surfaces. Two existing paving styles run across
+that boundary and the tile edge. From the relative widths of the rows in the
+photograph we estimate a 30 cm pale strip about every 3.6 m. The extent across
+the square, the number of bays and their depth are estimates. Each piece
+follows the ground beneath, clipped to tiled or tarred ground only. The
+road, planters and building site have their own surfaces.
+
+Check the approaches as well as the sign faces. Use
+`VIEWS=@../docs/realism/views/ichiban-crossing.json` for the
+[view along 靖国通り](visuals/city/ichiban-crossing.jpg). Left is the first
+version of the four entrances at `491a1d0e`. Right is the correction. A box
+in a gate is centred in its frame. Its last argument selects the faces to
+draw. Treating that bit mask as a distance put a footing 31 m out in the
+road while the post's collision shape stayed on the pavement.
+`cityLandmarks.test.ts` checks depth from the gate plane and a buried foot
+at each collision post as well as clearance and width.
+
+### The end of the tower on セントラルロード
+
+The survey uses a middle height of 65 m for this 4,045 m² building. Its
+37 roof polygons include the real 130 m summit. `cinema.ts` locates the
+11.93 m edge shared by the summit and the 41.6 m terrace, where the street
+looks directly at the narrow end of the hotel. We leave the footprint and
+the heights in the pack alone. [The architect describes the floors and the facade](https://www.takenaka.co.jp/news/2015/04/02/index.html).
+The hotel name, theatre bills and colours in our scene are our own.
+
+The [lighting supplier](https://www.colorkinetics.co.jp/works/979) specifies
+99 light points on each of 57 rows. In the 1,280 × 1,920 night photograph,
+the mean green signal in columns 628 through 762 peaks on 56 lines at
+rows 74 through 1137. For comparison with the 2,586 × 4,200 daylight
+view above, let `t = (row - 74) / 1063` and use
+`y = 325 + 1778 * 1.042 * t / (1 + 0.042 * t)`. The lower edges of the
+visible lit courses line up to 0.81 px RMS after fitting. The remaining
+course around y = 487 appears dark. We estimate the panel heights from
+the span between the upper corners and the terrace, rows 291 to 2211.
+The metal returns, colours and mounting depth are estimates too.
+
+Each lit row is a tapered strip. The blue changes towards violet lower
+down the tower. The 56 strips add 224 triangles at night to
+the existing sign mesh. Its daytime draw range ends before them. Tests
+check the backing at three points on each strip on both the tile and the
+far model. The game shows one lighting state. We do not animate the show.
+
+The strip centres follow the measured rows. Their widths describe the
+light scattered over the metal near each source. We increase the half
+width from 0.27 m towards 0.67 m near the base, leaving at least 3.4%
+of the space between two adjacent centres clear. Each strip has a
+central colour and two dimmer edges. Matching ink and paper colours
+keep the light independent of the text in the shared sign atlas.
+
+To compare the three thirds of the display in the same projection, run
+the following after capturing the night view. Keep the original 1280 ×
+1920 supplier photograph outside Git. The tool checks the JPEG digest,
+camera, tile errors and street data. It also accepts the corresponding
+trial records from `city-look.cjs` with `TRY`.
+
+```sh
+bun tools/city/tower-light.ts "$D/after/night-tower.jpg" "$D/after1.log" "$D/toho_Nacasa_7909.jpg"
+```
+
+The comparison uses the middle two thirds across the face and the
+covered fraction of each photograph row at the game's pixel scale.
+These are display values in the finished JPEG. Exposure, foreground
+trees and the treatment of bright points differ between views.
+
+In the WebGPU build, at medium quality and 1280 × 720, the 90th
+percentiles for the upper, middle and lower sections of the tower
+are 97.7, 90.9 and 90.5. At the same scale the reference gives 96.7,
+88.0 and 90.8. The lower shadows remain darker in the game (10th
+percentile 10.1 against 16.0). See the comparisons of
+[Central Road](visuals/city/central-road.jpg),
+[the four entrances](visuals/city/entrances.jpg) and
+[the east station building](visuals/city/east-station.jpg).
+
+Both additions to the station depend on the measured positions and outlines,
+checked by `citySquares.test.ts`. If a new pack changes them, align them with the
+survey again. `cityLandmarks.test.ts` checks the entrance steel, clearance, and
+whether real geometry backs each sign on both faces. To check the sight line of
+a camera before running the game, use
+`bun tools/city/view-rays.ts ../docs/realism/views/entrances.json east --scan`
+in `frontend`. This checks static tile meshes only. For the pictures use
+`CLOCK=1798099792 VIEWS=@../docs/realism/views/entrances.json TOD=night,dawn QUALITY=medium W=1280 H=720 node tools/city-look.cjs <out>`.
+`SWIFTSHADER=1` selects bundled Chromium on WebGL 2 for a visual check. Use real
+hardware for timing.
+
+With both game builds, use the same new copy of the tools, same views and same
+clock. Run the previews one at a time. Point `URL` at the appropriate one and
+set `D` to a local directory outside Git. Keep screenshots in `$D/before/`
+and `$D/after/`, stdout in `$D/before1.log`, `$D/after1.log`, etc. Use
+`ONLY=ichiban,sakura` or `TOD=night` to split the capture. Then run the
+following from `frontend/` in the modelling container.
+
+```sh
+node tools/city/entrance-review.cjs "$D" --check
+node tools/city/entrance-review.cjs "$D" --sheets
+bun tools/city/weigh.ts -813,680 -694,715 -811,908 -811,886 -719,558 -978,715 --street --audit
+```
+
+The first command matches the JPEGs to the logs, checks for identical renderer,
+projection, camera, time and detail, and tests `$D/review.html` at two widths.
+Keep the line with the renderer from the start of each capture in the log.
+The clock controls the display, but the street traffic can differ.
+Open the file locally to compare the images. The second also writes three game-only sheets
+under `docs/visuals/city/`. The last reports static mesh size and collision
+data per changed tile, with an unchanged tile to the west as a control. Use the
+same script on both source trees, with and without `--ultra`. Post height can
+change while the footprint stays fixed. Geometry counts exclude instances and
+the separate screen batch. They do not measure frame time.
 
 ## 4. Rules for anything added
 

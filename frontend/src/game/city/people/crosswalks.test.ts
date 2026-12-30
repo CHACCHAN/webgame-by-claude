@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { decodeRoads, decodeSheet, type CityIndex, type Roads, type Sheet } from '../format';
+import { withStations } from '../stations';
 import CROSSWALKS from './crosswalks.json';
 import { clashes, lit, type Lit } from './testLights';
 
@@ -16,12 +17,12 @@ describe.runIf(existsSync(`${PACK}index.json`))('all of the ward’s crossings w
     roads = decodeRoads(read('roads.bin'));
     all = lit(index.sheets, (i, j) => {
       const n = `${i}_${j}`;
-      if (!sheets.has(n)) sheets.set(n, index.sheets.includes(n) ? decodeSheet(read(`${n}.bin`)) : null);
+      if (!sheets.has(n)) sheets.set(n, index.sheets.includes(n) ? withStations(decodeSheet(read(`${n}.bin`))) : null);
       return sheets.get(n)!;
     }, roads);
   }, 180000);
 
-  it('stand in the list the traffic goes by (if not: npx tsx tools/city/crosswalks.ts)', () => {
+  it('stand in the list the traffic goes by (if not: bun tools/city/crosswalks.ts)', () => {
     const places = all.flatMap((l) => l.parts.map((p) => [...p.a, ...p.b].map((v) => Math.round(10 * v)).concat(p.light).join())).sort(), list = Array.from({ length: CROSSWALKS.length / 5 }, (_, i) => CROSSWALKS.slice(5 * i, 5 * i + 5).join()).sort();
     expect(places.length).toBeGreaterThan(1000);
     expect(list).toEqual(places);

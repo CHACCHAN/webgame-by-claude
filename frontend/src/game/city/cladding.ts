@@ -175,7 +175,7 @@ export const TOWERS: Record<string, Tower> = {
   // … and round the station, 歌舞伎町, 代々木 and 初台
   '2152:2901': stands(FRONT.curtain, CLAD.curtain, '#a9bcc8', 1.5),
   '1680:18416': stands(FRONT.curtain, CLAD.curtain, '#8f9ca4', 1.6),
-  '1300:4045': stands(FRONT.hotel, CLAD.coat, '#cfc7b8', 3),
+  '1300:4045': stands(FRONT.hotel, CLAD.panel, '#424954', 3),
   '2406:1401': stands(FRONT.office, CLAD.granite, '#c3b8a7', 2),
   '2433:11500': stands(FRONT.office, CLAD.granite, '#b6b3ad', 1.7),
 };

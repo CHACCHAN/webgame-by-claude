@@ -4,6 +4,7 @@
 import { USE, type Building, type Wall } from './format';
 import { FRONT, HAS } from './fronts';
 import { machine } from './furniture';
+import { bankShutter, bankSteps } from './doorThresholds';
 import { another, crown, frontBoards, glassStrip, roofBoard } from './bigBoards';
 import { PANE, frontRoom, glaze, type Drape } from './glazing';
 import type { Board, Face, Look, Walls } from './houses';
@@ -95,7 +96,8 @@ export function unlike(out: FrontOut, f: Plane, u: number, r: Region, list: read
   return can.length ? can : list;
 }
 /** who wants to know which fronts ask for a name (`tools/city/shop-names.ts`) */
-export const asked: { by: ((x: number, z: number, kind: number) => void) | null } = { by: null };
+type NamedFront = (x: number, z: number, kind: number, region: Region, index: number) => void;
+export const asked: { by: NamedFront | null; fixed?: NamedFront } = { by: null };
 const TILE_M = 2 * SQUARE_M;
 /**
  * Whose name is over a front: one of the kind's fascias (its place in `FASCIAS`) in one of its colourings. A tile knows only its own fronts, so the names were given out
@@ -105,15 +107,17 @@ const TILE_M = 2 * SQUARE_M;
  */
 function named(out: FrontOut, f: Plane, u: number, kind: number): readonly [Region, number, number] {
   const list = FASCIAS[kind], n = list.length, k = (out.fronts = (out.fronts ?? 0) + 1) - 1, told = out.corner && (given as Record<string, string>)[`${Math.round(out.corner[0] / TILE_M)}_${Math.round(out.corner[1] / TILE_M)}`];
-  asked.by?.((out.corner?.[0] ?? 0) + f.x(u), (out.corner?.[1] ?? 0) + f.z(u), kind);
   if (told && told.length > 2 * k + 1) {
     const code = parseInt(told.slice(2 * k, 2 * k + 2), 36), [r, at, sq] = list[Math.floor(code / MOST_TINTS) % n], tints = tintsOf(r, at), i = at + TINT * tints[(code % MOST_TINTS) % tints.length], c = familyOf(r, i);
     if (c >= 0) hung(out, FAMILY[c], f.x(u), f.z(u));
+    asked.by?.((out.corner?.[0] ?? 0) + f.x(u), (out.corner?.[1] ?? 0) + f.z(u), kind, r, i);
     return [r, i, sq];
   }
   const [i, j] = squareOf(out, f, u), c = i + (n < 7 ? 2 : 3) * j + 5 * kind, turn = [0, 4, 2, 6, 1, 3, 5, 7, 8, 9, 10, 11];
   const at = fresh(out, 'sign', f, u, 170, (k) => 100 * kind + ((((c + turn[k % n]) % n) + n) % n)), [r, own, sq] = list[at % 100];
-  return [r, dyed(out, f, u, r, own, CHAINS.includes(kind)), sq];
+  const colour = dyed(out, f, u, r, own, CHAINS.includes(kind));
+  asked.by?.((out.corner?.[0] ?? 0) + f.x(u), (out.corner?.[1] ?? 0) + f.z(u), kind, r, colour);
+  return [r, colour, sq];
 }
 /** these are known by their colours all over the town */
 export const CHAINS: readonly number[] = [SHOP.store, SHOP.drugs, SHOP.bank];
@@ -391,13 +395,17 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
   const q = new Dice(seed ^ 0x2d35);
   // (of those that are closed some have no shutter down: a dark room behind the glass, a lamp left on far back)
   const dark = shut && t.pane !== PANE.open && q.chance(0.35), pane = shut && !dark ? PANE.shutter : t.pane, light = dark ? q.range(0.012, 0.05) : shut ? 0 : 1, frame = pane === PANE.shutter ? ALU : t.frame;
+  const steps = bankSteps(out, f, u0, u1, pane);
+  if (steps) { y0 = steps.level; head = steps.head; }
   wall(u0, u1, head, G);
   const inner = pane === PANE.shutter ? seed : roomOf(out.names, f.x(mid), f.z(mid), office || kind, seed);
   // (over a wall under the windows; at the door it goes down to the threshold)
   let last = u0;
   const under = (a: number, b: number) => (wall(last, a, foot, y0), wall(a, b, foot, y0 + (pane === PANE.shutter ? 0.02 : Math.min(t.base, head - y0 - 1.4))), (last = b));
-  const way = glaze(walls, solids, low, f, { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed: inner, room: office || kind, light }, q, under, street && ((u, o) => street(f.x(u, o), f.z(u, o)) - f.zero), out.drape);
-  wall(last, u1, foot, y0);
+  const front = { u0, u1, y0, head, pane, base: t.base, frame, deep: pane === PANE.open ? 0.3 : 0.16, seed: inner, room: office || kind, light };
+  const way = steps?.right ? bankShutter(out, f, front, steps.right, q, wall, foot)
+    : glaze(walls, solids, low, f, front, q, under, street && ((u, o) => street(f.x(u, o), f.z(u, o)) - f.zero), out.drape);
+  if (!steps?.right) wall(last, u1, foot, y0);
   if (told) told.door = way.u;
   // (the pavement gets what its own lamps give: `rooms/fronts.ts` says how many a shop has on, and of which colour)
   const own = lightOf(inner, office || kind), sent = HALLS[office] ?? 1;
@@ -437,7 +445,7 @@ function shop(out: FrontOut, f: Plane, b: Building, l: Look, u0: number, u1: num
       glow(glows, f, u, 0.45, y0 + 1.25, machine(out, f, u, y0, -0.6, m), [0.9, 0.97, 1.05], 1.25, 0.5, 2.3);
     }
     if (n) out.spots?.keep(f, left ? u0 : u1 - wide, left ? u0 + wide : u1, 0.85);
-    pasted(out, f, n && left ? u0 + wide : u0, n && !left ? u1 - wide : u1, y0, -0.16, q, life);
+    pasted(out, f, n && left ? u0 + wide : u0, n && !left ? u1 - wide : u1, steps?.right ?? y0, -0.16, q, life);
   }
   if (shut) return;
   // ---- what goes with the trade

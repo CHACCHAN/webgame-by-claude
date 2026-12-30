@@ -1,0 +1,30 @@
+{
+  "title": "四谷三丁目　消防署・消防博物館",
+  "before": "ad437a78",
+  "quality": "ultra",
+  "views": "fire-museum.json",
+  "names": {
+    "shinjuku": ["新宿通りの左車線"],
+    "front": ["消防署前"],
+    "turn": ["外苑東通りへ左折"],
+    "east": ["四谷駅側から"],
+    "west": ["新宿方面に直進"],
+    "north": ["南からの運転席"],
+    "curve": ["南から西へ"],
+    "south": ["北から西へ"],
+    "bays": ["車庫前を北へ"],
+    "align": ["写真に合わせた交差点の角","fm-town63"],
+    "cross": ["同じ地点から見上げた塔","fm-town63"],
+    "station": ["地下鉄駅と博物館の入口","fm-pf1"],
+    "gaien": ["外苑東通りからの車庫"],
+    "row": ["向かいの歩道から見た南面"],
+    "garage": ["新宿通りで見上げた展示室"],
+    "display": ["屋上展示場の高さから"],
+    "roof": ["塔と斜めの入口","fm-box1"],
+    "northwest": ["北西からの低層部"]
+  },
+  "sheets": {
+    "fire-museum": ["dawn-cross","dawn-curve","dawn-station","night-cross"],
+    "fire-tower": ["dawn-row","dawn-display","dawn-roof","night-station"]
+  }
+}

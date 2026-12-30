@@ -1,0 +1,29 @@
+{
+  "title": "御苑通りから甲州街道を渡る中央島",
+  "before": "c59d166b",
+  "views": "gyoen-island.json",
+  "names": {
+    "gyoen": ["御苑通りから甲州街道を見る","gy-fng10"],
+    "gyoenClose": ["御苑通りと甲州街道の交差点","gy-fng10"],
+    "gateNear": ["新宿駅側へ抜ける"],
+    "towardPark": ["横断歩道から御苑の入口へ","gy-fng10"],
+    "roadside": ["歩道上から交差点の角へ"],
+    "front": ["御苑通りから新宿門方向への写真と照合","gy-fng10"],
+    "median": ["御苑通り側から中央島と南側の歩道を見る","gy-fng10"],
+    "reverse": ["御苑側から中央島の東側を見る"],
+    "strip": ["北側の横断歩道から誘導ブロックをたどる","gy-fng10"],
+    "curb": ["横断歩道から東側のガードパイプを見る","gy-fng10","gy-fng9"],
+    "cap": ["島の東側からガードパイプを見る","gy-fng10"],
+    "diagonal": ["車線の南東側から島を見る","gy-fng10"],
+    "wait": ["横断者の目の高さから島を見渡す","gy-fng10"],
+    "approach": ["新宿駅側から交差点へ近づく"],
+    "eastbound": ["甲州街道の東行きから島の脇を抜ける"],
+    "westbound": ["甲州街道の西行きから島を見る"],
+    "above": ["両側の白線と中央島のつながりを俯瞰する"],
+    "junction": ["車線の位置と周囲の横断歩道を見る"]
+  },
+  "sheets": {
+    "gyoen-island": ["dawn-front","dawn-median","dawn-westbound","night-median"],
+    "gyoen-island-detail": ["dawn-reverse","dawn-strip","dawn-above","night-curb"]
+  }
+}

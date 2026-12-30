@@ -1,0 +1,31 @@
+// Only in-game frames enter the comparison.
+module.exports = {
+  views: require('../../../docs/realism/views/l-deck.json'),
+  base: 'bebbfbfc', title: '新宿駅西口　エルタワーとハルクを結ぶ歩道橋', stem: 'eld', folder: 'kb-', pageName: 'l-deck', supplement: 'night',
+  names: {
+    station: ['駅側の広場から全景'],
+    plan: ['東西の接続と階段'],
+    main: ['四谷角筈線から主桁'],
+    approach: ['大ガード側から'],
+    cross: ['橋の下の信号と横断歩道'],
+    under: ['桁下の西側'],
+    entry: ['東側の昇降口'],
+    west: ['西詰めとテラス'],
+    threshold: ['エルタワーから接続部'],
+    across: ['橋上から北東を見る'],
+    return: ['ハルク側から入口へ'],
+    near: ['西側の階段'],
+    far: ['北東の昇降部'],
+    landing: ['ハルク前の分岐'],
+    low: ['東詰めの脚と縁石'],
+    halc: ['ハルク沿いから西へ'],
+    stair: ['ハルク南側の昇降部'],
+    front: ['ハルク前の車道'],
+    end: ['撤去部との境界'],
+    wide: ['駅側から残存部'],
+  },
+  sheets: [
+    ['l-deck', '新宿駅西口　エルタワー前の歩道橋', ['dawn-eld-station', 'dawn-eld-main', 'dawn-eld-across', 'night-eld-entry']],
+    ['l-deck-east', '新宿駅西口　ハルク前のデッキ', ['dawn-eld-landing', 'dawn-eld-wide', 'dawn-eld-stair', 'night-eld-front']],
+  ],
+};

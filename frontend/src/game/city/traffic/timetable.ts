@@ -138,7 +138,7 @@ export class Timetable {
   private readonly hind: Int32Array;
   private readonly first: Int32Array;
   private readonly last: Int32Array;
-  // who left a way last, and that one's odometer where the way began
+  // who left a lane or way last, and the odometer at its beginning
   private readonly gone: Int32Array;
   private readonly goneOdo: Float64Array;
   /** m of a lane that are taken once everybody stands who is on it or has a way granted that leads there; and what there is */
@@ -570,6 +570,15 @@ export class Timetable {
       }
       while (base < H) {
         const end = base + length[e];
+        // The nose of a bus can be beyond the braking horizon but its
+        // tail can still be here. Include a short joint before that tail.
+        if (!lead) {
+          const q = this.gone[e];
+          if (q >= 0 && q !== c && el[q] >= 0) {
+            const tail = this.odo[q] - this.goneOdo[e] - len[q];
+            if (tail < length[e]) (who = q), (u = Math.min(u, safe(base + tail - stand, vc, v[q], BRAKE)));
+          }
+        }
         // (a lane's stop line may lie well before its end)
         if ((e < lanes ? base + this.holds[e] : end) > H) break;
         if (e < lanes) {
@@ -874,6 +883,7 @@ export class Timetable {
             break;
           }
           this.leave(c), this.away(c);
+          (gone[e] = c), (goneOdo[e] = begun);
           load[from] -= len[c] + SPACE;
           this.enter(c, (e = w), q);
           turned[c]++;

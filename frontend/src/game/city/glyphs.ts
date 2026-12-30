@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLYPH } from './format';
+import { firstJunctionSlot, junctionLetter, junctionSlots } from './nishiJctLetters';
 
 /**
  * The signs painted on Japanese roads, drawn as they are laid: stretched along the road, because a driver sees them at
@@ -62,6 +63,18 @@ export function roadGlyphs(): THREE.Texture {
       g.moveTo(cx + s * 60, y - 12), g.lineTo(cx + s * 28, y - 62), g.lineTo(cx + s * 28, y + 38), g.closePath(), g.fill();
     }
   });
+  junctionSlots.forEach((letter,i) => cell(firstJunctionSlot+i, () => {
+    g.scale(W/100,H/100);
+    g.lineWidth = 8;
+    g.lineJoin = 'round';
+    g.lineCap = 'square';
+    for (const path of junctionLetter[letter]) {
+      g.beginPath();
+      g.moveTo(path[0],path[1]);
+      for (let k = 2; k < path.length; k += 2) g.lineTo(path[k],path[k+1]);
+      g.stroke();
+    }
+  }));
   letters(GLYPH.stop, '止まれ', 900);
   digits(GLYPH.limit20, '20'), digits(GLYPH.limit30, '30'), digits(GLYPH.limit40, '40'), digits(GLYPH.limit50, '50'), digits(GLYPH.limit60, '60');
   arrow(GLYPH.ahead, ['up']), arrow(GLYPH.left, ['left']), arrow(GLYPH.right, ['right']), arrow(GLYPH.aheadLeft, ['up', 'left']), arrow(GLYPH.aheadRight, ['up', 'right']), arrow(GLYPH.leftRight, ['left', 'right']);

@@ -51,7 +51,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
 
 ## Commands (run from the repository root, see `docs/wiki/devcontainer.md`)
 - The Debian 13 editor uses the host Docker socket. Keep all runtimes and toolchains in sibling containers.
-  Use `tools/gate/run.sh cpu docker compose up -d --build --wait` to start db, api and web. Open the host's
+  `docker compose up -d` starts db, api and web (an agent beside other heavy jobs: `tools/gate/run.sh cpu docker compose up -d --build --wait`). Open the host's
   `http://localhost:5174`. Vite proxies `/api` and `/app/` to the same Bun service. Stop with `docker compose down`.
   Preserve `.devcontainer/data/`, including the existing PostgreSQL cluster, keys and desk. Never run two database
   servers against the same directory. Give independent checkouts separate project names, ports and bind paths.

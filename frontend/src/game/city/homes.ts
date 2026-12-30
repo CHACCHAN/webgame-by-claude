@@ -24,6 +24,8 @@ export interface HomeOut {
   /** seen from everywhere near, and from close by only */
   solids: Solids;
   low: Solids;
+  /** A replacement skin can retain the outside stair and its stop. */
+  escape?: Pick<HomeOut, 'solids' | 'low'> & { landing?(wall: Plane, start: number, floor: number): void };
   stops: number[];
   glows: number[];
   /** where loose things may stand before it (`things/`): there the pots are among them */
@@ -159,7 +161,7 @@ export function planHome(b: Building, l: Look, planes: Plane[], faces: Face[], l
 }
 
 /** a condenser before the wall, its fan to the street; `hung`: on a bracket, which hides its feet's sides (what no eye reaches is not built: there are hundreds to a tile) */
-function condenser(s: Solids, f: Plane, u: number, y: number, o: number, hung = false) {
+export function condenser(s: Solids, f: Plane, u: number, y: number, o: number, hung = false) {
   f.box(s, u - 0.39, u + 0.39, y + 0.06, y + 0.62, o, o + 0.28, IVORY);
   const k = s.count, r = 0.235;
   for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
@@ -529,12 +531,14 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
   }
   if (stairs) {
     // stairs for a fire: two half flights to a storey, open to the air
+    const { low, solids } = out.escape ?? out;
     const c = d.pick([GREY, IVORY, paint('#5d6f66', STUFF.paint), paint('#7a4a38', STUFF.paint)]), end = d.chance(0.5), a = stairsFrom(l, f, face, H, end), e = a + 2.5, g = floor(a, 1);
     const rows = storeysUnder(l, H);
     for (let row = 1; row < rows; row++) {
       const y0 = row === 1 ? g : floorOf(l, row - 1), y1 = floorOf(l, row), m = (y0 + y1) / 2;
       flight(low, f, a, y0, e, m, 1.12, 2, c), flight(low, f, e, m, a, y1, 0.12, 1, c);
       f.box(low, e, e + 0.95, m - 0.05, m, 0.1, 2.02, c, 63), f.box(low, a - 0.35, a, y1 - 0.05, y1, 0.1, 2.02, c, 63);
+      out.escape?.landing?.(f, a, y1);
       for (const h of [0.55, 1.05]) bar(low, f.p(e + 0.93, m + h, 0.12), f.p(e + 0.93, m + h, 2), 0.02, 0.02, 4, c);
     }
     for (const u of [a - 0.33, e + 0.93]) for (const o of [0.12, 2]) f.box(solids, u - 0.05, u + 0.05, g - 0.1, floorOf(l, rows - 1) + 1.1, o - 0.05, o + 0.05, c);

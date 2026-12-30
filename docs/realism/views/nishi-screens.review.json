@@ -1,0 +1,98 @@
+{
+  "title": "西新宿JCT　上下のカーブの遮音壁",
+  "before": "管の手すり（一部は既設の壁、6ba9f823）",
+  "views": "nishi-screens.json",
+  "quality": "high",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "names": {
+    "north-tower": [
+      "北の重なる高架"
+    ],
+    "north-board": [
+      "北の上り坂"
+    ],
+    "north-curve": [
+      "北の見通し"
+    ],
+    "right-red": [
+      "北のカーブの色舗装"
+    ],
+    "right-arc": [
+      "北のカーブの中央"
+    ],
+    "right-air": [
+      "北の壁の上を望む"
+    ],
+    "right-end": [
+      "北のカーブ出口"
+    ],
+    "right-out": [
+      "北から合流"
+    ],
+    "tips": [
+      "二つの壁の間"
+    ],
+    "low-cap": [
+      "合流部の折り返し"
+    ],
+    "high": [
+      "南の高架の下"
+    ],
+    "left-board": [
+      "南の上り坂"
+    ],
+    "left-sight": [
+      "南の見通し"
+    ],
+    "left-red": [
+      "南のカーブの色舗装"
+    ],
+    "left-arc": [
+      "南の壁の上を望む"
+    ],
+    "left-end": [
+      "南のカーブ出口"
+    ],
+    "left-out": [
+      "南から合流"
+    ],
+    "back-beam": [
+      "内壁の裏側"
+    ],
+    "lower-car": [
+      "本線から見上げる"
+    ],
+    "upper-split": [
+      "上段の分岐へ"
+    ],
+    "upper-left": [
+      "上段の北側のカーブ"
+    ],
+    "upper-lip": [
+      "上段の切り返し"
+    ],
+    "upper-right": [
+      "上段の南側のカーブ"
+    ],
+    "stack": [
+      "上り下りを東から"
+    ],
+    "stack-north": [
+      "二重の高架を北東から"
+    ],
+    "upper-west": [
+      "本線側の上段"
+    ]
+  },
+  "sheets": {
+    "nishi-jct-screens": [
+      "dawn-stack",
+      "dawn-left-red",
+      "dawn-right-arc",
+      "night-upper-split"
+    ]
+  }
+}

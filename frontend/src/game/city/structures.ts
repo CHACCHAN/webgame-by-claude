@@ -6,11 +6,18 @@ import { EDGE, FLOOR, KIND, PART, TILE, type Part } from './format';
 import { Floors, isDeck, type Storey } from './floors';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
+import { nishiFork } from './nishiJctFork';
+import { nishiNose } from './nishiJctNose';
+import { nishiScreens } from './nishiJctScreens';
+import { omeRibs } from './omeSteel';
+import { TSUNO_RAIL } from './tsunohazuPassage';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
 import { bar } from './street';
+import { southDeck } from './southPaving';
 import { CLEAR, COVER, lined, lining, roofUnder, waysOf } from './tunnels';
 
 export interface StructureOut {
+  corner?: readonly [number, number];
   solids: Solids;
   /** what only matters close by: rails, railings, nets */
   low: Solids;
@@ -132,18 +139,21 @@ const joint = (out: Solids, r: Rim, from: number, to: number) => sweep(out, r, f
  * The side of a railway bridge over a street: a girder of steel plate with its flanges and stiffeners, the cables along it, a rail for those who walk beside the tracks,
  * and under the deck behind it the lamps that light the street there, by day too.
  */
-function plated(o: StructureOut, r: Rim, from: number, to: number, c: Paint, far: boolean) {
+function plated(o: StructureOut, r: Rim, from: number, to: number, c: Paint, far: boolean, ome: boolean) {
   const { under, over, lip } = PLATE, out = o.solids;
   if (far) return sweep(out, r, from, to, (i) => [[-0.2, r.y[i] - under], [0.02, r.y[i] - under], [0.02, r.y[i] + over], [-BROAD, r.y[i] + over], [-BROAD, r.y[i]]], c);
   sweep(out, r, from, to, (i) => [[-0.2, r.y[i] - under - 0.03], [lip, r.y[i] - under - 0.03], [lip, r.y[i] - under], [0.012, r.y[i] - under], [0.012, r.y[i] + over], [lip, r.y[i] + over], [lip, r.y[i] + over + 0.03], [-BROAD, r.y[i] + over + 0.03], [-BROAD, r.y[i] - 0.05]], c);
   sweep(out, r, from, to, (i) => [[-0.2, r.y[i] - DECK[FLOOR.rail].thick], [-0.2, r.y[i] - under - 0.03]], c);
   const n = r.x.length, y = (i: number) => r.y[i];
-  for (const [x, z, b, dx, dz] of every(r, from, to, y, 1.45)) o.low.box(x - dz * 0.085, z + dx * 0.085, b - under, b + over, 0.024, 0.15, dx, dz, c, 0b001111);
-  for (let i = from; i <= to; i++) for (const [h, w] of [[-0.12, 0.05], [0.06, 0.032]]) {
-    const at = (k: number): V3 => [r.x[k % n] + r.nx[k % n] * (0.17 + w), r.y[k % n] + h, r.z[k % n] + r.nz[k % n] * (0.17 + w)];
-    bar(o.low, at(i), at(i + 1), w, w, 6, CABLE);
+  if (ome) omeRibs(o.low, r, from, to, under, over);
+  else {
+    for (const [x, z, b, dx, dz] of every(r, from, to, y, 1.45)) o.low.box(x - dz * 0.085, z + dx * 0.085, b - under, b + over, 0.024, 0.15, dx, dz, c, 0b001111);
+    for (let i = from; i <= to; i++) for (const [h, w] of [[-0.12, 0.05], [0.06, 0.032]]) {
+      const at = (k: number): V3 => [r.x[k % n] + r.nx[k % n] * (0.17 + w), r.y[k % n] + h, r.z[k % n] + r.nz[k % n] * (0.17 + w)];
+      bar(o.low, at(i), at(i + 1), w, w, 6, CABLE);
+    }
+    rail(o.low, r, from, to, (i) => r.y[i] + over, 0.62, -BROAD / 2);
   }
-  rail(o.low, r, from, to, (i) => r.y[i] + over, 0.62, -BROAD / 2);
   // (dx, dz) runs along the edge with the outside at (−dz, dx): the lamps hang on its other side
   for (const [x, z, b, dx, dz] of every(r, from, to, y, 7.5)) {
     const X = x + dz * 1.5, Z = z - dx * 1.5, Y = b - DECK[FLOOR.rail].thick;
@@ -159,10 +169,13 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
   const parapet = (top: number, h: number): Section => [[0, top], [0, top + h], [-BROAD, top + h], [-BROAD, top - 0.05]];
   for (const s of list) {
     const { t, id } = s.floor, { m } = s, others = (_: number, n: number) => n !== id;
+    if (t === FLOOR.rail && id === TSUNO_RAIL) continue;
     if (t === FLOOR.tunnel) {
       const top = (p: number) => roof(m.x[p] / 100, m.z[p] / 100, m.y[p] / 100);
       ceiling(out, m, top, far ? () => DARK : (p) => lining(light(m.x[p] / 100, m.z[p] / 100), top(p) - m.y[p] / 100, true));
     } else if (isDeck(t)) ceiling(out, m, (p) => m.y[p] / 100 - DECK[t].thick, () => UNDER);
+    if (t === FLOOR.viaduct && id === 7) nishiNose(o, s, far);
+    if (t === FLOOR.viaduct && id === 8) nishiFork(o, s, far);
     // what lies beside each edge: something level with it, or a drop, or a bank
     const beyond = (r: Rim) => (i: number) => {
       const e = mid(r, i), x = e.x + e.nx * 0.55, z = e.z + e.nz * 0.55, near = [land.at(x, z), all.below(x, z, e.y + LEVEL, others), all.above(x, z, e.y - LEVEL, others)].filter((y): y is number => y !== null);
@@ -217,22 +230,32 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
           continue;
         }
         if (what === 'plate') {
-          plated(o, r, from, to, plate, far);
+          plated(o, r, from, to, plate, far, id === 149 && o.corner?.[1] === 5 * TILE);
           for (let i = from; i <= to; i++) stop(o, r, i % r.x.length, -BROAD, r.y[i % r.x.length] - 0.4, r.y[i % r.x.length] + PLATE.over + 0.5);
           continue;
         }
         const { thick, wall } = DECK[t], n = r.x.length, foot = (i: number) => (what === 'bank' ? Math.min(r.y[i] - 0.1, (land.at(r.x[i] + r.nx[i] * 0.4, r.z[i] + r.nz[i] * 0.4) ?? r.y[i] - thick) - 0.3) : r.y[i] - thick);
         sweep(out, r, from, to, (i) => [[0, foot(i)], [0, r.y[i]]], what === 'bank' ? WALL : SIDE);
+        const screens = what === 'edge' && style === EDGE.wall && nishiScreens(o, s.floor, r, from, to, far);
         if (far) {
-          sweep(out, r, from, to, (i) => [[0, r.y[i]], [0, r.y[i] + wall]], SIDE);
-          sweep(out, r, from, to, (i) => [[-BROAD, r.y[i] + wall], [-BROAD, r.y[i]]], SIDE);
+          const height = screens ? SCREEN_FOOT : wall;
+          sweep(out, r, from, to, (i) => [[0, r.y[i]], [0, r.y[i] + height]], SIDE);
+          sweep(out, r, from, to, (i) => [[-BROAD, r.y[i] + height], [-BROAD, r.y[i]]], SIDE);
+          if (screens) sweep(out, r, from, to, (i) => [[0, r.y[i] + height], [-BROAD, r.y[i] + height]], SIDE);
           continue;
         }
-        const solidly = t === FLOOR.rail ? wall : style === EDGE.railings ? 0.3 : style === EDGE.net ? 1.05 : SCREEN_FOOT;
+        // On 甲州街道 at 新宿駅 both long pavements meet occupied buildings.
+        // Keep the wheel stops at the surveyed deck boundary. The open
+        // three-bar rail lets one see the gates beyond it. Leave returns
+        // and the exposed bridge over the tracks as surveyed.
+        const frontage = style === EDGE.net && southDeck(o.corner, t, id) &&
+          Math.abs(r.x[from % n] - r.x[(to + 1) % n]) > 36;
+        const trim = frontage ? EDGE.railings : style;
+        const solidly = t === FLOOR.rail ? wall : trim === EDGE.railings ? 0.3 : trim === EDGE.net ? 1.05 : SCREEN_FOOT;
         sweep(out, r, from, to, (i) => parapet(r.y[i], solidly), SIDE, true);
-        if (t !== FLOOR.rail) {
-          if (style === EDGE.railings) railings(o.low, r, from, to, 1.25, POST);
-          else if (style === EDGE.net) netting(o.low, r, from, to, 1.05, 2.6);
+        if (!screens && t !== FLOOR.rail) {
+          if (trim === EDGE.railings) railings(o.low, r, from, to, 1.25, POST);
+          else if (trim === EDGE.net) netting(o.low, r, from, to, 1.05, 2.6);
           else rail(o.low, r, from, to, (i) => r.y[i] + solidly, wall - solidly, -BROAD / 2);
         }
         for (let i = from; i <= to; i++) stop(o, r, i % n, -BROAD, what === 'bank' ? foot(i % n) : r.y[i % n] - 0.4, r.y[i % n] + wall + 0.4);
