@@ -5,6 +5,7 @@ import { buildFar, buildNear, RASTER } from '../city/build';
 import { decodeRoads, decodeSheet, decodeTops, KIND, TILE, TREE, type CityIndex, type Sheet } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
 import { gradeGyoenMouth, GYOEN_GRADE_POINTS, joinGyoenCut } from '../city/gyoenTunnelLot';
+import { landmarksOf } from '../city/landmarks';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
 import { decodeParks, withParks } from '../city/parks';
@@ -15,15 +16,22 @@ import { LevelCrossings, levelCrossings } from '../city/traffic/crossings';
 import { railways } from '../city/traffic/rails';
 import { RELEASED } from '../release';
 import { SHINJUKU_LAND } from '../city/shinjuku';
+import { boardsOf } from '../city/signs';
+import { lifeOf } from '../city/towns';
 import { withStations } from '../city/stations';
-import { AT, PUT, THING } from '../city/things/kinds';
 import { plantsOf } from '../city/trees';
 import { refuge, yotsuyaCurb } from '../city/yotsuyaCurbLot';
 import { nose, verge, yotsuyaSplit } from '../city/yotsuyaSplitLot';
+import { promenade, spur } from '../city/yotsuyaVerge';
 import * as lot from '../city/yotsuyaVergeLot';
 
 const read = (s: string) => gunzipSync(readFileSync('public/city/shinjuku/' + s + '.bin'));
 const sh = withParks(withStations(decodeSheet(read('0_2'))), decodeParks(read('parks')));
+const root = 'public/city/shinjuku';
+const index: CityIndex = JSON.parse(readFileSync(root + '/index.json', 'utf8'));
+const populations = index.towns.map(t => lifeOf(t.name));
+const life = (i: number) => populations[i] ?? .28;
+const boards = { ...boardsOf(index), marks: landmarksOf(root) };
 const roads = decodeRoads(read('roads')), tops = decodeTops(read('tops'));
 const original = (k: number) => k === 11 ? yotsuyaCurb(yotsuyaSplit(sh.tiles[k]!, 384, 1280), 384, 1280) : sh.tiles[k]!;
 const tile = (k: number) => lot.yotsuyaVerge(sh, k, original(k), true);
@@ -52,21 +60,36 @@ function crossing(t: NonNullable<ReturnType<typeof buildNear>>, k: number) {
   const { position, area } = t.ground.attributes, p = position.array, indices = t.ground.index;
   const c = Math.cos(202 * Math.PI / 128), s = -Math.sin(202 * Math.PI / 128);
   const cut: number[] = [];
-  let width = 0, warning = 0;
+  let width = 0, warning = 0, stripe = 0, guides = 0;
   for (let i = 0; i < indices.length; i += 3) {
     const mark = area.array[indices[i] * 4 + 1];
-    if (mark !== MARK.zebra && mark !== MARK.warn) continue;
+    if (mark !== MARK.zebra && mark !== MARK.warn && mark !== MARK.white && mark !== MARK.guide) continue;
     const a = indices[i] * 3, b = indices[i + 1] * 3, d = indices[i + 2] * 3;
     const x = (p[a] + p[b] + p[d]) / 3 - 123.5;
     const z = (p[a + 2] + p[b + 2] + p[d + 2]) / 3 - (k === 11 ? 124.06 : -3.94);
-    if (Math.abs(x * s - z * c) > 2.01 || Math.abs(x * c + z * s) > (mark === MARK.zebra ? 8.35 : 11)) continue;
     const m = Math.abs((p[b] - p[a]) * (p[d + 2] - p[a + 2]) - (p[d] - p[a]) * (p[b + 2] - p[a + 2])) / 2;
+    if (mark === MARK.white || mark === MARK.guide) {
+      if (k === 11 && mark === MARK.white && x > -12 && x < -3 && z > 1 && z < 4) stripe += m;
+      if (k === 15 && mark === MARK.guide && x > -14 && x < 3 && z > 9 && z < 12) guides += m;
+      continue;
+    }
+    if (Math.abs(x * s - z * c) > 2.01 || Math.abs(x * c + z * s) > (mark === MARK.zebra ? 8.35 : 11)) continue;
     if (mark === MARK.warn) warning += m;
     else {
       width += m;
       for (const v of [a, b, d]) if (Math.abs(p[v + 2] - (k === 11 ? TILE : 0)) < .0001) cut.push(p[v]);
     }
   }
+  const length = (line: number[]) => {
+    let sum = 0;
+    for (let i = 2; i < line.length; i += 2) sum += Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1]);
+    return sum / 100;
+  };
+  // Clipped to the ground on a bend, these ribbons should keep
+  // their full plan area. Neither may stop at a triangle boundary.
+  // paintRoad extends the 15 cm white line by 2 cm on either side.
+  if (k === 11) expect(stripe).toBeCloseTo(.19 * length(lot.shoulder), 3);
+  else expect(guides).toBeCloseTo(.30 * (length(promenade) + length(spur)), 3);
   return { area: width, warning, cut: [Math.min(...cut), Math.max(...cut)] };
 }
 
@@ -74,10 +97,15 @@ describe('the canopy and the corner across the two tiles south of Yotsuya 4-chom
   it('applies only to the matching pair, without duplicating the crossing in the walking map', () => {
     const snapshot = structuredClone(sh.tiles[15]);
     const south = tile(15), north = tile(11), raw = original(15);
+    expect(north.lines[7].pts).toBe(lot.shoulder);
+    expect(lot.yotsuyaVerge(sh, 11, original(11)).lines[7].pts).toEqual(sh.tiles[11]!.lines[7].pts);
     expect(north.borders.slice(-4)).toEqual([lot.front, verge, nose, refuge]);
     expect(south.borders.at(-1)).toBe(lot.east);
     expect(south.bars.at(-1)).toEqual({ ...original(11).bars[5], z: -394 });
     expect(lot.yotsuyaVerge(sh, 15, raw).bars).toBe(raw.bars);
+    const changed = { ...original(11), lines: original(11).lines.slice() };
+    changed.lines[7] = { ...changed.lines[7], width: 12 };
+    expect(lot.yotsuyaVerge(sh, 11, changed, true).lines).toBe(changed.lines);
     expect(lot.yotsuyaVerge(sh, 15, south)).toBe(south);
     expect(lot.yotsuyaVerge(sh, 11, north)).toBe(north);
     expect(sh.tiles[15]).toEqual(snapshot);
@@ -127,27 +155,15 @@ describe('the canopy and the corner across the two tiles south of Yotsuya 4-chom
     const dir = finer ? SHINJUKU_LAND.moonDir : SHINJUKU_LAND.dawnSun!;
     const lit = { tops, key: dir.map(v => v / Math.hypot(...dir)), depths: true, finer };
     const pair = [11, 15].map(k => {
-      const make = () => buildNear(sh, k, () => .4, lit, undefined, true, true, finer, finer ? { roads } : undefined)!;
+      const make = () => buildNear(sh, k, life, lit, boards, true, true, finer, finer ? { roads } : undefined)!;
       const t = make();
       const hide = vi.spyOn(lot, 'yotsuyaVerge').mockImplementation((_, __, raw) => raw);
       try {
         const before = make();
         expect(t.lamps).toEqual(before.lamps);
-        // strew keeps the lowered corner and the approach to the crossing clear.
-        // Check every other placement, including each variant and each dice roll.
-        const placed = t.loose!, old = before.loose!, removed = [];
-        let next = 0;
-        for (let i = 0; i < old.length; i += PUT) {
-          if (old.subarray(i, i + PUT).every((v, l) => placed[next + l] === v)) {
-            next += PUT;
-            continue;
-          }
-          const x = old[i + AT.x], z = old[i + AT.z];
-          expect(x >= 121 && x < 125 && z >= 5 && z < 8).toBe(true);
-          removed.push(old[i + AT.kind]);
-        }
-        expect(next).toBe(placed.length);
-        expect(removed).toEqual(k === 11 ? [] : [THING.bicycle, ...Array(5).fill(THING.sack)]);
+        // Use the actual neighbourhood rates and boards: a constant
+        // rate adds a shop front and puts a bicycle in the old ramp.
+        expect(t.loose).toEqual(before.loose);
         const allowed = k === 11 ? [111, 122, 125, 128] : [109, 128, 0, 9];
         for (let i = 0; i < t.kinds.length; i++) {
           if (t.kinds[i] === before.kinds[i] && t.raise[i] === before.raise[i]) continue;
@@ -186,7 +202,6 @@ describe('the canopy and the corner across the two tiles south of Yotsuya 4-chom
       if (!sheets.has(key)) sheets.set(key, existsSync('public/city/shinjuku/' + key + '.bin') ? decodeSheet(read(key)) : null);
       return sheets.get(key)!;
     };
-    const index: CityIndex = JSON.parse(readFileSync('public/city/shinjuku/index.json', 'utf8'));
     const region = (i: number) => new Cast(roads, new Places(index, roads), sheet,
       RELEASED.cityline ? new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines))) : null).region(i, 2)!;
     for (const i of [0, 1]) {

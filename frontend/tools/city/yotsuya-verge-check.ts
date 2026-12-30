@@ -4,7 +4,7 @@ import { ok } from 'node:assert/strict';
 import { decodeSheet } from '../../src/game/city/format';
 import { yotsuyaCurb } from '../../src/game/city/yotsuyaCurbLot';
 import { yotsuyaSplit } from '../../src/game/city/yotsuyaSplitLot';
-import { barrier, cabinet, crown, east, front, hedge, lowBank, plate, west, yotsuyaVerge } from '../../src/game/city/yotsuyaVergeLot';
+import { barrier, cabinet, crown, east, front, hedge, lowBank, plate, shoulder, west, yotsuyaVerge } from '../../src/game/city/yotsuyaVergeLot';
 import { read, segments, verify } from './yotsuya-paths';
 
 const routeViews = [
@@ -20,7 +20,11 @@ ok(yotsuyaVerge(sheet, 11, before).borders.includes(front));
 ok(yotsuyaVerge(sheet, 15, sheet.tiles[15]!).borders.includes(east));
 const fromSouth = (points: number[]) => points.map((v, i) => i % 2 ? v + 12800 : v);
 const rim = [...fromSouth(west), ...front.pts.slice(2), ...fromSouth(east.pts.slice(2))];
-const bodies = [segments(rim, 0, false), segments(hedge.pts, .45), segments(barrier.pts, .085), segments(fromSouth(lowBank.pts), 1.18)];
+const bodies = [
+  segments(rim, 0, false), segments(hedge.pts, .45), segments(barrier.pts, .085), segments(fromSouth(lowBank.pts), 1.18),
+  // Enclose the 15 cm white paint, including the joins.
+  segments(shoulder, .095),
+];
 const poles = [
   // Enclose both outside corners of the sign, as seen from above.
   [plate[0] * 100, plate[1] * 100, .4],
@@ -29,7 +33,11 @@ const poles = [
 ];
 const { runs, total, minima } = verify({
   viewsPath: '../docs/realism/views/yotsuya-verge.json', routeViews, bodies, poles,
-  names: 'kerb hedge rail bank plate cabinet stem',
+  names: 'kerb hedge rail bank stripe plate cabinet stem',
   nearby: (x, z) => x >= 471 && x <= 528 && z >= 1368 && z <= 1436,
 });
-ok(runs >= 30 && total > 16000 && Math.min(...minima.flat()) > 1.8);
+ok(runs >= 30 && total > 16000);
+for (const gaps of minima) {
+  ok(gaps[4] > 1.7);
+  ok(Math.min(...gaps.filter((_, i) => i !== 4)) > 2.4);
+}

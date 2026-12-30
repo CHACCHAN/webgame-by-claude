@@ -76,7 +76,7 @@ import { splitGrade, splitRail, yotsuyaSplit } from './yotsuyaSplitLot';
 import { splitStops, yotsuyaBollard } from './yotsuyaSplit';
 import { yotsuyaCurb } from './yotsuyaCurbLot';
 import { crown as cornerTree, yotsuyaVerge } from './yotsuyaVergeLot';
-import { vergeFixture } from './yotsuyaVerge';
+import { vergeFixture, vergeWalk } from './yotsuyaVerge';
 import { civicFixtures, civicTrees, civicWalk } from './yotsuyaCurb';
 import { displayLot } from './gyoenDisplayLot';
 import { addGyoenDisplay } from './gyoenDisplay';
@@ -206,7 +206,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   if (near) bands(layer, tile.borders, g.seams);
   const crossing = narukoCrossings(layer, tile, corner);
-  tactile(layer, split === civic ? crossing?.walk ?? tile : civicWalk(tile, layer), kindAt);
+  const walk = split === civic ? crossing?.walk ?? tile : civicWalk(tile, layer);
+  tactile(layer, told === civic ? walk : vergeWalk(walk, layer, k === 11), kindAt);
   const markings = portal === surveyed ? omePaint(sheet, k, crossing?.road ?? tile, layer) : gyoenApproach(tile);
   paintRoad(layer, nishiRampGround(layer, markings, corner));
   const limit = gyoenLimit(sheet, k, tile);

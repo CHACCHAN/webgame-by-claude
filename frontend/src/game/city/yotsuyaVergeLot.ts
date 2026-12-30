@@ -20,6 +20,13 @@ export const lowBank = { t: RUN.hedge, level: LEVEL.ground, p: 21, pts: [11390, 
 export const hedge = { t: RUN.hedge, level: LEVEL.ground, p: 8, pts: [12016, 12635, 11856, 12676, 11645, 12722] };
 export const barrier = { t: RUN.guard, level: LEVEL.ground, p: 1, pts: [12006, 12693, 11674, 12766] };
 
+// Outside white stripe. Only the drawing tile should follow the
+// surveyed kerb into the side road. Traffic reads the original sheet.
+export const shoulder = [
+  12036, 12517, 11990, 12520, 11790, 12561, 11588, 12614, 11352, 12665,
+  11280, 12692, 11229, 12722, 11197, 12748, 11164, 12788,
+];
+
 const edge = (pts: number[]): Border => ({ left: KIND.road, right: KIND.pavement, closed: false, pts });
 export const west = [10941, 565, 10980, 494, 11003, 410, 11051, 275, 11103, 176, 11155, 90, 11208, 25, 11240, 0];
 export const front = edge([
@@ -61,7 +68,14 @@ export function yotsuyaVerge(sheet: Sheet, k: number, t: Tile, paint = false): T
     if (borders.includes(front)) return t;
     const before = borders.indexOf(verge);
     borders.splice(before < 0 ? borders.length : before, 0, front);
-    return { ...t, borders, runs: [...t.runs, hedge, barrier] };
+    let lines = t.lines;
+    const mark = lines[7];
+    if (paint && mark?.level === LEVEL.ground && !mark.colour && !mark.on && mark.width === 15 &&
+      same(mark.pts, [11875, 12407, 10903, 12615])) {
+      lines = lines.slice();
+      lines[7] = { ...mark, pts: shoulder };
+    }
+    return { ...t, borders, lines, runs: [...t.runs, hedge, barrier] };
   }
   if (borders[7] !== sheet.tiles[15]!.borders[7]) return t;
   borders[7] = edge([...borders[7].pts.slice(0, 24), ...west]);

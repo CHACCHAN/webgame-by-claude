@@ -54,6 +54,36 @@ def zebra(frame, image):
     return [levels[i] - max(levels[i - 1], levels[i + 1]) for i in range(1, 14, 2)]
 
 
+def shoulder(frame, image):
+    # Project the centre of the three spans opposite the hedge.
+    # The paint is only 15 cm wide. Stay away from the mitres.
+    corners = [(503.90, 1405.20), (501.90, 1405.61), (499.88, 1406.14), (497.52, 1406.65)]
+    contrast = []
+    for (x, z), (a, b) in zip(corners, corners[1:]):
+        dx, dz = a - x, b - z
+        length = math.hypot(dx, dz)
+
+        def position(u, v):
+            return x + dx * u + dz * v / length, 32.93, z + dz * u - dx * v / length
+
+        def level(offset):
+            rgb = display['sample'](frame, image, position, np.linspace(.1, .9, 25), np.array([-.02, 0, .02]) + offset)
+            return np.median(rgb.mean(axis=1))
+
+        contrast.append(level(0) - max(level(-.15), level(.15)))
+    return contrast
+
+
+def tactile(frame, image):
+    # Western end of the uninterrupted row of yellow blocks. The
+    # canopy and the signal arm hide parts of the rest from above.
+    def level(x):
+        rgb = display['sample'](frame, image, lambda u, v: (u, 33.09, 1415.04 + v),
+                                np.linspace(x, x + .8, 25), [-.06, 0, .06])
+        return np.median(rgb[:, 0] - rgb[:, 2])
+    return [level(x) for x in [493.7, 494.6, 495.5]]
+
+
 def verify(folder, before):
     views = json.loads(Path('../docs/realism/views/yotsuya-verge.json').read_text())
     camera = {name: (eye, target, options) for name, eye, target, options in views}
@@ -105,6 +135,8 @@ def verify(folder, before):
                 values = zebra(q, image)
                 print(folder.name, name, 'zebra', [round(v, 1) for v in values])
                 assert min(values[:2] if before else values) > 24, name
+                paint, blocks = shoulder(q, image), tactile(q, image)
+                print(folder.name, name, 'edge', [round(v, 1) for v in paint], 'guide', [round(v, 1) for v in blocks])
     assert not needed, sorted(needed)
 
 

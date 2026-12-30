@@ -26,6 +26,7 @@ import { railways } from '../../src/game/city/traffic/rails';
 import { displayLot, inbound, outbound } from '../../src/game/city/gyoenDisplayLot';
 import { crowns, crossing, guide, planting, signposts, wall, yotsuyaCurb } from '../../src/game/city/yotsuyaCurbLot';
 import { markerAt, nose, signalAt, splitAxis, splitRail, verge, yotsuyaSplit } from '../../src/game/city/yotsuyaSplitLot';
+import { promenade, spur } from '../../src/game/city/yotsuyaVerge';
 import { barrier, cabinet, crown, hedge, lowBank, plate } from '../../src/game/city/yotsuyaVergeLot';
 import { RELEASED } from '../../src/game/release';
 import { Track } from '../../src/game/track/Track';
@@ -170,6 +171,29 @@ for (const finer of castOnly ? [] : [false, true]) {
         console.log({ finer, name, count, stepMM: round(step * 1000), near: round(near) });
         ok(near > .50 && step < .03);
       }
+      // Centre and both sides of every 30 cm tactile guide. Use
+      // the worker's ground kind as well as the player's collider.
+      let guidePoints = 0, guideGap = Infinity, guideRise = 0;
+      for (const line of [promenade, spur]) for (let i = 2; i < line.length; i += 2) {
+        const x0 = line[i - 2], z0 = line[i - 1], dx = line[i] - x0, dz = line[i + 1] - z0;
+        const length = Math.hypot(dx, dz), n = Math.ceil(length / 5);
+        for (const offset of [-15, 0, 15]) {
+          let prev = 0;
+          for (let j = 0; j <= n; j++) {
+            const x = 384 + (x0 + dx * j / n - offset * dz / length) / 100;
+            const z = 1408 + (z0 + dz * j / n + offset * dx / length) / 100;
+            const y = 35 - ray(x, 35, z, 0, -1, 0, GROUP_GROUND);
+            ok(g.kindAt(x - g.x0, z - g.z0) === KIND.pavement, 'Guide surface ' + [x, z]);
+            ok(Number.isFinite(y) && !closed.at(x, z), 'Guide ' + [x, z]);
+            guideGap = Math.min(guideGap, margin(x, z), g.clear(x - g.x0, z - g.z0));
+            if (prev) guideRise = Math.max(guideRise, Math.abs(y - prev));
+            prev = y;
+            guidePoints++;
+          }
+        }
+      }
+      console.log({ guidePoints, guideGap: round(guideGap), guideMM: round(guideRise * 1000) });
+      ok(guidePoints > 990 && guideGap > .6 && guideRise < .005);
       console.log({ rail, plants, loose: round(loose) });
       ok(rail > 60 && plants > 125 && loose > .25);
       continue;
