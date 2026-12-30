@@ -1,7 +1,7 @@
 // 西新宿JCT. The south-west ramp (floor 7) descends while Route 4
 // (floor 10) climbs. Near the nose the pack has sampled one through
 // the other, then changed height by 39 cm inside the right-hand lane.
-import { FLOOR, LATTICE, NONE, PART, SIDE_POINTS, TILE, type Floor, type Sheet, type Tile } from './format';
+import { FLOOR, KIND, LATTICE, NONE, PART, SIDE_POINTS, TILE, type Floor, type Sheet, type Tile } from './format';
 
 function sameSurvey(t: Tile, ramp: Floor, main: Floor, north: boolean) {
   const a = ramp.borders, b = main.borders, q = north ? SIDE_POINTS * (SIDE_POINTS - 1) : 0;
@@ -49,7 +49,37 @@ function adjust(s: number, d: number, y: number, id: number) {
   return Math.round(h + mix * (main - h));
 }
 
+// Floor 7 between the two climbing lanes. The old circular return
+// misses the straight back of the raised triangle by up to four metres.
+// Keep its abutments at both ends. All coordinates are tile-local cm.
+const roundEnd = [
+  6891,889, 6994,1282, 7089,1785, 7146,2325, 7142,3170, 7037,3909, 6896,4415,
+  6804,4639, 6800,4714, 6816,4744, 6873,4776, 7224,4744, 7865,4759, 8210,4807,
+  8712,4961, 9118,5156, 9549,5424, 9917,5707, 10342,6132, 10595,6431, 10842,6784,
+];
+const straightEnd = [
+  6797,714, 6868,1105, 6916,1503, 6945,1908, 6959,2325, 6954,2779, 6923,3221,
+  6866,3639, 6787,4022, 6687,4359, 7314,5120, 7766,5111, 8196,5140, 8606,5207,
+  8993,5311, 9359,5455, 9702,5639, 10022,5863, 10319,6128, 10592,6435, 10842,6784,
+];
+
+function divider(f: Floor, points: number[]) {
+  const e = f.borders[0];
+  return f.t === FLOOR.viaduct && f.id === 7 && e?.left === KIND.air && e.right === KIND.road &&
+    !e.closed && !e.y && e.pts[10] === 6700 && e.pts[11] === 325 &&
+    points.every((v,i) => e.pts[i+12] === v) && e.pts[54] === 11559 && e.pts[55] === 8065;
+}
+
+export function hasNishiNose(corner: readonly [number, number] | undefined, f: Floor) {
+  return corner?.[0] === -2048 && corner[1] === 1920 && divider(f, straightEnd);
+}
+
 export function fitNishiGrade(s: Sheet) {
+  if (s.i === -4 && s.j === 3) {
+    const ramp = s.tiles[12]?.floors.find(f => divider(f, roundEnd));
+    ramp?.borders[0].pts.splice(12, roundEnd.length, ...straightEnd);
+    return;
+  }
   if (s.i !== -5 || s.j !== 3 && s.j !== 4) return;
   const north = s.j === 3, tile = s.tiles[north ? 15 : 3];
   const ramp = tile?.floors.find(f => f.id === 7 && f.t === FLOOR.viaduct);

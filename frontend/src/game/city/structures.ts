@@ -6,6 +6,7 @@ import { EDGE, FLOOR, KIND, PART, TILE, type Part } from './format';
 import { Floors, isDeck, type Storey } from './floors';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
+import { nishiNose } from './nishiJctNose';
 import { omeRibs } from './omeSteel';
 import { TSUNO_RAIL } from './tsunohazuPassage';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
@@ -171,6 +172,7 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
       const top = (p: number) => roof(m.x[p] / 100, m.z[p] / 100, m.y[p] / 100);
       ceiling(out, m, top, far ? () => DARK : (p) => lining(light(m.x[p] / 100, m.z[p] / 100), top(p) - m.y[p] / 100, true));
     } else if (isDeck(t)) ceiling(out, m, (p) => m.y[p] / 100 - DECK[t].thick, () => UNDER);
+    if (t === FLOOR.viaduct && id === 7) nishiNose(o, s, far);
     // what lies beside each edge: something level with it, or a drop, or a bank
     const beyond = (r: Rim) => (i: number) => {
       const e = mid(r, i), x = e.x + e.nx * 0.55, z = e.z + e.nz * 0.55, near = [land.at(x, z), all.below(x, z, e.y + LEVEL, others), all.above(x, z, e.y - LEVEL, others)].filter((y): y is number => y !== null);
