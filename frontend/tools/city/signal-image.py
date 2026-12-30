@@ -2,7 +2,8 @@
 
 In models from frontend: python3 -I tools/city/signal-image.py DIR [...]
 where each DIR contains city-look's capture.log and images. Use --extra
-when amber, red and go are present as well.
+when amber, red and go are present as well. Use --split with the
+registered Yotsuya split views instead of the close signal set.
 """
 import argparse
 from hashlib import sha256
@@ -30,6 +31,10 @@ def lamps(q, image, pedestrian):
     angle = (138 if pedestrian else 70) * math.pi / 128
     x, y, z = (507.4214, 35.9263, 1413.516) if pedestrian else (504.2485, 38.779, 1408.5139)
     centres = [(0, -.185), (0, .185)] if pedestrian else [(-.36, 0), (0, 0), (.36, 0)]
+    return patches(q, image, x, y, z, angle, centres)
+
+
+def patches(q, image, x, y, z, angle, centres):
     for u, h in centres:
         # The central 100 mm square also checked in citySignalHeads.test.ts.
         polygon = [project(q, (x + math.cos(angle) * (u + a), y + h + b, z - math.sin(angle) * (u + a)))
@@ -96,10 +101,56 @@ def check(directory, extra):
     assert sky is not None and (not extra or not sky)
 
 
+def split(directory):
+    # From the simultaneous urban crossing and the close view of the
+    # centre post. Both vehicle heads follow controller 345, phase 0.
+    views = {'front': (1798099792, 0), 'nose': (1798099792, 0), 'dual': (1798099863, 2),
+             'amber': (1798099846, 1), 'marker': (1798099792, 0)}
+    needed = {f'{when}-{v}' for v in views for when in ('dawn', 'night')}
+    for row in (directory / 'capture.log').read_text().splitlines():
+        if not row.startswith(('night ', 'dawn ')):
+            continue
+        when, name, data = row.split(' ', 2)
+        key = f'{when}-{name}'
+        if key not in needed:
+            continue
+        needed.remove(key)
+        q = json.loads(data)
+        clock, active = views[name]
+        assert q['hour'] == when and q['clock'] == clock and q['detail'] == 3 and q['size'] == [1280, 720]
+        assert not q['errors'] and not q['streetErrors']
+        path = directory / (key + '.jpg')
+        assert sha256(path.read_bytes()).hexdigest() == q['sha256'], path
+        with Image.open(path) as image:
+            if name == 'marker':
+                a = math.atan2(1, -.25)
+                samples = {'post': list(patches(q, image, 511.08 + .154 * math.sin(a), 32.83,
+                                               1394.47 + .154 * math.cos(a), a, [(0, .526), (0, .84)]))}
+            else:
+                a = 74 * math.pi / 128
+                samples = {'median': list(patches(q, image, 509.27475, 38.50074, 1392.01220,
+                                                 a, [(-.36, 0), (0, 0), (.36, 0)]))}
+                if name != 'amber':
+                    samples['left'] = list(lamps(q, image, False))
+        for head, rgb in samples.items():
+            r, g, b = rgb[active]
+            hue = (min(r, g) - b if head == 'post' or active == 1 else
+                   min(g, b) - r if active == 0 else r - max(g, b))
+            contrast = max(r, g, b) - max(max(light) for i, light in enumerate(rgb) if i != active)
+            print(directory.name, key, head, 'hue', round(hue, 1), 'contrast', round(contrast, 1), rgb)
+            assert hue > 0 and contrast > 40, (key, head)
+    assert not needed, sorted(needed)
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--extra', action='store_true')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--extra', action='store_true')
+    modes.add_argument('--split', action='store_true')
     parser.add_argument('directories', nargs='+', type=Path)
     args = parser.parse_args()
     for root in args.directories:
-        check(root, args.extra)
+        if args.split:
+            split(root)
+        else:
+            check(root, args.extra)

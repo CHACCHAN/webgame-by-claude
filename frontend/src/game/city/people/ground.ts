@@ -8,7 +8,7 @@ import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, 
 import { CLOSED } from '../traffic/fleet';
 import { oiwakePosts } from '../southeastLot';
 import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
-import { markerAt, nose, yotsuyaSplit } from '../yotsuyaSplitLot';
+import { markerAt, nose, verge, yotsuyaSplit } from '../yotsuyaSplitLot';
 import { gyoenIsland, islandRail } from '../gyoenIslandLot';
 import { nichome, NICHOME } from '../nichomeLot';
 import { yotsuya, yotsuyaDoor } from '../yotsuyaLot';
@@ -263,6 +263,9 @@ export class Ground {
     interface Piece { p: number[]; kind: number; used: boolean }
     const pieces: Piece[] = [], from = new Map<number, Piece[]>(), into = new Map<number, number>(), key = (x: number, z: number) => x * 131072 + z;
     for (const { t, X, Z } of tiles) for (const b of t.borders) {
+      // A raised divider occupied by metalwork or planting has no
+      // path around its rim. Keep its surface and all the obstacles.
+      if (b === nose || b === verge) continue;
       if ((b.left === KIND.road) === (b.right === KIND.road)) continue;
       const n = b.pts.length / 2, p: number[] = [], back = b.left === KIND.road;
       for (let i = 0; i < n; i++) {
