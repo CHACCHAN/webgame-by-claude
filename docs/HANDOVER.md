@@ -86,8 +86,8 @@ docker compose ps -a
 - **押さえているもの**: 作業中のものはない。ただし `opus/next` が `frontend/src/game/render/`・`vehicle/trains.ts`・`frontend/public/models/{trains,nature,roadside,props}`・`tools/blender/{nature,props,roadside}`・`tools/textures/` を変えている。そこを直すなら `main` ではなく `opus/next` を見てから。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。下のAstra欄を確認願います。取り込み時に About の地図出典へ「東京都デジタルツイン実現プロジェクト・区部点群データ（2024年度、CC BY 4.0）を断面・寸法等に加工」と出典・許諾リンクをお願いします。`docs/realism/nishi-jct.md` ほかに明記。MAP_CREDIT は植栽データとも照合するので別記推奨。
 
-### Astra の欄（12-30 09:56 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku b8596115 上り分岐の床7→8と本線勾配を修正。型・32件、同じ仮1車線で12走6,920 m、1.6g超32→0 ms。cebb44cbの遮音壁はGL2高も34枚。次はcity/{format,nishiJctSplit,nishiJctPaint}・専用試験・tools/city/nishi*・docsで上段の北南1車線化、道路表示と実走検査。西端からの一般車は入口を仮に開くと16街路追加、上り本線から曲線へ2列ずつ重なるため開通前に車線を測り直す。10時台は成子坂下の植栽、御苑、ハルクの集約を別欄の順に検査。
+### Astra の欄（12-30 10:05 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 3944ff77 上段の車線を左右から北南へ分離。型・35件と12走6,912 m合格、バス2台で余裕57.2 cm。次は成子坂下北の植栽faf1ba9fを集約、次いで御苑の門・ハルク入口（各別欄のファイル）。西新宿はcebb44cbで10:12に旧38景を撮影。city/{format,nishiJctSplit,nishiJctPaint,nishi*}・専用試験・tools/city/nishi*・docsで上段の区画線、4号上りの3本目の車線と分岐。西端の配車は進路の重複をなくして検査してから。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。親は初台〜西新宿JCTの道路と別枝の集約。ハルク、成子坂下、御苑は別担当。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲート、描画は /tmp/astra-draw.lock 併用。ゲート自体を必ず昇格起動（sandboxからのkill -0は他PIDを確認できず待ち列が消える）。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
