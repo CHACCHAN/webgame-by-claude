@@ -5,6 +5,7 @@
 import { FLOOR, NONE, PER, SHEET, SIDE_POINTS as P, TILE, type Sheet } from './format';
 import { isDeck, type Floors } from './floors';
 import { hasLDeck, lDeckAt } from './lDeckPlan';
+import { halcAt, hasHalcWalk } from './lDeckFrontPlan';
 
 /** m a cell, cells along a sheet's side and along a tile's */
 const CELL = 2, N = SHEET / CELL, T = TILE / CELL;
@@ -46,12 +47,14 @@ export class Covers {
     }
     // A pedestrian crossing on posts, with no drivable upper floor.
     const west = sheet.i === -3 && sheet.j === 1 && sheet.tiles[11];
-    if (west && hasLDeck(-1152, 768, west)) {
+    const east = sheet.i === -2 && sheet.j === 1 && sheet.tiles[8];
+    if ((west && hasLDeck(-1152, 768, west)) || (east && hasHalcWalk(-1024, 768, east))) {
       const deck = this.deck ??= new Float32Array(N * N);
-      for (let j = 29; j < 53; j++) for (let i = 26; i < 49; i++) {
-        const y = lDeckAt((i + .5) * CELL, (j + .5) * CELL);
+      for (let j = 29; j < 53; j++) for (let i = west ? 26 : T; i < (west ? T : T + 23); i++) {
+        const px = (i + .5) * CELL, pz = (j + .5) * CELL;
+        const y = lDeckAt(px, pz) || halcAt(px, pz);
         if (!y) continue;
-        const at = (2 * T + j) * N + 3 * T + i;
+        const at = (2 * T + j) * N + (west ? 3 * T : -T) + i;
         deck[at] = deck[at] ? Math.min(deck[at], y) : y;
       }
     }

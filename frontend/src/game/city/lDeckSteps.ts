@@ -36,7 +36,8 @@ function flight(s: Solids, stair: Steps, near: boolean, index: number, lo: numbe
 // drawn in strips, with a lining under it visible from street level.
 function canopy(s: Solids, stair: Steps, near: boolean) {
   const f = stair.line, { p, dx, dz } = f;
-  const bands = [[-2.08, 41.17], [.16, 41.17], [11.87, 47.95], [15.64, 47.95]];
+  const lowY = stair.flights[0][1] + 3.08, highY = stair.top + 3.06;
+  const bands = [[-2.08, lowY], [.16, lowY], [11.87, highY], [15.64, highY]];
   const ribs = near ? 6 : 3;
   for (let i = 1; i < bands.length; i++) {
     const [a, low] = bands[i - 1], [b, high] = bands[i], n = Math.ceil((b - a) / 2.4);
@@ -56,7 +57,7 @@ function canopy(s: Solids, stair: Steps, near: boolean) {
     for (const v of [.17, 1.93]) {
       rail(s, p(a, v, low), p(b, v, high), -.138, .05, .116, F.steel);
       if (!near) continue;
-      for (let k = 0; k < n; k++) {
+      for (let k = 0; k < n || (i === bands.length - 1 && k === n); k++) {
         const u = a + (b - a) * k / n;
         const y = low + (high - low) * k / n;
         const [x, , z] = p(u, v, y);
@@ -78,17 +79,18 @@ function moving(s: Solids, stair: Steps, near: boolean) {
       rail(s, ...edge, .82, .907, .128, F.rubber);
     }
   };
+  const low = stair.flights[0][1] + .05, high = low + (stair.top - low) * (stair.solid - 1) / 11.68;
   // Box in the low part of the escalator, alongside the open flight.
-  for (const [u, v, a, b] of [[-2.08, 1, 38.14, 38.14], [1, stair.solid, 38.14, 42.84]]) {
+  for (const [u, v, a, b] of [[-2.08, 1, low, low], [1, stair.solid, low, high]]) {
     s.quad(p(u, 2, 37.62), p(v, 2, 37.62), p(v, 2, b), p(u, 2, a), F.slab);
   }
   s.quad(p(stair.solid, 2, 37.62), p(stair.solid, 0, 37.62),
-    p(stair.solid, 0, 42.32), p(stair.solid, 2, 42.32), F.base);
-  part(-2.08, 1, 38.14, 38.14);
-  part(1, 12.68, 38.14, stair.top);
+    p(stair.solid, 0, high - .52), p(stair.solid, 2, high - .52), F.base);
+  part(-2.08, 1, low, low);
+  part(1, 12.68, low, stair.top);
   part(12.68, stair.flights[stair.flights.length - 1][0], stair.top, stair.top);
   if (near) for (let i = 0; i < 39; i++) {
-    const t = i / 39, h = 38.14 + (stair.top - 38.14) * t;
+    const t = i / 39, h = low + (stair.top - low) * t;
     const x = 1 + 11.68 * t;
     rail(s, p(x, .36, h), p(x, 1.68, h), -.01, .057, .068, F.joint);
   }
@@ -100,7 +102,7 @@ export function addSteps(s: Solids, stair: Steps, near: boolean) {
   const lo = -w, hi = stair.covered ? 0 : w;
   for (let i = 1; i < flights.length; i++) flight(s, stair, near, i, lo, hi);
   if (stair.covered) moving(s, stair, near);
-  const last = flights[flights.length - 1][0], arrival = (v: number) => p(meets(stair, v).u, v, top);
+  const last = flights[flights.length - 1][0], arrival = (v: number) => p(stair.arrival ?? meets(stair, v).u, v, top);
   const a = p(last, lo, top), b = arrival(lo), c = arrival(w), d = p(last, w, top);
   level(s, [a, b, c, d], .37, F.stone, F.slab, F.base, 60);
   for (const v of [lo, w]) {

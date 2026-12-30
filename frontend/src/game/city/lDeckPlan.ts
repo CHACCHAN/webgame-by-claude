@@ -59,6 +59,7 @@ export interface Steps {
   top: number;
   covered: boolean;
   solid: number;
+  arrival?: number;
 }
 export const WEST: Steps = {
   line: axis(55.914, 79.447, 9.23, 9.41), half: 1.2,
@@ -81,12 +82,12 @@ export function meets(stairs: Steps, v: number) {
   return { u, along: BRIDGE.u(f.p(u, v, stairs.top)) };
 }
 
-export const SUPPORTS = [7.65, 34.2], BEAMS = [-2.34, 2.34], POST = .43;
-type Edge = (x: number, z: number, u: number, v: number, height: number, buffer?: number) => void;
+// The west bearing is tucked back towards the terrace. A pair over
+// the middle of this pavement interrupts both signal approaches.
+export const SUPPORTS = [4.45, 34.2], BEAMS = [-2.34, 2.34], POST = .43;
+export type Edge = (x: number, z: number, u: number, v: number, height: number, buffer?: number) => void;
 
-// Keep the room under the upper flight open. The low part is boxed in.
-// Do not add a wall across either carriageway, even up at soffit level.
-export function lDeckBodies(put: Edge, inside?: (ring: number[]) => void, core?: Edge) {
+export function deckFeet(put: Edge, inside?: (ring: number[]) => void, core?: Edge) {
   const wall = (f: Axis, a: number, b: number, w: number, y: number, buffer = .04) => {
     const p = f.p(a, -w, y), q = f.p(b, -w, y), r = f.p(b, w, y), t = f.p(a, w, y);
     inside?.([p, q, r, t].flatMap(([x, , z]) => [x, z]));
@@ -100,28 +101,45 @@ export function lDeckBodies(put: Edge, inside?: (ring: number[]) => void, core?:
     }
     for (const [l, h] of [[p, q], [q, r], [r, t], [t, p]]) put(l[0], l[2], h[0], h[2], y, buffer);
   };
-  // Allow for the chords between half-second pedestrian poses around
-  // the northeast corner of the lift. The metal housing is square.
-  wall(LIFT, -LX, LX, LZ, LIFT_TOP, .245);
-  for (const stair of [WEST, NORTH]) wall(stair.line, 0, stair.solid, stair.half, 42.4);
-  const base = NORTH.line.p(-2.08, 1, 0);
-  wall(axis(base[0], base[2], NORTH.line.dx, NORTH.line.dz), 0, 2.08, 1, 39);
-  for (const u of SUPPORTS) for (const v of BEAMS) {
-    const h = bridgeY(u) - 1.15;
+  const base = (s: Steps) => {
+    wall(s.line, 0, s.solid, s.half, s.flights[3][1]);
+    if (s.covered) {
+      const foot = s.line.p(-2.08, 1, 0);
+      wall(axis(foot[0], foot[2], s.line.dx, s.line.dz), 0, 2.08, 1, s.flights[0][1] + 1);
+    }
+  };
+  const post = (f: Axis, u: number, v: number, h: number) => {
     // A circumscribed octagon around the foot of each pier.
     const k = POST * (Math.sqrt(2) - 1);
     const rim = [[POST, -k], [POST, k], [k, POST], [-k, POST], [-POST, k], [-POST, -k], [-k, -POST], [k, -POST]];
-    const pts = rim.map(([a, b]) => BRIDGE.p(u + a, v + b, h));
+    const pts = rim.map(([a, b]) => f.p(u + a, v + b, h));
     inside?.(pts.flatMap(([x, , z]) => [x, z]));
     if (core) {
-      const [x, , z] = BRIDGE.p(u, v, h);
-      core(x, z, x, z, POST);
+      const [x, , z] = f.p(u, v, h);
+      // Pedestrian avoidance applies each repulsion independently.
+      // One round body keeps the turn smooth beside a pier. Leave a
+      // chord allowance, as for the lift doors.
+      core(x, z, x, z, POST + .211);
+      return;
     }
     pts.forEach(([a, , b], i) => {
       const [c, , d] = pts[(i + 1) % pts.length];
       put(a, b, c, d, h);
     });
-  }
+  };
+  return { wall, post, base };
+}
+
+// Keep the room under the upper flight open. The low part is boxed in.
+// Do not add a wall across either carriageway, even up at soffit level.
+export function lDeckBodies(put: Edge, inside?: (ring: number[]) => void, core?: Edge) {
+  const { wall, post, base } = deckFeet(put, inside, core);
+  // Allow for the chords between half-second pedestrian poses around
+  // the northeast corner of the lift. The metal housing is square.
+  wall(LIFT, -LX, LX, LZ, LIFT_TOP, .245);
+  base(WEST);
+  base(NORTH);
+  for (const u of SUPPORTS) for (const v of BEAMS) post(BRIDGE, u, v, bridgeY(u) - 1.15);
 }
 
 // For Covers only. Use the centre of each 2 m cell. The street and its
@@ -143,17 +161,18 @@ export function lDeckAt(x: number, z: number) {
   const a = LIFT.u(p), b = LIFT.v(p);
   if (Math.abs(a) <= LX && Math.abs(b) <= LZ) return LIFT_TOP;
   if (v >= HALF && u >= liftAt(-1) && u <= liftAt(1) && b <= -LZ) return LEVEL;
-  for (const stair of [WEST, NORTH]) {
-    const { line, flights, half } = stair, w = line.v(p), s = line.u(p);
-    if (Math.abs(w) > half || s > meets(stair, w).u) continue;
-    if (stair.covered && w >= .17 && w <= 1.93 && s >= -2.08 && s <= 15.64)
-      return 41.36 + Math.max(0, Math.min(1, (s - .16) / 11.71)) * 6.78;
-    if (s < 0) continue;
-    for (let i = 1; i < flights.length; i++) {
-      const [start, foot] = flights[i - 1], [end, head] = flights[i];
-      if (s <= end) return foot + (head - foot) * (s - start) / (end - start);
-    }
-    return stair.top;
+  return stepsAt(WEST, p) || stepsAt(NORTH, p);
+}
+
+export function stepsAt(stair: Steps, p: V3) {
+  const { line, flights, half } = stair, w = line.v(p), s = line.u(p);
+  if (Math.abs(w) > half || s > (stair.arrival ?? meets(stair, w).u)) return 0;
+  if (stair.covered && w >= .17 && w <= 1.93 && s >= -2.08 && s <= 15.64)
+    return flights[0][1] + 3.27 + Math.max(0, Math.min(1, (s - .16) / 11.71)) * (stair.top - flights[0][1] - .02);
+  if (s < 0) return 0;
+  for (let i = 1; i < flights.length; i++) {
+    const [start, foot] = flights[i - 1], [end, head] = flights[i];
+    if (s <= end) return foot + (head - foot) * (s - start) / (end - start);
   }
-  return 0;
+  return stair.top;
 }

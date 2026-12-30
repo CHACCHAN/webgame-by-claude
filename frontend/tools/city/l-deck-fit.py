@@ -63,6 +63,24 @@ def cap(points, name, x0, x1, z0, z1):
           'angle', angle, 'height p10/50/90', np.percentile(y[keep], [10, 50, 90]).round(3))
 
 
+def halc(points):
+    """Cross sections facing outwards from the long south wall."""
+    u, v, _ = frame(points, (-1050.46, 845.38), (-989.38, 857.01))
+    y = points[:, 2]
+    print('HALC distance along wall, number of returns, 2, 98% outward and median height')
+    levels = []
+    for centre in range(-4, 71):
+        # Omit returns from the facade and structures out at the kerb.
+        use = ((abs(u - centre) < .5) & (v > 0) & (v < 12)
+               & (y >= 44.59) & (y < 45.08))
+        if not use.any():
+            raise ValueError(f'Missing a section at {centre} m')
+        levels.append(np.median(y[use]))
+        print('%3d %4d %6.2f %6.2f %6.2f' %
+              (centre, use.sum(), *np.percentile(v[use], [2, 98]), levels[-1]))
+    print('HALC elevation p05/50/95', np.percentile(levels, [5, 50, 95]).round(3))
+
+
 def steps(points, name, p, q, width):
     u, v, _ = frame(points, p, q)
     y = points[:, 2]
@@ -86,6 +104,7 @@ if __name__ == '__main__':
     sample = cloud['read'](args.archive, [-1120, -968, 810, 903, 29, 65])
     print(len(sample), 'returns')
     crossing(sample)
+    halc(sample)
     cap(sample, 'lift', -1085.1, -1080.5, 867, 872)
     cap(sample, 'north cap', -1072, -1065.5, 839, 845)
     cap(sample, 'east cap', -1019, -1012, 859, 863)

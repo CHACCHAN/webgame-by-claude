@@ -43,22 +43,23 @@ function span(s: Solids, near: boolean) {
         stripe(a + .095, b, HALF - .48, HALF, true);
       }
     }
+    const caps = 60 | (i === 1 ? 2 : 0) | (i + 1 === SPAN.length ? 1 : 0);
     for (const w of [-HALF, HALF]) {
-      rail(s, top(u, w), top(v, w), -.526, -.434, .12, F.edge, 60);
-      if (near) rail(s, top(u, w), top(v, w), -.16, -.116, .112, F.joint, 60);
+      rail(s, top(u, w), top(v, w), -.526, -.434, .12, F.edge, caps);
+      if (near) rail(s, top(u, w), top(v, w), -.16, -.116, .112, F.joint, caps);
     }
     for (const w of BEAMS) {
       const a = top(u, w), b = top(v, w);
-      rail(s, a, b, -1.09, -.58, .69, F.wall, 60);
+      rail(s, a, b, -1.09, -.58, .69, F.wall, caps);
       rail(s, a, b, -1.16, -1.09, .85, F.post);
       if (near) for (const side of [-1, 1]) {
         const start = top(u, w + side * .394), end = top(v, w + side * .394);
-        rail(s, start, end, -.68, -.59, .24, F.edge, 60);
+        rail(s, start, end, -.68, -.59, .24, F.edge, caps);
       }
     }
   }
-  if (near) for (let i = 0; i <= 8; i++) {
-    const u = 9.2 + 2.87 * i;
+  if (near) for (let i = 0; i <= 9; i++) {
+    const u = SUPPORTS[0] + (SUPPORTS[1] - SUPPORTS[0]) * (i + .5) / 10;
     rail(s, top(u, -1.993), top(u, 1.993), -.804, -.585, .19, F.post);
     if (i % 2) continue;
     // Fluorescent housings recessed between the two stringers.
@@ -144,7 +145,6 @@ export function addLDeck(out: HouseOut, near: boolean) {
   addSteps(s, WEST, near);
   addSteps(s, NORTH, near);
   const a = top(END, -HALF), b = top(END, HALF);
-  s.quad(above(b, -.59), above(a, -.59), a, b, F.slab);
-  fence(s, a, b, near);
+  s.quad(above(b, -.59), above(a, -.59), above(a, -.54), above(b, -.54), F.slab);
   if (near) lDeckBodies((x, z, a, b, h) => out.stops.push(x, z, a, b, 37.2, h));
 }

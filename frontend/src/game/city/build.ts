@@ -30,6 +30,8 @@ import { redLamps } from './redlamps';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
 import { addLDeck } from './lDeck';
+import { addHalcWalk } from './lDeckFront';
+import { byStair, hasHalcWalk } from './lDeckFrontPlan';
 import { hasLDeck } from './lDeckPlan';
 import { straightened } from './kerbLines';
 import { bankShrubs, parkShrubs } from './bankGreen';
@@ -196,7 +198,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const trees = planted ? rooted(treesOf(sheet, k), lies, over, (x, z) => kindAt(x * 100, z * 100)) : [];
   // (two tiles by two: a quarter has its pits alike)
   if (planted) beds(layer, tile, trees, hash(Math.floor(corner[0] / (2 * TILE)), Math.floor(corner[1] / (2 * TILE)), 77) < 0.5, kindAt, over, street.low);
-  treeRows(trees, over, things);
+  const halc = hasHalcWalk(corner[0], corner[1], tile);
+  treeRows(halc ? byStair(trees) : trees, over, things);
   for (const t of trees) street.posts.push(t.x, t.z, STREET_TREES[t.species].stem * t.scale * t.girth, t.species === TREE.shrub ? 0.5 : 2.5);
   put(over);
   joints(tile.parts, layer, floors), trackBeds(tile.parts, layer, floors);
@@ -212,6 +215,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (hasLDeck(corner[0], corner[1], tile)) out.lDeck = true;
   for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), land);
   if (out.lDeck) addLDeck(out, true);
+  if (out.lDeck || halc) addHalcWalk(out, true, halc);
   if (arcade) addArcade(out, arcade, over);
   if (lanes) addYanagi(out,lanes,over,passage);
   addGyoenGate(out, tile, over, true);
@@ -464,10 +468,12 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     if (tile.borders !== told.borders) gradeGallery(m, true);
     const arcade = arcadeOf(tile), lanes = yanagiAt(tile);
     if (hasLDeck(x, z, tile)) out.lDeck = true;
+    const halc = hasHalcWalk(x, z, tile);
     if (lanes?.railSide && !lanes.above) levelApron(m);
     if (hasPassage(tile)) gradeTsunohazu(m, k === 8);
     for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
     if (out.lDeck) addLDeck(out, false);
+    if (out.lDeck || halc) addHalcWalk(out, false, halc);
     if (arcade) addArcade(out, arcade, null);
     if (lanes) addYanagi(out,lanes,null);
     const floors = storeys(tile, [0, 0], 0, AFAR);
@@ -489,7 +495,10 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     const over = (x: number, z: number) => h.at(x * 100, z * 100) / 100 + 0.12;
     addSignRing(out.solids, tile, x, z, over);
     addGyoenGate(out, tile, over, false);
-    if (planted) treeRows(rooted(treesOf(sheet, k), new Floors(floors), over, kind).filter((t) => t.species !== TREE.shrub), over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    if (planted) {
+      const trees = rooted(treesOf(sheet, k), new Floors(floors), over, kind).filter((t) => t.species !== TREE.shrub);
+      treeRows(halc ? byStair(trees) : trees, over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    }
   }
   const shift = (k: number) => [(k % PER) * TILE, Math.floor(k / PER) * TILE];
   const merge = (of: (p: (typeof parts)[0]) => Buffers): Buffers => {

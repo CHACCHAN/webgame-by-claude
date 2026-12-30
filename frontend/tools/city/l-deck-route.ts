@@ -1,6 +1,8 @@
 // Passenger space and road headroom at the L Tower crossing.
 // bun --smol tools/city/l-deck-route.ts [seconds=240] [clock=1798099792]
 import { BRIDGE, HALF, LEVEL, lDeckBodies } from '../../src/game/city/lDeckPlan';
+import { halcBodies } from '../../src/game/city/lDeckFrontPlan';
+import { TILE } from '../../src/game/city/format';
 import { Vector3 } from 'three';
 import { FIELD, FIELDS, TICKS } from '../../src/game/city/people/told';
 import { LevelCrossings } from '../../src/game/city/traffic/crossings';
@@ -14,13 +16,15 @@ import { fleetModels, trafficWorld } from './traffic-world';
 const seconds = Number(process.argv[2] ?? 240), start = Number(process.argv[3] ?? 1798099792);
 if (!Number.isSafeInteger(seconds) || seconds < 1 || !Number.isSafeInteger(start * TICKS))
   throw Error('Expected a positive number of seconds and a clock');
-const X = -1073, Z = 853, ox = -1152, oz = 768;
+const X = -1034, Z = 853, ox = -1152, oz = 768;
 const round = (v: number) => +v.toFixed(3);
 const { world, web, roads, marks, crossings } = await trafficWorld();
 for (const x of [-128, 0, 128]) for (const z of [-128, 0, 128])
   if (!world.round(X + x, Z + z)) throw Error('Missing surface');
 const rings: number[][] = [];
 lDeckBodies(() => {}, p => rings.push(p));
+for (const east of [false, true])
+  halcBodies(east, () => {}, p => rings.push(p.map((v, i) => east && i % 2 === 0 ? v + TILE : v)));
 
 // Signed distance to the nearest closed footprint, clockwise in plan.
 // A vehicle uses the separating axes of both convex outlines. A person
@@ -63,7 +67,7 @@ const schedule = new Schedule(web, roads, fleetOf(FLEET), 20, marks, () => true,
 const traffic = new Traffic(world.physics, FLEET, shapes.map((m, i) => buildFrom(m, FLEET[i])), roads.controllers);
 const eye = new Vector3(X, 40, Z), cars = new Set<number>();
 let nearest = Infinity, headroom = Infinity, samples = 0, under = 0, who = '';
-const bounds = (x: number, z: number) => x >= -1103 && x <= -1053 && z >= 824 && z <= 877;
+const bounds = (x: number, z: number) => x >= -1103 && x <= -975 && z >= 824 && z <= 877;
 for (let k = -2; k < seconds; k++) {
   for (const h of schedule.advance(start + k, X, Z)) traffic.feed(h);
   for (let j = 0; j < 30; j++) {
@@ -95,7 +99,7 @@ if (!under || !(nearest > 0 && headroom > 0)) process.exitCode = 1;
 // allowance as the pavement test in people/closed.ts.
 for (const hour of ['dawn', 'night', 'rain']) {
   const { cast } = surveyPeople(), people = new Map<number, { t: number; x: number; z: number }>();
-  let least = Infinity, closest = 0, tested = 0, where = '';
+  let least = Infinity, closest = 0, tested = 0, where = '', conflicts = 0;
   for (let k = 0; k < TICKS * seconds; k++) {
     const { ids, data } = cast.at(TICKS * start + k, X, Z, hour);
     for (let j = 0; j < ids.length; j++) {
@@ -105,12 +109,18 @@ for (const hour of ['dawn', 'night', 'rain']) {
       const n = Math.max(1, Math.ceil(Math.hypot(u, w) / .05));
       for (let q = 0; q < n; q++) {
         const d = clearance(x + u * q / n, z + w * q / n) - .24;
-        if (d < least) least = d, closest = ids[j], where = [k, round(x), round(z)].join('/');
+        if (d < 0 && ++conflicts < 6)
+          console.log('touch', k, ids[j], round(d), [x + u, z + w, x, z].map(round), round(q / n));
+        if (d < least) {
+          least = d;
+          closest = ids[j];
+          where = [k, round(x + u * q / n), round(z + w * q / n)].join('/');
+        }
         tested++;
       }
       people.set(ids[j], { t: k, x, z });
     }
   }
-  console.log({ hour, people: people.size, tested, closest, where, least: round(least) });
+  console.log({ hour, people: people.size, tested, conflicts, closest, where, least: round(least) });
   if (!tested || !(least > 0)) process.exitCode = 1;
 }
