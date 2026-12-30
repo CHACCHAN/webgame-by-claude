@@ -254,7 +254,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
   addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof);
-  if (!yamateGate(out, tile, corner[0], corner[1])) addClosed(out, street, tile.parts, at);
+  if (!yamateGate(out, sheet, k)) addClosed(out, street, tile.parts, at);
   const bridgeParts = addOmeGuard(out, corner[0], corner[1], tile, floors);
   const lamps = street.lamps.length;
   addParts(out, street, bridgeParts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at, floors), addBanks(out, m, lies, tile.buildings);
@@ -486,7 +486,7 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
       if (hasPassage(tile)) addTsunohazu(out, k === 8);
       addPartsFar(out.solids, parts), addPortals(out, frontsOf(tile.parts), roofUnder(above), true);
     }
-    yamateGate(out, tile, x, z, true);
+    yamateGate(out, sheet, k, true);
     addRailwayFar(out.solids, tile.parts);
     const g = groundMesh(m, h, true);
     if (lanes?.railSide) paveVerge(g,!!lanes.above);

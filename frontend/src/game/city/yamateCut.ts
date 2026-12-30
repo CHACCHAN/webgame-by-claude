@@ -7,21 +7,52 @@ import { KIND, LATTICE, PART, POINTS, TILE, type Border, type Sheet, type Tile }
 // cm in -4_4, tile 12, south to north. West wall x,z, upper street,
 // divider x,z and the two carriageway levels, east wall x,z, upper
 // street. The last row is just before the difference disappears.
+// Taper the east shoulder at the side street so that a bus swinging
+// into the lane clears the coping with the back corner of its body.
 const sections = [
   [4405, 7236, 3289, 4981, 7339, 2864, 2758, 5472, 7426, 3311],
   [4439, 7019, 3293, 5019, 7122, 2876, 2773, 5523, 7211, 3316],
   [4520, 6620, 3301, 5098, 6737, 2898, 2800, 5632, 6845, 3325],
   [4599, 6228, 3307, 5178, 6345, 2921, 2828, 5729, 6456, 3333],
   [4756, 5631, 3319, 5328, 5780, 2955, 2870, 5869, 5923, 3345],
-  [4927, 5046, 3330, 5495, 5213, 2988, 2910, 6016, 5367, 3358],
-  [5100, 4470, 3342, 5669, 4641, 3022, 2952, 6167, 4790, 3374],
-  [5300, 3799, 3352, 5870, 3970, 3062, 3004, 6358, 4115, 3389],
-  [5619, 2744, 3369, 6188, 2919, 3126, 3081, 6660, 3066, 3412],
-  [5948, 1689, 3383, 6513, 1874, 3188, 3159, 6978, 2025, 3437],
+  [4927, 5046, 3330, 5495, 5213, 2988, 2910, 6009, 5365, 3358],
+  [5100, 4470, 3342, 5669, 4641, 3022, 2952, 6148, 4784, 3374],
+  [5300, 3799, 3352, 5870, 3970, 3062, 3004, 6329, 4106, 3389],
+  [5619, 2744, 3369, 6188, 2919, 3126, 3081, 6635, 3058, 3412],
+  [5948, 1689, 3383, 6513, 1874, 3188, 3159, 6971, 2023, 3437],
   [6165, 1024, 3395, 6726, 1207, 3228, 3210, 7188, 1357, 3454],
   [6321, 549, 3404, 6878, 730, 3258, 3246, 7338, 880, 3466],
   [6464, 122, 3417, 7006, 299, 3285, 3279, 7476, 452, 3479],
 ];
+
+// Above the cut, two copings turn onto the street beyond the tile
+// joint. In both directions the cut is on the right of the line.
+// Keep the rail ends on the same normal at the joint.
+const nw = [6508, 0, 3420], ne = [7625, 0, 3491];
+const westRail = [...sections.flatMap(([x, z, y]) => [x, z, y]), ...nw];
+const eastRail = [...ne, ...sections.slice().reverse().flatMap(r => r.slice(7))];
+
+function northLips(t: Tile | null) {
+  const b = t?.borders;
+  return b?.[219]?.pts.join() === '7014,10885,7068,10800,7103,10788,7115,10800,7102,10922,6900,11525,6508,12800' &&
+    b[219].y?.slice(-6).join() === '3412,3486,3373,3465,3292,3420' &&
+    b[221]?.pts.join() === '7625,12800,8100,11325,8237,10910,8310,10791,8329,10780,8345,10780,8360,10812,8351,10873,8250,11175' &&
+    b[221].y?.slice(0, 6).join() === '3312,3491,3425,3529,3458,3522';
+}
+
+export function yamateLips(s: Sheet, k: number) {
+  if (s.i !== -4 || s.j !== 4 || k !== 8 && k !== 12) return;
+  const t = s.tiles[12];
+  if (t?.parts.length !== 6 || t.parts[4].t !== PART.closed || t.parts[5].t !== PART.closed ||
+      t.parts[0].t !== PART.barrier || t.parts[0].pts.length !== sections.length * 3 ||
+      t.parts[0].pts[0] !== sections[0][3] + 30 || t.parts[0].pts[2] !== sections[0][5] + 20) return;
+  if (k === 12) return [westRail, eastRail];
+  if (!northLips(s.tiles[8])) return;
+  return [
+    [nw[0], 12800, nw[2], 6900, 11525, 3465, 7102, 10922, 3486],
+    [8237, 10910, 3522, 8100, 11325, 3529, ne[0], 12800, ne[2]],
+  ];
+}
 
 type Row = [x: number, z: number, left: number, right: number];
 const border = (row: Row[], left: number = KIND.road, right: number = KIND.wall): Border => ({
@@ -39,7 +70,7 @@ function fits(t: Tile) {
   const b = t.borders;
   return b[18].pts.join() === '6400,25,6408,0' && b[19].pts.slice(0, 2).join() === '6508,0' &&
     b[32].pts.slice(-4).join() === '6254,1238,6181,1174' && b[79].pts.slice(-2).join() === '4266,7992' &&
-    b[80].pts.slice(-2).join() === '5058,8187' && b[90].pts.join() === '4795,7895,4855,7905' &&
+    b[80].pts.join() === '4266,7992,4211,8241,4200,8561,4155,8731,4150,8926,4125,8974,4188,9039,4425,9050,4473,9027,4656,9025,4789,8964,4837,8912,4900,8775,5058,8187' && b[90].pts.join() === '4795,7895,4855,7905' &&
     b[97].pts.slice(0, 6).join() === '5205,5680,5327,5247,5374,5159' &&
     b[134].pts.slice(0, 2).join() === '7725,0' && b[154].pts.slice(-2).join() === '7625,0' &&
     b[167].pts.slice(-2).join() === '5979,1681' &&
@@ -65,8 +96,8 @@ function cut(t: Tile) {
   // The roof of the closed end reaches the streets at either side.
   // The parked posts and the crossing behind it stay on level ground.
   const outer: Row[] = [
-    [7725, 0, 3491, 3491], [7460, 836, 3465, 3465], [7000, 2275, 3432, 3432],
-    [6525, 3924, 3405, 3405], [6055, 5580, 3356, 3356], [5588, 7263, 3315, 3315],
+    [7725, 0, 3491, 3491], [7460, 836, 3465, 3465], [6990, 2275, 3432, 3432],
+    [6496, 3924, 3405, 3405], [6049, 5580, 3356, 3356], [5588, 7263, 3315, 3315],
     [5511, 7558, 3308, 3308], [5419, 7628, 3301, 3301],
     [4266, 7415, 3285, 3285], [4312, 7100, 3291, 3291], [4491, 6212, 3307, 3307],
     [4670, 5641, 3319, 3319], [5221, 3762, 3352, 3352], [5852, 1658, 3383, 3383],
@@ -79,10 +110,25 @@ function cut(t: Tile) {
   up.splice(1, 0, [4985, 7319, 2865, 2865]);
   down.splice(1, 0, [5045, 7330, 2759, 2865]);
   const inner = [...west.reverse(), ...up, ...down.reverse(), ...east];
+  // Pedestrian refuge beyond the crossing. Keep the southern outline
+  // of the surveyed island. Its north end now meets the roof at grade.
+  const end = t.borders[80].pts;
+  const refuge = [5190, 7586, 5100, 8025];
+  for (let i = end.length - 2; i >= 0; i -= 2) refuge.push(end[i], end[i + 1]);
+  refuge.push(4360, 7432);
+  const apron: Row[] = [[5190, 7586, 3298, 3298], [4360, 7432, 3286, 3286]];
+  const front = outer.findIndex(([x]) => x === 4266);
+  const sides = [
+    border([...outer.slice(0, front), apron[0]]),
+    border(apron, KIND.pavement),
+    border([apron[1], ...outer.slice(front)]),
+  ];
   t.borders = t.borders.filter((_, i) =>
     !(i >= 14 && i <= 22 || i >= 28 && i <= 32 || i >= 74 && i <= 84 ||
       i >= 90 && i <= 97 || i >= 134 && i <= 167));
-  t.borders.push(border(inner), border(outer));
+  t.borders.push(border(inner), ...sides,
+    { left: KIND.road, right: KIND.pavement, closed: false, pts: refuge },
+    { left: KIND.pavement, right: KIND.green, closed: true, pts: [4340, 8330, 4895, 8415, 4750, 8830, 4305, 8850] });
 
   // The short west barrier was suspended over the cut. The retaining
   // wall itself protects that side. Seat the two barriers on the
@@ -147,7 +193,7 @@ function levels(s: Sheet) {
 export function fitYamateCut(s: Sheet) {
   if (s.i !== -4 || s.j !== 4) return;
   const tile = s.tiles[12];
-  if (!tile || !fits(tile)) return;
+  if (!tile || !fits(tile) || !northLips(s.tiles[8])) return;
   cut(tile);
   levels(s);
 }

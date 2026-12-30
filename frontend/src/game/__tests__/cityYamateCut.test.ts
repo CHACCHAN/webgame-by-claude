@@ -58,11 +58,12 @@ describe.runIf(existsSync(pack + '/index.json'))('the two levels below Yamate-do
     const outside = a.y.some((v, i) => v !== heights[i] &&
       (i % POINTS <= 0 || i % POINTS >= 64 || Math.floor(i / POINTS) <= 192 || Math.floor(i / POINTS) >= 256));
     expect(outside).toBe(false);
-    for (const f of [0, 1, 2]) {
+    for (const f of [0, 1, 2, 3]) {
       const next = raw(), tile = next.tiles[12]!;
       if (f === 0) tile.parts[5].pts[0]++;
       if (f === 1) tile.borders[97].pts[3]++;
       if (f === 2) tile.lines[24].pts[0]++;
+      if (f === 3) next.tiles[8]!.borders[219].pts[3]++;
       const bytes = Buffer.from(encodeSheet(next));
       fitYamateCut(next);
       expect(bytes.equals(encodeSheet(next))).toBe(true);
@@ -94,6 +95,44 @@ describe.runIf(existsSync(pack + '/index.json'))('the two levels below Yamate-do
     expect(spans[0][4] - spans[1][4]).toBeCloseTo(1.06, 3);
     for (const [x, z, a, b] of spans) for (const [u, v] of [[x, z], [a, b]])
       expect((u - 44.05) * dz - (v - 72.36) * dx).toBeCloseTo(.225, 3);
+  });
+
+  it('keeps the signal and three bollards on the pedestrian refuge', () => {
+    for (const [x, z] of [[43.45, 79], [43.75, 77.78], [43.99, 76.61], [44.23, 75.43]]) {
+      expect(city.kindAt(x - 2048, z + 2432)).toBe(KIND.pavement);
+      const y = city.surface(x - 2048, z + 2432, 40)!;
+      expect(y).toBeGreaterThan(32.65);
+      expect(y).toBeLessThan(33.35);
+    }
+    expect(city.kindAt(-2002, 2518)).toBe(KIND.green);
+    expect(city.kindAt(-2002, 2524)).toBe(KIND.road);
+  });
+
+  it('joins both copings and their collision walls at the tile seam', () => {
+    const upper = buildNear(sheet, 8, () => .3)!;
+    for (const [x, y] of [[65.08, 34.20], [76.25, 34.91]]) {
+      const walls: number[] = [];
+      for (const [t, z, gap] of [[data, 0, .002], [upper, 128, -.002]] as const) {
+        const sign = x < 70 ? -1 : 1;
+        const body = new Mesh(geometryOf(t.solids, new Vector3()), material);
+        try {
+          const eye = new Vector3(x + sign * .2, y + 1, z + gap);
+          const ray = new Raycaster(eye, new Vector3(0, -1, 0), 0, 1);
+          expect(ray.intersectObject(body)[0]?.distance).toBeCloseTo(.44, 3);
+        } finally {
+          body.geometry.dispose();
+        }
+        for (let i = 0; i < t.stops.length; i += 6) {
+          const [a, b, c, d, low, high] = t.stops.subarray(i, i + 6);
+          if (low >= y + .25 || high <= y + 1.4) continue;
+          for (const [u, v] of [[a, b], [c, d]]) {
+            if (v === z && (u - x) * sign > .35 && (u - x) * sign < .45) walls.push(u);
+          }
+        }
+      }
+      expect(walls).toHaveLength(2);
+      expect(walls[1]).toBe(walls[0]);
+    }
   });
 
   it('carries both bus wheel lines on their own ramp and off the closed end', () => {

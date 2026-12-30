@@ -1,11 +1,13 @@
 // The two Yamate ramps leave the free-drive map here. The shutters
 // are a game boundary. Fit both reveals into one headwall instead of
 // superimposing two standard 9 m frames across the 10.84 m cut.
-import { stripes } from './bridges';
-import { PART, SIGN, type Tile } from './format';
+import { along, line, stripes } from './bridges';
+import { SIGN, TILE, type Sheet } from './format';
 import type { HouseOut } from './houses';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
+import { sweep } from './rims';
 import { SIGNS, signUv } from './signs';
+import { yamateLips } from './yamateCut';
 
 const cast = paint('#a49e92', STUFF.concrete), edge = paint('#b4afa4', STUFF.concrete);
 const shutter = paint('#929b9c', STUFF.siding), dark = paint('#434945', STUFF.metal);
@@ -64,9 +66,57 @@ function bay(o: HouseOut, a: number, b: number, y: number, far: boolean) {
   o.stops.push(...at(a, .225), ...at(b, .225), y - .35, underside);
 }
 
-export function yamateGate(o: HouseOut, t: Tile, x: number, z: number, far = false) {
-  if (x !== -2048 || z !== 2432 || t.parts.length !== 6 || t.parts[4].t !== PART.closed ||
-      t.parts[5].t !== PART.closed || t.parts[0].pts.slice(0, 3).join() !== '5011,7345,2884') return false;
+// A continuous upstand protects the streets on both sides. Its face
+// towards the cut is on the original wall. The kerb already stands
+// 20 cm above the street. Keep the anchors on this strip of concrete.
+function guard(o: HouseOut, pts: readonly number[], far: boolean) {
+  const r = line(pts), last = r.x.length - 1;
+  for (const i of [0, last]) {
+    if (r.z[i] !== 0 && r.z[i] !== TILE) continue;
+    // Identical joint at both tile resolutions, including the offset
+    // along the slope. Keep the seam in the tile boundary plane.
+    r.nx[i] = Math.sign(r.nx[i]) * Math.hypot(1, .32);
+    r.nz[i] = 0;
+  }
+  const band = (out: Solids, a: number, b: number, low: number, high: number, c: Paint) => {
+    sweep(out, r, 0, last - 1, i => [
+      [b, r.y[i] + low], [b, r.y[i] + high], [a, r.y[i] + high], [a, r.y[i] + low],
+    ], c, true);
+  };
+  band(o.solids, -.414, -.022, .08, .50, cast);
+  band(o.solids, -.435, -.008, .50, .56, edge);
+  if (far) return;
+
+  // The street side is the side struck first. In the cut a wheel
+  // already meets the retaining wall below.
+  const side = (i: number) => [r.x[i] - .405 * r.nx[i], r.z[i] - .405 * r.nz[i]];
+  for (let i = 0; i < last; i++) o.stops.push(...side(i), ...side(i + 1),
+    Math.min(r.y[i], r.y[i + 1]) + .09, Math.max(r.y[i], r.y[i + 1]) + 1.475);
+  band(o.low, -.417, -.41, .45, .485, dark);
+  for (const h of [.835, 1.115, 1.415]) {
+    const b = h > 1.4 ? .064 : .042;
+    band(o.low, -.282, -.282 + b, h, h + b, rail);
+    // The undersides are visible from the lower road.
+    const at = (i: number, d: number): V3 => [r.x[i] + r.nx[i] * d, r.y[i] + h, r.z[i] + r.nz[i] * d];
+    for (let i = 0; i < last; i++) o.low.quad(at(i, -.282), at(i + 1, -.282), at(i + 1, -.282 + b), at(i, -.282 + b), rail);
+  }
+  const seam = (i: number) => r.z[i] === 0 || r.z[i] === TILE;
+  const a = seam(0) ? 1 : .15, b = seam(last) ? 1 : .15;
+  let d = -a - b;
+  for (let i = 0; i < last; i++) d += Math.hypot(r.x[i + 1] - r.x[i], r.z[i + 1] - r.z[i]);
+  const step = d / Math.round(d / 2);
+  for (const [x, z, y, dx, dz] of along(r, 0, last - 1, i => r.y[i], step, a)) {
+    const u = x + dz * .19, v = z - dx * .19;
+    o.low.box(u, v, y + .54, y + .615, .186, .202, dx, dz, steel, 31);
+    o.low.box(u, v, y + .61, y + 1.473, .092, .11, dx, dz, rail, 31);
+  }
+}
+
+export function yamateGate(o: HouseOut, sheet: Sheet, k: number, far = false) {
+  const lips = yamateLips(sheet, k);
+  if (!lips) return false;
+  for (const pts of lips) guard(o, pts, far);
+  if (k === 8) return false;
   const solid = o.solids;
   const centre = 6.155;
   const piers = [[-.32, .34, 28.63], [centre - .46, centre + .46, 27.58], [span - .34, span + .32, 27.58]];
