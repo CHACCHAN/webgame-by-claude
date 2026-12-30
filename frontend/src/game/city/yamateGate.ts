@@ -69,8 +69,15 @@ function bay(o: HouseOut, a: number, b: number, y: number, far: boolean) {
 // A continuous upstand protects the streets on both sides. Its face
 // towards the cut is on the original wall. The kerb already stands
 // 20 cm above the street. Keep the anchors on this strip of concrete.
-function guard(o: HouseOut, pts: readonly number[], far: boolean) {
+function guard(o: HouseOut, pts: readonly number[], gate: boolean, far: boolean) {
   const r = line(pts), last = r.x.length - 1;
+  const south = (i: number) => gate && r.z[i] !== 0;
+  // The two longer posts on the headwall receive the side rails too.
+  // Terminate all three bars inside those posts at the same height.
+  for (const i of [0, last]) if (south(i)) {
+    [r.x[i], r.z[i]] = at(i === 0 ? 0 : span, .24);
+    r.y[i] = 32.955;
+  }
   for (const i of [0, last]) {
     if (r.z[i] !== 0 && r.z[i] !== TILE) continue;
     // Identical joint at both tile resolutions, including the offset
@@ -101,7 +108,7 @@ function guard(o: HouseOut, pts: readonly number[], far: boolean) {
     for (let i = 0; i < last; i++) o.low.quad(at(i, -.282), at(i + 1, -.282), at(i + 1, -.282 + b), at(i, -.282 + b), rail);
   }
   const seam = (i: number) => r.z[i] === 0 || r.z[i] === TILE;
-  const a = seam(0) ? 1 : .15, b = seam(last) ? 1 : .15;
+  const a = seam(0) ? 1 : south(0) ? 1.96 : .15, b = seam(last) ? 1 : south(last) ? 1.96 : .15;
   let d = -a - b;
   for (let i = 0; i < last; i++) d += Math.hypot(r.x[i + 1] - r.x[i], r.z[i + 1] - r.z[i]);
   const step = d / Math.round(d / 2);
@@ -115,7 +122,7 @@ function guard(o: HouseOut, pts: readonly number[], far: boolean) {
 export function yamateGate(o: HouseOut, sheet: Sheet, k: number, far = false) {
   const lips = yamateLips(sheet, k);
   if (!lips) return false;
-  for (const pts of lips) guard(o, pts, far);
+  for (const pts of lips) guard(o, pts, k === 12, far);
   if (k === 8) return false;
   const solid = o.solids;
   const centre = 6.155;
@@ -139,12 +146,12 @@ export function yamateGate(o: HouseOut, sheet: Sheet, k: number, far = false) {
   for (const x of [2.09, 4.13, 6.17, 8.21, 10.25])
     box(low, x - .009, x + .009, underside + .064, 33.44, .839, .852, dark, 4);
   for (let i = 0; i <= 6; i++) {
-    const u = span * i / 6;
+    const u = i === 0 ? -.223 : i === 6 ? span + .223 : span * i / 6;
     box(low, u - .095, u + .095, 33.525, 33.58, .185, .395, steel);
-    box(low, u - .048, u + .048, 33.578, 34.373, .245, .335, rail, 15);
+    box(low, u - .06, u + .06, 33.578, 34.373, .213, .335, rail, 15);
   }
   for (const h of [33.79, 34.07, 34.37])
-    box(low, -.1, span + .1, h, h + (h > 34.3 ? .072 : .039), .217, .27, rail);
+    box(low, -.265, span + .265, h, h + (h > 34.3 ? .072 : .039), .198, .239, rail);
   o.stops.push(...at(-.37, .82), ...at(span + .37, .82), underside, 33.53,
     ...at(-.37, .29), ...at(span + .37, .29), 33.53, 34.43);
   return true;

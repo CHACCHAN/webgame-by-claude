@@ -104,6 +104,20 @@ describe.runIf(existsSync(pack + '/index.json'))('the two levels below Yamate-do
       expect(y).toBeGreaterThan(32.65);
       expect(y).toBeLessThan(33.35);
     }
+    // In the old surface the last row before the hedge was still
+    // down in the cut. Check both the physics and the sheet used
+    // for the distant pavement, including the row at z = 82 m.
+    const { h } = tileOf(sheet, 12);
+    for (let x = 45; x <= 49; x++) {
+      let prev: number | undefined;
+      for (let z = 76; z <= 83; z += .25) {
+        const y = city.surface(x - 2048, z + 2432, 40)!;
+        expect(h.at(x * 100, z * 100)).toBeGreaterThan(3275);
+        expect(y).toBeGreaterThan(32.8);
+        if (prev !== undefined) expect(Math.abs(y - prev)).toBeLessThan(.055);
+        prev = y;
+      }
+    }
     expect(city.kindAt(-2002, 2518)).toBe(KIND.green);
     expect(city.kindAt(-2002, 2524)).toBe(KIND.road);
   });

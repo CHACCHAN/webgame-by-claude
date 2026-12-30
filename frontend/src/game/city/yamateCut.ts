@@ -170,7 +170,7 @@ function cut(t: Tile) {
 // this tile. The outer road and all shared lattice points stay put.
 function levels(s: Sheet) {
   const step = LATTICE * 100;
-  for (let z = step; z <= 8000; z += step) for (let x = 4200; x <= 7800; x += step) {
+  for (let z = step; z <= 8200; z += step) for (let x = 4200; x <= 7800; x += step) {
     let best = Infinity, level = 0;
     for (let i = 1; i < sections.length; i++) {
       const a = sections[i - 1], b = sections[i];
@@ -183,7 +183,11 @@ function levels(s: Sheet) {
       const slope = (at(4) - at(1)) / (at(3) - at(0));
       const side = (x - at(3) + (z - at(4)) * slope) / (1 + slope * slope);
       if (side < at(0) - at(3) || side > at(7) - at(3)) level = 0;
-      else if (i === 1 && z > a[4] + (x - a[3]) * slope) level = x < a[3] ? a[2] : a[9];
+      else if (i === 1 && z > a[4] + (x - a[3]) * slope) {
+        // The refuge continues beyond the two old ends. Its paving
+        // falls south with the street and east to west across the roof.
+        level = 3280 + .02 * (x - 4200) - .012 * (z - 8000);
+      }
       else level = side < 30 ? at(5) : at(6);
     }
     if (level) s.y[(3 * TILE / LATTICE + z / step) * POINTS + x / step] = Math.round(level / 2) * 2;
