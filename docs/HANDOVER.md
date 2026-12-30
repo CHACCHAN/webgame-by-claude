@@ -86,8 +86,8 @@ docker compose ps -a
 - **押さえているもの**: 作業中のものはない。ただし `opus/next` が `frontend/src/game/render/`・`vehicle/trains.ts`・`frontend/public/models/{trains,nature,roadside,props}`・`tools/blender/{nature,props,roadside}`・`tools/textures/` を変えている。そこを直すなら `main` ではなく `opus/next` を見てから。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-30 07:34 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku b023e147。四谷分岐と既設歩道、御苑・植栽調査を両立。型126件、13種と20経路、300秒×3。9daefcbb WG43組・PCと携帯、GL2中。次は-4_4/8高架8のみ、地上に張り出す0.5mの接地格子を既存路面に揃える（yamateRamp・build・関連試験、tools/city/drive・docsとJCT写真）。統合後の実機と合流部区画線、遮音板・標識へ。
+### Astra の欄（12-30 07:41 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku b023e147+。-4_4/8の地上側接地点を実路面に揃え、45・60 km/hの継ぎ目は2車とも1g未満。型・25件・ビルド済。9daefcbbのWG43組、PC携帯とGL2 34景正常。次は南と西端をtools/city/traffic-replayで再検、エルタワー・四谷統合を最高の両方式で確認、docs/realism/nishi-jct.mdと写真・接地を保存。続いて合流部の区画線・遮音板・標識。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。親は初台の道路・structures・stations・traffic、サインリング右側、別枝の統合。北通りの塔、四谷、植栽は別担当。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲート、描画は /tmp/astra-draw.lock 併用。ゲート自体を必ず昇格起動（sandboxからのkill -0は他PIDを確認できず待ち列が消える、15:14正常復帰）。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
