@@ -84,7 +84,10 @@ for (const [name, k, check] of [
       const [, , aim] = cameras.find(([id]) => id === label)!;
       // The rear view targets the brackets, 39 cm to the left
       // and 6 cm behind the lamp when seen from the approach.
-      const [u, cy, v] = aim.map(Number), heading = 138 * Math.PI / 128;
+      // The two photographs use fixed camera targets. The new
+      // crossing lowered the foot of the pedestrian pole by 5 cm.
+      const [u, aimY, v] = aim.map(Number), heading = 138 * Math.PI / 128;
+      const cy = aimY - (label === 'walk' ? .05 : 0);
       const cx = u + (label === 'short' ? .39 * Math.cos(heading) + .06 * Math.sin(heading) : 0);
       const cz = v + (label === 'short' ? .06 * Math.cos(heading) - .39 * Math.sin(heading) : 0);
       let found = 0;

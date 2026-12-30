@@ -68,8 +68,11 @@ def verify(folder, before):
         path = folder / (name + '.jpg')
         eye, target, options = camera[label]
         m = q['view']
-        assert len(m) == 16 and q['finer'] and q['lit']
-        assert q['backend'] in ('webgpu', 'webgl2') and q['entry'].endswith('.js')
+        assert len(m) == 16 and q['entry'].endswith('.js')
+        if q['backend'] == 'webgpu':
+            assert q['finer'] and q['lit']
+        else:
+            assert q['backend'] == 'webgl2' and not q['finer'] and q['lit'] is None
         assert q['fov'] == options['fov'] and q['cars'] and q['walkers'] and q['far'] and q['near']
         assert math.hypot(eye[0] - m[12], eye[2] - m[14]) < .005
         assert not isinstance(eye[1], str) or abs(float(eye[1]) - m[13]) < .005
@@ -82,13 +85,7 @@ def verify(folder, before):
             assert image.size == (1280, 720)
             if label in ('light', 'focus', 'eight', 'walk'):
                 walking = label == 'walk'
-                if walking and not before:
-                    # The drop at this end of the crossing also lowered
-                    # the base of the walking light by 50 mm.
-                    colour = list(signal['patches'](q, image, 507.4214, 35.8763, 1413.516,
-                                                    138 * math.pi / 128, [(0, -.185), (0, .185)]))
-                else:
-                    colour = list(signal['lamps'](q, image, walking))
+                colour = list(signal['lamps'](q, image, walking, before))
                 active = int(walking)
                 r, g, b = colour[active]
                 hue = r - max(g, b) if walking else min(g, b) - r
@@ -102,9 +99,12 @@ def verify(folder, before):
             if label in ('gate', 'front', 'align', 'slope'):
                 values = sign(q, image)
                 print(folder.name, name, 'plate', [round(v, 1) for v in values])
+                if not before:
+                    assert min(values) > 30, name
             elif label == 'plan':
                 values = zebra(q, image)
                 print(folder.name, name, 'zebra', [round(v, 1) for v in values])
+                assert min(values[:2] if before else values) > 24, name
     assert not needed, sorted(needed)
 
 

@@ -4,6 +4,7 @@ In models from frontend: python3 -I tools/city/signal-image.py DIR [...]
 where each DIR contains city-look's capture.log and images. Use --extra
 when amber, red and go are present as well. Use --split with the
 registered Yotsuya split views instead of the close signal set.
+With frames taken before the south kerb was lowered, add --before-verge.
 """
 import argparse
 from hashlib import sha256
@@ -26,10 +27,11 @@ def project(q, point):
     return x, y
 
 
-def lamps(q, image, pedestrian):
+def lamps(q, image, pedestrian, before_verge=False):
     # Centres taken from the game tile, verified in signal-heads.ts.
     angle = (138 if pedestrian else 70) * math.pi / 128
-    x, y, z = (507.4214, 35.9263, 1413.516) if pedestrian else (504.2485, 38.779, 1408.5139)
+    walk_y = 35.9263 if before_verge else 35.8763
+    x, y, z = (507.4214, walk_y, 1413.516) if pedestrian else (504.2485, 38.779, 1408.5139)
     centres = [(0, -.185), (0, .185)] if pedestrian else [(-.36, 0), (0, 0), (.36, 0)]
     return patches(q, image, x, y, z, angle, centres)
 
@@ -63,7 +65,7 @@ def gaps(directory, q):
     return hits
 
 
-def check(directory, extra):
+def check(directory, extra, before_verge):
     vehicle = {'close', 'three', 'five', 'eight', 'fifteen', 'thirty'}
     walkway = {'walk', 'cross', 'far'}
     lights = {f'{time}-{name}': (1798099792, name in walkway, int(name in walkway))
@@ -91,7 +93,7 @@ def check(directory, extra):
         path = directory / (key + '.jpg')
         assert sha256(path.read_bytes()).hexdigest() == q['sha256'], path
         with Image.open(path) as image:
-            rgb = list(lamps(q, image, walking))
+            rgb = list(lamps(q, image, walking, before_verge))
         r, g, b = rgb[active]
         hue = min(g, b) - r if active == 0 else r - max(g, b) if walking or active == 2 else min(r, g) - b
         contrast = max(r, g, b) - max(max(light) for i, light in enumerate(rgb) if i != active)
@@ -147,10 +149,11 @@ if __name__ == '__main__':
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--extra', action='store_true')
     modes.add_argument('--split', action='store_true')
+    parser.add_argument('--before-verge', action='store_true')
     parser.add_argument('directories', nargs='+', type=Path)
     args = parser.parse_args()
     for root in args.directories:
         if args.split:
             split(root)
         else:
-            check(root, args.extra)
+            check(root, args.extra, args.before_verge)
