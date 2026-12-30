@@ -14,7 +14,8 @@
   nav { padding:15px 0 }
   button,select { border:1px solid #48606c; background:#1a2630; color:inherit; border-radius:6px; padding:7px 13px; font:inherit; min-height:40px }
   button,select,input { cursor:pointer; touch-action:manipulation }
-  button:hover,select:hover { border-color:var(--mint) }
+  button:disabled { opacity:.42; cursor:default }
+  button:enabled:hover,select:hover { border-color:var(--mint) }
   button[aria-pressed=true] { background:var(--mint); color:#16201e; border-color:transparent; font-weight:600 }
   button:focus-visible,select:focus-visible,input:focus-visible { outline:2px solid var(--mint); outline-offset:2px }
   select { width:min(53vw,255px) }
@@ -87,10 +88,14 @@
     el('times').insertBefore(button, el('zoom'));
   }
   function show() {
-    const row = rows.find((r) => place.value === r.label && time === r.time);
+    const photos = rows.filter(r => place.value === r.label);
+    const row = photos.find(r => time === r.time) ?? photos[0];
     el('renderer').textContent = row.renderer;
     el('quality').textContent = row.quality;
-    for (const id of times.keys()) el(id).setAttribute('aria-pressed', String(id === time));
+    for (const id of times.keys()) {
+      el(id).disabled = !photos.some(r => r.time === id);
+      el(id).setAttribute('aria-pressed', String(id === row.time));
+    }
     for (const [side, link] of [['before', 'old'], ['after', 'new']]) {
       el(side).src = side + '/' + row.key + '.jpg';
       el(link).href = el(side).src;

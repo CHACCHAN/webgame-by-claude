@@ -98,7 +98,14 @@ function actors(a, b, opt, key) {
 const before = index('before'), after = index('after');
 for (const label of only) {
   const [title, ...refs] = names[label], [, from, aim, opt] = views.find(([id]) => id === label);
+  // city-look.cjs can restrict a camera to one time of day. Keep
+  // every requested pair mandatory, including a lone night detail.
+  if (opt.tod !== undefined) {
+    assert.ok(Array.isArray(opt.tod) && opt.tod.length && opt.tod.every(t => Object.hasOwn(hours, t)), label + ' times');
+    if (sheets) assert.ok(opt.tod.some(t => times.includes(t)), label + ' excluded by the review times');
+  }
   for (const time of times) {
+    if (opt.tod && !opt.tod.includes(time)) continue;
     assert.ok(/^[\w-]+$/.test(label) && refs.every((id) => /^[a-z0-9_-]+$/i.test(id)), 'Invalid view or reference name');
     const key = time + '-' + label, a = before(key), b = after(key);
     const clock = opt.clock ?? 1798099792;
@@ -128,6 +135,7 @@ for (const label of only) {
     });
   }
 }
+assert.ok(rows.length, 'No cameras at the requested times');
 const template = fs.readFileSync(path.join(__dirname, 'entrance-review.html'), 'utf8');
 fs.writeFileSync(html, template.replace('<!--manifest-->', () => JSON.stringify({ title, previous, rows }).replaceAll('<', '\\u003c')));
 console.log(html, rows.length, 'matched pairs');
@@ -159,6 +167,10 @@ async function verify() {
           if (find('place').value !== row.label) {
             change(find('place'), row.label);
             await settle();
+          }
+          for (const button of document.querySelectorAll('#times button:not(#zoom)')) {
+            const available = rows.some(r => r.label === row.label && r.time === button.id);
+            check(button.disabled === !available);
           }
           if (find(row.time).getAttribute('aria-pressed') !== 'true') find(row.time).click();
           for (const side of ['before', 'after']) {
