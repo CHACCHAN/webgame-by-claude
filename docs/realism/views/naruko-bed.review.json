@@ -1,0 +1,56 @@
+{
+  "title": "成子坂下の北歩道と植え込み",
+  "before": "0438631c",
+  "quality": "ultra",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "naruko-bed.json",
+  "sameActors": "sheets",
+  "names": {
+    "plan": [
+      "北歩道と横断帯の位置"
+    ],
+    "along": [
+      "青梅街道を東へ"
+    ],
+    "cross": [
+      "白帯を渡り歩道に上がる"
+    ],
+    "east": [
+      "交差点から西へ"
+    ],
+    "kerb": [
+      "歩道と路肩の間"
+    ],
+    "side": [
+      "歩道から交差点へ"
+    ],
+    "together": [
+      "歩道を進む二人"
+    ],
+    "return": [
+      "夜の横断帯から植え込みへ"
+    ],
+    "strip": [
+      "夜の点字ブロック沿い"
+    ],
+    "clear": [
+      "路肩から見た低木と縁石"
+    ],
+    "island": [
+      "中央の島から北歩道へ"
+    ]
+  },
+  "sheets": {
+    "naruko-bed": [
+      "dawn-plan",
+      "dawn-along",
+      "dawn-east",
+      "dawn-clear",
+      "night-return",
+      "night-strip"
+    ]
+  }
+}
