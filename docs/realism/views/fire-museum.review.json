@@ -24,7 +24,7 @@
     "northwest": ["北西からの低層部"]
   },
   "sheets": {
-    "fire-museum": ["dawn-cross","dawn-front","dawn-station","night-curve"],
-    "fire-tower": ["dawn-row","dawn-display","dawn-roof","night-gaien"]
+    "fire-museum": ["dawn-cross","dawn-curve","dawn-station","night-cross"],
+    "fire-tower": ["dawn-row","dawn-display","dawn-roof","night-station"]
   }
 }

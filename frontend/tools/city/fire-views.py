@@ -29,28 +29,59 @@ corner = frame(912.55, 1318.37, 4.74, -5.93)
 garage = frame(920.98, 1308.12, .75, -17.86)
 
 
-def inspect(folder):
+def cameras():
+    root = Path(__file__).resolve().parents[3] / 'docs/realism/views'
+    rows = {}
+    for view in ('fire-museum', 'fire-engine', 'fire-engine-close', 'fire-visits'):
+        for label, eye, aim, options in json.loads((root / (view + '.json')).read_text()):
+            assert label not in rows
+            rows[label] = (eye, aim, options)
+    return rows
+
+
+def inspect(folder, views):
     print(folder.name)
-    seen = set()
+    seen, builds = set(), set()
+    lit = 0
     for line in (folder / 'capture.log').read_text().splitlines():
         match = re.fullmatch(r'(dawn|night|rain) (\w+) (\{.*\})', line)
         if not match:
             continue
         hour, label, row = match.groups()
-        if label not in ('station', 'museum', 'display', 'yard', 'appliance', 'garageopen'):
-            continue
         key = hour + '-' + label
         assert key not in seen
         seen.add(key)
         info = json.loads(row)
         image = folder / (key + '.jpg')
         assert hashlib.sha256(image.read_bytes()).hexdigest() == info['sha256']
-        assert not info['streetErrors'] and not info['errors']
+        builds.add((info['entry'], info['backend'], info['detail']))
+        assert not info['streetErrors'] and not info['errors'], key
+        assert all(info[k] > 0 for k in ('near', 'far', 'cars', 'walkers')), key
+        assert info['hour'] == hour and info['size'] == [1280, 720], key
+        lit += info['lit'] is True
+        view = np.array(info['view']).reshape(4, 4)
+        if label in views:
+            eye, aim, options = views[label]
+            assert info['fov'] == options['fov'] and info['clock'] == options.get('clock', 1798099792), key
+            assert hour in options.get('tod', [hour]), key
+            for person in options.get('watch', []):
+                walkers = [w for w in info['watched'] if w['id'] == person]
+                assert len(walkers) == 1, key
+                walker = walkers[0]
+                assert walker['drawn'] and walker['there'] > .5, key
+                assert max(map(abs, walker['ndc'])) <= 1, key
+            assert np.hypot(eye[0] - view[3, 0], eye[2] - view[3, 2]) < .005, key
+            if isinstance(eye[1], str):
+                assert abs(float(eye[1]) - view[3, 1]) < .005, key
+            dx, dz = aim[0] - view[3, 0], aim[2] - view[3, 2]
+            x, z = -view[2, 0], -view[2, 2]
+            assert x * dx + z * dz > .999999 * np.hypot(dx, dz) * np.hypot(x, z), key
+        if label not in ('station', 'museum', 'display', 'yard', 'appliance', 'garageopen'):
+            continue
         with Image.open(image) as handle:
             pixels = np.asarray(handle.convert('RGB'), dtype=float)
         h, w, _ = pixels.shape
         assert info['size'] == [w, h]
-        view = np.array(info['view']).reshape(4, 4)
         focal = h * .5 / np.tan(np.deg2rad(info['fov']) * .5)
 
         def patch(wall, x, y, d, width, height):
@@ -97,11 +128,13 @@ def inspect(folder):
             # visible from all three viewpoints without sampling sky.
             print(key, 'red covers', [redness(patch(garage, 8.905 + .603 * side, .468 + 2.592,
                                                        -2.64 - .512, .399, .129)) for side in (-1, 1)])
-    assert seen
+    assert seen and len(builds) == 1
+    print(len(seen), 'verified frames, finer lighting ready in', lit, 'build', builds.pop())
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('capture', type=Path, nargs='+')
+    views = cameras()
     for path in parser.parse_args().capture:
-        inspect(path)
+        inspect(path, views)
