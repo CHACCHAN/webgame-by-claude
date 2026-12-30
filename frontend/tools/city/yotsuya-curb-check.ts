@@ -18,7 +18,8 @@ const routeViews = [
 const tile = yotsuyaSplit(decodeSheet(read('0_2')).tiles[11]!, 384, 1280);
 const fresh = yotsuyaCurb(tile, 384, 1280);
 ok(fresh !== tile);
-const bodies = [segments(curb, 0, false), segments(refuge.pts), segments(wall, .40),
+// Include the overhang of the elevated hedge in the vehicle envelopes.
+const bodies = [segments(curb, 0, false), segments(refuge.pts), segments(wall, 1.07),
   ...planting.map((p, i) => segments(p.pts, [.40, .50, .15, .15, .15][i]))];
 const poles = [...signposts, ...crowns.map(({ x, z }) => [x, z, .30])];
 const { runs, total } = verify({

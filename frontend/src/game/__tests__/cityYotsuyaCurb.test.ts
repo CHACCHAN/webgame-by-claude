@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { buildFar, buildNear, RASTER } from '../city/build';
-import { decodeRoads, decodeSheet, KIND, PROP, TILE, type CityIndex, type Sheet } from '../city/format';
+import { decodeRoads, decodeSheet, KIND, PROP, TILE, TREE, type CityIndex, type Sheet } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
@@ -99,6 +99,24 @@ describe('pavement and short channel east of the Yotsuya civic centre', () => {
       expect(a[j + 6] * model.tall).toBeCloseTo(height, 4);
       expect(a[j + 6] * a[j + 7] * model.reach).toBeCloseTo(spread, 4);
     }
+    // Height of the clipped bank above the ramp. Allow the tips to
+    // round off over the last metre. Count the overhang in the sweep.
+    const a = t.things, shrub = STREET_TREES[TREE.shrub], tops: [number, number][] = [];
+    for (let j = 0; j < a.length; j += THING) {
+      if (a[j] !== PROP.tree || Math.floor(a[j + 5] / 8) !== TREE.shrub) continue;
+      const x = a[j + 1], z = a[j + 3];
+      const k = wall.findIndex((v, i) => !(i % 2) && x <= v / 100);
+      if (k < 2) continue;
+      const f = (x * 100 - wall[k - 2]) / (wall[k] - wall[k - 2]);
+      const dz = Math.abs(z - (wall[k - 1] * (1 - f) + wall[k + 1] * f) / 100);
+      if (dz > .12) continue;
+      expect(dz + a[j + 6] * a[j + 7] * shrub.reach).toBeLessThan(1.07);
+      tops.push([x, a[j + 2] + a[j + 6] * shrub.tall]);
+    }
+    const profile = Array.from({ length: 157 }, (_, k) => Math.max(...tops
+      .filter(([x]) => Math.abs(x - (77.85 + .1 * k)) < .55).map(([, y]) => y)));
+    expect(Math.min(...profile)).toBeGreaterThan(36.5);
+    expect(Math.max(...profile)).toBeLessThan(37.3);
     const ground = t.ground.attributes, area = ground.area.array, p = ground.position.array, index = t.ground.index;
     // Actual laid triangles, including the clip at both lowered kerbs.
     const angle = crossing.a * Math.PI / 128, dx = -Math.cos(angle), dz = Math.sin(angle);
