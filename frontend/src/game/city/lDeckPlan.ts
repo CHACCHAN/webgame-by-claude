@@ -82,17 +82,27 @@ export function meets(stairs: Steps, v: number) {
 }
 
 export const SUPPORTS = [7.65, 34.2], BEAMS = [-2.34, 2.34], POST = .43;
-type Edge = (x: number, z: number, u: number, v: number, height: number) => void;
+type Edge = (x: number, z: number, u: number, v: number, height: number, buffer?: number) => void;
 
 // Keep the room under the upper flight open. The low part is boxed in.
 // Do not add a wall across either carriageway, even up at soffit level.
-export function lDeckBodies(put: Edge, inside?: (ring: number[]) => void) {
-  const wall = (f: Axis, a: number, b: number, w: number, y: number) => {
+export function lDeckBodies(put: Edge, inside?: (ring: number[]) => void, core?: Edge) {
+  const wall = (f: Axis, a: number, b: number, w: number, y: number, buffer = .04) => {
     const p = f.p(a, -w, y), q = f.p(b, -w, y), r = f.p(b, w, y), t = f.p(a, w, y);
     inside?.([p, q, r, t].flatMap(([x, , z]) => [x, z]));
-    for (const [l, h] of [[p, q], [q, r], [r, t], [t, p]]) put(l[0], l[2], h[0], h[2], y);
+    // Leave the pavement itself unbroken. Ways looks for a path on
+    // either side of what stands there, including the building side.
+    // The four edges keep the corners square. Three capsules down the
+    // middle close the strip for its full width (also on a diagonal).
+    if (core) for (const v of [-w / 2, 0, w / 2]) {
+      const l = f.p(a + w / 2, v, 0), h = f.p(b - w / 2, v, 0);
+      core(l[0], l[2], h[0], h[2], w / 2);
+    }
+    for (const [l, h] of [[p, q], [q, r], [r, t], [t, p]]) put(l[0], l[2], h[0], h[2], y, buffer);
   };
-  wall(LIFT, -LX, LX, LZ, LIFT_TOP);
+  // Allow for the chords between half-second pedestrian poses around
+  // the northeast corner of the lift. The metal housing is square.
+  wall(LIFT, -LX, LX, LZ, LIFT_TOP, .245);
   for (const stair of [WEST, NORTH]) wall(stair.line, 0, stair.solid, stair.half, 42.4);
   const base = NORTH.line.p(-2.08, 1, 0);
   wall(axis(base[0], base[2], NORTH.line.dx, NORTH.line.dz), 0, 2.08, 1, 39);
@@ -103,6 +113,10 @@ export function lDeckBodies(put: Edge, inside?: (ring: number[]) => void) {
     const rim = [[POST, -k], [POST, k], [k, POST], [-k, POST], [-POST, k], [-POST, -k], [-k, -POST], [k, -POST]];
     const pts = rim.map(([a, b]) => BRIDGE.p(u + a, v + b, h));
     inside?.(pts.flatMap(([x, , z]) => [x, z]));
+    if (core) {
+      const [x, , z] = BRIDGE.p(u, v, h);
+      core(x, z, x, z, POST);
+    }
     pts.forEach(([a, , b], i) => {
       const [c, , d] = pts[(i + 1) % pts.length];
       put(a, b, c, d, h);

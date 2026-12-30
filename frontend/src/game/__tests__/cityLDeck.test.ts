@@ -9,7 +9,7 @@ import { addLDeck } from '../city/lDeck';
 import { BRIDGE, HALF, LIFT, NORTH, WEST, hasLDeck, lDeckAt, lDeckBodies, meets,
   threshold, top } from '../city/lDeckPlan';
 import { Solids, type Buffers, type V3 } from '../city/mesh';
-import { Ground, Streets, BUILT } from '../city/people/ground';
+import { Ground, Streets } from '../city/people/ground';
 import { withStations } from '../city/stations';
 
 const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
@@ -144,7 +144,30 @@ describe('the L Tower public crossing', () => {
     const streets = new Streets(decodeRoads(read('roads')));
     const land = new Ground(-3, 1, (i, j) => i === -3 && j === 1 ? sheet : null, streets);
     const kind = ([x, , z]: V3) => land.kindAt(x - 1152 - land.x0, z + 768 - land.z0);
-    for (const p of [LIFT.p(0, 0, 0), WEST.line.p(3, 0, 0), NORTH.line.p(5, 0, 0)]) expect(kind(p)).toBe(BUILT);
+    // The footway itself must remain legible on both sides of the
+    // stair. Its solid base is wider than the clearance of a walker
+    // (31 cm) at every sample, including corners.
+    const room = ([x, , z]: V3) => land.clear(x - 1152 - land.x0, z + 768 - land.z0);
+    let samples = 0, widest = -Infinity;
+    lDeckBodies(() => {}, ring => {
+      for (let i = 0; i < ring.length; i += 2) {
+        const u = ring[i], v = ring[i + 1];
+        const x = ring[(i + 2) % ring.length], z = ring[(i + 3) % ring.length];
+        const mx = (u + ring[(i + ring.length / 2) % ring.length]) / 2;
+        const mz = (v + ring[(i + 1 + ring.length / 2) % ring.length]) / 2;
+        for (let a = 0; a <= 20; a++) for (let b = 0; b <= 40; b++) {
+          const ax = u + (x - u) * b / 40, az = v + (z - v) * b / 40;
+          widest = Math.max(widest, room([ax + (mx - ax) * a / 20, 0, az + (mz - az) * a / 20]));
+          samples++;
+        }
+      }
+    });
+    expect(samples).toBeGreaterThan(40000);
+    expect(widest).toBeLessThan(.18);
+    for (const p of [LIFT.p(0, 0, 0), WEST.line.p(3, 0, 0), NORTH.line.p(5, 0, 0)]) {
+      expect([KIND.pavement, KIND.tiled]).toContain(kind(p));
+      expect(room(p)).toBeLessThan(0);
+    }
     for (const s of [WEST, NORTH]) expect(kind(s.line.p(11, 0, 0))).toBe(KIND.pavement);
     expect(kind(top(15, 0))).toBe(KIND.road);
   });

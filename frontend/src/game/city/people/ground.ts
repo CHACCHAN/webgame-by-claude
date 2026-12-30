@@ -340,8 +340,8 @@ export class Ground {
       this.put(BODY.post, X+x, Z+z-half+depth, X+x, Z+z+half-depth, depth+.032);
     }
     if (hasLDeck(this.x0 + X, this.z0 + Z, t)) {
-      lDeckBodies((a, b, c, d) => this.put(BODY.step, X + a, Z + b, X + c, Z + d, .04),
-        ring => fill(ring, CELL, N, N, (u, v) => void (this.kinds[v * N + u] = BUILT), 1, X, Z));
+      lDeckBodies((a, b, c, d, _, r = .04) => this.put(BODY.step, X + a, Z + b, X + c, Z + d, r),
+        undefined, (a, b, c, d, r) => this.put(BODY.step, X + a, Z + b, X + c, Z + d, r));
     }
     const passage = omeBodies(this.x0 + X, this.z0 + Z, t, (ax, az, bx, bz, r, rail) => {
       this.put(rail ? BODY.rail : BODY.step, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);
