@@ -30,6 +30,6 @@
   },
   "sheets": {
     "gyoen-guide": ["dawn-far","dawn-guide","dawn-exit","night-reveal"],
-    "gyoen-display": ["dawn-align","dawn-notice","dawn-bikes","night-ramps"]
+    "gyoen-display": ["dawn-align","dawn-approach","dawn-bikes","night-notice"]
   }
 }
