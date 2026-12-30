@@ -65,11 +65,13 @@ const GRADE: Record<number, number[]> = {
   2: [0, 38.56, 14, 38.63, 28, 38.66, 44, 38.71, 52, 38.72, 62.18, 38.69],
   3: [0, 38.5, 5.82, 38.56],
   4: [0, 38.33, 4, 38.13, 6.9, 38.5],
-  5: [0, 38.23, 8.65, 38.33],
-  6: [0, 37.64, 12, 37.93, 24.42, 38.23],
+  5: [0, 38.25, 3.5, 38.311, 3.6, 38.301, 4.4, 38.17, 4.5, 38.168, 5.3, 38.198,
+    6.73, 38.3, 8.66, 38.34],
+  6: [0, 37.64, 9.4, 37.89, 13.73, 37.925, 14.7, 38.01, 24.42, 38.24],
   8: [0, 36.39, 33, 36.41],
   10: [0, 36.3, 8, 36.33, 18, 36.44, 44, 36.91, 59.96, 37.1],
-  11: [0, 38.07, 8, 37.25, 14, 37.43, 20, 37.23, 32, 36.71, 40.1, 36.3],
+  11: [0, 38, 2.15, 37.955, 2.87, 37.74, 8.12, 37.27, 10.81, 37.25, 14.73, 37.44,
+    20, 37.25, 28, 36.88, 37.36, 36.52, 40.1, 36.3],
 };
 
 export function halcPavement(side: number, u: number) {
@@ -78,4 +80,57 @@ export function halcPavement(side: number, u: number) {
     if (u <= g[i]) return g[i - 1] + (g[i + 1] - g[i - 1]) * (u - g[i - 2]) / (g[i] - g[i - 2]);
   }
   return g[g.length - 1];
+}
+
+// The stone apron is measured from the lower wall. Subdivide at
+// every change in its slope so model and displayed feet agree there.
+// The crossfall brings the lip from 23 mm above the fitted grade
+// at the wall to 4 mm at the paving.
+export function apronHeight(side: number, u: number, d: number) {
+  const v = Math.max(0, Math.min(1, d / apronDepth(side)));
+  return halcPavement(side, u) + .023 - .019 * v;
+}
+
+export function apronDepth(side: number) {
+  return side === 2 || side === 3 || side === 5 || side === 6 || side === 11 ? .626 : .2;
+}
+
+export function apronCuts(side: number, a: number, b: number) {
+  const row = GRADE[side], u = [a];
+  for (let j = 0; j < row.length; j += 2) if (row[j] > a && row[j] < b) u.push(row[j]);
+  u.push(b);
+  return u;
+}
+
+// The ten public openings use the same locations as the shop windows.
+// There is no raised apron at the six service doors on the north wall.
+// Shoppers appear just behind the threshold (atDoor in trips.ts).
+const openings = [2, 5, 6, 11].flatMap(side => {
+  const i = side * 2, j = (i + 2) % RING.length;
+  const dx = RING[i] - RING[j], dz = RING[i + 1] - RING[j + 1], length = Math.sqrt(dx * dx + dz * dz);
+  const rx = dx / length, rz = dz / length;
+  return HALC_DOORS[side]!.map(u => ({
+    x: RING[j] / 100 - 1152 + u * rx, z: RING[j + 1] / 100 + 768 + u * rz,
+    u, rx, rz, side, half: Math.min(1.08, u - .35), depth: apronDepth(side),
+  }));
+});
+
+function ease(t: number) {
+  return t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+}
+
+/** Display only. Return smoothly to the unchanged ground at a jamb
+ * and by the outer edge of the stone. Never pull a foot down. */
+export function onHalcApron(x: number, y: number, z: number) {
+  for (const door of openings) {
+    const dx = x - door.x, dz = z - door.z;
+    if (dx * dx + dz * dz > 1.6) continue;
+    const u = dx * door.rx + dz * door.rz, d = dz * door.rx - dx * door.rz;
+    if (Math.abs(u) >= door.half || d >= door.depth || d <= -.43) continue;
+    const delta = apronHeight(door.side, door.u + u, d) - y;
+    if (delta <= 0 || delta >= .68) return y;
+    return y + delta * ease((door.half - Math.abs(u)) / .19) * ease((door.depth - d) / .168) *
+      ease((d + .43) / .12) * ease((.68 - delta) / .16);
+  }
+  return y;
 }

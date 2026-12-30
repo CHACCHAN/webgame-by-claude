@@ -97,7 +97,9 @@ function banners(o: HouseOut, f: Plane, near: boolean, x: number, width: number,
         if (j === 1 && i === 3) panel(ink, f, l + .14, r - .14, h - 3.049, h - 2.971, .39, tone);
       }
       panel(ink, f, l + .09, r - .09, low + 2.54, low + 2.62, .388, tone);
-      if (near && east) district(ink, f, u, low + .76, width * .86, .718, .395, tone);
+      if (near && east && i < 3)
+        letters(ink, f, ['4F', '7F', '2F'][i], u - .673, u + .673, low + .63, low + 1.86, .395, tone);
+      else if (near && east) district(ink, f, u, low + .76, width * .86, .718, .395, tone);
       else if (near) name(ink, f, u, low + .76, width * .86, 1.01, .395, blue || i === 3, tone);
     }
     if (!near) continue;

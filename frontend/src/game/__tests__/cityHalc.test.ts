@@ -3,8 +3,9 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear } from '../city/build';
 import { decodeSheet, KIND, SHEET, TILE, type Building } from '../city/format';
+import { onDoorstep } from '../city/doorSteps';
 import { tileOf } from '../city/ground';
-import { HALC_DOORS, halcPavement, isHalc } from '../city/halcPlan';
+import { HALC_DOORS, apronHeight, halcPavement, isHalc } from '../city/halcPlan';
 import { edge } from '../city/halcParts';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { hasLDeck, LANDING } from '../city/lDeckPlan';
@@ -168,6 +169,48 @@ describe('station store across the west sheet boundary', () => {
       }
     }
     expect([doors, upper]).toEqual([16, 2]);
+  });
+
+  it('keeps the displayed foot on each apron and releases it at the two edges', () => {
+    const mesh = build(store, true).solids.buffers();
+    let checked = 0;
+    for (const side of [2, 5, 6, 11]) {
+      const f = edge(plan, side);
+      for (const u of HALC_DOORS[side]!) {
+        const low = halcPavement(side, u) - .27;
+        const foot = (t: number, d: number, y = low, high = true) =>
+          onDoorstep(f.x(t, d) - 1152, y, 768 + f.z(t, d), high);
+        for (const offset of [-.6, 0, .6]) {
+          const t = u + offset;
+          for (const d of [.051, .207, .458]) {
+            const heights = roofs(mesh, f.x(t, d), f.z(t, d));
+            const above = foot(t, d);
+            expect(above).toBeGreaterThan(low + .14);
+            expect(above).toBe(foot(t, d, low, false));
+            expect(Math.max(...heights.filter(y => y < low + 1)), [side, u, d].join('/')).toBeCloseTo(above, 4);
+            expect(foot(t, d, above + .07)).toBe(above + .07);
+          }
+          expect(foot(t, .542)).toBeCloseTo((apronHeight(side, t, .542) + low) / 2, 6);
+          for (const d of [-.44, .626, .79, 2.2, 6, 12]) expect(foot(t, d)).toBeCloseTo(low, 8);
+          for (const y of [low - 2, LANDING, 45.2]) expect(foot(t, .095, y)).toBe(y);
+        }
+        for (const dx of [-1.09, 1.09]) expect(foot(u + dx, .17)).toBe(low);
+        let last = low, peak = 0;
+        for (let j = -45; j <= 66; j++) {
+          const v = foot(u, j / 100);
+          peak = Math.max(peak, Math.abs(v - last));
+          last = v;
+        }
+        expect(peak).toBeLessThan(.04);
+        checked++;
+      }
+    }
+    expect(checked).toBe(10);
+    const back = edge(plan, 10);
+    for (const u of HALC_DOORS[10]!) {
+      const y = halcPavement(10, u) - .09;
+      expect(onDoorstep(back.x(u, .15) - 1152, y, 768 + back.z(u, .15), true)).toBe(y);
+    }
   });
 
   it.each([false, true])('keeps all new sky occlusion inside the actual building, bare = %s', bare => {

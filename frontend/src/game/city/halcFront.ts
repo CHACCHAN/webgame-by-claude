@@ -2,7 +2,7 @@
 // glazing level there. At the street the stone follows the paving.
 import { frontRoom, PANE } from './glazing';
 import { MAT as M, district, name, panel } from './halcParts';
-import { HALC_DOORS, halcPavement } from './halcPlan';
+import { HALC_DOORS, apronCuts, apronDepth, apronHeight, halcPavement } from './halcPlan';
 import type { HouseOut } from './houses';
 import { LANDING } from './lDeckPlan';
 import { paint, STUFF } from './mesh';
@@ -32,7 +32,14 @@ function display(o: HouseOut, f: Plane, a: number, b: number, y: number, head: n
       w * h * .255 * light, h / 2, light * 1.15, 0);
   } else panel(s, f, a, b, y, head, .04, DARK);
   f.box(s, a, b, head, head + .21, 0, .134, M.frame, 56);
-  f.box(s, a, b, y - .095, y, 0, .142, M.edge, 24);
+  if (door && !upper) {
+    // The window sill stops at the jambs. Across the opening only a
+    // recessed edge remains, so that the sloping stone meets the door.
+    const l = u - width / 2, r = u + width / 2;
+    f.box(s, a, l, y - .095, y, 0, .142, M.edge, 25);
+    f.box(s, r, b, y - .095, y, 0, .142, M.edge, 26);
+    panel(s, f, l, r, y - .112, y, .039, M.frame);
+  } else f.box(s, a, b, y - .095, y, 0, .142, M.edge, 24);
   if (door) {
     f.box(s, a, b, head + .21, head + .48, 0, .73, M.edge, 59);
     name(o.street?.tall ?? s, f, u, head + .212, 1.18, .251, .752, false, M.ink);
@@ -58,7 +65,7 @@ export function shopWindows(building: Assembly, f: Plane, side: number) {
   const edge = (k: number) => k === n ? f.L : side === 11 ? [0, 6.44, 10.44, 16.5, 23.5, 29.55][k]
     : side === 6 ? [0, 4.45, 10.55, 16.55][k] : f.L * k / n;
   const grade = (u: number) => halcPavement(side, u);
-  const base = side === 2, width = base || side === 3 || side === 5 || side === 6 ? .626 : .2;
+  const base = side === 2, width = apronDepth(side);
   for (let k = 0; k < n; k++) {
     const a = edge(k), b = edge(k + 1), u = (a + b) / 2;
     const centre = doors?.find(t => t > a && t < b) ?? (base && k === 6 ? u : undefined);
@@ -92,12 +99,12 @@ export function shopWindows(building: Assembly, f: Plane, side: number) {
     // The original surveyed ground falls steeply within half a metre
     // of the facade under the bridge. End this narrow shoe in the
     // level footway, behind the passage between the columns.
-    const pieces = Math.ceil((b - a) / 1.3);
-    for (let j = 0; j < pieces; j++) {
-      const x = a + (b - a) * j / pieces, z = a + (b - a) * (j + 1) / pieces;
-      const y = grade(x) + .023, h = grade(z) + .023;
+    const cuts = apronCuts(side, a, b);
+    for (let j = 1; j < cuts.length; j++) {
+      const x = cuts[j - 1], z = cuts[j];
+      const y = apronHeight(side, x, width), h = apronHeight(side, z, width);
       const l = f.p(x, y, width), r = f.p(z, h, width);
-      s.quad(l, r, f.p(z, h, 0), f.p(x, y, 0), M.sill);
+      s.quad(l, r, f.p(z, apronHeight(side, z, 0), 0), f.p(x, apronHeight(side, x, 0), 0), M.sill);
       s.quad(f.p(x, y - 2.3, width), f.p(z, h - 2.3, width), r, l, M.joint);
     }
   }
