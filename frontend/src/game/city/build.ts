@@ -66,6 +66,7 @@ import { addGyoenGate } from './gyoen';
 import { gyoenRuns } from './gyoenLot';
 import { gyoenIsland } from './gyoenIslandLot';
 import { layIsland, railIsland } from './gyoenIsland';
+import { GYOEN_GRADE_POINTS, gradeGyoenMouth, gyoenApproach, gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
 import { lightFacts, type LightFacts } from './transport';
 import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
@@ -165,10 +166,12 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
   const surveyed = omePavement(told, corner[0], corner[1]);
-  const tile: Tile = { ...surveyed, borders: straightened(surveyed.borders) };
+  const portal = joinGyoenCut(sheet, k, surveyed);
+  const tile: Tile = { ...portal, borders: straightened(portal.borders) };
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
   if (surveyed.borders !== told.borders) gradeGallery(m);
   gradeNarukoVerge(m, corner[0], corner[1]);
+  if (portal !== surveyed) gradeGyoenMouth(m);
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
   if (lanes?.railSide && !lanes.above) levelApron(m);
@@ -185,8 +188,10 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   if (near) bands(layer, tile.borders, g.seams);
   tactile(layer, tile, kindAt);
-  const markings = omePaint(sheet, k, tile, layer);
+  const markings = portal === surveyed ? omePaint(sheet, k, tile, layer) : gyoenApproach(tile);
   paintRoad(layer, markings);
+  const limit = gyoenLimit(sheet, k, tile);
+  if (limit) paintRoad(layer, { lines: [], bars: [], glyphs: [limit] });
   if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);
   const island = gyoenIsland(corner[0], corner[1], told);
   if (island) layIsland(layer, !!near);
@@ -473,9 +478,12 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     const { tile: told, h } = tileOf(sheet, k);
     if (!told) continue;
     const x = sheet.i * SHEET + (k % PER) * TILE, z = sheet.j * SHEET + Math.floor(k / PER) * TILE;
-    const tile = omePavement(told, x, z);
-    const m = triangulate(tile, h, AFAR), out: HouseOut = { corner: [x, z], walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
-    if (tile.borders !== told.borders) gradeGallery(m, true);
+    const surveyed = omePavement(told, x, z);
+    const tile = joinGyoenCut(sheet, k, surveyed);
+    const options = tile === surveyed ? AFAR : { ...AFAR, points: GYOEN_GRADE_POINTS };
+    const m = triangulate(tile, h, options), out: HouseOut = { corner: [x, z], walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
+    if (surveyed.borders !== told.borders) gradeGallery(m, true);
+    if (tile !== surveyed) gradeGyoenMouth(m);
     const arcade = arcadeOf(tile), lanes = yanagiAt(tile);
     if (lanes?.railSide && !lanes.above) levelApron(m);
     if (hasPassage(tile)) gradeTsunohazu(m, k === 8);

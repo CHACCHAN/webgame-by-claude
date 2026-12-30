@@ -144,6 +144,8 @@ export interface GroundOptions {
   flat?: boolean;
   /** where the kerbs are let down */
   drops?: Drops | null;
+  /** x, z pairs (cm inside this tile): retain these samples even when simplifying the relief. */
+  points?: readonly number[];
 }
 // (wheels follow the lattice itself: with 2.5 cm here they stood up to 4 cm over the drawn street or in it)
 export const NEAR: GroundOptions = { fine: 1.2, coarse: 7 };
@@ -262,6 +264,7 @@ export function triangulate(tile: Pick<Tile, 'mid' | 'borders'>, h: Relief, o: G
     }
   }
   if (o.drops) for (let k = 0; k < o.drops.points.length; k += 2) point(o.drops.points[k], o.drops.points[k + 1]);
+  if (o.points) for (let k = 0; k < o.points.length; k += 2) point(o.points[k], o.points[k + 1]);
   const n = xs.length, c = new Float64Array(2 * n);
   for (let k = 0; k < n; k++) (c[2 * k] = xs[k]), (c[2 * k + 1] = zs[k]);
   const del = new Delaunator(c), con = new Constrainautor(del as never);
