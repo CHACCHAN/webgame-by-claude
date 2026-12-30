@@ -1,6 +1,6 @@
 // 西新宿八丁目. The network simplifies the lanes to a few long segments.
 // Follow the visible strip in decimetres without moving either junction.
-import type { Roads, Tile } from './format';
+import type { Roads } from './format';
 
 export function fitNarukoRoads({ streets }: Roads) {
   const lane = streets[12336];
@@ -23,15 +23,4 @@ export function fitNarukoRoads({ streets }: Roads) {
       -16872,5320, -16892,5365, -16917,5420, -16932,5457, -16962,5527,
     ];
   }
-}
-
-// -3_0/8. The pavement crosses the narrow lane between two kerbs, both
-// unbroken in the survey. Match their surveyed ends, in cm from the tile.
-export function narukoMouth({ borders }: Pick<Tile, 'borders'>) {
-  const inner = borders[62]?.pts, outer = borders[42]?.pts;
-  if (inner?.[0] !== 1339 || inner[1] !== 6342 || inner[2] !== 1083 || inner[3] !== 6375 ||
-      outer?.[6] !== 7065 || outer[7] !== 4989 || outer[8] !== 0 || outer[9] !== 6005) return;
-  // Centre of the 2.58 m opening to the gap between the tree and lamp.
-  const d = Math.hypot(113, 541), cx = 113 / d, cz = -541 / d;
-  return { x: 1264, z: 6086, cx, cz, ax: -cz, az: cx, half: 149, far: 365 };
 }

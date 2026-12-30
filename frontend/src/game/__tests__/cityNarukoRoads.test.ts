@@ -1,12 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { cityIndex, citySheet, PACK, readCity } from '../../../tools/city/plant-survey';
-import { buildNear } from '../city/build';
+import { buildNear, rasterOf } from '../city/build';
 import { decodeRoads, KIND, readRoadSurvey } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
 import { landmarksOf } from '../city/landmarks';
-import { fitNarukoRoads, narukoMouth } from '../city/narukoRoads';
+import { fitNarukoRoads } from '../city/narukoRoads';
+import { gradeNarukoVerge, narukoMouth } from '../city/narukoVerge';
 import { boardsOf } from '../city/signs';
 import { PUT } from '../city/things/kinds';
 import { lifeOf } from '../city/towns';
@@ -68,6 +69,24 @@ describe('西新宿八丁目 minor streets', () => {
     }
     expect(o.drops!.at(1264, 6086)).toBe(0);
     expect(o.drops!.at(1562, 5780)).toBe(0);
+    const { kinds } = rasterOf(m, h);
+    expect([26483, 26732, 26981].map(i => kinds[i] & 127)).toEqual([KIND.pavement, KIND.pavement, KIND.pavement]);
+  });
+
+  it('tapers the earth on both sides of the seam, leaving the carriageway intact', () => {
+    for (const [sheet, k, x, u, end] of [['-4_0', 11, -1664, 12800, 12651], ['-3_0', 8, -1536, 0, 99]] as const) {
+      const { tile, h } = tileOf(citySheet(sheet), k);
+      const t = { ...tile!, borders: straightened(tile!.borders) }, m = triangulate(t, h, letDown(t));
+      const p = m.x.findIndex((a, i) => a === u && m.z[i] === 11671);
+      const q = m.x.findIndex((a, i) => a === end && [11350, 12154].includes(m.z[i]));
+      expect(m.lost).toBe(0);
+      expect(Math.min(p, q)).toBeGreaterThanOrEqual(0);
+      expect(m.raise(p, KIND.earth)).toBe(4);
+      gradeNarukoVerge(m, x, 256);
+      expect(m.raise(p, KIND.road)).toBe(0);
+      expect(m.raise(p, KIND.earth)).toBe(2);
+      expect(m.raise(q, KIND.earth)).toBe(4);
+    }
   });
 
   it('keeps loose objects off the crossing while preserving its tree and lamp', () => {

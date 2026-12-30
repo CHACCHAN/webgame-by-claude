@@ -15,7 +15,7 @@ import { KIND, LEVEL, PROP, RUN, STAIRS, TILE, USE, isLot, type Tile } from '../
 import { FRONT as FACE } from '../fronts';
 import type { Mesh2 } from '../ground';
 import { Dice } from '../mesh';
-import { narukoMouth } from '../narukoRoads';
+import { narukoMouth } from '../narukoVerge';
 import { MARK, type Layer } from '../paving';
 import type { Plane } from '../shops';
 import { SHOP } from '../signs';
