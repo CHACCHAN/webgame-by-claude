@@ -2,6 +2,7 @@
 // also on the way up, no more than 45 m apart; from 150 m on those on top, and on the masts that stand there, flash
 // slowly, the others burn on. The workers say where they are (`redLamps`), `RedLampsView.ts` draws them. DOM-free.
 import { isNarukoFront, NARUKO_LIGHTS } from './narukoFrontPlan';
+import { FRONT_LIGHTS, isFrontTower } from './frontTowerPlan';
 import { isNomura, nomuraLamps } from './nomuraPlan';
 import { isSompo, sompoLamps } from './sompoPlan';
 import { isWestStationBlock, westStationLamps } from './westStationPlan';
@@ -78,6 +79,11 @@ export function redLamps(b: Building, out: number[], dx = 0, dz = 0) {
       const [x, y, z] = frame(i, COCOON.top * k / 5, COCOON.half, 0.35);
       out.push(x + dx, y + (k === 5 ? 0.18 : 0), z + dz, k === 5 ? when : -1);
     }
+    return;
+  }
+  if (isFrontTower(b)) {
+    const phase = hash(b.ring[0], b.ring[1]) * .999;
+    for (const { x,y,z,top } of FRONT_LIGHTS) out.push(x + dx, y, z + dz, top ? phase : -1);
     return;
   }
   if (isNarukoFront(b)) {
