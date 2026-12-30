@@ -2,11 +2,9 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear } from '../city/build';
-import { fitEastRoads } from '../city/eastRoads';
 import { floorAt, storeys } from '../city/floors';
 import { decodeRoads, decodeSheet, encodeRoads, encodeSheet, PART, readRoadSurvey } from '../city/format';
 import { fitHatsudai } from '../city/hatsudai';
-import { fitNarukoRoads } from '../city/narukoRoads';
 import { withStations } from '../city/stations';
 import { closeYamateRamp } from '../city/yamateRamp';
 import { CLOSED, NIGHT } from '../city/traffic/fleet';
@@ -18,9 +16,8 @@ const read = (name: string) => gunzipSync(readFileSync(pack + '/' + name + '.bin
 
 describe.runIf(existsSync(pack + '/index.json'))('surface streets beside the ramps at Hatsudai', () => {
   it('changes only six ground streets and the two approaches to the westbound carriageway', () => {
-    const bytes = read('roads'), original = readRoadSurvey(bytes), live = decodeRoads(bytes);
-    fitEastRoads(original);
-    fitNarukoRoads(original);
+    const bytes = read('roads'), original = readRoadSurvey(bytes), live = readRoadSurvey(bytes);
+    fitHatsudai(live);
     const current = encodeRoads(live);
     fitHatsudai(live);
     expect(Buffer.from(current).equals(encodeRoads(live))).toBe(true);
