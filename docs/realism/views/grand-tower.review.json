@@ -1,0 +1,69 @@
+{
+  "title": "西新宿八丁目の住友不動産新宿グランドタワー",
+  "before": "093964e3",
+  "quality": "ultra",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "grand-tower.json",
+  "sameActors": true,
+  "names": {
+    "twins": [
+      "青梅街道から見たフロントタワーとグランドタワー"
+    ],
+    "south": [
+      "成子坂下から見上げる南面のガラス"
+    ],
+    "strip": [
+      "西側の縦帯とひさし"
+    ],
+    "eastern": [
+      "東の外柱と北の広場",
+      "northeast"
+    ],
+    "sky": [
+      "30階のスカイロビー"
+    ],
+    "west": [
+      "南西から見た車寄せ",
+      "drive"
+    ],
+    "pullin": [
+      "車寄せの入口と天井"
+    ],
+    "porch": [
+      "北側から見返す二段の屋根"
+    ],
+    "glazed": [
+      "広場側の吹き抜け"
+    ],
+    "shade": [
+      "イベントホール側から見た東側の入口"
+    ],
+    "cross": [
+      "青梅街道の車と歩道を行く人"
+    ],
+    "spire": [
+      "高層棟の屋上と設備"
+    ],
+    "back": [
+      "西の歩道を並んで歩く二人"
+    ],
+    "north": [
+      "北側の設備棟とガラス"
+    ]
+  },
+  "sheets": {
+    "grand-tower": [
+      "dawn-twins",
+      "dawn-strip",
+      "dawn-west",
+      "dawn-cross",
+      "dawn-glazed",
+      "dawn-eastern",
+      "night-twins",
+      "night-pullin"
+    ]
+  }
+}
