@@ -25,6 +25,7 @@ export const refuge = {
     10835, 10666, 10847, 10558,
   ],
 };
+export const guide = [7478, 9749, 7670, 9861, 8388, 10050, 9131, 10247, 9825, 10431, 9922, 10452];
 export const stationPost = [11042, 10537];
 export const crossing = { x: 10410, z: 10512, w: 768, l: 270, a: 122, zebra: true, level: LEVEL.ground };
 // North street trees, backed by a continuous green wall on the slope
@@ -33,7 +34,7 @@ export const crowns = [
   { x: 8016, z: 9788, species: TREE.plane, h: 7.05, spread: 1.84 },
   { x: 8612, z: 9944, species: TREE.plane, h: 6.91, spread: 1.77 },
   { x: 9250, z: 10121, species: TREE.plane, h: 6.65, spread: 1.87 },
-  { x: 7830, z: 10199, species: TREE.evergreen, h: 4.43, spread: 1.1 },
+  { x: 7870, z: 10211, species: TREE.evergreen, h: 4.43, spread: 1.1 },
   { x: 8050, z: 10324, species: TREE.evergreen, h: 5.1, spread: 1.23 },
   { x: 8225, z: 10438, species: TREE.evergreen, h: 5.87, spread: 1.38 },
   { x: 8445, z: 10440, species: TREE.evergreen, h: 6.41, spread: 1.44 },
@@ -43,7 +44,7 @@ export const crowns = [
 export const wall = [7702, 10851, 7973, 10826, 8547, 10739, 9201, 10620, 9430, 10576];
 export const planting = [
   { t: RUN.hedge, p: 8, level: LEVEL.ground, pts: [7904, 9756, 8401, 9884, 9183, 10096, 9516, 10185] },
-  { t: RUN.hedge, p: 10, level: LEVEL.ground, pts: [7834, 10230, 8458, 10416, 9079, 10485, 9584, 10533] },
+  { t: RUN.hedge, p: 10, level: LEVEL.ground, pts: [7874, 10242, 8458, 10416, 9079, 10485, 9584, 10533] },
   { t: RUN.guard, p: 1, level: LEVEL.ground, pts: [7747, 10919, 7968, 10907, 8552, 10815, 9216, 10696, 9560, 10627] },
   { t: RUN.guard, p: 0, level: LEVEL.ground, pts: [11114, 10540, 11607, 10643] },
   { t: RUN.guard, p: 0, level: LEVEL.ground, pts: [11114, 10743, 11607, 10685] },

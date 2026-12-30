@@ -7,7 +7,7 @@ import { STREET_TREES, type Tree } from './planting';
 import { bar, disc } from './shapes';
 import { stationGlyphs } from './stationGlyphs';
 import type { StreetOut } from './street';
-import { crowns, curb, planting, signposts, wall } from './yotsuyaCurbLot';
+import { crowns, curb, guide, planting, signposts, wall } from './yotsuyaCurbLot';
 
 type Height = (x: number, z: number) => number;
 const concrete = paint('#888078', STUFF.concrete), cap = paint('#aaa79f', STUFF.concrete);
@@ -21,8 +21,7 @@ const blue = paint('#154879', STUFF.paint), white = paint('#edece6', STUFF.paint
 export function civicWalk(tile: Tile, layer: Layer) {
   const borders = tile.borders.slice(0, -1);
   borders[51] = { ...borders[51], pts: borders[51].pts.slice(curb.length - 2) };
-  layer.strip([7478, 9749, 7670, 9861, 8388, 10050, 9131, 10247, 9825, 10431, 9922, 10452],
-    false, -15, 15, 1 << KIND.pavement, MARK.guide, 0, .5);
+  layer.strip(guide, false, -15, 15, 1 << KIND.pavement, MARK.guide, 0, .5);
   return { borders, bars: tile.bars };
 }
 
