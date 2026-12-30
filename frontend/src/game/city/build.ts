@@ -41,7 +41,8 @@ import { strew } from './things/strew';
 import { markerLevel, oiwakePosts } from './southeastLot';
 import { addGyoenGate } from './gyoen';
 import { gyoenRuns } from './gyoenLot';
-import { yotsuyaSplit } from './yotsuyaSplitLot';
+import { splitGrade, splitRail, yotsuyaSplit } from './yotsuyaSplitLot';
+import { yotsuyaBollard } from './yotsuyaSplit';
 import { gyoenIsland } from './gyoenIslandLot';
 import { layIsland, railIsland } from './gyoenIsland';
 import { GYOEN_GRADE_POINTS, gradeGyoenMouth, gyoenApproach, gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
@@ -204,7 +205,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     if (p.level !== LEVEL.ground) hung(lamps);
   }
   for (const [i, r] of gyoenRuns(corner[0], corner[1], tile).entries()) {
-    const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
+    const on = r === splitRail ? splitGrade(over) : r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
     for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, seed ^ (i * 104729));
     if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, seed ^ (i * 104729), things);
     put(on);
@@ -246,6 +247,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     street.posts.push(p.x, p.z, p.r, p.h);
     feet.push(markerLevel(p.x, p.z));
   }
+  if (original !== told) yotsuyaBollard(street, over, out.stops), put(over);
   if (island) railIsland(street, over), put(over);
   const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;

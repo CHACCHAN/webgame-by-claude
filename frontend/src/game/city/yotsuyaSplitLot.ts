@@ -26,7 +26,19 @@ export const nose = rim([
 ]);
 export const signalAt = at(-4.12, -.81);
 const hedge = [at(-34.71, -1.52), at(-25, -1.48), at(-12.08, -1.42)].flat();
-const guard = [at(-59.92, -1.55), at(-44, -1.49), at(-35.1, -1.38)].flat();
+// West of the first kerb the island meets the raised divider of the
+// Gyoen exit. Span the survey seam in the furniture, leaving the edge
+// coordinates of both terrain meshes as they were.
+const first = at(-59.92, -1.55);
+export const splitRail = {
+  t: RUN.guard, level: LEVEL.ground, p: 0, pts: [6661, 12878, ...first, ...at(-44, -1.49), ...at(-35.1, -1.38)],
+};
+export const footing = [[66.39, 128.407], [66.493, 129.24], [71.03, 127.978], [70.82, 127.222]];
+
+export function splitGrade(over: (x: number, z: number) => number) {
+  const top = 33.20502, x1 = first[0] / 100, y1 = over(x1, first[1] / 100);
+  return (x: number, z: number) => x < x1 ? top + (y1 - top) * (x - 66.44) / (x1 - 66.44) : over(x, z);
+}
 export const markerAt = at(-2.85, -.64);
 
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => b[i] === v);
@@ -55,7 +67,7 @@ export function yotsuyaSplit(t: Tile, x: number, z: number): Tile {
   glyphs[6] = { ...arrow, ...point(-20.21, -3.66) };
   const signal = { t: PROP.signal, level: LEVEL.ground, x: signalAt[0], z: signalAt[1], a: 74, p: signalP(345, 0, 3) };
   const runs = [...t.runs,
-    { t: RUN.guard, level: LEVEL.ground, p: 0, pts: guard },
+    splitRail,
     { t: RUN.hedge, level: LEVEL.ground, p: 10, pts: hedge },
   ];
   return { ...t, borders: [...t.borders, verge, nose], lines, glyphs, runs, props: [...t.props, signal] };

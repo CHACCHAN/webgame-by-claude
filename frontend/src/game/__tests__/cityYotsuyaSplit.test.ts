@@ -9,7 +9,7 @@ import { straightened } from '../city/kerbLines';
 import { STUFF } from '../city/mesh';
 import { decodeParks, withParks } from '../city/parks';
 import { withStations } from '../city/stations';
-import { markerAt, nose, signalAt, verge, yotsuyaSplit } from '../city/yotsuyaSplitLot';
+import { footing, markerAt, nose, signalAt, splitGrade, splitRail, verge, yotsuyaSplit } from '../city/yotsuyaSplitLot';
 
 const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
 const roads = decodeRoads(read('roads'));
@@ -61,6 +61,18 @@ describe('the two ends of the Yotsuya 4-chome median', () => {
       expect(t.kinds[cell(p)] & 127).toBe(KIND.island);
       expect(t.raise[cell(p)]).toBe(17);
     }
+    const pole = (v: number[]) => {
+      const keys = [];
+      for (let j = 0; j < t.posts.length; j += 4)
+        if (Math.hypot(t.posts[j] - v[0] / 100, t.posts[j + 1] - v[1] / 100) < .015) keys.push(j / 4);
+      expect(keys).toHaveLength(1);
+      expect(t.feet[keys[0]]).toBeCloseTo((h.at(v[0], v[1]) + 17) / 100, 4);
+      return t.posts.slice(4 * keys[0] + 2, 4 * keys[0] + 4);
+    };
+    expect(pole(signalAt)[1]).toBeGreaterThan(3);
+    const warning = pole(markerAt);
+    expect(warning[0]).toBeCloseTo(.192, 5);
+    expect(warning[1]).toBeCloseTo(1.1, 5);
     const { look, position } = t.tall.attributes, a = look.array, p = position.array, found: number[] = [];
     for (let i = 0; i < a.length; i += 4) {
       if (a[i + 3] !== STUFF.signal || a[i] + (a[i + 1] >> 5) * 256 !== 345 || (a[i + 1] & 31) !== 1) continue;
@@ -73,5 +85,16 @@ describe('the two ends of the Yotsuya 4-chome median', () => {
       found.push(a[i + 2]);
     }
     expect(found).toEqual([1, 30, 33, 62, 65, 94]);
+
+    const s = splitRail.pts;
+    for (let i = 0; i < s.length - 2; i += 2) {
+      let count = 0;
+      for (let j = 0; j < t.stops.length; j += 6) {
+        if (s.slice(i, i + 4).every((v, k) => Math.abs(v / 100 - t.stops[j + k]) < .0001)) count++;
+      }
+      expect(count).toBe(1);
+    }
+    const grade = splitGrade((x, z) => (h.at(100 * x, 100 * z) + 17) / 100);
+    for (const [x, z] of footing.slice(0, 2)) expect(grade(x, z)).toBeCloseTo(33.20502, 2);
   });
 });

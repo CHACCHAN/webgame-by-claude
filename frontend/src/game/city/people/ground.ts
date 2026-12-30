@@ -8,7 +8,7 @@ import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, 
 import { CLOSED } from '../traffic/fleet';
 import { oiwakePosts } from '../southeastLot';
 import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
-import { yotsuyaSplit } from '../yotsuyaSplitLot';
+import { markerAt, nose, yotsuyaSplit } from '../yotsuyaSplitLot';
 import { gyoenIsland, islandRail } from '../gyoenIslandLot';
 import { nichome, NICHOME } from '../nichomeLot';
 import { yotsuya, yotsuyaDoor } from '../yotsuyaLot';
@@ -350,6 +350,10 @@ export class Ground {
     const markers = oiwakePosts(this.x0 + X, this.z0 + Z, t);
     if (markers) for (const { x, z, r } of markers) {
       this.put(BODY.post, X + x, Z + z, X + x, Z + z, r);
+    }
+    if (t.borders.at(-1) === nose) {
+      const a = X + markerAt[0] / 100, b = Z + markerAt[1] / 100;
+      this.put(BODY.post, a, b, a, b, .192);
     }
     if (gyoenIsland(this.x0 + X, this.z0 + Z, t)) {
       const [[x, z], , [bx, bz]] = islandRail;
