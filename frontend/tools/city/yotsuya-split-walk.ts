@@ -1,6 +1,7 @@
 // bun tools/city/yotsuya-split-walk.ts 1800
 // Compare the pedestrian and driving tiles at both islands.
 // Cycle the cast with signals and transport at three times of day.
+import { createHash } from 'node:crypto';
 import { ok } from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
@@ -22,7 +23,7 @@ import { AT, KINDS, PUT } from '../../src/game/city/things/kinds';
 import { lifeOf } from '../../src/game/city/towns';
 import { LevelCrossings, levelCrossings } from '../../src/game/city/traffic/crossings';
 import { railways } from '../../src/game/city/traffic/rails';
-import { markerAt, signalAt, splitAxis, splitRail, yotsuyaSplit } from '../../src/game/city/yotsuyaSplitLot';
+import { markerAt, nose, signalAt, splitAxis, splitRail, verge, yotsuyaSplit } from '../../src/game/city/yotsuyaSplitLot';
 import { RELEASED } from '../../src/game/release';
 import { Track } from '../../src/game/track/Track';
 import { GROUP_CAR, GROUP_GROUND, GROUP_WALL, RAPIER, groups, initRapier } from '../../src/game/vehicle/PhysicsWorld';
@@ -66,8 +67,9 @@ const sheet = (i: number, j: number) => {
   return sheets.get(key)!;
 };
 
-await initRapier();
-for (const finer of [false, true]) {
+const castOnly = process.argv.includes('--cast-only');
+if (!castOnly) await initRapier();
+for (const finer of castOnly ? [] : [false, true]) {
   // Use the west and east worker windows. Both must see the full
   // width of the crossing and all the posts, including the beacon.
   const g = new Ground(finer ? 1 : 0, 2, sheet, new Streets(roads));
@@ -95,6 +97,12 @@ for (const finer of [false, true]) {
       ok(g.kindAt(x - g.x0, z - g.z0) === KIND.island);
       ok(g.clear(x - g.x0, z - g.z0) < -.11 && closed.at(x, z));
       ok(Math.abs(ray(x, 33.64, z - .7, 0, 0, 1, GROUP_WALL) - .7 + r) < .002);
+    }
+    // An extra ring would add new path indices further along the street
+    // and change the crowd. Only the surfaces and obstacles belong here.
+    for (const border of [verge, nose]) {
+      const [x, z] = world(border.pts.slice(-2));
+      ok(!g.edges.some((e) => e.closed && Math.hypot(e.x[0] + g.x0 - x, e.z[0] + g.z0 - z) < .001));
     }
     for (const b of updated.bars.slice(5, 7)) {
       const x = 384 + b.x / 100, z = 1280 + b.z / 100;
@@ -137,10 +145,12 @@ for (const finer of [false, true]) {
 const cast = new Cast(roads, new Places(index, roads), sheet,
   RELEASED.cityline ? new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines))) : null);
 for (const hour of ['dawn', 'night', 'rain']) {
+  const digest = createHash('sha256');
   const walkers = new Set<number>(), near = new Set<number>(), across = new Set<number>();
   let clear = Infinity, last = new Map<number, [number, number]>();
   for (let t = 0; t <= seconds * TICKS; t++) {
     const tick = cast.at(1798099792 * TICKS + t, X, Z, hour);
+    digest.update(tick.ids).update(tick.data);
     const next = new Map<number, [number, number]>();
     tick.ids.forEach((id, i) => {
       const x = tick.data[FIELDS * i], z = tick.data[FIELDS * i + 1];
@@ -156,5 +166,6 @@ for (const hour of ['dawn', 'night', 'rain']) {
     last = next;
   }
   console.log({ hour, seconds, people: walkers.size, within10m: near.size, across: across.size, shoulder: round(clear) });
+  console.log('Cast', hour, digest.digest('hex'));
   ok(walkers.size > 0 && clear > 0);
 }
