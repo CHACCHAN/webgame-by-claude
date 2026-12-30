@@ -59,3 +59,27 @@
 近い `bikes` だけでなく下りの左車線 `slope`、右車線 `approach`、その先の `ramps`、写真合わせの `align` でも、それぞれ3段の高さで視線を確認。左右の標識の内側と手前の柱の外側を画面へ投影する。柱を円筒の最大半径に広げて測る。5視点の中では右車線の最小間隔が最も小さく、1280×720で2.2 px。交差点を横向きに曲がる途中など、全ての方向で見通せるわけではない。
 
 表示器は最初の夜景の `notice` で、黒い画面の上段に街灯が映り込んだ。表示器中央のグレースケール95パーセンタイルは236.8。前面は全光沢のガラスから、光を遮る黒いひさしを横に並べた艶の少ない金属面に変更。足元は上段の葉と下段のコンクリートだけだったが、下段にも路肩に沿って葉と水抜き口を入れ、石の目地と下端の黒ずみを加えた。
+
+## 撮影と比較の再現
+
+`gpu` の `frontend` で、`API_PROXY=http://127.0.0.1:9` を指定して旧版 `3a40135a` または新版 `90fa2a63` の配信用ビルドをプレビューする。撮影はゲートと共用ロックを通して1ブラウザーずつ行う。ツールは `84f4be06` の `city-look.cjs` （時刻固定の記録に `out.finer = !!g.city.finer` を追加）、同版の `city/entrance-review.cjs` と `city/entrance-review.html`。視点は新版のファイルを両方で使う。
+
+保存先を `R` に指定し、`label` は旧版のWebGPUで `before`、新版のWebGPUで `after`、新版のWebGL 2で `gl` に設定する。
+
+```sh
+export URL=http://127.0.0.1:4173/
+export W=1280 H=720 CLOCK=1798099792 TOD=dawn,night QUALITY=ultra
+export VIEWS=@../docs/realism/views/gyoen-display.json
+mkdir -p "$R/$label"
+if [ "$label" = gl ]; then export QUERY='?webgl=1'; else unset QUERY; fi
+node tools/city-look.cjs "$R/$label" | tee "$R/$label/capture.log"
+cp "$R/$label/capture.log" "$R/$label.log"
+```
+
+`before` と `after` が揃ったら `unset TOD` のあと `node tools/city/entrance-review.cjs "$R" --set=../docs/realism/views/gyoen-display.review.json --sheets`。[視点と写真の対応表](../views/gyoen-display.review.json)の写真を使う場合は `$R` に各名の末尾に `.jpg` を付けて置く。ゲーム内の画像だけでも比較できる。
+
+## 造形と走行の再確認
+
+新版で表示器と標識の形状だけを平らな路面に組み立てて数えた。上りの区画11は通常4,527面・詳細5,639面。下りの区画15は通常2,512面・詳細3,487面に加えて共通の低木52本。各三角形の面積は正で、外積と最初の頂点の法線の内積が正だった。これは形状単体の値で、街全体の描画負荷は未測定。
+
+標識の移動後に4経路・2車種・各2速度の計16本を再走し、合計11,088 mで強い接触・衝突・停止・落下は0。朝夜雨各14,400秒の歩行記録は移動前後でハッシュが一致した。市街の試験は54ファイル434件を通過。型検査と本番ビルドも完了した。Viteから一部の動的読込み、チャンクの大きさと処理時間の警告が出た。
