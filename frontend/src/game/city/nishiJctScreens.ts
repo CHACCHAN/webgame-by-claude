@@ -3,14 +3,14 @@
 // *local* road. See docs/realism/nishi-jct.md for the 64 cross sections.
 import { along, SCREEN_FOOT } from './bridges';
 import { FLOOR, type Floor } from './format';
-import { paint, STUFF, type V3 } from './mesh';
+import { paint, STUFF, type Paint, type V3 } from './mesh';
 import { hasNishiNose } from './nishiJctGrade';
 import { sweep, type Rim } from './rims';
 import type { StructureOut } from './structures';
 
 const NORMAL = 3.15, HIGH = 4.10;
 const back = paint('#bec3c4', STUFF.paint), face = paint('#b5b7b3', STUFF.paint);
-const joint = paint('#565d5c', STUFF.paint), rim = paint('#8c9699', STUFF.galv);
+const joint = paint('#898e8c', STUFF.paint), rim = paint('#8c9699', STUFF.galv);
 const steel = paint('#657076', STUFF.paint), shoe = paint('#929795', STUFF.galv);
 
 type Profile = 'plain' | 'approach' | 'exit' | 'lower' | 'upper' | 'join' | 'under' | 'north';
@@ -101,16 +101,41 @@ function panels(o: StructureOut, r: Rim, from: number, to: number, height: (i: n
     sweep(out,r,from,to,i => [[-.065,foot(i)],[-.065,top(i)],[-.18,top(i)],[-.18,foot(i)]],back);
     return;
   }
-  // Long continuous joints, not strips laid over the panel faces.
-  // Each seam replaces a narrow strip of the inside face. The cap
-  // projects on both sides and closes the folded outer sheet.
+  // Fold the cap back under both lips. Without these returns one
+  // could see a line of sky between the panel and the head flashing.
   sweep(out,r,from,to,i => [[-.065,foot(i)],[-.065,top(i)-.04]],back);
-  sweep(out,r,from,to,i => [[-.04,top(i)-.045],[-.04,top(i)],[-.205,top(i)],[-.205,top(i)-.045]],rim,true);
+  sweep(out,r,from,to,i => {
+    const y = top(i);
+    return [[-.04,y-.04],[-.04,y],[-.205,y],[-.205,y-.04],[-.04,y-.04]];
+  },rim);
+  // Each joint is a shallow fall in reflectance on the metal, with
+  // shared vertices across the fall. A 22 mm dark stripe by itself
+  // breaks into obtrusive dots where the road curves away.
   const courses = height(from) > 3.6 && height(to) > 3.6 ? 7 : 5;
-  const band = (i: number, j: number) => foot(i) + (top(i)-.04-foot(i))*j/courses;
-  for (let j=0; j<courses; j++) {
-    sweep(out,r,from,to,i => [[-.18,band(i,j+1)],[-.18,band(i,j)+.022]],face);
-    sweep(out,r,from,to,i => [[-.18,band(i,j)+.022],[-.18,band(i,j)]],joint);
+  for (let a=from; a<=to; a++) {
+    const b = a+1;
+    const x = (i: number) => r.x[i] - .18*r.nx[i];
+    const z = (i: number) => r.z[i] - .18*r.nz[i];
+    const dx = x(b)-x(a), dz = z(b)-z(a), len = Math.hypot(dx,dz);
+    if (len < 1e-5) continue;
+    let last = -1;
+    const row = (j: number, inset: number, c: Paint) => {
+      const y = (i: number) => foot(i)+(top(i)-.04-foot(i))*j/courses+inset;
+      const at = out.vertex(x(a),y(a),z(a),dz/len,0,-dx/len,c);
+      out.vertex(x(b),y(b),z(b),dz/len,0,-dx/len,c);
+      if (last >= 0) {
+        out.index.push3(last,at,at+1);
+        out.index.push3(last,at+1,last+1);
+      }
+      last = at;
+    };
+    row(0,0,face);
+    for (let j=1; j<courses; j++) {
+      row(j,-.056,face);
+      row(j,0,joint);
+      row(j,.056,face);
+    }
+    row(courses,0,face);
   }
 
   let length = 0;
@@ -124,6 +149,9 @@ function panels(o: StructureOut, r: Rim, from: number, to: number, height: (i: n
     const end = ends.next().value!;
     const X = a + .122*dz, Z = b - .122*dx;
     o.low.box(X,Z,y-.04,end[2]+.025,.114,.202,dx,dz,steel);
-    o.low.box(X,Z,y-.03,y+.126,.166,.226,dx,dz,shoe,0b011111);
+    // The galvanised cleat wraps around the lower end from the road
+    // face. Its two returns die inside the post rather than forming
+    // a second box on the outside of the parapet.
+    o.low.box(X+dz*.066,Z-dx*.066,y-.03,y+.126,.166,.095,dx,dz,shoe,0b010111);
   }
 }
