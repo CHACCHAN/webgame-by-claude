@@ -13,6 +13,7 @@ type Height = (x: number, z: number) => number;
 const concrete = paint('#888078', STUFF.concrete), cap = paint('#aaa79f', STUFF.concrete);
 const leaves = paint('#30421b', STUFF.leaf), dark = paint('#192518', STUFF.leaf);
 const brown = paint('#735146', STUFF.worn), zinc = paint('#9b9996', STUFF.galv);
+const clip = paint('#533426', STUFF.paint), backing = paint('#ae8153', STUFF.worn);
 const blue = paint('#154879', STUFF.paint), white = paint('#edece6', STUFF.paint), red = paint('#bc2a22', STUFF.paint);
 
 // Continue the tactile strip on the north edge only. The entire
@@ -103,6 +104,8 @@ const latin: Record<string, number[][]> = {
   a: [[5, 0, 5, 4, 4, 5, 1, 5], [5, 3, 1, 3, 0, 2, 0, 1, 1, 0, 4, 0, 5, 1]],
   '.': [[2, 0, 2, 1]], '-': [[0, 3, 5, 3]],
   E: [[5, 8, 0, 8, 0, 0, 5, 0], [0, 4, 4, 4]],
+  '2': [[0, 6, 1, 8, 4, 8, 5, 7, 5, 5, 0, 0, 5, 0]],
+  '8': [[1, 4, 0, 5, 0, 7, 1, 8, 4, 8, 5, 7, 5, 5, 4, 4, 1, 4, 0, 3, 0, 1, 1, 0, 4, 0, 5, 1, 5, 3, 4, 4]],
   '4': [[4, 0, 4, 8, 0, 3, 5, 3]],
   '0': [[1, 0, 0, 1, 0, 7, 1, 8, 4, 8, 5, 7, 5, 1, 4, 0, 1, 0]],
 };
@@ -116,8 +119,25 @@ function direction(o: StreetOut, x: number, z: number, ground: number) {
   g.tube(x, z, ground - .03, ground + .13, .144, .144, 16, zinc);
   g.tube(x, z, height - .18, height + .16, .142, .142, 16, brown);
   bar(g, axis(-.16, 0), axis(5.87, 0), .092, .06, 12, brown);
-  disc(g, ...axis(-.16, 0), -fz, fx, .092, 12, brown);
-  disc(g, ...axis(5.87, 0), fz, -fx, .06, 12, brown);
+  disc(g, ...axis(-.16, 0), -fz, fx, .092, g.sides(12), brown);
+  disc(g, ...axis(5.87, 0), fz, -fx, .06, g.sides(12), brown);
+  // Split collar and gussets at the root of the arm. The back of
+  // the small plate below it faces the oncoming driver.
+  for (const h of [-.12, .12]) {
+    g.tube(x, z, height + h - .014, height + h + .014, .15, .15, 16, clip);
+    bar(g, axis(.115, h), axis(.41, h * .5), .025, .018, 8, clip);
+  }
+  const back = panel(g, x, z, ground + 2.79);
+  const [sx, , sz] = back.p(-.46, 0, -.08);
+  g.box(sx, sz, ground + 2.465, ground + 3.115, .76, .041, fz, -fx, backing, 63);
+  for (const h of [-.233, .233]) {
+    g.tube(x, z, ground + 2.77 + h, ground + 2.81 + h, .128, .128, 14, zinc);
+    bar(g, back.p(-.065, h, -.04), back.p(-.775, h, -.04), .028, .028, 8, brown);
+    disc(g, ...back.p(-.775, h, -.04), -fz, fx, .028, g.sides(8), brown);
+  }
+  back.rect(-.81, -.207, -.14, .207, -.058, zinc);
+  for (const u of [-.157, -.754]) for (const h of [-.233, .233])
+    disc(g, ...back.p(u, h, -.011), fx, fz, .014, 6, zinc);
   g.box(a, b, height - .548, height + .548, width, .066, fz, -fx, zinc, 63);
   for (const u of [-1.21, 0, 1.21]) {
     const [cx, , cz] = p(u, 0, -.074);
@@ -141,8 +161,8 @@ function direction(o: StreetOut, x: number, z: number, ground: number) {
     disc(g, ...p(u, -.069, .062), fx, fz, .031, 8, blue);
   }
   rect(-1.166, -.2, -.899, -.17, .061, white);
-  rect(1.171, -.326, 1.265, .123, .054, white);
-  g.tri(p(1.05, .07, .054), p(1.386, .07, .054), p(1.218, .327, .054), white);
+  rect(1.131, -.388, 1.337, .045, .054, white);
+  g.tri(p(1.032, .044, .054), p(1.436, .044, .054), p(1.234, .394, .054), white);
   for (const [i, symbol] of destination.entries()) {
     for (const path of symbol) {
       const w = path.length % 2 ? path[path.length - 1] * .003 : .024;
@@ -161,14 +181,19 @@ function direction(o: StreetOut, x: number, z: number, ground: number) {
 }
 
 function regulations(o: StreetOut, x: number, z: number, ground: number) {
-  const g = o.tall, n = o.fine ? 32 : 24;
+  const g = o.tall, n = 32, sides = g.sides(n);
   g.tube(x, z, ground - .05, ground + 4.36, .093, .081, 12, zinc);
-  for (const [i, h] of [3.98, 3.11, 2.24].entries()) {
+  g.tube(x, z, ground + .02, ground + .145, .109, .109, 16, zinc);
+  for (const [i, h] of [3.98, 3.11, 2.11].entries()) {
     const { p, stroke, rect } = panel(g, x, z, ground + h);
     bar(g, p(0, 0, .077), p(0, 0, .121), .304, .304, n, zinc);
-    disc(g, ...p(0, 0, .077), -fx, -fz, .304, n, zinc);
-    disc(g, ...p(0, 0, .122), fx, fz, .30, n, red);
-    disc(g, ...p(0, 0, .125), fx, fz, .245, n, i === 2 ? blue : white);
+    disc(g, ...p(0, 0, .077), -fx, -fz, .304, sides, zinc);
+    disc(g, ...p(0, 0, .122), fx, fz, .30, sides, red);
+    disc(g, ...p(0, 0, .125), fx, fz, .245, sides, i === 2 ? blue : white);
+    for (const dh of [-.17, .17]) {
+      g.box(x, z, ground + h + dh - .018, ground + h + dh + .018, .45, .041, fz, -fx, zinc, 63);
+      for (const u of [-.194, .194]) bar(g, p(u, dh), p(u, dh, .08), .016, .016, 6, zinc);
+    }
     if (i === 0) {
       for (const [j, c] of [...'40'].entries()) for (const path of latin[c]) {
         const left = j === 0 ? -.171 : .026;
@@ -186,10 +211,21 @@ function regulations(o: StreetOut, x: number, z: number, ground: number) {
     if (i) stroke(-.189, .189, .189, -.189, .05, .134, red);
     if (i !== 2) {
       const [a, , b] = p(0, 0, .101);
-      g.box(a, b, ground + h - .49, ground + h - .327, .52, .032, fz, -fx, zinc, 63);
-      rect(-.254, -.483, .254, -.334, .119, white);
-      rect(-.153, -.425, .081, -.391, .124, red);
-      g.tri(p(.077, -.461, .124), p(.185, -.408, .124), p(.077, -.355, .124), red);
+      const y = i === 0 ? -.408 : -.562;
+      g.box(a, b, ground + h + y - .081, ground + h + y + .081, .52, .048, fz, -fx, zinc, 63);
+      rect(-.254, y - .075, .254, y + .075, .127, white);
+      rect(-.193, y - .017, .105, y + .017, .131, red);
+      g.tri(p(.101, y - .052, .131), p(.207, y, .131), p(.101, y + .052, .131), red);
+      if (i === 1) {
+        g.box(a, b, ground + h - .48, ground + h - .327, .52, .048, fz, -fx, zinc, 63);
+        rect(-.254, -.475, .254, -.333, .127, white);
+        for (const [j, c] of [...'8-20'].entries()) for (const path of latin[c]) {
+          const left = -.182 + j * .101;
+          for (let k = 2; k < path.length; k += 2)
+            stroke(left + path[k - 2] * .0125, -.455 + path[k - 1] * .013,
+              left + path[k] * .0125, -.455 + path[k + 1] * .013, .013, .131, clip);
+        }
+      }
     }
   }
 }

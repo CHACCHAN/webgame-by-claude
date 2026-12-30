@@ -47,6 +47,7 @@ if (civic) ok(yotsuyaCurb(updated, 384, 1280) !== updated);
 const poles = civic ? [...signposts.map(([x, z, r]) => [...world([x, z]), r]), ...crowns.map(({ x, z }) => [...world([x, z]), .30])] :
   [[...world(signalAt), .12], [...world(markerAt), .192]];
 const X = 514, Z = 1394.4;
+const [acrossX, acrossZ] = civic ? world([crossing.x, crossing.z]) : [505, 1395];
 const at = (u: number, v: number) => [X + (u + .25 * v) * splitAxis, Z + (v - .25 * u) * splitAxis];
 const spans = (civic ? [...planting, { pts: wall }] : updated.runs.slice(-2)).flatMap(({ pts }, i) =>
   Array.from({ length: pts.length / 2 - 1 }, (_, j) => {
@@ -247,7 +248,7 @@ for (const hour of ['dawn', 'night', 'rain']) {
       walkers.add(id);
       const d = margin(x, z);
       if (d < 10) near.add(id);
-      if (Math.hypot(x - (civic ? 488.10 : 505), z - (civic ? 1385.12 : 1395)) < 2) across.add(id);
+      if (Math.hypot(x - acrossX, z - acrossZ) < 2) across.add(id);
       clear = Math.min(clear, d - Math.hypot(x - a, z - b) - .37);
     });
     last = next;

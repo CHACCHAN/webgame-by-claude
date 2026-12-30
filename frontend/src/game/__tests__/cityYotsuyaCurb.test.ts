@@ -1,13 +1,14 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
-import { buildNear, RASTER } from '../city/build';
+import { buildFar, buildNear, RASTER } from '../city/build';
 import { decodeRoads, decodeSheet, KIND, PROP, TILE, type CityIndex, type Sheet } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
 import { STUFF } from '../city/mesh';
 import { decodeParks, withParks } from '../city/parks';
+import { MARK } from '../city/paving';
 import { Places } from '../city/people/places';
 import { Cast } from '../city/people/schedule';
 import { withStations } from '../city/stations';
@@ -56,6 +57,19 @@ describe('pavement and short channel east of the Yotsuya civic centre', () => {
     expect(triangulate(tile, h, { fine: 14, coarse: 30, flat: true }).lost).toBe(0);
   });
 
+  it('has the same nine crowns in the distant sheet', () => {
+    const far = buildFar(sh, () => .3, true).things;
+    for (const { x, z, h: height, species } of crowns) {
+      const found: number[] = [];
+      for (let j = 0; j < far.length; j += THING)
+        if (Math.hypot(far[j + 1] - 384 - x / 100, far[j + 3] - 256 - z / 100) < .01) found.push(j);
+      expect(found).toHaveLength(1);
+      const j = found[0];
+      expect(Math.floor(far[j + 5] / 8)).toBe(species);
+      expect(far[j + 6] * STREET_TREES[species].tall).toBeCloseTo(height, 4);
+    }
+  });
+
   for (const finer of [false, true]) it('grounds both signs, every hedge, railing and surveyed crown, finer=' + finer, () => {
     const t = buildNear(sh, 11, () => .3, { tops: null, key: [0, 1, 0], depths: false, finer },
       undefined, true, true, finer, finer ? { roads } : undefined)!;
@@ -85,14 +99,41 @@ describe('pavement and short channel east of the Yotsuya civic centre', () => {
       expect(a[j + 6] * model.tall).toBeCloseTo(height, 4);
       expect(a[j + 6] * a[j + 7] * model.reach).toBeCloseTo(spread, 4);
     }
-    const { look, position } = t.tall.attributes, p = position.array, found = [];
-    for (let j = 0; j < p.length; j += 3) {
-      if (look.array[j / 3 * 4 + 3] === STUFF.paint && Math.hypot(p[j] - 111.65, p[j + 2] - 101.15) < 1.6 &&
-        Math.abs(p[j + 1] - 37.64) < .6) found.push(p[j + 1]);
+    const ground = t.ground.attributes, area = ground.area.array, p = ground.position.array, index = t.ground.index;
+    // Actual laid triangles, including the clip at both lowered kerbs.
+    const angle = crossing.a * Math.PI / 128, dx = -Math.cos(angle), dz = Math.sin(angle);
+    let west = 0, east = 0, stripes = 0;
+    for (let i = 0; i < index.length; i += 3) {
+      const mark = area[4 * index[i] + 1];
+      if (mark !== MARK.zebra && mark !== MARK.warn) continue;
+      const a = index[i] * 3, b = index[i + 1] * 3, c = index[i + 2] * 3;
+      const x = p[a] - crossing.x / 100, z = p[a + 2] - crossing.z / 100;
+      if (Math.abs(x * dx + z * dz) > 6.5 || Math.abs(z * dx - x * dz) > 1.5) continue;
+      const m = Math.abs((p[b] - p[a]) * (p[c + 2] - p[a + 2]) - (p[b + 2] - p[a + 2]) * (p[c] - p[a])) / 2;
+      if (mark === MARK.zebra) stripes += m;
+      else if (x < 0) west += m;
+      else east += m;
+    }
+    expect(stripes).toBeCloseTo(7.69 * 2.7, 2);
+    expect(west).toBeCloseTo(2.1 * .6, 2);
+    expect(east).toBeCloseTo(2.1 * .6, 2);
+    const { look, position } = t.tall.attributes, high = position.array, found = [];
+    for (let j = 0; j < high.length; j += 3) {
+      if (look.array[j / 3 * 4 + 3] === STUFF.paint && Math.hypot(high[j] - 111.65, high[j + 2] - 101.15) < 1.6 &&
+        Math.abs(high[j + 1] - 37.64) < .6) found.push(high[j + 1]);
     }
     expect(found.length).toBeGreaterThan(500);
     expect(Math.max(...found)).toBeCloseTo(38.18, 3);
     expect(Math.min(...found)).toBeCloseTo(37.10, 3);
+    const skip = vi.spyOn(lot, 'yotsuyaCurb').mockImplementation((t) => t);
+    try {
+      const old = buildNear(sh, 11, () => .3, { tops: null, key: [0, 1, 0], depths: false, finer },
+        undefined, true, true, finer, finer ? { roads } : undefined)!;
+      expect(t.lamps).toEqual(old.lamps);
+      expect(t.loose).toEqual(old.loose);
+    } finally {
+      skip.mockRestore();
+    }
   });
 
   it('retains all doors, pauses and crossing links on both sides of the sheet boundary', () => {

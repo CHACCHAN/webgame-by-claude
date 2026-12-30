@@ -27,7 +27,8 @@ export const refuge = {
 };
 export const guide = [7478, 9749, 7670, 9861, 8388, 10050, 9131, 10247, 9825, 10431, 9922, 10452];
 export const stationPost = [11042, 10537];
-export const crossing = { x: 10410, z: 10512, w: 768, l: 270, a: 122, zebra: true, level: LEVEL.ground };
+// Fit the centres of the nine stripes to the 0.9 m return period.
+export const crossing = { x: 10390, z: 10504, w: 768, l: 270, a: 122, zebra: true, level: LEVEL.ground };
 // North street trees, backed by a continuous green wall on the slope
 // beside the tunnel. Heights are measured relative to the new paving.
 export const crowns = [
