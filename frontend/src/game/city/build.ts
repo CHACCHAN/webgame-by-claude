@@ -190,7 +190,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   tactile(layer, crossing?.walk ?? tile, kindAt);
   const markings = omePaint(sheet, k, crossing?.road ?? tile, layer);
   paintRoad(layer, markings);
-  if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);
+  if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1], crossing?.arrow), layJobs(layer, near.roads, corner[0], corner[1]);
   const island = gyoenIsland(corner[0], corner[1], told);
   if (island) layIsland(layer, !!near);
   const floors = storeys(tile, corner, seed), lies = new Floors(floors), fronts = frontsOf(tile.parts), daylight = daylightOf(fronts);

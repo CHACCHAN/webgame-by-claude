@@ -32,7 +32,9 @@
 - 塗装は車道上に限る。縁石に掛かる縞は削る。もとの外側線は新しい白帯の上に延びるため、進入側を停止線、退出側を横断歩道の手前で止めた。
 - 南の両端で点字ブロックが斜めの白帯の外に残らないよう、警告部分を 3.4 m から 3 m にし、東へ 24 cm、北へ 50 cm 移動した。根元から歩道に上がる人の経路と切り下げは変えない。点字ブロックの正確な配置は点群から読めず、歩道の幅と切り下げから推定した。
 - [地形と塗装の検査](../../frontend/src/game/__tests__/cityNarukoCrossings.test.ts)では 65 本の白帯と隙間、島、停止線と外側線の重なり、南の両端の点字ブロックと切り下げを確認。切り下げ量は 50 cm セルの歩道と車道の分類で境界を丸めず、実際の縁石に沿った連続値を使った。
-- `3c5e2d09` と `136306ac` で 2 シート 32 区画 × 4 画質を比較。12 番の地表描画だけが 43 頂点と 19 三角形増え、車と歩行者の当たり、支柱、照明、植栽、建物に差はなかった。
+- 高画質以上で青い自転車の矢羽根 3 枚が拡張した横断帯にかかった。西から来る矢羽根を 1.65 m 手前かつ車線の内側へ 35 cm、東西に出る 2 枚をそれぞれ 40 cm と 1.90 m 先へ寄せた。点群から位置を特定できず、路側と塗装の余白を優先した。
+- 移動先では透明な余白を含む 79 × 154 cm の枠で、車道の外まで 50 cm、他の白線まで 10 cm、横断帯まで 35 cm 以上を確保した。最も近い矢羽根との中心間隔は 8〜10 m。向きと大きさは変えない。
+- `3c5e2d09` と移設後で 2 シート 32 区画 × 4 画質を比較。12 番の地表描画だけが低・中画質で 43 頂点と 19 三角形、高・最高画質で 35 頂点と 15 三角形増えた。車と歩行者の当たり、支柱、照明、植栽、建物に差はなかった。
 
 ## 信号待ちと横断中の行き違い
 
@@ -58,6 +60,26 @@
 そのため、幅の修正だけで歩行者のよけ方や車列を解消したとはいえない。
 横断後の歩道と手すり、歩行者の手足や手荷物はこの測定の対象外。
 
+## 東の横断歩道から北の歩道へ
+
+同じ 271161700 の歩行を `--north` でもう一度追う。
+`3c5e2d09` を基にした成子坂下の枝で、時計 1798101364 の 16 秒前から 28 秒後まで再生した。
+近くの車と柵、壁に加え、12 番の区画で路上に立つ可動物も初期位置に置いた。プレイヤーの車、移動した物体、カメラの表示範囲による処理の切り替えは含まない。
+
+| 条件 | タクシー 1113 までの最小距離 | 白帯の西端を外れてから歩道に戻るまで | 道のり | 車道上の標本数 |
+|---|---:|---:|---:|---:|
+| 朝 30 Hz | 38 cm | 10.20 秒 | 16.11 m | 306 / 306 |
+| 朝 60 Hz | 39 cm | 11.52 秒 | 16.44 m | 691 / 691 |
+| 夜 30 Hz | 39 cm | 10.13 秒 | 16.00 m | 304 / 304 |
+
+朝 30 Hz では時計 1798101371.60 にタクシーと最接近し、横断帯の北端から 5 m 以内で幅 6.11 m の範囲を西へ外れる。
+その後、時計 1798101375.17 の (−1939.83, 456.44) から 1798101385.37 の (−1954.38, 449.96) まで、
+柵の車道側を西へ進んでようやく歩道に戻る。標本は `kindAt` が初めて歩道になる直前まで数えた。
+最小距離は 44 秒間の歩行者の中心から車体の長方形までの値。手足や手荷物の接触は判定していない。
+
+この車列に対する歩行者のよけ方は残る。通行先の決め方や柵の位置は変えていない。
+市全体の配車や歩行者の時刻が変わると同じ人と車が出会うとは限らない。再生時には時計だけでなく `closest.id` と各座標も照合する。
+
 ## 検査手順
 
 [共用ゲート](../../AGENTS.md)を通し、モデル用またはフロントエンド用のコンテナの `frontend` から実行する。
@@ -76,6 +98,9 @@ NIGHT=1 bun --smol tools/city/naruko-crossings.ts > "$R/night.json"
 bun --smol tools/city/door-apron.ts "$R/old.json" --crossings
 bun --smol tools/city/naruko-crossings.ts "$R/dawn.json"
 NIGHT=1 bun --smol tools/city/naruko-crossings.ts "$R/night.json"
+HZ=30 bun --smol tools/city/naruko-crossings.ts --north
+HZ=60 bun --smol tools/city/naruko-crossings.ts --north
+NIGHT=1 HZ=30 bun --smol tools/city/naruko-crossings.ts --north
 bun run typecheck
-bun run test --maxWorkers=1 cityNarukoCrossings cityDoorApron cityNarukoRoads cityKerbDrops cityOmeRoutes cityTsunohazuPassage cityNarukoDoors src/game/city/people
+bun run test --maxWorkers=1 cityNarukoCrossings cityDoorApron cityNarukoRoads cityKerbDrops cityOmeRoutes cityTsunohazuPassage cityNarukoDoors src/game/city/people cityStreetFloor
 ```

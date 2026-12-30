@@ -1,10 +1,11 @@
 import { expect, it } from 'vitest';
-import { citySheet } from '../../../tools/city/plant-survey';
+import { citySheet, readCity } from '../../../tools/city/plant-survey';
 import { RASTER, rasterOf } from '../city/build';
-import { KIND, type Tile } from '../city/format';
+import { decodeRoads, KIND, type Tile } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
+import { laneColours } from '../city/laneColours';
 import { narukoCrossings } from '../city/narukoCrossings';
 import { Layer, MARK, paintRoad, tactile } from '../city/paving';
 
@@ -117,12 +118,13 @@ function triangles(l: Layer) {
   return result;
 }
 
-function separates(a: Point[], b: Point[]) {
+function separates(a: Point[], b: Point[], margin = 0) {
   return a.some(([x, z], i) => {
-    const [p, q] = a[(i + 1) % 3];
+    const [p, q] = a[(i + 1) % a.length];
     const dist = ([u, v]: Point) => (u - x) * (q - z) - (v - z) * (p - x);
-    const inside = Math.sign(dist(a[(i + 2) % 3]));
-    return b.every(point => dist(point) * inside < 1e-8);
+    const inside = Math.sign(dist(a[(i + 2) % a.length]));
+    const limit = 1e-8 - margin * Math.hypot(x - p, z - q);
+    return b.every(point => dist(point) * inside < limit);
   });
 }
 
@@ -135,6 +137,48 @@ it('clears the incoming and outgoing edge lines and all three stops', () => {
   };
   expect(overlaps(tile).length).toBeGreaterThan(0);
   expect(overlaps(road)).toHaveLength(0);
+});
+
+it('keeps the three bicycle arrows apart and on the carriageway, clear of the stop and edge lines', () => {
+  const zebra = layer(), { road, arrow } = narukoCrossings(zebra, tile, corner)!;
+  const white = layer(), arrows = layer(), roads = decodeRoads(readCity('roads'));
+  paintRoad(white, road);
+  const starts: Point[] = [], moved: [number, number, number][] = [];
+  laneColours(arrows, roads, ...corner, (x, z, heading) => {
+    const target = arrow(x, z, heading);
+    if (target) {
+      moved.push([...target, heading]);
+      expect(arrow(x + 2, z, heading)).toBeUndefined();
+      expect(arrow(x, z, heading + .1)).toBeUndefined();
+    }
+    starts.push(target ?? [x, z]);
+    return target;
+  });
+  expect(moved).toHaveLength(3);
+  const crossing = triangles(zebra), lines = triangles(white);
+  const banks: Point[][] = [];
+  for (let t = 0; t < mesh.kind.length; t++) {
+    if (mesh.kind[t] === KIND.road) continue;
+    banks.push([0, 1, 2].map(i => {
+      const k = mesh.tri[3 * t + i];
+      return [mesh.x[k] / 100, mesh.z[k] / 100];
+    }));
+  }
+  for (const [x, z, a] of moved) {
+    const next = starts.map(([u, v]) => Math.hypot(x - u, z - v)).sort((a, b) => a - b)[1];
+    expect(next).toBeGreaterThan(800);
+    expect(next).toBeLessThan(1000);
+    const point = (s: number, d: number): Point => [
+      (x + s * Math.sin(a) - d * Math.cos(a)) / 100, (z + s * Math.cos(a) + d * Math.sin(a)) / 100,
+    ];
+    // Cover the full 79 x 154 cm decal, including its transparent fringe.
+    const box = [point(-77, 39.5), point(77, 39.5), point(77, -39.5), point(-77, -39.5)];
+    const clear = (field: Point[][], margin: number) =>
+      field.every(f => separates(f, box, margin) || separates(box, f, margin));
+    expect(clear(crossing, .35)).toBe(true);
+    expect(clear(lines, .10)).toBe(true);
+    expect(clear(banks, .50)).toBe(true);
+  }
 });
 
 it('fits both tactile warnings on the south arm to the width of the stripes and dropped kerbs', () => {

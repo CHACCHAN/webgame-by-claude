@@ -45,6 +45,21 @@ const ends = [
   [28, 0, 7781, 9352, 6806, 11080, 7690, 9514],
 ];
 
+// Centre in cm on the original lane and heading (rad), then the new
+// centre. Move the incoming arrow back 1.65 m and 35 cm into the lane,
+// the outgoing arrows 40 cm east and 1.90 m west along their directions.
+// Keep the same turn, scale and pitch everywhere beyond these three.
+const arrows = [
+  [7421, 5967, 1.1817, 7255, 5936],
+  [11453, 7517, 1.2204, 11490, 7531],
+  [6871, 7741, -1.974, 6696, 7667],
+];
+
+function arrow(x: number, z: number, heading: number): [number, number] | undefined {
+  for (const [X, Z, a, u, v] of arrows)
+    if (Math.round(x) === X && Math.round(z) === Z && Math.abs(heading - a) < .0001) return [u, v];
+}
+
 function stripes(layer: Layer, { axis: [x, z, a, b], width, rows }: Crossing) {
   const length = Math.hypot(a - x, b - z), u = (a - x) / length, v = (b - z) / length;
   const X = (x + 2048) * 100, Z = (z - 384) * 100, r = width / 2;
@@ -91,6 +106,7 @@ export function narukoCrossings(layer: Layer, tile: Tile, corner: readonly [numb
   stripes(layer, east);
   stripes(layer, south);
   return {
+    arrow,
     walk: { borders: tile.borders, bars: warning },
     road: { ...tile, lines, bars: tile.bars.slice(5) },
   };

@@ -1,12 +1,18 @@
 // Walkers and traffic together at 成子坂下. Run in the same way on each build.
 //   bun --smol tools/city/naruko-crossings.ts > /path/to/old.json
 //   bun --smol tools/city/naruko-crossings.ts /path/to/old.json
+//   HZ=30 bun --smol tools/city/naruko-crossings.ts --north
 // Select NIGHT=1 for the same watches after dark. See docs/realism/naruko-crossings.md.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Vector3 } from 'three';
+import { buildNear } from '../../src/game/city/build';
+import { KIND } from '../../src/game/city/format';
+import { standingOf } from '../../src/game/city/people/round';
+import { AT, PUT, KINDS, whenOf } from '../../src/game/city/things/kinds';
+import { citySheet } from './plant-survey';
 import { decodeFar, farHeight } from '../../src/game/city/far';
 import { Walkers } from '../../src/game/city/people/Walkers';
 import { Closed } from '../../src/game/city/people/closed';
@@ -32,7 +38,9 @@ const ground: Ground = {
 const models = fleetModels(), builds = FLEET.map(k => buildFrom(models.find(m => m.id === k.id)!, k));
 const gates = () => crossings.length ? new LevelCrossings(crossings) : null;
 const hour = process.env.NIGHT === '1' ? 'night' : 'dawn';
-const dt = .1, digest = createHash('sha256');
+const north = process.argv[2] === '--north', hz = north ? Number(process.env.HZ ?? 30) : 10;
+assert([10, 30, 60, 120].includes(hz));
+const dt = 1 / hz, digest = createHash('sha256');
 
 // Coordinates of the crossing centreline, width, stop bar and direction of approach.
 const arms = [
@@ -106,6 +114,59 @@ function clearRoad(w: Walkers, client: Traffic) {
   aside.end();
 }
 
+// Follow the walker avoiding the taxi, from the southern pavement until he
+// reaches the north sidewalk. Leave the standing props in their initial places.
+// The headless view has no player, pushed-over objects or camera culling.
+function standingProps() {
+  const tile = buildNear(citySheet('-4_0'), 12, () => .3, undefined, undefined, true, true, true, { roads })!;
+  const a = tile.loose!, offsets: number[] = [];
+  for (let i = 0; i < a.length; i += PUT) {
+    if ((a[i + AT.when] & whenOf(hour)) && !KINDS[a[i + AT.kind]].flat) offsets.push(i);
+  }
+  const x = Float32Array.from(offsets, i => a[i + AT.x] - 2048);
+  const z = Float32Array.from(offsets, i => a[i + AT.z] + 384);
+  return standingOf({
+    x, z, off: new Uint8Array(x.length), kind: Uint8Array.from(offsets, i => a[i + AT.kind]),
+    at: (s, k) => a[offsets[s] + k],
+    near(x0, z0, x1, z1, out) {
+      for (let i = 0; i < x.length; i++)
+        if (x[i] >= x0 && x[i] <= x1 && z[i] >= z0 && z[i] <= z1) out.push(i);
+    },
+  });
+}
+
+type Sample = { at: number; x: number; z: number; kind: number; gap: number; id: number; own: boolean; closed: boolean };
+const trail: Sample[] = [];
+function northWalk(now: number, walkers: Walkers, cars: Car[]) {
+  const w = walkers.shown.find(p => p.id === 271161700 && p.there > .5);
+  if (!w) return;
+  let gap = Infinity, id = -1;
+  for (const c of cars) {
+    const d = separation(w.x, w.z, c);
+    if (d < gap) { gap = d; id = c.id; }
+  }
+  trail.push({ at: now, x: w.x, z: w.z, kind: physics.kindAt(w.x, w.z), gap, id, own: !!w.own, closed: closed.at(w.x, w.z) });
+}
+
+function showNorth() {
+  const a = arms[1];
+  // West of the measured paint at the north end, then the first pavement cell.
+  const i = trail.findIndex(p => (p.z - a.z) * a.u - (p.x - a.x) * a.v > a.width / 2 &&
+    (p.x - a.x) * a.u + (p.z - a.z) * a.v < 5);
+  const j = i >= 0 ? trail.findIndex((p, k) => k >= i && p.kind === KIND.pavement) : -1;
+  const closest = trail.length ? trail.reduce((p, q) => p.gap < q.gap ? p : q) : null;
+  let metres = 0;
+  if (i >= 0) for (let k = i; k < j; k++)
+    metres += Math.hypot(trail[k + 1].x - trail[k].x, trail[k + 1].z - trail[k].z);
+  console.log(JSON.stringify({
+    hour, hz, actor: 271161700, seen: trail.length, closest,
+    firstOutside: trail[i] ?? null, pavement: trail[j] ?? null,
+    walkingSeconds: j >= 0 ? trail[j].at - trail[i].at : null, metres: j >= 0 ? metres : null,
+    closedCount: trail.filter(p => p.closed).length,
+    roadCount: j >= 0 ? trail.slice(i, j).filter(p => p.kind === KIND.road).length : null,
+  }));
+}
+
 function record(id: number, arm: number) {
   return {
     id, arm, seen: 0, clearOutside: 0, outside: 0, gap: Infinity, outsideMetres: 0, clearGap: Infinity,
@@ -116,15 +177,18 @@ function record(id: number, arm: number) {
 const report = groups.flatMap(g => g.ids.map(id => record(id, g.arm)));
 let seconds = 0, cars = 0;
 // In each watch play both the reported route and its response to traffic.
-// Look at 10 Hz for 22 s, feeding the same half-second to both groups.
+// Compare at 10 Hz for 22 s. With --north, follow one trip for 44 s.
 const schedule = new Schedule(web, roads, fleetOf(FLEET), 20, marks, () => true, gates());
 for (const group of groups) {
+  if (north && group.clock !== 1798101364) continue;
   const traffic = new Traffic(ground, FLEET, builds, roads.controllers);
   const live = walk(), clear = walk(), { clock } = group;
-  let next = (clock - 12) * TICKS - 1;
-  for (let i = -120; i <= 100; i++) {
-    const now = clock + i / 10;
-    if (i % 10 === 0) for (const s of schedule.advance(now, eye.x, eye.z, 1e9, { again: i === -120 })) {
+  const start = north ? -16 : -12, end = north ? 28 : 10;
+  if (north) live.round.standing = standingProps();
+  let next = (clock + start) * TICKS - 1;
+  for (let i = start * hz; i <= end * hz; i++) {
+    const now = clock + i / hz;
+    if (i % hz === 0) for (const s of schedule.advance(now, eye.x, eye.z, 1e9, { again: i === start * hz })) {
       traffic.feed(s);
       seconds++;
     }
@@ -138,9 +202,13 @@ for (const group of groups) {
     for (const w of [live, clear]) {
       w.update(now, dt, eye);
       // Keep the walkers in view, including anyone rejoining after a detour.
-      for (const p of w.shown) p.drawnAt = i + 121;
+      for (const p of w.shown) p.drawnAt = i - start * hz + 1;
     }
     const here = traffic.shown.filter(c => Math.hypot(c.x - eye.x, c.z - eye.z) <= 55);
+    if (north) {
+      northWalk(now, live, here);
+      continue;
+    }
     for (const c of here) {
       if (i >= -100) atStop(c);
       digest.update(JSON.stringify([now, c.id, c.kind.id, c.x, c.y, c.z, c.heading, c.v, c.mode]));
@@ -180,6 +248,11 @@ for (const group of groups) {
   }
 }
 
+if (north) {
+  assert(trail.length, 'No walker at the northern kerb');
+  showNorth();
+  process.exit(0);
+}
 for (const r of report) assert(r.seen && Number.isFinite(r.gap), 'No crossing for walker ' + r.id);
 for (const w of waits) assert(w.count, 'No cars at a stop');
 const result = { hour, waits, report, seconds, cars, digest: digest.digest('hex') };
