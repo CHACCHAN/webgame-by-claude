@@ -76,6 +76,7 @@ describe.runIf(existsSync(pack + '/index.json'))('西新宿JCT westbound', () =>
     const roads = decodeRoads(read('roads')), web = weave(roads, { closed: CLOSED, nights: NIGHT });
     const [ramp, main, shared, west] = streets.map(id => web.runs.find(r => r.pieces.some(p => p.street === id))!);
     expect([ramp, main, shared, west].map(r => r.lanes)).toEqual([2, 2, 4, 2]);
+    expect(shared.length).toBeCloseTo(32.10, 1);
     const ways = (r: typeof main) => {
       const m = web.moveAt[r.id];
       expect(web.moveAt[r.id + 1]).toBe(m + 1);

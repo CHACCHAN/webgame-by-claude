@@ -1,5 +1,6 @@
 // Compare queuing and westbound flow with and without the common deck.
 //   bun --smol tools/city/nishi-jct-flow.ts [1498415 1498416 ...]
+//   bun --smol tools/city/nishi-jct-flow.ts --study   # four layouts over 35 epochs
 // The number and IDs of cars can change with the network. Count seconds
 // per vehicle, not just the length of the longest queue in a photograph.
 import { readFileSync } from 'node:fs';
@@ -14,10 +15,16 @@ import { PACK } from './ride-world';
 import { trafficPlan } from './traffic-world';
 
 const bytes = gunzipSync(readFileSync(PACK + '/roads.bin'));
-const epochs = process.argv.length > 2 ? process.argv.slice(2).map(Number) : [1498415, 1498416, 1498417];
+const study = process.argv.length === 3 && process.argv[2] === '--study';
+const epochs = study ? [
+  ...Array.from({ length: 25 }, (_, i) => 1498408 + i),
+  1498438, 1498441, 1498443, 1498446, 1498451, 1498452, 1498454, 1498459, 1498464, 1498467,
+] : process.argv.length > 2 ? process.argv.slice(2).map(Number) : [1498415, 1498416, 1498417];
 if (!epochs.every(Number.isSafeInteger)) throw Error('Expected epoch numbers');
 const slips = new Set([15697, 16915, 17913, 17794, 16918, 16914, 17205, 16933]);
-for (const common of [false, true]) {
+// 0 reverts the four streets, null uses the shipping taper (decimetres).
+for (const choice of study ? [0, 150, 170, null] : [0, null]) {
+  const common = choice !== 0;
   const network = decodeRoads(bytes);
   if (network.streets[17205].fwd !== 4) throw Error('Missing common deck');
   if (!common) {
@@ -25,7 +32,8 @@ for (const common of [false, true]) {
     fitHatsudai(survey);
     for (const i of [16914, 16933, 17205, 17190]) network.streets[i] = survey.streets[i];
     for (const i of [12682, 12696]) network.nodes[i] = survey.nodes[i];
-  }
+  } else if (choice !== null) network.streets[17205].mb = choice;
+  const taper = common ? network.streets[17205].mb : 0;
   const { roads, web, crossings } = trafficPlan(network);
   // Count ways with the street they leave. None of these long elevated
   // streets is subdivided by rails or crossings.
@@ -73,6 +81,6 @@ for (const common of [false, true]) {
       stopped += queue;
       peak = Math.max(peak, queue);
     }
-    console.log(JSON.stringify({ common, epoch, seconds, stopped, longest, peak, passed, removed }));
+    console.log(JSON.stringify({ common, taper, epoch, seconds, stopped, longest, peak, passed, removed }));
   }
 }

@@ -50,7 +50,8 @@ export function fitNishiMerge({ streets, nodes }: Roads) {
   shared.fwd = 4;
   shared.l = 63;
   shared.r = 64;
-  shared.mb = 150;
+  // About 32 m of full lanes, then a 17.2 m taper into the two receiving lanes.
+  shared.mb = 172;
   shared.limit = main.limit;
   shared.link = false;
   shared.name = main.name;

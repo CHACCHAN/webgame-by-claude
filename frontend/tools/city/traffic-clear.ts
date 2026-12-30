@@ -5,10 +5,11 @@
 //   bun --smol tools/city/traffic-clear.ts [--near=x,z,r] [--streets=15002,15014]
 //     [--kind=taxi] [--height=metres] [--step=0.5] [--out=/tmp/hits.json]
 import { writeFileSync } from 'node:fs';
+import { SHEET } from '../../src/game/city/format';
 import { TOWN } from '../../src/game/city/traffic/fleet';
 import type { Spot } from '../../src/game/city/traffic/paths';
 import { Tracks } from '../../src/game/city/traffic/tracks';
-import { World, opt } from './ride-world';
+import { World, index, opt } from './ride-world';
 import { fleetModels, trafficWorld } from './traffic-world';
 
 const step = +opt('step', '0.5'), near = opt('near', '').split(',').map(Number);
@@ -41,6 +42,12 @@ for (let turn = web.lanes; turn < web.n; turn++) {
   entered[to] = 1;
 }
 
+// A wheel can leave the pack while the centre is still inside it.
+const fallback = new Map<string, {
+  street: number; sheet: string; outside: boolean; wheel: string; count: number;
+  first: { path: number; along: number; x: number; z: number; height: number | null; deck: number };
+}>();
+
 function surface(e: number, s: number, x: number, z: number, dx: number, dz: number) {
   const { street, deck } = tracks.deckAt(e, s);
   // As in Traffic.knot, use an adjacent deck to set the search height only.
@@ -50,9 +57,15 @@ function surface(e: number, s: number, x: number, z: number, dx: number, dz: num
   // centre can just be the seam of two adjoining bridge decks.
   const from = Number.isFinite(deck) ? deck + 1.4 : Number.isFinite(previous) ? previous + 1.6 : (world.physics.heightAt(x, z) ?? 1e4) + 0.6;
   const support = (side: number) => {
-    const h = world.physics.surface(x + dz * side, z - dx * side, from);
+    const wx = x + dz * side, wz = z - dx * side;
+    const h = world.physics.surface(wx, wz, from);
     if (Number.isFinite(deck) && (h === null || h < deck - 1.4 || h > deck + (roads.streets[street].level < 1 ? 1.4 : 6))) {
       deckFallbacks++;
+      const wheel = side > 0 ? 'left' : 'right', sheet = Math.floor(wx / SHEET) + '_' + Math.floor(wz / SHEET);
+      const key = street + '/' + sheet + '/' + wheel, entry = fallback.get(key);
+      if (entry) entry.count++;
+      else fallback.set(key, { street, sheet, outside: !index.sheets.includes(sheet), wheel, count: 1,
+        first: { path: e, along: s, x: wx, z: wz, height: h, deck } });
       return deck;
     }
     return h;
@@ -150,4 +163,4 @@ const summary = { kind: kind.id, step, height, width: w * 2, length: l * 2, trac
 console.log(JSON.stringify(summary));
 for (const h of result.slice(0, +opt('list', '10')))
   console.log(`${h.turn ? 'turn' : 'lane'} ${h.path} street ${h.street} ${h.name || '-'} class ${h.cls} (${round(h.x)}, ${round(h.z)}) ${h.body} ${round(h.gap)} m`);
-if (opt('out', '')) writeFileSync(opt('out', ''), JSON.stringify({ summary, hits: result }));
+if (opt('out', '')) writeFileSync(opt('out', ''), JSON.stringify({ summary, hits: result, fallbacks: [...fallback.values()] }));
