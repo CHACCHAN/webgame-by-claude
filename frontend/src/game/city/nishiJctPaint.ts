@@ -1,11 +1,12 @@
-// Replace only the obsolete paint on the two slip roads. Marks (the
+// Replace only the obsolete paint on the slip roads and their merge. Marks (the
 // traffic worker) must still see the original ground survey as a guide.
 import { FLOOR, KIND, LEVEL, type Floor, type Line, type Tile } from './format';
+import { atNose, rampHatches, westbound } from './nishiJctMerge';
 import { north, onRamp, south, type Ramp } from './nishiJctPlan';
 import { LANE_RED, MARK, type Layer } from './paving';
 
 type Span = [number, number];
-type Cut = { x: number; z: number; id: number; north?: Span; south?: Span; lines: number[][] };
+type Cut = { x: number; z: number; id: number; north?: Span; south?: Span; main?: boolean; lines: number[][] };
 
 // Town corner, deck (0 for the ground), stations. Where the viaducts
 // split, the opposing lanes stay on #8 and these change to #7. Restrict
@@ -62,6 +63,15 @@ const cuts: Cut[] = [
     [20,0,0,38,5381,0,0,9674], [-15,0,0,37,5731,0,2703,8008], [20,0,0,35,11789,12800,3346,8048],
     [20,0,0,36,12446,12800,5749,5682], [-15,0,0,40,12118,12800,5035,6469],
   ] },
+  { x: -2304, z: 2048, id: 7, main: true, lines: [
+    [45,30,10,6,12800,6723,7400,10897], [20,0,0,6,7319,10956,4774,12800], [20,0,0,11,12800,5898,3671,12800],
+    [15,60,45,11,12800,6311,4223,12800], [20,0,0,15,12800,7330,7271,11001], [15,60,145,7,12800,6933,9015,9678],
+  ] },
+  { x: -2176, z: 2048, id: 7, main: true, lines: [
+    [20,0,0,4,7849,561,2736,4580], [45,30,32,2,2657,4642,0,6723], [20,0,0,4,7447,50,0,5898],
+    [15,60,122,4,7648,305,0,6311], [20,0,0,6,9863,0,0,7330], [20,0,0,4,8804,0,2684,4607],
+    [15,60,32,5,9336,0,0,6933],
+  ] },
 ];
 
 const ROAD = 1 << KIND.road;
@@ -102,7 +112,8 @@ function widths(ramp: Ramp, s: number) {
   return [u + (w - u) * t, v + (q - v) * t];
 }
 
-const tip = { x: -1996.34, z: 1981.27 };
+const [east, down] = atNose(0);
+const tip = { x: -2048 + east, z: 1920 + down };
 
 function approach(layer: Layer, cut: Cut, ramp: Ramp, [lo, hi]: Span) {
   const upper = ramp === north, side = upper ? 1 : -1, nose = upper ? 526 : 575.1;
@@ -156,6 +167,8 @@ function replace(layer: Layer, lines: Line[], [x, z]: [number, number], id: numb
   if (!cut) return lines;
   const keep = selected(lines, cut);
   if (!keep) return lines;
+  if (cut.north && cut.south) rampHatches(layer);
+  if (cut.main) westbound(layer, x);
   if (cut.north) approach(layer, cut, north, cut.north);
   if (cut.south) approach(layer, cut, south, cut.south);
   return keep;
