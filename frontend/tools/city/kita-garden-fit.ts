@@ -80,6 +80,6 @@ for (const planted of [false, true]) {
     const k = kindAt(p[i] * 100, p[i + 2] * 100);
     if (k === KIND.road || k === KIND.pavement) outside++;
   }
-  console.log(n, 'tufts,', out.count, 'vertices,', outside, 'over the road or pavement');
+  console.log(n, n === 1 ? 'tuft,' : 'tufts,', out.count, 'vertices,', outside, 'over the road or pavement');
   if (outside) process.exitCode = 1;
 }

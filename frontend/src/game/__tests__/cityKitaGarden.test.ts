@@ -92,14 +92,31 @@ describe('Kita-dori, six directory bays in the clipped hedge', () => {
       expect(face.array[i * 4 + 2]).toBe(0);
       expect(normal.array[i * 4]).toBeLessThan(-110);
     }
-    const { look, position: p } = a.low.buffers().attributes;
-    let checked = 0;
-    for (let i = 0; i < p.array.length / 3; i++) {
-      if (![STUFF.paint, STUFF.metal].some(k => k === look.array[i * 4 + 3])) continue;
-      expect(fromHedge(p.array[i * 3], p.array[i * 3 + 2])).toBeLessThan(.3);
-      checked++;
+    for (const mesh of [a.low, a.tall]) {
+      const { look, position: p } = mesh.buffers().attributes;
+      let checked = 0;
+      for (let i = 0; i < p.array.length / 3; i++) {
+        if (![STUFF.paint, STUFF.metal].some(k => k === look.array[i * 4 + 3])) continue;
+        expect(fromHedge(p.array[i * 3], p.array[i * 3 + 2])).toBeLessThan(.3);
+        checked++;
+      }
+      expect(checked).toBeGreaterThan(48);
     }
-    expect(checked).toBeGreaterThan(100);
+  });
+
+  it('keeps the backing and three legs when the close-up trim is hidden', () => {
+    for (const planted of [false, true]) {
+      const { position: p, look } = placed(planted).tall.buffers().attributes;
+      const feet = new Set<number>();
+      let sheet = 0;
+      for (let i = 0; i < p.array.length / 3; i++) {
+        const stuff = look.array[4 * i + 3], y = p.array[3 * i + 1];
+        if (stuff === STUFF.paint && y > 40.5) sheet++;
+        if (stuff === STUFF.metal && y < 39) feet.add(y);
+      }
+      expect(sheet).toBeGreaterThanOrEqual(8);
+      expect(feet.size).toBe(3);
+    }
   });
 
   it('keeps the adjacent rows and clips the plants below the lowest plate', () => {

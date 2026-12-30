@@ -85,21 +85,25 @@ export function addKitaGarden(o: StreetOut, r: Run, y: (x: number, z: number) =>
   }
   edging(o, y);
 
-  const box = (s: number, v: number, a: number, b: number, w: number, d: number, colour: Paint, faces = 63) =>
-    o.low.box(X(s, v), Z(s, v), a, b, w, d, dx, dz, colour, faces);
+  // Keep the case and legs in the same distance band as the plates.
+  // Narrow trim and the edges of the inserts are visible up close.
+  const boxes = (mesh: StreetOut['tall']) =>
+    (s: number, v: number, a: number, b: number, w: number, d: number, colour: Paint, faces = 63) =>
+      mesh.box(X(s, v), Z(s, v), a, b, w, d, dx, dz, colour, faces);
+  const frame = boxes(o.tall), box = boxes(o.low);
   for (let i = first; i < o.posts.length; i += 4) {
     const x = o.posts[i], z = o.posts[i + 1], s = along(x, z);
     if (s < -.7 || s > 3.8 || Math.abs(across(x, z)) > .3) continue;
     const foot = y(x, z);
     o.posts[i + 3] = top - foot;
-    box(s, -.115, foot - .09, 39.24, .115, .165, shadow, 15);
+    frame(s, -.115, foot - .09, 39.24, .115, .165, shadow, 15);
   }
-  box(1.55, -.175, 39.18, top, 4.46, .11, body);
-  box(1.55, -.17, top, top + .027, 4.48, .157, trim);
-  box(1.55, -.109, 39.18, 39.22, 4.46, .036, outer);
+  frame(1.55, -.175, 39.18, top, 4.46, .11, body);
+  box(1.55, -.17, top, top + .027, 4.48, .157, trim, 31);
+  box(1.55, -.109, 39.175, 39.22, 4.464, .036, outer);
   for (let i = 0; i <= plates.length; i++) {
     const s = left + pitch * i;
-    box(s, -.105, 39.22, top, .066, .065, outer);
+    box(s, -.105, 39.22, top, .066, .065, outer, 15);
     box(s, -.069, 39.22, top, .014, .008, trim, 15);
     if (i === plates.length) continue;
     const a = s + .065, b = s + pitch - .065;
@@ -113,6 +117,6 @@ export function addKitaGarden(o: StreetOut, r: Run, y: (x: number, z: number) =>
         signUv('N', plates[i][j]), 0, { make: MAKE.plate, box: CASE.alu, wear: .25, seed: 17 * i + j });
     }
   }
-  box(3.658, -.13, 39.18, top + .055, .202, .178, trim);
+  frame(3.658, -.13, 39.165, top + .055, .202, .178, trim);
   box(3.658, -.04, 39.53, 40.35, .166, .02, outer);
 }
