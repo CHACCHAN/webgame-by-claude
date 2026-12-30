@@ -1,0 +1,35 @@
+{
+  "title": "新宿御苑トンネルの四谷側",
+  "before": "b7959a89",
+  "views": "gyoen-tunnel.json",
+  "names": {
+    "signal": ["四谷四丁目の信号前","e-road1"],
+    "divide": ["新宿通りとの分岐","e-town-141"],
+    "slip": ["西行き二車線へ","e-road1"],
+    "speed": ["追越し側からの速度表示"],
+    "limit": ["左車線の速度表示"],
+    "westRoad": ["左車線から下り始める","e-road1"],
+    "median": ["分離帯近くから見る二つの口","e-road1"],
+    "drivers": ["右車線からの坑口","t-front"],
+    "rightLane": ["中央の柱に接近","t-front"],
+    "leftLane": ["左端の壁に接近","t-front"],
+    "westSill": ["右車線の継ぎ目"],
+    "westDark": ["左車線から天井下へ","t-inside"],
+    "inside": ["新宿駅へ向かう西行きの車内","t-inside"],
+    "eastDark": ["内側から四谷へ上る"],
+    "eastRoad": ["東行きの右車線から出口へ"],
+    "eastSill": ["東行きの左車線から出口へ"],
+    "exit": ["空が見える位置へ"],
+    "ramp": ["四谷と新宿通りの分岐へ"],
+    "entrance": ["西行きの車載写真を合わせた位置","t-front"],
+    "front": ["中央からの正面","e-road1"],
+    "gap": ["舗装の境を見下ろす"],
+    "lip": ["丸めた下端と中央の柱","t-front"],
+    "side": ["南側の道から見た坑口","e-arch1"],
+    "above": ["上空から見た切り通し"]
+  },
+  "sheets": {
+    "gyoen-tunnel": ["dawn-speed","dawn-westRoad","dawn-drivers","night-front"],
+    "gyoen-tunnel-detail": ["dawn-entrance","dawn-gap","night-eastRoad","dawn-lip"]
+  }
+}
