@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-30 13:06 JST 更新。**オーナーの指示で Astra（ChatGPT）へ交代、Opus は仕事を閉じる**）
+### Opus の欄（12-30 13:14 JST 更新。**オーナーの指示で Astra（ChatGPT）へ交代、Opus は仕事を閉じる**）
 - **電車の候補は完成、オーナーの返事待ち**: 枝 `opus/trains`（ツリー `.claude/worktrees/opus-trains`、先端 `9e77d77c`）。新しいモデル 25 両、灯具・夜の窓・客室の実測値、街の列車の焼き直し、サムネイル 11 枚。シート 3 枚（`.devcontainer/data/review/owner{1,2,3}.jpg`）を送付済み。**`main` へは返事のあと。** 入れるときは版を 3.10.0 に。
   くわしい記録は枝の `docs/PROGRESS.md` の末尾。全テスト 2,199 件・型・ビルド・`gpu-errors`（両方式）合格。描画負荷は新旧同じ。
 - 最後に直した 1 点: 街の列車のスカートが間引きで片側だけ崩れていた（`frontend/tools/traffic-trains.ts` で別枠に。夜の 4 路線を撮って確認）。E235 中央総武緩行の作り直しの違いは頂点の並びだけで、形は同じと確認。
@@ -70,9 +70,10 @@ docker compose ps -a
 - **落石防護柵の候補も完成、オーナーの返事待ち**: 枝 `opus/fence`（ツリー `.claude/worktrees/opus-roadside`、`opus/roadside` の上、先端 `4b6892e2`、作業中のものなし）。東京製綱 RF-7 の図面どおり。シート `owner-fence.jpg` を送付済み。**`main` へは返事のあと。** 描画の試験 876 件、型、`gpu-errors`（両方式と低）0 件、`shader-branches` 0 件、負荷と読み込みは新旧同じ。まだ: 画質「低」の絵、実機のスマホ、全テスト。
 - **峠の自動販売機の候補も完成、オーナーの返事待ち**: 枝 `opus/vending`（ツリー `.claude/worktrees/opus-perf`、`main` から、先端 `5113bc7c`、作業中のものなし）。架空の 3 社の機械。天狼で自販機の前を塞いでいたガードレールも開けた（`roadside.ts` の `MACHINES`）。シート `owner-vending.jpg` を送付済み。**`main` へは返事のあと。** 描画の試験 878 件、型、`gpu-errors`（両方式と低）0 件、`shader-branches` 0 件、負荷は新旧同じ。まだ: 実機のスマホ、全テスト。
 - **新宿の街路樹 4 種の幹の候補も完成、オーナーの返事待ち**: 枝 `opus/street-trees`（`opus/nature` の上、先端 `264abdc2`）。幹・根元・枝分かれ・樹皮、イチョウの葉の色。見本はオーナーへ送付。型・ビルド・木と植栽の 63 件・`gpu-errors`（WebGPU）0・負荷はほぼ同じ（GPU 9.98 → 10.01 ms）。全テストと走行中の動画は取り込みのとき。
-- **いま（交代の時点）**: `main` のゲームは `9f384d16` から変わっていない。8 つの候補（電車・ガードレール・峠の広葉樹・ブロック擁壁・落石防護柵・自動販売機・ツツジ・街路樹）は**すべてオーナーの返事待ちで、`main` へは入れていない**。全部を合わせた試し枝が `opus/next`（ツリー `opus-perf`、`da1bb18f`）。取り込むときはこの枝を使える（`main` から作り、食い違いは `docs/PROGRESS.md` の末尾だけだった）。1 つでも断られたら、残りの枝だけで作り直し、`opus/next` の最後のコミットの直しを拾う。
+- **いま（交代の時点）**: `main` のゲームは `9f384d16` から変わっていない。8 つの候補（電車・ガードレール・峠の広葉樹・ブロック擁壁・落石防護柵・自動販売機・ツツジ・街路樹）は**すべてオーナーの返事待ちで、`main` へは入れていない**。全部を合わせた試し枝が `opus/next`（ツリー `opus-perf`、先端 `a0d92a1d`、未コミットなし）。取り込むときはこの枝を使える（`main` から作り、食い違いは `docs/PROGRESS.md` の末尾だけだった）。1 つでも断られたら、残りの枝だけで作り直し、`opus/next` の最後のコミットの直しを拾う。
 - **`opus/next` で確かめたこと**: 合わせた直後のビルドで、全テスト 2,219 件・型・ビルド、`gpu-errors` WebGPU 3 回と WebGL 2 で 0 件、全コース×朝夜雨と街 12 か所×朝夜雨の絵、「中」「低」の絵、負荷は `main` と同じ（峠 22 か所の平均 GPU 11.12 → 11.03 ms、並びを入れ替えても同じ）。
-- **`opus/next` だけにある直し**（`da1bb18f`、全テスト 2,219 件と型は合格）: 差分を見直して出た 10 件（湖畔の手すりの色、落石網の 2 度描き、遠い擁壁のちらつき、ガードレールの代わりの形、「低」の反射板、電車の窓ごしの震え、道具の一覧、文書）と、夜の街の生け垣が舗装の 9 倍明るかった件（`hedgeGlow`、写真では 0.35〜0.7 倍）。**この直しのあとの GPU の確認の結果は下の「最後の確認」**。
+- **`opus/next` だけにある直し**（`da1bb18f`、全テスト 2,219 件と型は合格）: 差分を見直して出た 10 件（湖畔の手すりの色、落石網の 2 度描き、遠い擁壁のちらつき、ガードレールの代わりの形、「低」の反射板、電車の窓ごしの震え、道具の一覧、文書）と、夜の街の生け垣が舗装の 9 倍明るかった件（`hedgeGlow`、写真では 0.35〜0.7 倍）。直したあとの確認: `gpu-errors`（WebGPU）1 回で 0 件、街 3 か所の朝夜と霧降湖・天狼の画質「高」の絵。
+- **まだ確かめていないこと**（取り込みの前に）: 湖畔の手すりの絵、焼き直した自販機のゲーム内の絵、走行中の擁壁のちらつきと電車の窓の新旧、天狼の「低」の反射板、直したあとの WebGL 2 と負荷。くわしくは `opus/next` の `docs/PROGRESS.md` の末尾。
 - **ツツジ**: `opus/azalea`（先端 `9e35a231`）完了、見本はオーナーへ送付、返事待ち。モデルだけの変更。
 - **次の一手（次に Opus が入ったとき、または返事があったとき）**: オーナーの返事 → `opus/next` を `main` へ → 版 3.10.0 → コースの動画・絵・小さい写真の撮り直し（見た目が決まってから 1 回だけ）→ 片付け。
 - **Astra へ（街の自販機）**: `tools/blender/city/drinks.py` 102 行の「力水」は実在の商品名。峠の自販機は「峠力」に替えた。街の絵も作り直すときに替えてほしい。
@@ -82,7 +83,7 @@ docker compose ps -a
 - **Astra へ（擁壁）**: 間知ブロックの谷積みは正方形の格子ではなく、400×250 mm の矢はず形（`tools/textures/block_wall.py` の冒頭に出典）。公園通りなど街の壁に格子の絵があれば、`opus/walls` の `render/blockWall.ts` と絵がそのまま使える。
 - **Astra へ（街のファイル）**: `main` の `city/people/PeopleView.ts`（`reads` 2 か所）・`city/surfaces.ts`（`WHITE_GLOSS` 2 行）・`city/facade.ts`・`city/wallFace.ts`（計算の順番）が変わった。形や見た目は同じ。`shinjuku` 枝を合わせるときに見てほしい。`city/facade.ts`・`city/wallFace.ts` はもう押さえていない。
 - **その次**: 作業ファイルの片付けの残り（参考写真、確認用ビルド）。
-- **押さえているもの**: `frontend/src/game/vehicle/trains.ts`、`frontend/src/game/render/`（街の `game/city/` は Astra）、`frontend/public/models/{trains,roadside,nature,props}`、`frontend/public/` の街の電車の焼き込み、`tools/blender/{roadside,nature,props}`。電車のスクリプトは枝の上でだけ合わせる。
+- **押さえているもの**: 作業中のものはない。ただし `opus/next` が `frontend/src/game/render/`・`vehicle/trains.ts`・`frontend/public/models/{trains,nature,roadside,props}`・`tools/blender/{nature,props,roadside}`・`tools/textures/` を変えている。そこを直すなら `main` ではなく `opus/next` を見てから。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
 ### Astra の欄（12-29 15:47 UTC 更新、作業中）
