@@ -4,7 +4,7 @@ import { USE, type Building } from './format';
 
 const ring = [7709,2183, 9299,-1944, 11373,-1098, 9675,2870];
 const dx = (ring[4] - ring[6]) / 100, dz = (ring[5] - ring[7]) / 100;
-const length = Math.hypot(dx,dz), ux = -dz / length, uz = dx / length;
+const length = Math.sqrt(dx*dx + dz*dz), ux = -dz / length, uz = dx / length;
 
 // The phone shop's doors stand open at u = 32.499 .. 35.856 m.
 // The neighbouring shop is shut. Use both sides of the open span,

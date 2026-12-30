@@ -33,7 +33,7 @@ export type YotsuyaDoor = typeof YOTSUYA[keyof typeof YOTSUYA];
 
 const doors = Object.values(YOTSUYA).map(({ wall, u, depth }) => {
   const i = 2 * wall, j = (i + 2) % ring.length;
-  const dx = ring[i] - ring[j], dz = ring[i + 1] - ring[j + 1], L = Math.hypot(dx, dz);
+  const dx = ring[i] - ring[j], dz = ring[i + 1] - ring[j + 1], L = Math.sqrt(dx * dx + dz * dz);
   const ux = -dz / L, uz = dx / L;
   return { wall, x: ring[j] / 100 + uz * u - ux * depth, z: ring[j + 1] / 100 - ux * u - uz * depth, ux, uz, depth };
 });
@@ -46,7 +46,7 @@ export function yotsuyaDoor(side: number, x: number, z: number, ox: number, oz: 
   let best = Infinity, at;
   for (const door of doors) {
     if (door.wall !== wall) continue;
-    const d = (door.x + ox - x) ** 2 + (door.z + oz - z) ** 2;
+    const a = door.x + ox - x, b = door.z + oz - z, d = a * a + b * b;
     if (d >= best) continue;
     best = d;
     at = { x: door.x + ox, z: door.z + oz, ux: door.ux, uz: door.uz, depth: door.depth };

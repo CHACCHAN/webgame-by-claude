@@ -557,7 +557,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   nothing sent. A worker (`ways.ts` where one can walk, `trips.ts` who comes out of which door when, `ease.ts` how they give way) tells half seconds;
   the page follows curves through them (`Walkers.ts`) and bends them itself for vehicles (`aside.ts`: nobody can be hit, no collider) and loose things
   (`round.ts`). In ways / trips / places / ease only + − × ÷ and `Math.sqrt`, dice only `roll`. The ways know only the survey: a wall the page adds by
-  itself (garden walls, ground steps, parapets) must also be told to `people/ground.ts`, or people walk through it. What stands loosely keeps within
+  itself (garden walls, ground steps, parapets, bridge columns) must also be told to `people/ground.ts`, or people walk through it. What stands loosely keeps within
   `KERB` 0.5 m of the kerb or `FRONT` 0.9 m of the fronts (`told.ts`). At a shut level crossing they wait (`Region.barred`); a new line whose trains
   cross streets needs its crossings in `life.crossings`. With people, whoever turns off at a signal waits for them (`WebOptions.walkers`). Drawing
   (`PeopleView.ts`): one record a person in shared draws, four levels from one list of tubes (`people.bin`). Outfits come from `looks.ts` by dice in a

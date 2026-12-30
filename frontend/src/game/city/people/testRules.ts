@@ -2,7 +2,8 @@
 // `ground.ts`, `ways.ts` and `trips.ts` say is not believed here (a mistake in them would excuse itself), but for three
 // things: where the crossings are, where the doors are, and which carriageways the traffic uses (`ways.test.ts` asks the
 // traffic's own lanes about that).
-import { KIND, LEVEL, PER, PROP, RUN, SHEET, TILE, type Roads, type Sheet, type Tile } from '../format';
+import { KIND, LEVEL, PART, PER, PROP, RUN, SHEET, TILE, type Roads, type Sheet, type Tile } from '../format';
+import { omeProp, omeWalks } from '../omePlan';
 import { walk } from '../signals';
 import { CLOSED } from '../traffic/fleet';
 import { STAND, park, strips } from '../traffic/parking';
@@ -90,6 +91,11 @@ export class Survey {
       for (const b of this.houses(ti, tj)) for (let n = b.x.length, i = 0, j = n - 1; i < n; j = i++) put('wall', b.x[j], b.z[j], b.x[i], b.z[i], 0);
       for (const r of t.runs) if (r.level === LEVEL.ground && r.t !== RUN.wires) for (let i = 0; i + 3 < r.pts.length; i += 2) put(r.t === RUN.guard ? 'rail' : r.t === RUN.hedge ? 'hedge' : 'fence', X + r.pts[i] / 100, Z + r.pts[i + 1] / 100, X + r.pts[i + 2] / 100, Z + r.pts[i + 3] / 100, r.t === RUN.hedge ? Math.max(0.3, r.p / 10 - 0.2) / 2 : 0.04);
       for (const p of t.props) if (p.level === LEVEL.ground && RADII[p.t]) put('post', X + p.x / 100, Z + p.z / 100, X + p.x / 100, Z + p.z / 100, RADII[p.t]);
+      // (the columns of the bridges, all but those that made way for the walls of 青梅街道ガード: `pier` in `bridges.ts`)
+      for (const q of t.parts) if (q.t === PART.pier && !(omeProp(X, q) && omeWalks(X, Z, t))) {
+        const [turn, square, w, l, , base] = q.p, a = (turn * Math.PI) / 128, W = w / 20 + (square && base ? 0.5 : 0), L = l / 20 + (square && base ? 0.9 : 0), m = Math.min(W, L), u = W - m, v = L - m, dx = Math.sin(a) * v - Math.cos(a) * u, dz = Math.cos(a) * v + Math.sin(a) * u, x = X + q.pts[0] / 100, z = Z + q.pts[1] / 100;
+        put('column', x - dx, z - dz, x + dx, z + dz, m);
+      }
       // (the wall the page builds where the ground steps: `walled` in `build.ts`)
       for (const { pts, y, closed } of t.borders) for (let n = pts.length / 2, i = 0; y && i + 1 < n + (closed ? 1 : 0); i++) {
         const j = (i + 1) % n;
@@ -140,7 +146,7 @@ export interface Found {
 
 /**
  * Looks at everybody in ticks that follow each other and names what is not right: `inside` a house; nearer than 0.15 m to
- * a `wall`, a `post`, a `rail`, a `hedge`, a `fence`, the well of `stairs`; `sunk` into the ground where there are none; in a parked `car`; on a
+ * a `wall`, a `post`, a `column` of a bridge, a `rail`, a `hedge`, a `fence`, the well of `stairs`; `sunk` into the ground where there are none; in a parked `car`; on a
  * carriageway in use against the `red` of its crossing, off its edge beside a pavement (`kerb`) or farther than 1.5 m
  * from it (`road`), but for crossings and side streets' mouths; on ground nobody walks on (`kind…`); nearer than 0.45 m to
  * another (`touch`); `fast` (over 2.1 m/s), or at another `speed` than told; turning by more than 100° within a tick

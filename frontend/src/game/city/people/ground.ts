@@ -4,7 +4,7 @@
 //
 // Whatever decides who is where (`trips.ts`) is made of + − × ÷ and Math.sqrt only, here too: these come out the same
 // to the last bit in every browser, a sine or `Math.hypot` need not.
-import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, USE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
+import { KIND, LATTICE, LEVEL, PART, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, USE, fill, type Bar, type Building, type Part, type Roads, type Sheet, type Street, type Tile } from '../format';
 import { CLOSED } from '../traffic/fleet';
 import { oiwakePosts } from '../southeastLot';
 import { hasLDeck, lDeckBodies, type Edge as Foot } from '../lDeckPlan';
@@ -21,7 +21,7 @@ import { fireDoor, fireMuseum } from '../fireMuseumLot';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
-import { omeBodies, omePavement } from '../omePlan';
+import { omeBodies, omePavement, omeProp, omeWalks } from '../omePlan';
 import { yanagiAt } from '../yanagiPlan';
 import { arcadeOf, columnAt } from '../omoidePlan';
 import { stationBodies } from '../stations';
@@ -226,6 +226,8 @@ export class Ground {
       if (ax > this.x0 && az > this.z0 && ax < this.x0 + SIDE && az < this.z0 + SIDE) this.put(BODY.low, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);
     });
     this.park(streets, sheet, signs, stops, bars);
+    // (after the vehicles at the kerbs: `traffic/parking.ts`, which finds the same ones, does not ask about columns, and none stands near one)
+    for (const { t, X, Z } of tiles) for (const part of t.parts) if (part.t === PART.pier && !(omeProp(this.x0 + X, part) && omeWalks(this.x0 + X, this.z0 + Z, t))) this.column(part, X, Z);
     this.sort();
     this.drive(streets);
   }
@@ -357,6 +359,17 @@ export class Ground {
       const j = (i + 1) % n;
       this.put(BODY.wall, X + p[2 * i] / 100, Z + p[2 * i + 1] / 100, X + p[2 * j] / 100, Z + p[2 * j + 1] / 100, 0, h, i);
     }
+  }
+  /** A column of a bridge with its footing, as the page draws it (`pier` in `bridges.ts`): they all stand on the land. */
+  private column({ p: [turn, square, w, l, , base], pts }: Part, X: number, Z: number) {
+    const x = X + pts[0] / 100, z = Z + pts[1] / 100, [s, c] = heading(turn);
+    if (!square) return this.put(BODY.post, x, z, x, z, w / 20);
+    const W = w / 20 + (base ? 0.5 : 0.22), L = l / 20 + (base ? 0.9 : 0.22), at = (u: number, v: number): [number, number] => [x - c * u + s * v, z + s * u + c * v];
+    const corners = [at(W, -L), at(W, L), at(-W, L), at(-W, -L)];
+    corners.forEach((p, i) => this.put(BODY.post, ...p, ...corners[(i + 1) % 4], 0));
+    // (and what lies between its faces: the broad ones are wider than anybody keeps away from a line)
+    if (W < L) this.put(BODY.post, ...at(0, W - L), ...at(0, L - W), W);
+    else this.put(BODY.post, ...at(L - W, 0), ...at(W - L, 0), L);
   }
   /** What stands on a tile. */
   private stand(t: Tile, X: number, Z: number, signs: number[], stops: number[], bars: number[]) {
