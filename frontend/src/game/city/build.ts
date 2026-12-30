@@ -42,7 +42,7 @@ import { markerLevel, oiwakePosts } from './southeastLot';
 import { addGyoenGate } from './gyoen';
 import { gyoenRuns } from './gyoenLot';
 import { splitGrade, splitRail, yotsuyaSplit } from './yotsuyaSplitLot';
-import { yotsuyaBollard } from './yotsuyaSplit';
+import { splitStops, yotsuyaBollard } from './yotsuyaSplit';
 import { gyoenIsland } from './gyoenIslandLot';
 import { layIsland, railIsland } from './gyoenIsland';
 import { GYOEN_GRADE_POINTS, gradeGyoenMouth, gyoenApproach, gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
@@ -248,8 +248,14 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     feet.push(markerLevel(p.x, p.z));
   }
   if (original !== told) yotsuyaBollard(street, over, out.stops), put(over);
+  if (survey !== told && k === 15) {
+    const other = tileOf(sheet, 11);
+    if (other.tile && yotsuyaSplit(other.tile, corner[0], corner[1] - TILE) !== other.tile)
+      splitStops(out.stops, (x, z) => other.h.at(x * 100, z * 100) / 100 + RAISE[KIND.island], true);
+  }
   if (island) railIsland(street, over), put(over);
-  const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
+  const looseTile = noses === tile.borders ? tile : { ...tile, borders: noses };
+  const loose = spots && strew(spots, { tile: looseTile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;
   out.well?.(ground.buffers);
   const position = ground.buffers.attributes.position.array;

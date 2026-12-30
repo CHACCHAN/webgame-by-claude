@@ -31,7 +31,7 @@ const hedge = [at(-34.71, -1.52), at(-25, -1.48), at(-12.08, -1.42)].flat();
 // coordinates of both terrain meshes as they were.
 const first = at(-59.92, -1.55);
 export const splitRail = {
-  t: RUN.guard, level: LEVEL.ground, p: 0, pts: [6661, 12878, ...first, ...at(-44, -1.49), ...at(-35.1, -1.38)],
+  t: RUN.guard, level: LEVEL.ground, p: 0, pts: [6661, 12878, 6943, 12800, ...first, ...at(-44, -1.49), ...at(-35.1, -1.38)],
 };
 export const footing = [[66.39, 128.407], [66.493, 129.24], [71.03, 127.978], [70.82, 127.222]];
 

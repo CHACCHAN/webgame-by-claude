@@ -14,6 +14,19 @@ const white = paint('#ecece3', STUFF.paint), grey = paint('#807f77', STUFF.concr
 // material the tunnel uses at both times. The upper lens stays dark.
 const amber = paint('#ff921d', STUFF.tube, .31), maroon = paint('#661c0f', STUFF.glass);
 
+// The collision data are read in individual tiles by people/closed.
+// Register the first span across the seam in the portal tile and
+// the other three in the crossing tile. Use the same height for both.
+export function splitStops(stops: number[], over: (x: number, z: number) => number, portal: boolean) {
+  const deck = splitGrade(over), p = splitRail.pts, origin = portal ? 128 : 0;
+  for (let i = 0; i < p.length - 2; i += 2) {
+    if ((i === 0) !== portal) continue;
+    const x = p[i] / 100, z = p[i + 1] / 100, b = p[i + 2] / 100, c = p[i + 3] / 100;
+    const a = deck(x, z), d = deck(b, c);
+    stops.push(x, z - origin, b, c - origin, Math.min(a, d) + .2, Math.max(a, d) + .74);
+  }
+}
+
 export function yotsuyaBollard(o: StreetOut, over: (x: number, z: number) => number, stops: number[]) {
   // Join to the top and width of the tunnel divider, leaving a
   // narrow construction joint at the start of the raised kerb.
@@ -27,14 +40,7 @@ export function yotsuyaBollard(o: StreetOut, over: (x: number, z: number) => num
     const j = (i + 1) % 4;
     o.low.quad(pad(i, -.48), pad(j, -.48), pad(j), pad(i), grey);
   }
-  // A body cannot squeeze between the uprights of the continuous
-  // rail, including where it passes across the boundary into 0_2/15.
-  const p = splitRail.pts;
-  for (let i = 0; i < p.length - 2; i += 2) {
-    const x = p[i] / 100, z = p[i + 1] / 100, b = p[i + 2] / 100, c = p[i + 3] / 100;
-    const a = deck(x, z), d = deck(b, c);
-    stops.push(x, z, b, c, Math.min(a, d) + .2, Math.max(a, d) + .74);
-  }
+  splitStops(stops, over, false);
 
   const g = o.low, n = o.fine ? 18 : 12, f = splitAxis, s = -.25 * f;
   const x = markerAt[0] / 100, z = markerAt[1] / 100, floor = over(x, z);

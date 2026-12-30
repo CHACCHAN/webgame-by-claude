@@ -54,6 +54,17 @@ describe('the two ends of the Yotsuya 4-chome median', () => {
     expect(triangulate(tile, h, { fine: 14, coarse: 30, flat: true }).lost).toBe(0);
   });
 
+  it('places the end of the guard rail in the adjacent avoidance raster', () => {
+    const t = buildNear(sh, 15, () => .3)!;
+    const [x, z, a, b] = splitRail.pts;
+    let found = 0;
+    for (let j = 0; j < t.stops.length; j += 6) {
+      const seam = [x, z - 100 * TILE, a, b - 100 * TILE];
+      if (seam.every((v, k) => Math.abs(v / 100 - t.stops[j + k]) < .0001)) found++;
+    }
+    expect(found).toBe(1);
+  });
+
   for (const finer of [false, true]) it('puts one set of three lamps over the raised kerb, finer=' + finer, () => {
     const t = buildNear(sh, 11, () => .3, { tops: null, key: [0, 1, 0], depths: false, finer },
       undefined, true, true, finer, finer ? { roads } : undefined)!;
@@ -87,7 +98,7 @@ describe('the two ends of the Yotsuya 4-chome median', () => {
     expect(found).toEqual([1, 30, 33, 62, 65, 94]);
 
     const s = splitRail.pts;
-    for (let i = 0; i < s.length - 2; i += 2) {
+    for (let i = 2; i < s.length - 2; i += 2) {
       let count = 0;
       for (let j = 0; j < t.stops.length; j += 6) {
         if (s.slice(i, i + 4).every((v, k) => Math.abs(v / 100 - t.stops[j + k]) < .0001)) count++;
