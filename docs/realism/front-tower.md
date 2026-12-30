@@ -125,6 +125,7 @@ RGB 各成分の平均値の 95 パーセンタイルと 5 パーセンタイル
 
 ```sh
 # 各版の frontend から同じ検査スクリプトを実行する。A は手元の比較用ディレクトリ。
+# 現行の front-tower.ts を旧版に持ち込む場合は、同じ場所に tower-street.ts も置く。
 # bf0909b6
 bun --smol tools/city/door-apron.ts > "$A/before.json"
 bun --smol tools/city/front-tower.ts > "$A/visits-old.json"
