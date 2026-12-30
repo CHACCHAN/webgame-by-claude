@@ -861,7 +861,7 @@ class Tree:
         w, out = self.spec['wood'], []
         for b in self.trunk.walk():
             if b.level in w['levels']:
-                foot = timber.Foot(rng, int(round(rng.u(*w['roots']))), w['ground'], w.get('root', 0.2), w.get('flare', 0.15)) if b.level == 0 and 'roots' in w else None
+                foot = timber.Foot(rng, int(round(rng.u(*w['roots']))), w['ground'], w.get('root', 0.2), w.get('flare', 0.15), w.get('under', 1.2)) if b.level == 0 and 'roots' in w else None
                 rep = self.spec['trunk'].get('rep', 2.0) if b.level == 0 else w.get('rep', 1.0)
                 out.append((b, timber.Stem(rng, b.pts, b.rad, w.get('oval', 0.07), w.get('flutes', 0.05), rep, foot)))
         return out

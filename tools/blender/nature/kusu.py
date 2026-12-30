@@ -72,7 +72,7 @@ def cloud(p, d, length, H):
 
 RECIPE = {
     'trunk': dict(height=6.4, vary=0.07, radius=0.225, segs=11, sides=12, rep=3.3, taper=0.42, tip=0.045, flare=0.0, way=timber.bole(0.07, 0.07, 0.1, 1.5)),
-    'wood': dict(levels=(0,), roots=(5, 8), root=0.17, ground=0.0, flare=0.24, oval=0.08, flutes=0.06, eyes=(2, 4), eye=0.07, healed=True, merged=True, stubs=(0, 2), dead=0.2, scars=(1.6, 3.4), step=0.42, step1=1.2),
+    'wood': dict(levels=(0,), roots=(5, 8), root=0.17, ground=0.0, under=0.35, flare=0.24, oval=0.08, flutes=0.06, eyes=(2, 4), eye=0.07, healed=True, merged=True, stubs=(0, 2), dead=0.2, scars=(1.6, 3.4), step=0.42, step1=1.2),
     'levels': [
         # heavy limbs, the lower ones out and up, the last ones carrying the top
         dict(n=11, span=(0.5, 0.985), angle=lambda f, r: 64 - 44 * f + r.n(4), length=lambda f, p, r: (4.3 + 0.2 * f) * r.u(0.94, 1.08),

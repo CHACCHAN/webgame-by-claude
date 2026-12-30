@@ -78,7 +78,7 @@ def reach(f):
 RECIPE = {
     'trunk': dict(height=10.2, vary=0.1, radius=0.155, segs=16, sides=12, rep=3.3, taper=0.8, tip=0.012, flare=0.0,
                   way=timber.bole(0.03, 0.03, 0.04, 1.6)),
-    'wood': dict(levels=(0,), roots=(4, 6), root=0.08, ground=0.0, flare=0.2, oval=0.06, flutes=0.06, eyes=(4, 8), eye=0.05, healed=True, merged=True, stubs=(1, 3), dead=0.0, scars=(1.5, 3.6), step=0.45, step1=1.4),
+    'wood': dict(levels=(0,), roots=(4, 6), root=0.08, ground=0.0, under=0.35, flare=0.2, oval=0.06, flutes=0.06, eyes=(4, 8), eye=0.05, healed=True, merged=True, stubs=(1, 3), dead=0.0, scars=(1.5, 3.6), step=0.45, step1=1.4),
     'levels': [
         # the boughs: up at a steep angle all round, the higher the steeper
         dict(n=50, span=(0.265, 0.975), angle=lambda f, r: 60 - 32 * f + r.n(6), length=lambda f, p, r: reach(f) * r.u(0.72, 1.16),

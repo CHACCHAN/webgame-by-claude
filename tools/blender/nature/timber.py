@@ -15,6 +15,7 @@ recipe['wood']:
   stubs    how many broken stubs and thin dead boughs
   burls    how many flat swellings where a tree has grown over its wounds (a plane cut back every winter), `burl` their size (m)
   roots    of the trunk: how many run out, `ground` the height in the model where the soil is (a tree is planted that deep)
+  under    how far the roots go on running out below the soil (1.2 on a slope; in a pit in the pavement hardly)
   stool    of a coppice: the knob its stems come out of (radius at the soil)
 """
 import math
@@ -362,9 +363,9 @@ class Foot:
     soil stands at `ground` in the model, on a slope higher behind and lower before, so they go on below it.
     """
 
-    def __init__(self, rng, n, ground, out=0.2, flare=0.15):
+    def __init__(self, rng, n, ground, out=0.2, flare=0.15, under=1.2):
         turn = rng.u(0, 6.28)
-        self.ground, self.flare = ground, flare
+        self.ground, self.flare, self.under = ground, flare, under      # `under`: how far they run out below the soil, by the metre down
         # angle, half its width (rad), how far it stands out at the soil (m), over what height it draws up into the stem (m)
         self.lobes = [((turn + (k + rng.u(-0.3, 0.3)) * 2 * math.pi / n) % (2 * math.pi), rng.u(0.2, 0.32), out * rng.u(0.45, 1.7), rng.u(0.1, 0.22)) for k in range(n)]
 
@@ -386,7 +387,7 @@ class Foot:
         r = r * (1 + self.flare * np.exp(-np.maximum(y, -0.1) / 0.3))
         for a0, wide, out, high in self.lobes:
             da = (a - a0 + math.pi) % (2 * math.pi) - math.pi
-            much = np.where(y > 0, out * np.exp(-np.maximum(y, 0) / high) + 0.018 * np.exp(-np.maximum(y, 0) / 0.6), out + 0.018 - 1.2 * np.minimum(y, 0))
+            much = np.where(y > 0, out * np.exp(-np.maximum(y, 0) / high) + 0.018 * np.exp(-np.maximum(y, 0) / 0.6), out + 0.018 - self.under * np.minimum(y, 0))
             # (it narrows as it runs out, and is broad where it leaves the stem)
             w = wide * (1 + 0.9 * np.clip(y / (2.5 * high), 0, 1))
             r = r + much * np.exp(-(da / w) ** 2)

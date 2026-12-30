@@ -63,7 +63,7 @@ def twig(shoots, width, depth, step):
 
 RECIPE = {
     'trunk': dict(height=6.2, vary=0.06, radius=0.19, segs=11, sides=12, rep=3.3, taper=0.34, tip=0.05, flare=0.0, way=timber.bole(0.045, 0.045, 0.08, 1.1)),
-    'wood': dict(levels=(0,), roots=(4, 7), root=0.1, ground=0.0, flare=0.18, oval=0.08, flutes=0.05, burls=(6, 11), burl=0.09, sides=24, eyes=(2, 5), eye=0.07, healed=True, merged=True, stubs=(0, 2), dead=0.0, scars=(1.0, 2.9), step=0.3, step1=1.1),
+    'wood': dict(levels=(0,), roots=(4, 7), root=0.1, ground=0.0, under=0.35, flare=0.18, oval=0.08, flutes=0.05, burls=(6, 11), burl=0.09, sides=24, eyes=(2, 5), eye=0.07, healed=True, merged=True, stubs=(0, 2), dead=0.0, scars=(1.0, 2.9), step=0.3, step1=1.1),
     'levels': [
         # the limbs: thick, short, none longer than the last cut left it, each with its fist
         dict(n=17, span=(0.45, 0.985), angle=lambda f, r: 58 - 32 * f + r.n(5), length=lambda f, p, r: (1.9 - 0.9 * f) * r.u(0.84, 1.12),
