@@ -8,6 +8,7 @@ import { straightened } from '../city/kerbLines';
 import { landmarksOf } from '../city/landmarks';
 import { fitNarukoRoads } from '../city/narukoRoads';
 import { gradeNarukoVerge, narukoMouth } from '../city/narukoVerge';
+import { Streets } from '../city/people/ground';
 import { boardsOf } from '../city/signs';
 import { PUT } from '../city/things/kinds';
 import { lifeOf } from '../city/towns';
@@ -42,6 +43,16 @@ describe('西新宿八丁目 minor streets', () => {
       fitNarukoRoads(copy);
       expect(changed.line[2]).toBe(was.line[2] + 1);
     }
+  });
+
+  it('uses the surveyed edges on foot without changing the driving lines', () => {
+    const walk = new Streets(roads);
+    for (const id of [12336, 12337]) {
+      expect(walk.roads.streets[id]).toEqual(raw.streets[id]);
+      expect(roads.streets[id].line).not.toEqual(raw.streets[id].line);
+    }
+    expect(walk.roads.streets[11974]).toBe(roads.streets[11974]);
+    expect(new Streets(raw).roads).toBe(raw);
   });
 
   it('leaves a car width between poles, bank and rail', () => {

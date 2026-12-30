@@ -17,6 +17,7 @@ import { omeBodies, omePavement } from '../omePlan';
 import { yanagiAt } from '../yanagiPlan';
 import { arcadeOf, columnAt } from '../omoidePlan';
 import { stationBodies } from '../stations';
+import { narukoEdges } from '../narukoRoads';
 import { RING } from '../signRingPlan';
 import { isKeio, KEIO_POST } from '../keioPlan';
 import { footway, hasPassage, marker, railings } from '../tsunohazuPassage';
@@ -102,8 +103,10 @@ export class Streets {
   private readonly box: Float64Array;
   private readonly cells = new Map<number, number[]>();
   private static readonly C = 32;
-  constructor(readonly roads: Roads) {
-    const { streets } = roads, C = Streets.C;
+  readonly roads: Roads;
+  constructor(roads: Roads) {
+    this.roads = narukoEdges(roads);
+    const { streets } = this.roads, C = Streets.C;
     (this.driven = new Uint8Array(streets.length)), (this.box = new Float64Array(4 * streets.length));
     streets.forEach((s, i) => {
       this.driven[i] = drives(s) ? 1 : 0;
