@@ -164,11 +164,13 @@ function lane(g: Roads, step: Step, whole = false): { pts: Spot[]; length: numbe
   };
   for (let k = 0; k < n; k++) {
     const a = pts[Math.max(0, k - 1)], b = pts[Math.min(n - 1, k + 1)], L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    let [x, z] = pts[k];
-    // (the ends lie in the middle of a junction: kept clear of it, the corner is rounded by the driver)
-    if (cut && k === 0 && n > 1) (x += ((pts[1][0] - x) / Math.hypot(pts[1][0] - x, pts[1][1] - z)) * cut), (z += ((pts[1][1] - pts[0][1]) / Math.hypot(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1])) * cut);
-    else if (cut && k === n - 1 && n > 1) (x += ((pts[n - 2][0] - x) / Math.hypot(pts[n - 2][0] - x, pts[n - 2][1] - z)) * cut), (z += ((pts[n - 2][1] - pts[n - 1][1]) / Math.hypot(pts[n - 2][0] - pts[n - 1][0], pts[n - 2][1] - pts[n - 1][1])) * cut);
-    out.push([x + ((b[1] - a[1]) / L) * off, z - ((b[0] - a[0]) / L) * off, height(step.away ? run[k] : all - run[k])]);
+    // An explicit route keeps its first and last bend. If the
+    // usual cut would pass the next sample, stop halfway to it.
+    const trim = via && L <= cut ? L / 2 : cut;
+    const move = k === 0 ? trim : k === n - 1 ? -trim : 0;
+    const x = pts[k][0] + ((b[0] - a[0]) / L) * move, z = pts[k][1] + ((b[1] - a[1]) / L) * move;
+    const at = via ? run[k] + move : run[k];
+    out.push([x + ((b[1] - a[1]) / L) * off, z - ((b[0] - a[0]) / L) * off, height(step.away ? at : all - at)]);
   }
   return { pts: out, length: all, h: Math.atan2(pts[n - 1][0] - pts[n - 2][0], pts[n - 1][1] - pts[n - 2][1]), from: Math.atan2(pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]) };
 }
