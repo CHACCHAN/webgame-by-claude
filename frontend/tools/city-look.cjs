@@ -11,6 +11,8 @@
 // A view can override CLOCK with `clock` in seconds. `watch` lists walker IDs to locate in that frame.
 // Both require CLOCK. With `framed` every watched walker must be drawn with the chest inside the frame.
 // With `watchCars` the selected traffic IDs report their positions and headings (rad).
+// The entry module, renderer and finer flag identify the asset and which
+// street mesh was built. On WebGL 2 even ultra uses the simpler geometry.
 // Still check the picture for occlusion by a wall, another vehicle or a person.
 // SWIFTSHADER=1 runs Chromium via WebGL 2 and waits for all requested tiles instead of idling for 120 frames. No GPU timings.
 // Serve with `API_PROXY=http://127.0.0.1:9 npx vite preview`; /api is also aborted in the browser.
@@ -62,6 +64,10 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
   const settings = { quality: process.env.QUALITY || 'ultra', resolutionScale: 1, timeOfDay: tods[0], masterVolume: 0, sfxVolume: 0, musicVolume: 0, courseId: software ? 'shinjuku' : 'oboro-downhill', controlsGuide: false, cornerGuide: false, showFps: false, ...SET };
   await page.addInitScript((s) => localStorage.setItem('touge-settings', JSON.stringify({ state: s, version: 1 })), settings);
   await page.goto(URL_);
+  const entry = await page.evaluate(() => {
+    const src = document.querySelector('script[type="module"][src]')?.src;
+    return src ? new URL(src).pathname.split('/').pop() : null;
+  });
   if (software) console.log('SwiftShader', W, H, settings.quality, 'clock', clock);
   await page.waitForFunction(() => window.__game && window.__game.phase === 'attract', null, { timeout: software ? 600000 : 240000 });
   await page.addStyleTag({ content: '.overlay, .hud, .touch-controls, .grains { display: none !important; }' });
@@ -162,6 +168,8 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
           if (o.fov !== undefined && (g.camera.fov !== o.fov || Math.hypot(target.x, target.y) > 0.0001))
             throw Error('Camera registration failed');
           Object.assign(out, {
+            backend: g.renderer.backend.isWebGPUBackend ? 'webgpu' : 'webgl2',
+            finer: !!g.city.finer, lit: g.city.finer?.lit(f[0], f[2], 150) ?? null,
             detail: g.quality.surfaceDetail, size: [g.renderer.domElement.width, g.renderer.domElement.height],
             hour: g.timeOfDay, view: g.camera.matrixWorld.elements.map((n) => +n.toFixed(6)), fov: g.camera.fov,
           });
@@ -212,6 +220,7 @@ const VIEWS = JSON.parse(process.env.VIEWS.startsWith('@') ? fs.readFileSync(pro
       const file = path.join(OUT, `${tod}-${label}.jpg`);
       const jpeg = await page.screenshot({ path: file, type: 'jpeg', quality: 88 });
       if (opt.fov !== undefined) {
+        info.entry = entry;
         info.elapsed = Math.round((Date.now() - started) / 1000);
         info.sha256 = require('node:crypto').createHash('sha256').update(jpeg).digest('hex');
       }
