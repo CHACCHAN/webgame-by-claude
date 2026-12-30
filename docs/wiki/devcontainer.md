@@ -44,10 +44,11 @@ VS Code でリポジトリのルートを開き、既存環境は `Dev Container
 cd /webgame-by-claude
 docker version
 docker compose --profile '*' config -q
-tools/gate/run.sh cpu docker compose up -d --build --wait
+docker compose up -d
 docker compose ps -a
 ```
 
+- 起動は `docker compose up -d` だけでよい。初回はイメージも作られる。`Dockerfile` を変えたあとは `--build` を付ける。`tools/gate/run.sh` はビルド・Blender・ブラウザの検査を同時に走らせるエージェント用の順番待ちで、人が起動するときには要らない。
 - ホストのブラウザで [http://localhost:5174](http://localhost:5174) を開く。LAN からは `http://<ホストIP>:5174`。既定はホストの全インターフェースで Vite を公開する。手元だけで使う場合はルートの無視対象 `.env` に `DEV_VITE_PORT=127.0.0.1:5174` を設定する。
 - API の確認はホストの [http://127.0.0.1:8000/api/health](http://127.0.0.1:8000/api/health)。エディタ内の `localhost` はエディタ自身なので、内側では下の `docker compose exec` を使う。
 - 編集後は Vite と Bun が変更を検知する。依存や設定を変えたときは起動コマンドを再実行し、必要に応じて対象のサービスを `docker compose restart api web` で再起動する。エディタを開くだけではゲームは起動しない。

@@ -30,7 +30,7 @@ Linux ホストの Docker Engine と Compose を使います。VS Code で開き
 
 ```bash
 cd /webgame-by-claude
-tools/gate/run.sh cpu docker compose up -d --build --wait
+docker compose up -d
 docker compose ps
 ```
 
