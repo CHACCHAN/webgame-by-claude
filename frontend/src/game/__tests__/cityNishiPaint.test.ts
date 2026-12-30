@@ -93,7 +93,8 @@ function inside(triangles: Triangle[], x: number, z: number) {
 
 // Test the actual projected paint, including the ends of dashes and
 // the slanted hatching that a centre-line distance alone can miss.
-function ink(layer: Layer, x: number, z: number) {
+function ink(layer: Layer, x: number, z: number, top = false) {
+  let highest = -Infinity, covered = false;
   const { pos, area, index, at } = layer;
   for (let i = 0; i < index.length; i += 3) {
     const a = index[i], b = index[i + 1], c = index[i + 2];
@@ -107,9 +108,15 @@ function ink(layer: Layer, x: number, z: number) {
     const u = ((x-ax)*(cz-az) - (z-az)*(cx-ax))/det, v = ((bx-ax)*(z-az) - (bz-az)*(x-ax))/det;
     if (u < -1e-7 || v < -1e-7 || u+v > 1+1e-7) continue;
     const offset = (1-u-v)*at[2*a] + u*at[2*b] + v*at[2*c];
-    if (Math.abs(offset) <= area[4*a+2]/2) return true;
+    const white = Math.abs(offset) <= area[4*a+2]/2;
+    if (!top && white) return true;
+    const h = (1-u-v)*pos[3*a+1] + u*pos[3*b+1] + v*pos[3*c+1];
+    if (h >= highest - 1e-8) {
+      highest = h;
+      covered = white;
+    }
   }
-  return false;
+  return top && covered;
 }
 
 function westPaint(current: boolean) {
@@ -230,6 +237,41 @@ describe.runIf(existsSync(pack + '/index.json'))('山手トンネル to Route 4'
     expect(shoulder).toBeLessThan(3.2);
     expect(regular).toBeGreaterThan(600);
     expect(broad).toBeGreaterThan(400);
+  });
+
+  it('rounds the outside shoulders where four lanes reduce to two', () => {
+    const { west } = coverage();
+    const joints = new Map<string, number>();
+    let peak = 0, matched = 0;
+    for (const [x,z,u,v,w] of west) {
+      if (w !== .2 || Math.hypot(u-x,v-z) < .001) continue;
+      const yaw = Math.atan2(v-z, u-x);
+      for (const [a,b] of [[x,z],[u,v]]) {
+        const k = a.toFixed(4) + '/' + b.toFixed(4), last = joints.get(k);
+        if (last !== undefined) {
+          peak = Math.max(peak, Math.asin(Math.abs(Math.sin(yaw - last))));
+          matched++;
+        }
+        joints.set(k, yaw);
+      }
+    }
+    expect(matched).toBeGreaterThan(100);
+    expect(peak * 180 / Math.PI).toBeLessThan(3);
+  });
+
+  it('keeps the inner edges solid where the painted V comes to a point', () => {
+    const { layer, floor, corner } = survey().at(-1)!;
+    nishiRampDeck(layer, floor!, corner);
+    // Look for a topmost unpainted margin over white. Sample 2.5 cm
+    // inside both outside edges to skip the real antialiased boundary.
+    const misses: number[] = [];
+    for (let k = 1; k <= 18; k++) {
+      for (let j = -7; j <= 7; j++) {
+        const [x,z] = atNose(.1*k, .0048*k + .01*j);
+        if (!ink(layer, x, z, true)) misses.push(k);
+      }
+    }
+    expect(misses).toEqual([]);
   });
 
   it('lays the five chevrons in the gap before the two ramps join', () => {

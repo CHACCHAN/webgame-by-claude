@@ -9,16 +9,20 @@ import { MARK, paintRoad, type Layer } from './paving';
 // Fitted to the wall returns, the guide marks at the two ends, and the
 // four paths on #17205, with their final 17.2 m taper into #17190.
 const west: [number, number, number, number[]][] = [
-  // Outer edges. Leave room for both lanes until the scheduled merge.
+  // Outer edges. Between the two sets of lanes ease both shoulders
+  // through the turn, keeping each join under three degrees.
   [20, 0, 0, [
-    9863,0, 7401,1897, 6203,2813, 4587,3997, 3453,4820, 1919,5934, 472,7004, -246,7535, -623,7821,
-    -925,8059, -1251,8303, -1694,8605, -2235,8916, -2756,9217, -3864,9895, -4968,10581, -6220,11475,
-    -6785,11887, -7512,12425, -8026,12800,
+    9863,0, 7401,1897, 6203,2813, 4587,3997, 3453,4820, 1919,5934, 472,7004, -114,7438, -434,7678,
+    -614,7815, -774,7940, -928,8060, -1088,8181, -1266,8310, -1472,8454, -1626,8555, -1790,8657,
+    -1964,8761, -2232,8915, -2495,9067, -2829,9264, -3310,9556, -3863,9896, -4416,10238, -4862,10528,
+    -5463,10940, -6220,11475, -6785,11887, -7512,12425, -8026,12800,
   ]],
   [20, 0, 0, [
     7447,50, 7002,398, 5986,1209, 5364,1692, 4256,2538, 3384,3208, 2514,3881, 1488,4685, 209,5652,
-    -669,6314, -1152,6696, -1474,6995, -1831,7388, -2214,7792, -2874,8296, -3859,8980, -4846,9669,
-    -5758,10295, -6746,11032, -7179,11370, -7899,11903, -9129,12800,
+    -510,6196, -910,6505, -1063,6628, -1197,6741, -1313,6846, -1422,6950, -1535,7066, -1652,7192,
+    -1834,7389, -2022,7590, -2090,7659, -2166,7730, -2249,7805, -2339,7882, -2438,7961, -2544,8044,
+    -2915,8319, -3366,8638, -3859,8981, -4352,9325, -4837,9661, -5302,9982, -5891,10401, -6746,11032,
+    -7179,11370, -7899,11903, -9129,12800,
   ]],
   // 6 m on, 9 m off. Last marks before the taper. Neither line continues through the receiving lane.
   [15, 60, 32, [
@@ -37,12 +41,14 @@ const west: [number, number, number, number[]][] = [
   ]],
   // One broad broken line between ramp and main traffic.
   [45, 30, 0, [
-    3774,3738, 2896,4399, 1616,5362, 336,6322, -465,6922, -1020,7364, -1396,7704, -1917,8155, -2475,8545,
-    -3483,9197, -4406,9796,
+    3774,3738, 2896,4399, 1616,5362, 336,6322, -334,6827, -742,7143, -918,7285, -1073,7415, -1208,7534,
+    -1414,7718, -1656,7930, -1788,8040, -1922,8147, -2058,8251, -2196,8350, -2657,8659, -3483,9197,
+    -4406,9796,
   ]],
   // Back to a regular dash. Reach phase 70 dm at the tile to the south.
   [15, 60, 6, [
-    -4406,9796, -5245,10340, -6393,11160, -6982,11629, -7705,12164, -8577,12800,
+    -4406,9796, -5179,10307, -5819,10750, -6323,11116, -6687,11395, -6999,11637, -7343,11897, -7833,12256,
+    -8577,12800,
   ]],
 ];
 
@@ -72,6 +78,12 @@ export function atNose(s: number, d = 0) {
 }
 
 export function rampHatches(layer: Layer) {
+  // In their first two metres both 20 cm stripes overlap. The 2 cm
+  // feather on one otherwise paints asphalt back over the other.
+  // Cover only their shared middle, 1 mm above the two coats.
+  const neck = [...atNose(0), ...atNose(2, .09)].map(x => x * 100);
+  layer.strip(neck, false, -10, 10, 1 << KIND.road, MARK.white, .2, .5, 0, false);
+
   // The bright returns across the two arms meet every two metres
   // between 4 and 12 m back from the point. End inside both outlines.
   for (const [s, centre, reach] of [[4.15,.11,.12], [6.15,.08,.38], [8.15,.06,.68], [10.15,.04,1.05], [12.15,0,1.45]]) {
