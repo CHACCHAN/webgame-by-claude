@@ -23,7 +23,7 @@ import { SIGNALS_ACROSS } from './SignalLamps';
 import { masonry } from './masonryLook';
 import { STUFF } from './mesh';
 import { WAY_LEVEL } from './mounds';
-import { LANE_ARROW, LANE_BLUE, LANE_RED, MARK, RESIN } from './paving';
+import { GLYPH_CELLS, LANE_ARROW, LANE_BLUE, LANE_RED, MARK, RESIN } from './paving';
 import { roofing } from './roofing';
 import { HIGH, LOW } from './tunnels';
 import { roadGlyphs } from './glyphs';
@@ -237,7 +237,7 @@ function plainFloor(planted: boolean): N {
         const j: N = smoothstep(float(0.006).add(pv), 0.004, abs(fract(v.div(0.6)).sub(0.5)).mul(-1).add(0.5).mul(0.6)).mul(smoothstep(0.08, 0.03, pv));
         col.assign(stone.mul(grit().mul(0.6).add(0.7)).mul(slow.r.mul(0.3).add(0.76)).mul(float(1).sub(j.mul(0.5)))), rough.assign(0.85), slope.mulAssign(0.5);
       }).ElseIf(mark.equal(MARK.glyph), () => {
-        const id: N = floor(shade.mul(64).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
+        const id: N = floor(fract(shade.mul(2)).mul(GLYPH_CELLS).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
         const c: N = smoothstep(0.35, 0.65, (texture(glyphs, g) as N).r).mul(keep);
         paintIt.assign(c);
         // (speed limits are yellow, the rest is white)

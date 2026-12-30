@@ -5,7 +5,7 @@ import { GLYPH, KIND, LEVEL, type Line } from './format';
 import { inboundWidths, towardsNorth, towardsSouth } from './nishiJctInboundPlan';
 import { firstJunctionSlot, junctionSlots, type Letter } from './nishiJctLetters';
 import { onRamp, type Ramp } from './nishiJctPlan';
-import { LANE_BLUE, LANE_RED, MARK, paintRoad, type Layer } from './paving';
+import { LANE_BLUE, LANE_RED, MARK, glyphShade, paintRoad, type Layer } from './paving';
 
 type Span = [number, number];
 type Point = { x: number; z: number };
@@ -204,7 +204,7 @@ function approachPaint(layer: Layer, ramp: Ramp, range: Span, local: (p: Point) 
   const glyph = (s: number, id: number, width: number, length: number) => {
     if (s < lo-3 || s > hi+3) return;
     const p = point(s);
-    layer.rect(p.x,p.z,p.a,width,length,ROAD,MARK.glyph,id/64,.5,true);
+    layer.rect(p.x,p.z,p.a,width,length,ROAD,MARK.glyph,glyphShade(id,LEVEL.deck),.5,true);
   };
   const caption = (s: number, text: Letter[]) => {
     text.forEach((letter,i) => glyph(s-6*i,firstJunctionSlot+junctionSlots.indexOf(letter),124,487));

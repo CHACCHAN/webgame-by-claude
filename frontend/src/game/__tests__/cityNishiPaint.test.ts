@@ -11,7 +11,7 @@ import { firstJunctionSlot, junctionSlots } from '../city/nishiJctLetters';
 import { atNose } from '../city/nishiJctMerge';
 import { nishiRampDeck, nishiRampGround } from '../city/nishiJctPaint';
 import { north, onRamp, south, type Ramp } from '../city/nishiJctPlan';
-import { LANE_BLUE, LANE_RED, Layer, MARK, paintRoad } from '../city/paving';
+import { GLYPH_CELLS, LANE_BLUE, LANE_RED, Layer, MARK, paintRoad } from '../city/paving';
 import { withStations } from '../city/stations';
 import { CLOSED, NIGHT } from '../city/traffic/fleet';
 import { SLOTS, weave } from '../city/traffic/paths';
@@ -57,7 +57,7 @@ function coverage(list = cases) {
       const mark = l.area[4*a+1], shade = l.area[4*a+2];
       if (mark === MARK.colour && shade === LANE_RED) red.push([x(a),z(a),x(b),z(b),x(c),z(c)]);
       if (mark === MARK.colour && shade === LANE_BLUE) blue.push([x(a),z(a),x(b),z(b),x(c),z(c)]);
-      if (mark === MARK.glyph) (glyphs[Math.round(shade*64)] ??= []).push([x(a),z(a),x(b),z(b),x(c),z(c)]);
+      if (mark === MARK.glyph) (glyphs[Math.round(2*shade*GLYPH_CELLS)%GLYPH_CELLS] ??= []).push([x(a),z(a),x(b),z(b),x(c),z(c)]);
       if (mark !== MARK.white) continue;
       if (shade === .36) hatches.push([x(a),z(a),x(b),z(b),x(c),z(c)]);
       const pts: number[] = [];
@@ -453,7 +453,7 @@ describe.runIf(existsSync(pack + '/index.json'))('Route 4 to 山手トンネル'
 
   it('reserves one survey-free cell per character and faces the words up the road', () => {
     expect(firstJunctionSlot).toBeGreaterThan(Math.max(...Object.values(GLYPH)));
-    expect(firstJunctionSlot + junctionSlots.length).toBeLessThanOrEqual(8*4);
+    expect(firstJunctionSlot + junctionSlots.length).toBeLessThanOrEqual(GLYPH_CELLS);
     const { glyphs } = coverage(inbound);
     const read = (r: Ramp, s: number) => {
       const { x,z } = onRamp(r,s);

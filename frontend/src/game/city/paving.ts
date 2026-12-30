@@ -22,6 +22,11 @@ export const MARK = {
   /** a stretch of the carriageway laid in one go (`roadJobs.ts`): u across from the street's line, v along it; `shade`: how old it is */
   job: 18,
 } as const;
+/** The atlas uses 32 of the 64 glyph values. A deck uses the high
+ * half so the space between strokes gets the same asphalt as the
+ * bare deck. A tunnel already carries its own daylight flag. */
+export const GLYPH_CELLS = 8 * 4;
+export const glyphShade = (id: number, level: number) => (id / GLYPH_CELLS + (level === LEVEL.deck ? 1 : 0)) / 2;
 /** what a tree's pit shows (its `shade`): bare soil, or an iron grate with a round opening in its middle (`planting.ts`) */
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;
 /** what a coloured piece of the carriageway shows (its `shade`) */
@@ -400,7 +405,7 @@ export function paintRoad(l: Layer, t: Pick<Tile, 'lines' | 'bars' | 'glyphs'>, 
   for (const g of t.glyphs) {
     if (g.level !== level) continue;
     const [w, len] = GLYPH_SIZE[g.g] ?? [1.5, 4];
-    l.rect(g.x, g.z, (g.a / 128) * Math.PI, w * 100, len * 100, ROAD, MARK.glyph, g.g / 64, 0.5, true);
+    l.rect(g.x, g.z, (g.a / 128) * Math.PI, w * 100, len * 100, ROAD, MARK.glyph, glyphShade(g.g, level), 0.5, true);
   }
 }
 /** cuts a line (cm) into its painted dashes */
