@@ -89,6 +89,31 @@ it('keeps the original beacon phase and count, mounted on opposite corners and t
   });
 });
 
+it('keeps one room grid over every storey and five rows of glass in the atrium', () => {
+  const { walls, solids } = draw('full');
+  const { position, wall, face, grid } = walls.attributes;
+  const levels = [45.75,50.21,97.48,144.75,149.25,176.8,181.14];
+  const floors = [0,1,12,23,24,30,31], seeds = new Set<number>();
+  let checked = 0;
+  for (let i=0; i<position.array.length/3; i++) {
+    const [s,d] = local(position.array[3*i],position.array[3*i+2]);
+    if (s<.49 || s>44.71 || Math.abs(d+.075)>.001) continue;
+    const j = levels.findIndex(y=>Math.abs(position.array[3*i+1]-y)<.001);
+    expect(j).toBeGreaterThanOrEqual(0);
+    const pitch = grid.array[i*4+1];
+    expect(wall.array[i*4+1]/pitch).toBeCloseTo(floors[j],4);
+    expect(wall.array[i*4+3]/pitch).toBeCloseTo(31,4);
+    expect(face.array[i*4+3] & 127).toBe(31);
+    seeds.add(face.array[i*4+1]);
+    checked++;
+  }
+  expect(checked).toBe(24);
+  expect(seeds.size).toBe(1);
+  const hall = (q: Rect) => q.y>=31.6 && q.h<=44.78 && q.d===-2.18 && q.e===-2.18 && q.b-q.a>7;
+  expect(panels(walls).filter(hall)).toHaveLength(0);
+  expect(panels(solids).filter(hall)).toHaveLength(30);
+});
+
 it('sets all four door rails on the paving measured across the sloping lot', () => {
   const wall = panels(draw('full').walls);
   // The real tile's surface 2 cm outside the glass, at either jamb.

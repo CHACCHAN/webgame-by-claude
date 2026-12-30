@@ -7,7 +7,7 @@
     "night"
   ],
   "views": "front-tower.json",
-  "sameActors": "sheets",
+  "sameActors": true,
   "names": {
     "corner": [
       "北新宿の二棟と青梅街道の角",
@@ -57,12 +57,12 @@
   "sheets": {
     "front-tower": [
       "dawn-corner",
-      "dawn-south",
+      "dawn-drive",
       "dawn-columns",
-      "dawn-glass",
       "dawn-walk",
-      "night-drive",
-      "night-stairs"
+      "dawn-roof",
+      "night-corner",
+      "night-glass"
     ]
   }
 }

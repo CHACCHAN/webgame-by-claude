@@ -31,26 +31,28 @@ function plate(s: Solids, f: Plane, a: number, b: number, y: number, h: number, 
   s.quad(f.p(a,y,d), f.p(b,y,d), f.p(b,h,d), f.p(a,h,d), c);
 }
 
-// Use the same glass, blinds, interiors and clock as neighbouring offices.
-// Offset the glass by half a glazing unit so both panes fall entirely
-// between the vertical strips, including on either side of the west stair.
+// The office has two storey pitches, but one continuous grid of
+// rooms and reflections. Keep its coordinates continuous across the
+// measured levels. The nominal grid is mapped to each physical band.
+const levels = [BASE,50.21,97.48,144.75,149.25,176.8,ROOF];
+const floors = [0,1,12,23,24,30,31];
+const rows = floors.slice(1).map((n,i)=>n-floors[i]);
 function panes(o: HouseOut, f: Plane, a: number, b: number, y: number, h: number, d: number,
-               seed: number, bays: number, rows = 1, dark = '#263f52', offset = 0, length = b-a) {
-  const height = h-y, pitch = height/rows;
+               seed: number, bays: number, band = -1, dark = '#263f52', offset = 0, length = b-a) {
+  const storeys = band<0 ? 1 : floors[floors.length-1];
+  const height = band<0 ? h-y : ROOF-BASE, pitch = height/storeys;
+  const v0 = band<0 ? 0 : floors[band]*pitch, v1 = band<0 ? height : floors[band+1]*pitch;
   o.walls.panel([f.p(a,y,d),f.p(b,y,d),f.p(b,h,d),f.p(a,h,d)],
-    offset,0,offset+b-a,height,length,height,
-    { front:FRONT.curtain, clad:CLAD.curtain, seed, storeys:rows, ground:pitch, storey:pitch,
+    offset,v0,offset+b-a,v1,length,height,
+    { front:FRONT.curtain, clad:CLAD.curtain, seed, storeys, ground:pitch, storey:pitch,
       bays, corners:0, gap:7, has:HAS.home, colour:pack565(dark) });
 }
-
-const levels = [BASE,50.21,97.48,144.75,149.25,176.8,ROOF];
-const rows = [1,11,11,1,6,1];
 function offices(o: HouseOut, f: Plane, seed: number, near: boolean, west = false) {
   const s = o.solids, L = f.L, breaks = west ? [[CUT,15.3],[37.5,L-CUT]] : [[CUT,L-CUT]];
   for (const [a,b] of breaks) {
     for (const [i,n] of rows.entries()) {
       const y = levels[i], h = levels[i+1];
-      panes(o,f,a,b,y,h,GLASS,seed+i*7,Math.round((L-.8)/1.2),n,'#294359',a-.4,L-.8);
+      panes(o,f,a,b,y,h,GLASS,seed,Math.round((L-.8)/1.2),i,'#294359',a-.4,L-.8);
       if (near) for (let k=0; k<n; k++) {
         const t = y + (h-y)*k/n;
         plate(s,f,a,b,t,t+.045,GLASS+.026,sill);
@@ -75,7 +77,7 @@ function offices(o: HouseOut, f: Plane, seed: number, near: boolean, west = fals
     for (const [a,b] of [[15.32,18.12],[34.68,37.48]]) plate(s,f,a,b,BASE,ROOF,2.82,edge);
     for (const [a,b] of [[18.12,22.52],[30.28,34.68]]) {
       if (!near) plate(s,f,a,b,BASE,ROOF,2.83,blue);
-      else for (let j=0; j<rows.length; j++) panes(o,f,a,b,levels[j],levels[j+1],2.83,seed+12+j,4,rows[j]);
+      else for (let j=0; j<rows.length; j++) panes(o,f,a,b,levels[j],levels[j+1],2.83,seed+12,4,j);
     }
     for (let i=0; i<=6; i++) {
       const u=22.61+i*1.26;
@@ -211,6 +213,28 @@ function column(s: Solids, f: Plane, u: number, d: number, near: boolean) {
   for (const v of [a+.027,b-.027]) plate(s,f,v-.014,v+.014,27.12,HEAD,d+.018,skin);
 }
 
+// The atrium is a single space. A room picture would stretch the
+// furniture over thirteen metres. Hang five rows of glass instead,
+// with a short outside clip at every joint.
+const atriumGlass = ['#1a2d37','#1e333f','#223744','#263f4e','#2d4656'].map(h=>paint(h,STUFF.glass));
+function transoms(s: Solids, f: Plane, a: number, b: number, d: number, count: number, near: boolean) {
+  if (!near) return plate(s,f,a,b,LOW,HEAD,d,blue);
+  const pitch = (HEAD-LOW)/5;
+  for (const [i,c] of atriumGlass.entries()) {
+    const t=LOW+i*pitch;
+    plate(s,f,a,b,t,t+pitch,d,c);
+    if (i) plate(s,f,a,b,t,t+.038,d+.041,frame);
+  }
+  for (let j=1; j<count; j++) {
+    const u=a+(b-a)*j/count;
+    f.box(s,u-.045,u+.045,LOW,HEAD,d,d+.22,shade,11);
+    for (let k=1; k<5; k++) {
+      const t=LOW+k*pitch;
+      f.box(s,u-.18,u+.18,t-.063,t+.063,d+.22,d+.265,sill,59);
+    }
+  }
+}
+
 // A three-storey glass wall opens onto the avenue behind seven large
 // stone piers. The ground slopes up from the apartment to the east.
 function lobby(o: HouseOut, f: Plane, near: boolean) {
@@ -226,33 +250,24 @@ function lobby(o: HouseOut, f: Plane, near: boolean) {
       plate(s,f,a,b,FOOT,y,depth,frame);
       panes(o,f,a,b,y,LOW,depth,811+i,5);
     }
-    panes(o,f,a,b,LOW,HEAD,depth,1571+i,5,1,'#283b44');
+    transoms(s,f,a,b,depth,5,near);
     if (!near) continue;
     f.box(s,a,b,y-.62,y+.04,depth,-.75,stone,24);
-    for (let j=1; j<5; j++) {
-      const u=a+j*1.44;
-      f.box(s,u-.045,u+.045,LOW,HEAD,depth,depth+.22,shade,11);
-      for (let k=0; k<4; k++) {
-        const t = LOW+(k+1)*2.64;
-        f.box(s,u-.18,u+.18,t-.063,t+.063,depth+.22,depth+.265,sill,59);
-      }
-    }
-    for (let k=1; k<5; k++) {
-      const t = LOW+k*2.64;
-      plate(s,f,a,b,t,t+.038,depth+.041,frame);
-    }
     f.box(s,a,b,LOW-.17,LOW+.03,depth,-1.62,frame,56);
     f.box(s,a+1.64,b-1.64,LOW-.21,LOW-.17,-1.85,-1.69,strip,40);
     f.box(s,a+.84,b-.84,HEAD-.22,HEAD,depth,-.52,shade,43);
+    f.box(s,a+1.02,b-1.02,HEAD-.257,HEAD-.22,-1.18,-1.11,strip,40);
   }
   // The glass turns the corners behind the end piers.
   for (const [a,side] of [[1,-1],[W-1,1]]) {
     const g = side<0 ? line(a,-OPEN,a,depth) : line(a,depth,a,-OPEN);
-    panes(o,g,0,g.L,FOOT,LOW,0,side+716,8);
-    panes(o,g,0,g.L,LOW,HEAD,0,side+681,8);
+    const base = side<0 ? 27.25 : 27.96;
+    plate(s,g,0,g.L,FOOT,base,0,frame);
+    panes(o,g,0,g.L,base,LOW,0,side+716,8);
+    transoms(s,g,0,g.L,0,8,near);
     if (near) for (let i=1; i<8; i++) {
       const u=g.L*i/8;
-      g.box(s,u-.046,u+.046,FOOT,HEAD,0,.15,frame,11);
+      g.box(s,u-.046,u+.046,base,LOW,0,.15,frame,11);
     }
   }
   for (const u of [1,W-1]) column(s,f,u,-7.33,near);
@@ -263,7 +278,7 @@ function lobby(o: HouseOut, f: Plane, near: boolean) {
 function ribbon(o: HouseOut, f: Plane, a: number, b: number, y: number, h: number, d: number,
                 seed: number, near: boolean) {
   const s = o.solids, n = Math.round((b-a)/1.8);
-  panes(o,f,a,b,y,h,d-.19,seed,n,1,'#2b3536');
+  panes(o,f,a,b,y,h,d-.19,seed,n,-1,'#2b3536');
   // Inward returns, looking into the recess.
   s.quad(f.p(a,y,d),f.p(a,y,d-.19),f.p(a,h,d-.19),f.p(a,h,d),tile);
   s.quad(f.p(b,y,d-.19),f.p(b,y,d),f.p(b,h,d),f.p(b,h,d-.19),tile);
