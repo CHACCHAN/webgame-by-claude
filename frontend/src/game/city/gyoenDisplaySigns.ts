@@ -214,10 +214,10 @@ function noEntry(g: Solids, x: number, z: number, height: number, r: number, i: 
     line(-.035, -.055, .325, -.606, .134);
     line(-.035, -.055, -.432, -.567, .134);
   }
-  if (i) {
-    const k = r * (i === 1 ? .633 : .824);
-    stroke(-k, k, k, -k, .144 * r, .063, red);
-  } else {
+  // All three (307, 309, 331) are crossed out from the upper left to the lower right.
+  const k = r * (i < 2 ? .633 : .824);
+  stroke(-k, k, k, -k, .144 * r, .063, red);
+  if (!i) {
     box(0, -r * 1.37, 0, r * 1.82, r * .62, .045, zinc);
     box(0, -r * 1.37, -.056, r * .48, .057, .078, iron);
     rect(-.88 * r, -1.65 * r, .88 * r, -1.09 * r, .028, white);

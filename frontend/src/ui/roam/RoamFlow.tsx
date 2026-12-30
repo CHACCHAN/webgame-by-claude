@@ -20,7 +20,7 @@ import { ownKeys } from '../heldKeys';
 import { useTouch } from '../touch';
 import { hoverSelect, useMenuInput } from '../useMenuInput';
 import { closeTown, driveOff, entered, keepVehicle, nameAsked, tryTownAgain } from './link';
-import { MAP_CREDIT, TownMap } from './mapPaint';
+import { CLOUD_CREDIT, MAP_CREDIT, TownMap } from './mapPaint';
 import { token } from './marks';
 import { useRoamUi } from './view';
 
@@ -184,7 +184,7 @@ export function RoamLoadScreen() {
         </Notice>
       )}
       {!asked && failed === null && <div className="boot-tip"><b>ヒント</b>{tip}</div>}
-      <p className="map-credit">{MAP_CREDIT}</p>
+      <p className="map-credit">{MAP_CREDIT}<br />{CLOUD_CREDIT}</p>
     </div>
   );
 }

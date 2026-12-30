@@ -13,8 +13,10 @@ import { token } from './marks';
 
 /** where the map's data come from: shown wherever a map is (docs/SHINJUKU.md §1), and in About */
 export const MAP_CREDIT = '出典：国土交通省 PLATEAU（https://www.mlit.go.jp/plateau/）・国土地理院 標高タイルを加工して作成 ／ © OpenStreetMap contributors';
-/** … and, short enough for its corner, in every photograph of the town (`ui/photo/`) */
-export const PHOTO_CREDIT = '出典：国土交通省 PLATEAU・国土地理院標高タイルを加工／© OpenStreetMap contributors';
+/** … and the city's laser survey, from which buildings, bridges, kerbs and signs were measured: beside MAP_CREDIT everywhere */
+export const CLOUD_CREDIT = '東京都デジタルツイン実現プロジェクト 区部点群データ（2024年度、CC BY 4.0）を加工して作成';
+/** … both, short enough for the corner, in every photograph of the town (`ui/photo/`): a line each */
+export const PHOTO_CREDIT = '東京都デジタルツイン 区部点群データ（CC BY 4.0）を加工\n出典：国土交通省 PLATEAU・国土地理院標高タイルを加工／© OpenStreetMap contributors';
 /** … and that it is a game's: nobody may take it for the ward's own */
 export const MAP_NOTE = 'ゲーム用に作った地図です。実際の道路・施設とは異なるところがあります。';
 
