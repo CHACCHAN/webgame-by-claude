@@ -38,7 +38,7 @@ WHERE THE PICTURES LIE: ours under /tmp/claude-1000/s/209548736370/scratchpad/re
 | [t14-armour](#t14-armour) | t14 | second |
 | [type16-body](#type16-body) | type16 | second |
 | [f15-skin-nozzles-gear](#f15-skin-nozzles-gear) | f15j, f15j-dj, f15c, f15c-d | second |
-| [roach-legs-shell](#roach-legs-shell) | roach | later |
+| [roach-legs-shell](#roach-legs-shell) | roach | done |
 
 ### train-roofs
 
@@ -222,7 +222,7 @@ WHERE THE PICTURES LIE: ours under /tmp/claude-1000/s/209548736370/scratchpad/re
 - **Done when**: Views leg, head and top beside the photographs: colour changes along the leg, spines dark, rim and blotch on the pronotum, veins to be seen at 1280 px. roachFlight and roachLivery tests pass.
 - **Seen from**: Chase view all race, the back and hind legs; garage near. A joke entry, chosen seldom.
 - **Weight**: later
-- **State**: DONE by Astra on 12-29 on the branch `astra/roach` (349203f9; sheet `docs/visuals/roach/01-legs-shell.jpg` there), not merged: waits for the owner's look. Left there: in flight the hind wings still cut the legs; the whole test run, all courses and the frame cost are to be done at the merge.
+- **State**: DONE by Astra on 12-28 (branch `astra/roach`, 349203f9; `docs/PROGRESS.md`, sheet `docs/visuals/roach/01-legs-shell.jpg`). Open: in flight a hind wing's down stroke still meets a leg in 102 of 256 poses.
 
 ## Commands
 

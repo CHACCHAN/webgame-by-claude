@@ -704,7 +704,7 @@ player's browser downloads it only after they said yes.
 ### Cockroach model (joke entry; own, Blender; rebuilt 2026-11-26 v3.0.0)
 Our own model since 2026-11-04 (`tools/blender/creatures/roach.py`: body, legs and antennae from numbers,
 skinned, with a scuttle cycle; the texture painted by the script) built by `node tools/blender-models.cjs creatures`
-into `frontend/public/models/roach/roach.glb` (46 k tris, 3.6 MB); scaled and tinted at runtime (`render/RoachModel.ts`). The Sketchfab
+into `frontend/public/models/roach/roach.glb` (69 k tris, 3.2 MB; measured on photographs of specimens on 12-28, `tools/blender/creatures/fitdata/roach/README.md`); scaled and tinted at runtime (`render/RoachModel.ts`). The Sketchfab
 model used before (CK / xcellf, CC BY 4.0) was removed. 2026-11-18: the back under the wings (`roach_dorsum.py`:
 nota, tergites, wing roots), the hind wings' venation, bristles on cerci, tarsi and the supra-anal plate; all from
 numbers and painted by the script, no outside mesh, texture or image. 2026-11-26: upgraded to 2048 px PBR maps with

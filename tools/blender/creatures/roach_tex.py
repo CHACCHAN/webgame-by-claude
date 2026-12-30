@@ -27,7 +27,8 @@ LAYOUT = {
     # the back under the wings (roach_dorsum), flat projections: the two nota, and the tergites
     'nota': (0.0, 0.26, 0.25, 0.44),
     'tergites': (0.68, 0.6, 1.0, 1.0),
-    'root': (0.25, 0.26, 0.5, 0.35),
+    'root': (0.25, 0.26, 0.40, 0.35),
+    'socket': (0.40, 0.26, 0.50, 0.35),
     'seta': (0.25, 0.35, 0.5, 0.44),
     'thorax': (0.5, 0.0, 0.75, 0.3),
     'eye': (0.75, 0.0, 1.0, 0.15),
@@ -43,17 +44,30 @@ LAYOUT = {
     'claw': (0.9, 0.5, 1.0, 0.7),
     'pad': (0.9, 0.7, 1.0, 0.9),
 }
+# The skin is seen from the race camera as well as in close-up. Leave a gutter between islands
+# so filtering across a seam cannot put the next leg's colour on the edge of a spine or a claw.
+# Keep the eye island exactly in place: RoachModel identifies it by the UV centroid.
+def inset(rect, d=9/2048):
+    a, b, c, e = rect
+    return (a + d, b + d, c - d, e - d)
+
+
+for key in ('spine', 'claw', 'pad', 'antenna', 'palp', 'lpalp', 'mouth', 'root', 'socket', 'tegmen_L', 'tegmen_R'):
+    LAYOUT[key] = inset(LAYOUT[key])
+
+
 LEG_V = {'coxa': (0.0, 0.15), 'femur': (0.15, 0.42), 'tibia': (0.42, 0.74), 'tarsus1': (0.74, 0.85),
          'tarsus2': (0.85, 1.0)}
 ATLAS_OF = {'roach_shell': ('tegmen_L', 'tegmen_R', 'pronotum', 'head'),
             'roach_body': ('abdomen', 'thorax', 'eye', 'cercus', 'antenna', 'palp', 'lpalp', 'mouth', 'hindwing', 'nota',
-                           'tergites', 'root', 'seta'),
+                           'tergites', 'root', 'seta', 'socket'),
             'roach_legs': ('spine', 'claw', 'pad')}
 
 
 def leg_rect(k, seg, sub=(0.0, 1.0)):
     u0, u1 = (k - 1) * 0.3, k * 0.3
     v0, v1 = LEG_V[seg]
+    u0, v0, u1, v1 = inset((u0, v0, u1, v1))
     a, b = sub
     return (u0, v0 + (v1 - v0) * a, u1, v0 + (v1 - v0) * b)
 
@@ -125,61 +139,70 @@ def paint_tegmen(U, V, shape):
     marg = np.array([shape.margins(float(zz)) for zz in zrow])
     s_in = marg[:, 0][:, None]
     s_out = marg[:, 1][:, None]
-    W = np.abs(s_out - s_in) + 1e-3
-    t = np.clip((sig - s_in) / (s_out - s_in + 1e-6 * np.sign(s_out - s_in + 1e-9)), -0.2, 1.2)
-    a = t * W                                       # mm from the inner margin
-    b = shape.z0 - z                                # mm from the base
+    # Work in millimetres on the developed surface. The chord tends to zero at the
+    # tip. Using a fraction of the chord for the veins would crumple them there.
+    q = shape.side * sig
+    edge_i, edge_o = np.abs(sig - s_in), np.abs(s_out - sig)
+    b = shape.z0 - z
     ell = np.clip(b / (shape.z0 - shape.apex[1]), 0, 1)
     seed = 11 if shape.side > 0 else 23
-    n1 = fbm(sig * 0.9, z * 0.9, seed)
-    n2 = fbm(sig * 6.0, z * 6.0, seed + 5)
-    # main longitudinal vein (R) and the claval furrow
-    tR = 0.70 - 0.16 * ell ** 1.5
-    aR = tR * W
-    t_cf = 0.52 * (1 - np.clip(ell / 0.36, 0, 1)) ** 0.8
-    clavus = (t < t_cf).astype(np.float32)
-    # costal field: branches of R running out and back to the costal margin
-    th1 = np.radians(31) * (1 - 0.55 * ell)
-    phi_c = b * np.sin(th1) - (a - aR) * np.cos(th1)
-    # inner field: branches of M / CuA running in and back to the inner margin
-    th2 = np.radians(17) * (1 - 0.5 * ell)
-    phi_i = b * np.sin(th2) + (a - aR) * np.cos(th2)
-    costal = ss(-0.15, 0.15, a - aR)
-    main = ridge(phi_c, 0.92, 0.034) * costal + ridge(phi_i, 0.8, 0.032) * (1 - costal)
-    fine = ridge(phi_c + 0.46, 0.92 / 3, 0.017) * costal + ridge(phi_i + 0.4, 0.8 / 3, 0.016) * (1 - costal)
-    # the clavus: anal veins arc parallel to the furrow
-    phi_a = (t_cf - t) * W + 0.15 * b
-    anal = ridge(phi_a, 0.55, 0.03) * clavus
-    main = main * (1 - clavus) + anal
-    fine = fine * (1 - clavus)
-    # crossveins: a crisp reticulate net across the longitudinal veins + micro-punctate chitin texture
-    cross = ridge(phi_c * 0.0 + (a - aR) * np.sin(th1) + b * np.cos(th1), 0.14, 0.011) * (0.40 + 0.60 * (n2 > 0.42))
-    n3 = fbm(sig * 18.0, z * 18.0, seed + 13)
-    chitin_pits = ss(0.64, 0.78, n3) * (1.0 - 0.7 * np.clip(main + fine, 0.0, 1.0))
-    vR = np.exp(-((a - aR) / 0.065) ** 2) * (1 - ss(0.85, 1.0, ell))
-    furrow = np.exp(-((t - t_cf) * W / 0.048) ** 2) * (t_cf > 0.02)
-    edge = np.minimum(np.abs(sig - s_in), np.abs(sig - s_out))
-    rim = np.exp(-(edge / 0.11) ** 2)
-    h = (0.024 * main + 0.010 * fine + 0.0045 * cross + 0.032 * vR - 0.028 * furrow + 0.024 * rim
-         - 0.0075 * chitin_pits + 0.010 * (n1 - 0.5) + 0.003 * (n2 - 0.5))
-    # colour: oily dark-chestnut over the overlap and basal vault, rich translucent amber costal margin & apex
-    dark = (0.19, 0.082, 0.045)
-    mid = (0.35, 0.142, 0.062)
-    cost = (0.68, 0.33, 0.105)
-    apex = (0.86, 0.56, 0.23)
-    if shape.side > 0:
-        col = mix(dark, mid, ss(0.24, 0.78, t))
-    else:
-        col = mix(mid, (0.49, 0.20, 0.075), ss(0.28, 0.80, t))
-    col = mix(col, cost, ss(0.78, 0.96, t))
-    col = mix(col, apex, ss(0.68, 0.98, ell) * (0.55 + 0.45 * np.clip(t, 0, 1)))
-    col = mix(col, (0.15, 0.062, 0.042), ss(0.14, 0.0, ell) * 0.65)
-    # subtle warm amber translucency glow between veins & dark sclerotised claval furrow
-    vein_trough = np.clip(0.85 * vR + 0.55 * main + 0.35 * fine, 0.0, 1.0)
-    col = mix(col, (0.24, 0.095, 0.042), furrow * 0.55)
-    col = col * (0.93 + 0.13 * n1)[..., None] * (0.96 + 0.16 * main + 0.06 * fine + 0.03 * cross)[..., None]
-    col = col * (1.0 - 0.12 * chitin_pits)[..., None]
-    rough = 0.21 + 0.045 * (n2 - 0.5) + 0.04 * ss(0.75, 1.0, ell) + 0.045 * vein_trough + 0.07 * chitin_pits
+    n1 = fbm(sig * .94, z * .92, seed) - .5
+    n2 = fbm(sig * 6, z * 6, seed + 5) - .5
+    n3 = fbm(sig * 18, z * 18, seed + 13)
+
+    # Branches of the radius run out to the costal edge. The medial and cubital
+    # fields run inward. On the clavus the anal veins fan out of the shoulder.
+    radius = 3.52 + 1.40 * ss(0, 7, b) - .091 * b
+    claval = 3.80 - .183 * b - .0104 * b * b
+    d, c = q - radius, q - claval
+    cf = ss(.19, -.19, c)
+    outer = ss(-.19, .19, d)
+    irregular = .096 * n1 + .014 * n2
+    p_costal = d - .22 * b - .0009 * b * b
+    p_inner = d + .211 * b - .0024 * b * b
+    p_anal = (q - .69 * claval + .082 * b) * (1.63 - .63 * ss(0, 8, b))
+
+    def field(phi):
+        phi = phi + irregular
+        # Raised vein with a darker trough on its basal side. A thinner branch
+        # diverges between successive veins. Each cell has its own crossveins.
+        pitch = .353
+        main = ridge(phi, pitch, .036)
+        fine = ridge(phi + .166 + .044 * n1, pitch, .018)
+        trough = ridge(phi + .059, pitch, .033)
+        offset = np.sin(np.floor(phi / pitch) * 7.035 + seed)
+        cross = ridge(b + .52 * phi + .147 * offset + .095 * n2, .236, .016)
+        return main, fine, trough, cross
+
+    def combine(a, m, r):
+        return a * cf + (1 - cf) * (m * (1 - outer) + r * outer)
+
+    main, fine, trough, cross = [combine(*channels)
+                                 for channels in zip(field(p_anal), field(p_inner), field(p_costal))]
+    cross *= ss(.63, .27, main) * ss(-.15, .11, n2)
+    pits = ss(.64, .79, n3) * (1 - .74 * np.clip(main + fine, 0, 1))
+    vR = np.exp(-(d / .068) ** 2) * ss(.94, .72, ell)
+    furrow = np.exp(-(c / .092) ** 2)
+    crease = np.exp(-((c + .119) / .061) ** 2)
+    rim = np.exp(-(np.minimum(edge_i, edge_o) / .099) ** 2)
+    h = (.0138 * main + .0062 * fine + .0036 * cross + .024 * vR - .024 * furrow + .01 * crease
+         + .018 * rim - .0032 * pits + .013 * n1 + .003 * n2)
+
+    # Dark basal vault. The lighter copper shoulder extends along the costal
+    # margin, separated from the clavus by a narrow, deep maroon strip.
+    shoulder = ss(3.91, 4.23, q + .096 * n1) * ss(12, 5.2, b)
+    costal = ss(2.09, .24, edge_o) * ss(1.28, 2.52, q)
+    col = mix((.19, .061, .033), (.435, .157, .076), ss(.071, .94, ell + .14 * n1))
+    col = mix(col, (.499, .146, .054), ss(-1.15, .56, d + .21 * n1))
+    col = mix(col, (.126, .027, .016), np.exp(-((q - 3.74) / .29) ** 2) * ss(15, 7, b))
+    col = mix(col, (.795, .368, .108), .76 * costal)
+    col = mix(col, (.763, .294, .068), .89 * shoulder)
+    col = mix(col, (.914, .609, .258), ss(.765, .998, ell + .034 * n1))
+    col = mix(col, (.993, .749, .397), ss(.907, 1, ell) * ss(1.25, .03, edge_o))
+    col *= (.995 + .269 * n1 + .138 * n2 + .213 * main + .126 * fine - .221 * trough
+            + .073 * cross - .088 * pits - .293 * furrow + .185 * crease + .128 * vR)[..., None]
+    col *= (1 - .246 * rim - .219 * np.exp(-(edge_i / .271) ** 2) * ss(.94, .77, ell))[..., None]
+    rough = .273 + .093 * n2 + .043 * n1 + .079 * ss(.71, 1, ell) + .059 * cross - .047 * main + .055 * pits
     return col, h, rough
 
 
@@ -207,8 +230,8 @@ def paint_hindwing(U, V):
     b = l * L                                           # mm from the hinge along the leading edge's line
     a = U * A.hind_across() * k                         # mm behind that line
     inset = H['tip_inset'] * np.clip((l - 0.75) / 0.25, 0, None) ** 2
-    t4 = np.clip(l / 0.4, 0, 1)
-    f = np.where(l < 0.4, 0.14 + 0.86 * t4 * t4 * (3 - 2 * t4),
+    t = np.clip(l / A.HIND_FULL_CHORD, 0, 1)
+    f = np.where(l < A.HIND_FULL_CHORD, 0.14 + 0.86 * t * t * (3 - 2 * t),
                  np.where(l < 0.7, 1.0, np.sqrt(np.clip(1 - ((l - 0.7) / 0.3) ** 2, 0, 1))))
     a_le = inset * k
     a_te = a_le + H['chord'] * f * k
@@ -288,80 +311,78 @@ def paint_pronotum(U, V):
     pa = np.arctan2(z - P['zc'], x)
     pr = np.hypot(x, z - P['zc'])
     R = np.interp(pa, ang, rad, period=2 * math.pi)
-    rho = pr / R
     dist = R - pr                                    # mm inside the outline (radial)
     n1 = fbm(x * 1.3, z * 1.3, 31)
     n2 = fbm(x * 4.0, z * 4.0, 37)
     n3 = fbm(x * 12.0, z * 12.0, 41)
-    cream = (0.84, 0.66, 0.4)
-    tan = (0.7, 0.4, 0.17)
-    dark = (0.17, 0.08, 0.045)
-    col = full(x.shape, cream)
-    # the dark centre and its orange-brown halo
-    front = ss(-6.6, -2.0, z)                        # 1 at the front
-    band = 0.4 + 0.45 * front + 0.25 * (n1 - 0.5)
-    inner = ss(band, band + 0.8, dist)               # 0 in the ring, 1 inside
-    col = mix(col, tan, inner)
-    # the dark pattern: two broad lobes meeting at the midline behind a pale notch, ragged edges
-    lob = np.zeros_like(x)
-    for sx in (1.0, -1.0):
-        cx, cz = 1.25 * sx, -4.5
-        dx = (x - cx) / 2.0
-        dz = (z - cz) / np.where(z > cz, 1.45, 1.2)
-        r = np.sqrt(dx * dx + dz * dz) + 0.38 * (n2 - 0.5) + 0.15 * (n3 - 0.5)
-        lob = np.maximum(lob, ss(1.08, 0.72, r))
-    notch = np.exp(-(x / (0.16 + 0.25 * ss(-4.6, -2.8, z))) ** 2) * ss(-4.4, -3.2, z)
-    lob = lob * (1 - 0.95 * notch)
-    col = mix(col, (0.45, 0.2, 0.08), ss(0.0, 0.35, lob) * 0.75)
-    col = mix(col, dark, ss(0.3, 0.75, lob))
-    # the dark band along the rear margin, round the hind corners
-    rear_d = np.where(z < P['zc'], dist, 99.0)
-    rb = ss(0.95 + 0.25 * (n1 - 0.5), 0.55, rear_d) * ss(P['zc'] + 0.2, P['zc'] - 1.2, z)
-    col = mix(col, (0.30, 0.15, 0.07), ss(0.0, 0.5, rb) * 0.7)
-    col = mix(col, (0.13, 0.07, 0.045), ss(0.4, 0.9, rb))
-    # mottling in the pale centre behind the lobes + warm translucent amber edge glow
-    col = col * (0.92 + 0.14 * n2)[..., None]
-    col = mix(col, (0.64, 0.38, 0.16), (n3 > 0.62) * inner * (1 - lob) * 0.35)
-    # a fine darker rim
-    col = mix(col, (0.58, 0.34, 0.15), np.exp(-(dist / 0.07) ** 2) * 0.65)
-    fine_pits = ss(0.60, 0.78, fbm(x * 32, z * 32, 43))
-    pits = ss(0.65, 0.75, n3) * 0.50 + fine_pits * 0.50
-    col = col * (1.0 - 0.10 * pits)[..., None]
-    h = (0.018 * ss(0.0, 1.2, dist) - 0.018 * pits + 0.010 * (n1 - 0.5) + 0.004 * (n2 - 0.5)
-         + 0.026 * np.exp(-((dist - 0.12) / 0.075) ** 2)
-         - 0.016 * np.exp(-(x / 0.19) ** 2) * ss(-7.5, -5.5, z) * ss(-2.5, -4.0, z))
-    rough = 0.22 + 0.045 * (n2 - 0.5) + 0.04 * (1 - inner) + 0.07 * pits
+    # Golden rim, darker towards the front. A translucent crescent follows the
+    # back edge of the blotches, a narrow pale lip folds over the rear margin.
+    amber = (.782, .398, .102)
+    ochre = (.941, .703, .396)
+    dark = (.154, .046, .026)
+    x0 = np.abs(x)
+    mottled = z + .364 * (n1 - .5) + .261 * (n2 - .5)
+    pale = ss(-4.98, -7.29, mottled) * ss(.08, 1.29, dist)
+    col = mix(amber, ochre, .31 * ss(1.31, .19, dist) + .782 * pale)
+    # The paired patches flare back and out from the spine of the dome. Keep
+    # a pale spear between them and carry a small spur down each outer edge.
+    zc = -4.33
+    dz = (z - zc) / np.where(z > zc, 1.72, 1.68)
+    dx = (x0 - 1.39 + .408 * dz) / (1.49 - .135 * dz)
+    lob = np.sqrt(dx * dx + dz * dz)
+    spur = np.hypot((x0 - 2.74 + .18 * dz) / .322, (z + 5.39) / .808)
+    r = np.minimum(lob, spur) + .496 * (n2 - .5) + .322 * (n1 - .5) + .163 * (n3 - .5)
+    notch = ss(.562, .028, x0 - .35 * (mottled + 3.81)) * ss(-4.61, -3.55, z)
+    patch = ss(1.327, .69, r) * (1 - notch)
+    col = mix(col, (.486, .157, .045), ss(.0, .318, patch))
+    col = mix(col, dark, ss(.171, .876, patch))
+    col = mix(col, (.966, .701, .328), .817 * notch)
+    # A curved depression and a thin dark line either side of the median axis.
+    fold = np.exp(-((x0 - 1.98 - .942 * (z + 6.11)) / .078) ** 2)
+    fold *= ss(-7.58, -6.57, z) * ss(-5.13, -6.01, z)
+    col = mix(col, (.516, .188, .062), fold * .38)
+    rear = ss(-6.29, -7.84, z) * ss(1.746, .767, dist + .289 * (n1 - .5))
+    col = mix(col, (.201, .058, .035), .946 * rear)
+    lip = np.exp(-((dist - .066) / .091) ** 2)
+    col = mix(col, (.97, .713, .386), lip * (.535 + .38 * rear))
+    pits = ss(.65, .79, n3) * .47 + ss(.64, .82, fbm(x * 32, z * 32, 43)) * .53
+    col *= (.978 + .206 * (n1 - .5) + .215 * (n2 - .5) - .131 * pits)[..., None]
+    midline = np.exp(-(x / .172) ** 2) * ss(-7.44, -5.52, z) * ss(-2.54, -3.81, z)
+    h = (.009 * lip - .016 * fold - .0061 * pits + .015 * (n1 - .5)
+         + .005 * (n2 - .5) - .019 * midline)
+    rough = .221 + .076 * (n2 - .5) + .054 * pale + .072 * pits + .032 * lip - .015 * patch
     return col, h, rough
 
 
 # ---------------------------------------------------------------- head and eyes
 
 def paint_head(U, V):
-    th = U * 2 * math.pi                     # 0 back, π face, π/2 left side
+    # th = 0 on the back, pi at the centre of the forehead.
+    th = U * 2 * math.pi
+    x = np.abs(th - math.pi)
     t = V
-    face = np.cos(th - math.pi)              # 1 on the face
+    face = ss(1.63, .70, x)
     n1 = fbm(U * 18, V * 10, 51)
     n2 = fbm(U * 70, V * 40, 53)
-    dark = (0.07, 0.04, 0.03)
-    red = (0.36, 0.14, 0.06)
-    clyp = (0.58, 0.31, 0.13)
-    lab = (0.68, 0.42, 0.2)
-    col = mix(dark, red, ss(0.42, 0.7, t) * ss(-0.2, 0.5, face))
-    col = mix(col, clyp, ss(0.72, 0.78, t) * ss(0.2, 0.6, face))
-    col = mix(col, lab, ss(0.88, 0.93, t) * ss(0.0, 0.5, face))
-    # a dark band between the eyes, the face lighter beneath it
-    col = mix(col, (0.08, 0.04, 0.03), ss(0.18, 0.3, t) * ss(0.45, 0.25, t) * ss(0.4, 0.8, face) * 0.7)
-    # fenestrae (the ocellar spots) beside the antennal sockets
-    for sgn in (1, -1):
-        d = np.hypot((th - (math.pi - sgn * 0.5)) * 2.0, (t - 0.25) * 5.4)
-        col = mix(col, (0.7, 0.55, 0.36), ss(0.22, 0.12, d) * 0.8)
-    col = col * (0.92 + 0.14 * n1)[..., None]
-    # frontoclypeal suture and the epicranial suture (Y on the vertex)
-    suture = np.exp(-((t - 0.74) / 0.007) ** 2) * ss(0.0, 0.5, face)
-    ep = np.exp(-((th - math.pi) / 0.026) ** 2) * ss(0.25, 0.1, t)
-    pits = ss(0.60, 0.80, n2)
-    h = -0.028 * suture - 0.022 * ep - 0.009 * pits + 0.008 * (n1 - 0.5)
-    rough = 0.24 + 0.055 * (n1 - 0.5) + 0.06 * ss(0.85, 0.95, t) + 0.06 * pits
+    # A dark vertex, two ochre patches that reach down onto the cheeks and a lighter clypeus.
+    y = t + .044 * (n1 - .5) - .043 * x * face
+    col = mix((.076, .039, .031), (.43, .17, .068), ss(.36, .62, y))
+    cheek = np.hypot((x - .67) / .49, (y - .57) / .114) + 1.18 * (n1 - .5)
+    col = mix(col, (.73, .392, .135), ss(1.23, .41, cheek))
+    col = mix(col, (.67, .36, .135), ss(.724, .789, y) * face)
+    col = mix(col, (.83, .58, .305), ss(.89, .96, y) * face)
+    # Pale fenestrae between the notches of the compound eyes and the scapes.
+    d = np.hypot((x - .304 + .577 * (t - .38)) * 2.33, (t - .375) * 3.47)
+    spot = ss(.236, .161, d + .083 * (n1 - .5) + .061 * (n2 - .5))
+    col = mix(col, (.98, .82, .577), spot)
+    # Frontoclypeal and epicranial sutures. Shallow striae catch the light between the eyes.
+    suture = np.exp(-((t - .726 + .035 * x) / .009) ** 2) * face
+    ep = np.exp(-((x - 2.6 * np.maximum(0, t - .141)) / .020) ** 2) * ss(.287, .171, t)
+    pits = ss(.62, .81, n2)
+    striae = ridge((t - .12 * x * x) * 4.9, .087, .023) * ss(.341, .275, t) * ss(.012, .126, x) * face
+    col *= (.792 + .285 * n1 + .132 * n2 - .26 * suture - .147 * ep - .119 * striae)[..., None]
+    h = .016 * spot - .016 * suture - .008 * ep - .006 * pits + .011 * (n1 - .5) - .007 * striae
+    rough = .256 + .065 * (n1 - .5) + .078 * ss(.53, .89, t) + .045 * pits
     return col, h, rough
 
 
@@ -386,7 +407,7 @@ def paint_eye(U, V, size_mm):
     n1 = fbm(U * 6, V * 6, 61)
     col = full(U.shape, (0.068, 0.040, 0.028))
     col = col * (0.85 + 0.30 * n1)[..., None] * (0.86 + 0.18 * dome - 0.25 * groove)[..., None]
-    h = 0.011 * (dome ** 0.85) - 0.0025 * groove
+    h = .0021 * (dome ** .85) - .0006 * groove
     rough = (0.11 + 0.16 * groove + 0.03 * (n1 - 0.5)).astype(np.float32)
     return col, h, rough
 
@@ -564,30 +585,35 @@ def paint_seta(U, V):
 def _annuli(s):
     """count of antennal annuli along the flagellum at arc length s (mm)"""
     a = A.ANTENNA
-    base = a['scape'][0] + a['pedicel'][0]
-    sp = np.maximum(s - base, 0.0)
-    l0, l1 = 0.22, 0.5
-    L = a['length'] - base
-    k = (l1 - l0) / L
-    return np.log1p(k * sp / l0) / k
+    u = np.maximum(s - A.FLAG_START, 0) / (a['length'] - A.FLAG_START)
+    return a['annuli'] * np.log1p((a['pitch_ratio'] - 1) * u) / math.log(a['pitch_ratio'])
+
+
+def paint_socket(U, V):
+    n = fbm(U * 24, V * 6, 88) - .5
+    rim = np.exp(-((V - .54) / .071) ** 2)
+    col = mix((.265, .097, .046), (.747, .445, .228), ss(.546, .729, V + .069 * n))
+    col *= (1 + .314 * n - .117 * rim - .231 * ss(.84, 1, V))[..., None]
+    folds = ridge(U, .097, .013) * ss(.64, .85, V)
+    return col, .013 * n + .012 * rim - .007 * folds, .329 - .094 * rim + .076 * n
 
 
 def paint_antenna(U, V):
     a = A.ANTENNA
     s = V * a['length']
-    base = a['scape'][0] + a['pedicel'][0]
-    n = _annuli(s)
-    f = n - np.floor(n)
-    joint = np.exp(-(np.minimum(f, 1 - f) / 0.06) ** 2) * (s > base)
-    n1 = fbm(U * 4, V * 300, 91)
-    col = mix((0.55, 0.27, 0.12), (0.36, 0.15, 0.07), ss(0.8, base + 0.2, s))
-    col = mix(col, (0.28, 0.12, 0.06), ss(5.0, 46.0, s) * 0.5)
-    col = col * (1 - 0.35 * joint)[..., None] * (0.92 + 0.14 * n1)[..., None]
-    # scape / pedicel joint
-    jb = np.exp(-((s - a['scape'][0]) / 0.05) ** 2) + np.exp(-((s - base) / 0.04) ** 2)
-    col = col * (1 - 0.4 * jb)[..., None]
-    h = 0.006 * np.sin(np.pi * f) * (s > base) - 0.01 * jb + 0.002 * (n1 - 0.5)
-    rough = 0.42 + 0.05 * joint
+    scape, base = a['scape'][0], A.FLAG_START
+    f = _annuli(s) % 1
+    flag = (s > base)
+    joint = np.exp(-(np.minimum(f, 1 - f) / .106) ** 2) * flag
+    lip = np.exp(-((f - .84) / .112) ** 2) * flag
+    n = fbm(U * 6, V * 270, 91) - .5
+    col = mix((.595, .215, .077), (.327, .134, .065), ss(scape, base + .51, s))
+    col = mix(col, (.225, .115, .048), ss(5.0, 46.0, s))
+    jb = np.exp(-((s - scape) / .058) ** 2) + np.exp(-((s - base) / .037) ** 2)
+    col = mix(col, (.882, .619, .332), .708 * jb + .316 * lip)
+    col *= (1 + .216 * n - .277 * joint)[..., None]
+    h = .003 * lip - .004 * joint - .007 * jb + .002 * n
+    rough = .235 + .132 * ss(scape, base, s) + .075 * joint + .052 * n
     return col, h, rough
 
 
@@ -636,60 +662,87 @@ def paint_mouth(U, V):
 
 # ---------------------------------------------------------------- legs
 
-LEG_COL = {
-    'coxa': ((0.82, 0.64, 0.42), (0.6, 0.36, 0.17)),
-    'femur': ((0.78, 0.5, 0.24), (0.5, 0.22, 0.09)),
-    'tibia': ((0.58, 0.24, 0.1), (0.4, 0.15, 0.06)),
-    'tarsus1': ((0.62, 0.3, 0.12), (0.38, 0.16, 0.07)),
-    'tarsus2': ((0.6, 0.29, 0.12), (0.36, 0.15, 0.07)),
-}
-
-
 LEG_PHYS = {}
 
 
 def paint_leg(U, V, k, seg):
-    base, end = LEG_COL[seg]
-    seed = 200 + 10 * k + list(LEG_COL).index(seg)
-    n1 = fbm(U * 8, V * 30, seed)
+    seed = 200 + 10 * k + list(LEG_V).index(seg)
     circ, length = LEG_PHYS[k][seg]
+    n1 = fbm(U * circ * 1.7, V * length * 1.3, seed)
     n2 = fbm(U * circ * 9, V * length * 9, seed + 3)
-    col = mix(base, end, ss(0.8, 1.0, V) if seg in ('femur', 'coxa') else ss(0.0, 1.0, V) * 0.5)
-    if seg == 'femur':
-        # a darker stripe along the dorsal edge (−Z side: θ = 3π/2)
-        th = (U * 2 * math.pi + math.pi / 12) % (2 * math.pi)
-        col = mix(col, (0.62, 0.32, 0.13), np.exp(-((th - 1.5 * math.pi) / 0.5) ** 2) * 0.5)
+    # Tarsomeres use individual islands along V, each one narrowed above its flexible joint.
+    s = V
     if seg == 'tarsus2':
         lens = A.LEGS[k]['tarsi'][1:]
         c = np.concatenate([[0.0], np.cumsum(lens)]) / sum(lens)
         kk = np.clip(np.searchsorted(c, V) - 1, 0, len(c) - 2)
         s = (V - c[kk]) / (c[kk + 1] - c[kk])
-        col = mix(col, end, ss(0.75, 1.0, s) * 0.6)
-    col = col * (0.9 + 0.18 * n1)[..., None]
-    # setal sockets: small dark pits
-    pits = ss(0.68, 0.78, n2)
-    col = col * (1 - 0.25 * pits)[..., None]
-    carina = np.abs(np.sin(U * 2 * math.pi * 4))
-    # fine setae lying along the segment (short pale streaks, raised), thickest on the tibia and the tarsus
-    hair = ss(0.6, 0.75, fbm(U * circ * 16, V * length * 2.6, seed + 5)) * ss(0.35, 0.6, fbm(U * circ * 5, V * length * 5, seed + 7))
-    hair = hair * {'coxa': 0.5, 'femur': 0.6}.get(seg, 1.0)
-    col = mix(col, (0.86, 0.66, 0.4), hair * 0.3)
-    h = (0.009 * carina ** 4 - 0.012 * pits + 0.0045 * (n1 - 0.5) + 0.0025 * (n2 - 0.5)
-         - 0.024 * (ss(0.04, 0.0, V) + ss(0.96, 1.0, V)) + 0.009 * hair)
-    rough = 0.26 + 0.055 * (n1 - 0.5) + 0.065 * pits + 0.06 * hair
+    tube = seg.startswith('tarsus')
+    th = U * 2 * math.pi + math.pi / (8 if tube else 12)
+    flexor = np.sin(th)
+    flank = np.cos(th)
+    # A narrow tendon line within the amber femur, seen through either of its flattened faces.
+    # The broader coxa is cloudy along its pale, thin margins. No transparent material on the skin.
+    if seg in ('coxa', 'femur'):
+        coxa = seg == 'coxa'
+        cross = flank if coxa else flexor
+        vein = np.exp(-((cross - .07 * np.sin(4 * s) + .085 * (n1 - .5)) / .12) ** 2)
+        channel = np.exp(-((cross - .17) / .14) ** 2)
+        side = ss(.54, .98, np.abs(cross))
+        core = (.78, .48, .24) if coxa else (.91, .54, .19)
+        rim = (.99, .84, .56) if coxa else (.51, .21, .062)
+        col = mix(core, rim, side)
+        col = mix(col, (.64, .28, .07), vein * (.25 if coxa else .68))
+        col = mix(col, (1, .78, .48), channel * .55)
+        depth = .013 * (channel - vein) + .013 * side
+        end = ss(.81 + .05 * flexor, .965, s)
+        col = mix(col, (.40, .13, .047), end * (.50 if coxa else .90))
+    elif seg == 'tibia':
+        # Four narrow dark ridges along the combs, softer and brighter between them.
+        angles = (25, 155, 215, 325) if A.LEGS[k]['tibia_rows'] == 4 else (35, 145, 270)
+        ridge_dist = np.minimum.reduce([1 - np.cos(th - np.radians(a)) for a in angles])
+        comb = np.exp(-ridge_dist / .026)
+        edge = ss(.8, .98, np.abs(flank))
+        col = mix((.71, .29, .091), (.47, .145, .064), ss(.35, .94, s))
+        col = mix(col, (.30, .077, .028), .70 * comb)
+        col = mix(col, (.88, .46, .16), .35 * edge)
+        col = mix(col, (.26, .069, .032), .68 * (ss(.18, .03, s) + ss(.85, .96, s)))
+        depth = .008 * comb - .005 * edge
+    else:
+        col = mix((.63, .27, .095), (.41, .115, .042), ss(.15, .94, s))
+        if seg == 'tarsus2':
+            col = mix(col, (.85, .46, .17), .8 * (kk == 3) * ss(.1, .76, s))
+        col = mix(col, (.88, .50, .26), ss(.25, 1, flexor) * .58)
+        depth = .004 * np.sin(math.pi * s)
+
+    # Pale receptive membrane and a ring of dark cuticle on both sides of each hinge.
+    width = (.13 if tube else .073) * (1 + .27 * flexor + .19 * (n2 - .5))
+    d = np.minimum(s, 1 - s) / width
+    joint = ss(1.05, .45, d)
+    lip = np.exp(-((d - 1.23) / .32) ** 2)
+    col = mix(col, (.23, .062, .024), lip * .75)
+    col = mix(col, (.98, .77, .49), joint * (.76 + .17 * flexor))
+    # Low pores and fine lengthwise streaks. Keep highlights from washing out the segment colours.
+    pits = ss(.68, .8, n2)
+    hair = ss(.62, .79, fbm(U * circ * 15, V * length * 3.3, seed + 5))
+    col *= (0.91 + 0.16 * n1 + 0.05 * hair - 0.20 * pits)[..., None]
+    h = depth + .003 * (n1 - .5) - .004 * pits + .004 * hair - .011 * joint + .008 * lip
+    rough = .32 + .095 * (n1 - .5) + .06 * pits + .1 * joint - .04 * lip
     return col, h, rough
 
 
 def paint_spine(U, V):
     n1 = fbm(U * 6, V * 20, 301)
-    col = mix((0.30, 0.125, 0.055), (0.065, 0.032, 0.022), ss(0.0, 0.55, V)) * (0.9 + 0.2 * n1)[..., None]
-    h = 0.003 * (n1 - 0.5)
-    return col, h, np.full(U.shape, 0.20, np.float32)
+    rim = np.exp(-((V - .092) / .032) ** 2)
+    col = mix((.15, .045, .021), (.061, .033, .025), ss(.1, .47, V))
+    col = mix(col, (.42, .139, .045), .72 * rim) * (.91 + .16 * n1)[..., None]
+    h = .002 * (n1 - .5) + .007 * rim
+    return col, h, .31 + .08 * rim - .05 * V
 
 
 def paint_claw(U, V):
-    col = mix((0.30, 0.125, 0.055), (0.065, 0.032, 0.022), ss(0.0, 0.8, V))
-    return col, np.zeros(U.shape, np.float32), np.full(U.shape, 0.18, np.float32)
+    col = mix((.61, .23, .066), (.10, .041, .025), ss(.06, .64, V))
+    return col, np.zeros(U.shape, np.float32), np.full(U.shape, .26, np.float32)
 
 
 def paint_pad(U, V):
@@ -762,9 +815,9 @@ class Atlas:
 
 # Waxy epicuticular chitin clearcoat presets (glTF KHR_materials_clearcoat)
 CHITIN_COAT = {
-    'roach_shell': (0.95, 0.05, 1.56, 0.62),  # pronotum & tegmina wings: oily glassy-wax carapace
-    'roach_legs':  (0.85, 0.07, 1.54, 0.58),  # glossy sclerotised femur, tibia, spines & claws
-    'roach_body':  (0.55, 0.08, 1.52, 0.55),  # sternites, tergites, hindwings & appendages
+    'roach_shell': (0.42, 0.18, 1.50, 0.45),  # waxy pronotum and tegmina
+    'roach_legs':  (0.29, 0.20, 1.49, 0.41),  # glossy sclerotised femur, tibia, spines & claws
+    'roach_body':  (0.28, 0.20, 1.49, 0.44),  # sternites, tergites, hindwings & appendages
 }
 
 
@@ -822,6 +875,7 @@ def build_materials(out_dir, wings, sizes):
     for key, painter, box in (('nota', paint_nota, RD.NOTA_BOX), ('tergites', paint_tergites, RD.TERG_BOX)):
         at.region(LAYOUT[key], painter, (box[1] - box[0], box[3] - box[2]))
     at.region(LAYOUT['root'], paint_root, (3.6, 0.9))
+    at.region(LAYOUT['socket'], paint_socket, (3.2, 1.0))
     at.region(LAYOUT['seta'], paint_seta, (0.3, 0.7))
     at.region(LAYOUT['thorax'], paint_thorax, (20.0, 11.0))
     at.region(LAYOUT['eye'], lambda U, V: paint_eye(U, V, (3.6, 2.8)), (3.6, 2.8))

@@ -3,10 +3,10 @@ Proportions of the adult American cockroach (Periplaneta americana) in real mill
 left, +y up, +z forward, ground y = 0, z = 0 at the front of the head seen from above).
 
 Measured on the dorsal photo by Alex Wild (Insects Unlocked, CC0, Commons "Periplaneta americana - American cockroach
-(25859665686).jpg", scaled to a 38 mm body): pronotum 7.1 long × 9.6 wide, widest 62 % back; head 1.9 mm ahead of it,
+(25859665686).jpg", scaled to a 38 mm body): pronotum about 7.4 long × 9.6 wide, widest 55 % back. Head 1.9 mm ahead of it,
 4.9 wide; tegmina 13 mm across, tips 29 mm behind the pronotum; mid feet ±16 mm, hind tarsi reaching 6 mm behind the
 wing tips. Leg segment lengths: hind tibia 11.6, hind tarsus 9.5 (photo); the others scaled from the literature
-(hind leg ≈ coxa 5.4, femur 9, tibia 11.6, tarsus 9.5 mm). Heights from the side photos (Commons, see list.json).
+(hind leg ≈ coxa 5.4, femur 9, tibia 11.6, tarsus 9.5 mm). Heights are estimates. See fitdata/roach/ for the revised plan view.
 """
 import math
 
@@ -15,13 +15,16 @@ HEAD_FRONT = 0.0
 WING_TIP = -38.0
 
 # ---- pronotum: outline (projected), centre of the outline, dome
-PRONOTUM = dict(front=-1.9, rear=-9.0, zc=-6.2, half_w=4.85, rear_sq=2.6,
-                top=7.7, front_y=5.7, rear_y=7.55, side_drop=2.0, thick=0.22)
+PRONOTUM = dict(front=-1.9, rear=-9.28, zc=-6.08, half_w=4.8, rear_sq=2.18, front_taper=.061,
+                top=7.7, front_y=5.12, rear_y=7.55, side_drop=2.0, thick=0.22)
 
 # ---- tegmina: projected half-width of the pair by z (mm) and the dorsal envelope
 WING_BASE = -6.6
-WING_OUTLINE = [(-6.6, 3.2), (-8.0, 4.5), (-9.0, 4.9), (-12.0, 5.75), (-16.0, 6.4), (-20.0, 6.55), (-25.0, 6.45),
-                (-29.0, 5.95), (-32.5, 5.0), (-35.2, 3.9), (-37.0, 2.6), (-38.0, 0.0)]
+# Projected half-width after removing the small outward offset of the rim, from Wild's
+# dorsal view (fitdata/roach/survey.py). The two distal ends round off separately.
+WING_OUTLINE = [(-6.6, 3.14), (-8.0, 4.39), (-9.7, 5.44), (-11.1, 5.91), (-14.8, 6.395),
+                (-18.4, 6.49), (-22.2, 6.25), (-26.0, 5.59), (-29.0, 4.925), (-31.9, 4.31), (-34.3, 3.65)]
+WING_ROUND = WING_OUTLINE[-1][0]
 # envelope: crest height and how far the sides fall at |x| = ENV_A
 ENV_TOP = [(-5.0, 5.9), (-7.0, 6.3), (-9.0, 6.8), (-11.5, 7.25), (-14.0, 7.45), (-17.0, 7.5), (-22.0, 7.2), (-27.0, 6.55),
            (-31.0, 5.7), (-34.0, 4.85), (-36.5, 4.05), (-39.0, 3.3)]
@@ -30,7 +33,7 @@ ENV_A = 7.2
 ENV_P = 3.2
 WING_THICK = 0.2
 # how far each tegmen's inner (anal) margin crosses the midline: the left one lies over the right one
-OVERLAP_LEFT = 2.1            # the left tegmen's inner margin, mm right of the midline (visible)
+OVERLAP_LEFT = [(-6.6, .18), (-9.5, .59), (-13.1, 1.67), (-16.5, 2.12), (-22, 2.57), (-29, 2.42), (-34.3, 2.31)]
 OVERLAP_RIGHT = 1.0           # the right tegmen's inner margin, under the left one
 
 # ---- flight (players asked for wings that beat when the cockroach is thrown into the air). The tegmina turn on a
@@ -99,9 +102,27 @@ HEAD = dict(vertex=(0.0, 5.2, -2.6), axis=(0.0, -1.0, 0.62), length=4.9,
             front=[(0.0, 0.5), (0.15, 0.9), (0.35, 1.45), (0.55, 1.45), (0.75, 1.15), (0.9, 0.75), (1.0, 0.4)],
             back=[(0.0, 1.3), (0.15, 1.6), (0.35, 1.55), (0.55, 1.2), (0.75, 0.8), (0.9, 0.5), (1.0, 0.3)])
 # compound eyes (kidney shaped) on the head's upper sides: t range along the head axis, lateral position
-EYE = dict(t0=0.08, t1=0.56, half_w=0.62, depth=0.45)
+EYE = dict(t0=0.08, t1=0.56, depth=0.357)
+# Angular limits on the capsule from vertex to lower lobe, estimated from the USGS frontal view.
+EYE_ANGLES = [(0, 109, 118), (.08, 93, 149), (.20, 81, 161), (.36, 78, 163),
+              (.43, 76, 159), (.48, 75, 149), (.53, 75, 134), (.62, 76, 121),
+              (.75, 80, 118), (.87, 86, 115), (.96, 94, 111), (1, 101, 101)]
 # antenna: socket in the eye's notch (t along the head, x), length, segment count
-ANTENNA = dict(t=0.33, x=1.15, length=46.0, annuli=110, scape=(1.25, 0.32), pedicel=(0.5, 0.24), r0=0.17, r1=0.05)
+# Okada, Cockroach antennae (doi:10.4249/scholarpedia.6842) gives ~140 segments including
+# the scape and pedicel. The taper and increasing pitch are estimates from Wild's dorsal and
+# anterior views (fitdata/roach/ref/list.json). The animated centreline and its length stay put.
+ANTENNA = dict(t=0.33, x=1.15, length=46.0, annuli=138, scape=(1.25, 0.28), pedicel=(0.5, 0.213),
+               r0=0.192, r1=0.032, pitch_ratio=3.5)
+FLAG_START = ANTENNA['scape'][0] + ANTENNA['pedicel'][0]
+
+
+def flag_distance(i):
+    """Arc length in mm at flagellar joint i. Inverse in roach_tex._annuli."""
+    a = ANTENNA
+    u = math.expm1(math.log(a['pitch_ratio']) * i / a['annuli']) / (a['pitch_ratio'] - 1)
+    return FLAG_START + (a['length'] - FLAG_START) * u
+
+
 # maxillary palp: 5 segments (mm); labial palp: 3
 MAX_PALP = [0.55, 0.5, 1.45, 1.25, 1.35]
 LAB_PALP = [0.5, 0.55, 0.9]
@@ -112,19 +133,22 @@ CERCUS = dict(base=(1.3, 3.95, -32.4), dir=(0.62, -0.14, -0.78), rise=0.006, len
 
 # ---- legs (left side; right = mirror): coxa base on the thorax, coxa direction, segment lengths, neutral foot,
 # the tarsus' heading on the ground, knee pole, coxa swing
+# Front knee folds ahead of the pronotum's widest point. The hind knee bends
+# aft and up, passing above the returning middle shin. The planted-foot paths,
+# segment lengths and cycle are unchanged. Check with fitdata/roach/posture.py.
 LEGS = {
     1: dict(hip=(1.4, 4.0, -3.9), coxa_dir=(0.35, -0.55, -0.6), coxa=3.7, coxa_w=(1.15, 0.6), coxa_t=0.42,
-            femur=5.6, femur_r=(0.42, 0.68), tibia=5.0, tibia_r=(0.27, 0.34), tarsi=[1.85, 0.85, 0.65, 0.5, 1.05],
-            tarsus_r=0.21, foot=(9.0, 1.5), heading=(0.25, 1.0), pole=(0.8, 0.6, 0.2), swing=0.42, lift=1.8,
+            femur=5.6, femur_r=(0.42, 0.68), tibia=5.0, tibia_r=(0.292, 0.351), tarsi=[1.85, 0.85, 0.65, 0.5, 1.05],
+            tarsus_r=0.21, foot=(9.0, 1.5), heading=(0.25, 1.0), pole=(0.8, 0.80, 1.20), swing=0.42, lift=1.8,
             ankle=28, femur_spines=(9, 3), tibia_rows=3, tibia_spines=3, spine_len=(0.9, 1.25)),
     2: dict(hip=(2.0, 3.75, -8.6), coxa_dir=(0.55, -0.35, -0.76), coxa=4.3, coxa_w=(1.35, 0.7), coxa_t=0.48,
-            femur=6.9, femur_r=(0.47, 0.76), tibia=7.8, tibia_r=(0.28, 0.37), tarsi=[2.4, 1.05, 0.8, 0.6, 1.15],
-            tarsus_r=0.22, foot=(17.8, -20.0), heading=(0.62, -0.78), pole=(1.0, 0.35, 0.0), swing=0.42, lift=2.0,
+            femur=6.9, femur_r=(0.47, 0.76), tibia=7.8, tibia_r=(0.31, 0.397), tarsi=[2.4, 1.05, 0.8, 0.6, 1.15],
+            tarsus_r=0.22, foot=(17.8, -20.0), heading=(0.62, -0.78), pole=(1.0, 0.26, 0.25), swing=0.42, lift=2.0,
             ankle=26, femur_spines=(4, 3), tibia_rows=4, tibia_spines=5, spine_len=(1.1, 1.6)),
     3: dict(hip=(2.3, 3.6, -12.2), coxa_dir=(0.45, -0.25, -0.86), coxa=5.3, coxa_w=(1.6, 0.75), coxa_t=0.52,
-            femur=8.9, femur_r=(0.52, 0.86), tibia=11.6, tibia_r=(0.3, 0.42), tarsi=[3.9, 1.55, 1.1, 0.8, 1.75],
-            tarsus_r=0.24, foot=(12.2, -38.6), heading=(0.45, -0.9), pole=(1.0, 0.3, 0.15), swing=0.4, lift=2.2,
-            ankle=24, femur_spines=(4, 3), tibia_rows=4, tibia_spines=7, spine_len=(1.2, 1.9)),
+            femur=8.9, femur_r=(0.52, 0.86), tibia=11.6, tibia_r=(0.35, 0.46), tarsi=[3.9, 1.55, 1.1, 0.8, 1.75],
+            tarsus_r=0.24, foot=(12.2, -38.6), heading=(0.45, -0.9), pole=(1.0, 0.48, -0.85), swing=0.4, lift=2.2,
+            ankle=24, femur_spines=(4, 3), tibia_rows=4, tibia_spines=7, spine_len=(1.31, 1.98)),
 }
 
 # ---- gait: one cycle covers STRIDE mm of ground (1.6 m at game scale), the alternating tripod
@@ -183,13 +207,19 @@ def env_slope(x, z):
     return -math.copysign(drop * ENV_P * abs(x) ** (ENV_P - 1) / ENV_A ** ENV_P, x)
 
 
+# Start the full-width part of the fan halfway out, leaving more room
+# above the knees during the downstroke. The flight angles, hinge and
+# fully opened chord stay the same. This taper is an estimate.
+HIND_FULL_CHORD = 0.50
+
+
 def hind_planform(l):
     """a folded hind wing at l (0 base .. 1 tip): how far its leading edge has come in, and its chord (mm)"""
     H = HIND
     inset = H['tip_inset'] * max(0.0, (l - 0.75) / 0.25) ** 2
-    if l < 0.4:
+    if l < HIND_FULL_CHORD:
         # (a narrow stalk at the hinge: the wing's root, then the fan's lobe)
-        t = l / 0.4
+        t = l / HIND_FULL_CHORD
         f = 0.14 + 0.86 * t * t * (3 - 2 * t)
     elif l < 0.7:
         f = 1.0
@@ -203,12 +233,18 @@ def hind_across():
     return max(sum(hind_planform(k / 200)) for k in range(201)) + 0.02
 
 
-def wing_half_width(z):
-    return smooth_interp(WING_OUTLINE, z) if z > -32.5 else _tip_half(z)
+def wing_apex(side):
+    return (.35, WING_TIP) if side > 0 else (-.63, WING_TIP + .27)
 
 
-def _tip_half(z):
-    # rounded apex: an ellipse from z = -32.5 (half width 5.0) to the tip
-    z0, w0 = -32.5, 5.0
-    t = (z0 - z) / (z0 - WING_TIP)
-    return w0 * math.sqrt(max(0.0, 1 - t ** 2.2))
+def wing_margins(side, z):
+    """Projected x (inner and outer). The seam wanders across the back and narrows near
+    the shoulder. Both edges meet the rounded tip with a common tangent at the apex."""
+    inner = -smooth_interp(OVERLAP_LEFT, z) if side > 0 else OVERLAP_RIGHT
+    outer = side * smooth_interp(WING_OUTLINE, z)
+    if z >= WING_ROUND:
+        return inner, outer
+    x, tip = wing_apex(side)
+    u = min(1, (WING_ROUND - z) / (WING_ROUND - tip))
+    return (x + (inner - x) * math.sqrt(1 - u * u),
+            x + (outer - x) * math.sqrt((1 - u) * (1 + .17 * u)))
