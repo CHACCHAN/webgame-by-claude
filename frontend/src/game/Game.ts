@@ -1261,7 +1261,7 @@ export class Game {
     for (const m of this.scenery.nightEmissive) {
       m.userData.baseIntensity ??= m.emissiveIntensity;
       // (never quite 0: three.js keys a shader by whether it is)
-      m.emissiveIntensity = (m.userData.baseIntensity as number) * (burning || 0.004);
+      m.emissiveIntensity = (m.userData.baseIntensity as number) * Math.max(burning, (m.userData.dayShare as number | undefined) ?? 0.004);
     }
     // Tyre smoke, spray, exhaust, a gun's smoke and the rain take the light of where they are (the time of day's,
     // the street lamps', the headlights': `fx/particleLight.ts`). Until 12-16 they were drawn in a colour of their
