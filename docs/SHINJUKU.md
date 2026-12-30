@@ -53,6 +53,10 @@ Use `bun --smol tools/city/traffic-clear.ts --streets=4950 --kind=truck --step=0
 those paths, then `bun --smol tools/city/traffic-replay.ts --streets=4950 --epoch=1498416 --hz=120` to follow the hulls
 actually scheduled there, including the intervals between whole seconds. The second check compares against nearby vehicles,
 walls and posts. It leaves out parked vehicles and responses to a player. A scheduled run can leave some turns unused.
+For an approach that starts just beyond a sheet boundary use e.g. `--streets=17991 --outside=-4_5`.
+The named sheet must be absent from the index and every tested path must reach built ground. Positions beyond
+that edge use the distant terrain, as in the game. They are included in the totals and also reported as
+`outsideCars` and `outsideSamples`. Obstacles there are unknown.
 See [the bridge on Shin-Mejiro-dori](realism/shin-mejiro.md), [the surface roads at Hatsudai](realism/hatsudai.md),
 [short joins](realism/short-joins.md), [Koshu-kaido](realism/koshu-join.md) and [Fureai-dori](realism/fureai.md).
 

@@ -4,10 +4,14 @@
 // group of streets, all within 400 m of the centre (one Schedule observer).
 //   bun --smol tools/city/traffic-replay.ts [--epoch=1498416] [--hz=120]
 //     [--streets=17483,17484,17485,17498,17499,17792,17793,17523]
+// For a lane which extends past the last sheet, name the absent sheet
+// explicitly, e.g. --streets=17991 --outside=-4_5. Retain these poses
+// and count them separately. A missing tile inside a sheet still fails.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Euler, Quaternion, Vector3 } from 'three';
 import { decodeFar, farHeight } from '../../src/game/city/far';
+import { SHEET } from '../../src/game/city/format';
 import { LevelCrossings } from '../../src/game/city/traffic/crossings';
 import { FLEET, fleetOf } from '../../src/game/city/traffic/fleet';
 import { BACK, FIELD, FIELDS, SPOT, Schedule, type Second } from '../../src/game/city/traffic/schedule';
@@ -16,8 +20,16 @@ import { Tracks } from '../../src/game/city/traffic/tracks';
 import { Traffic, type Car, type Ground } from '../../src/game/city/traffic/Traffic';
 import { buildFrom } from '../../src/game/city/traffic/TrafficView';
 import { RAPIER } from '../../src/game/vehicle/PhysicsWorld';
-import { PACK, World, opt } from './ride-world';
+import { PACK, World, index, opt } from './ride-world';
 import { fleetModels, trafficWorld } from './traffic-world';
+
+const outside = opt('outside', '');
+if (outside && (!/^-?\d+_-?\d+$/.test(outside) || index.sheets.includes(outside)))
+  throw Error('--outside must name a sheet beyond the built city');
+const [ox, oz] = outside.split('_').map(Number);
+const beyond = (x: number, z: number) => Math.floor(x / SHEET) === ox && Math.floor(z / SHEET) === oz;
+const outsideIds = new Set<number>();
+let beyondProbes = 0, outsideSamples = 0;
 
 const { roads, web, crossings, marks, world } = await trafficWorld();
 // Match TownLife even when a vehicle has only just reached the map.
@@ -43,13 +55,18 @@ for (let e = 0; e < web.n; e++) {
   }
   if (!paths.has(e)) continue;
   const n = Math.max(1, Math.ceil(web.length[e] / 10));
+  let built = false;
   for (let i = 0; i <= n; i++) {
     const [x, z] = tracks.pose(e, web.length[e] * i / n, 0, [0, 0, 0, 1]);
     left = Math.min(left, x), right = Math.max(right, x), low = Math.min(low, z), high = Math.max(high, z);
     // Load adjacent tiles too. A corner or a tyre can be across a tile seam.
-    if (!world.round(x, z)) throw Error('Missing road tile at ' + x + ', ' + z);
+    if (world.round(x, z)) built = true;
+    else if (outside && beyond(x, z)) beyondProbes++;
+    else throw Error('Missing road tile at ' + x + ', ' + z);
   }
+  if (!built) throw Error('Entire path outside the city: ' + e);
 }
+if (outside && !beyondProbes) throw Error('No path enters ' + outside);
 if (seen.size !== streets.size) throw Error('No traffic on streets ' + [...streets].filter(s => !seen.has(s)));
 if (Math.hypot(right - left, high - low) > 800) throw Error('Choose a smaller set of streets');
 const eye = new Vector3((left + right) / 2, 38, (low + high) / 2);
@@ -117,6 +134,7 @@ function at(c: Car, now: number) {
 function measure(c: Car, now: number, others: Car[]) {
   if (!Number.isFinite(c.y + c.pitch + c.roll)) throw Error('Unsupported ' + at(c, now));
   samples++;
+  if (outside && beyond(c.x, c.z)) outsideIds.add(c.id), outsideSamples++;
   ids.add(c.id);
   types.add(c.kind.id);
   if (Math.abs(c.roll) > roll) roll = Math.abs(c.roll), tilt = at(c, now);
@@ -188,5 +206,6 @@ while (T.t < start + EPOCH - 6) {
   }
 }
 console.log(JSON.stringify({ epoch, hz, paths: paths.size, visited: actual.size, absent: [...paths].filter(e => !actual.has(e)),
+  ...(outside && { outside, outsideCars: outsideIds.size, outsideSamples, beyondProbes }),
   cars: ids.size, types: [...types], intervals, samples, missing, contacts, min, worst, checked, pairHits, beside, tightest, roll, tilt, pitch, grade }));
-if (!samples || contacts || pairHits || missing || roll > .2 || pitch > .2) process.exitCode = 1;
+if (samples === outsideSamples || contacts || pairHits || missing || roll > .2 || pitch > .2) process.exitCode = 1;
