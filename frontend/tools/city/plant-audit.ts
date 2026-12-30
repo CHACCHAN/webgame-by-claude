@@ -3,6 +3,7 @@
 // Default: medium. At low there are no shop props. Grass tufts start at high.
 // Compare the same quality and pack. No shadow maps, browser or traffic clock.
 // With --before add --around=x,z,r for individual roots at one bed.
+// Or use --grass --ultra to check wall and post tufts against every building.
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { buildNear, RASTER } from '../../src/game/city/build';
@@ -19,6 +20,11 @@ const args = process.argv.slice(2), file = args.find(a => a.startsWith('--before
 const ultra = args.includes('--ultra'), filter = args.filter(a => /^-?\d+_-?\d+$/.test(a));
 const detailed = ultra || args.includes('--high'), strewn = !args.includes('--low');
 const names = filter.length ? filter : cityIndex.sheets;
+const grass = args.includes('--grass');
+if (grass && (!detailed || file)) throw Error('Use --grass with --high or --ultra, without --before');
+// The baseline checkout predates plantFootprints. It must still be able
+// to record the original plants with this same tool, without --grass.
+const index = grass ? (await import('../../src/game/city/plantFootprints')).plantFootprints : undefined;
 const around = args.find(a => a.startsWith('--around='))?.slice(9).split(',').map(Number);
 if (around && (!file || around.length !== 3 || !around.every(Number.isFinite) || around[2] <= 0)) {
   throw Error('Use --around=x,z,radius with --before=old.jsonl');
@@ -45,7 +51,7 @@ const at = (i: number,j: number) => {
   if (!plots.has(key)) plots.set(key,[]);
   return plots.get(key)!;
 };
-if (file) for (const key of cityIndex.sheets) {
+if (file || grass) for (const key of cityIndex.sheets) {
   const s = citySheet(key);
   for (const [k,t] of s.tiles.entries()) if (t) {
     const x0 = (s.i * PER + k % PER) * TILE, z0 = (s.j * PER + Math.floor(k / PER)) * TILE;
@@ -171,13 +177,32 @@ function checkTile(old: Row, now: Row, kinds: Uint8Array, stops: Float32Array, i
 const tops = decodeTops(readCity('tops')), roads = detailed ? decodeRoads(readCity('roads')) : null;
 const boards = { ...boardsOf(cityIndex), marks: landmarksOf(PACK) }, life = cityIndex.towns.map(t => lifeOf(t.name));
 const stats = { tiles:0, trees:0, shrubs:0, banks:0, parks:0, others:0, peak:0, ms:0 };
+const tufts = { candidates:0, kept:0, blocked:0, changedTiles:0, misses:0 };
 const start = performance.now();
 for (const key of names) {
   const s = citySheet(key), t0 = performance.now();
   for (const [k,t] of s.tiles.entries()) if (t) {
     const i = s.i*PER+k%PER, j = s.j*PER+Math.floor(k/PER);
+    const boxes = grass ? at(i,j) : [], blocked = tufts.blocked;
+    const occupied = index?.(t.buildings,s,k);
+    // The survey sees each eligible tuft before consulting outside sheets.
+    // Apply the same test as the worker, then compare to a winding number
+    // on all full-size outlines, even those omitted from the sparse list.
     const n = buildNear(s,k,q => life[q] ?? .3,{tops,key:[-.5,.45,.6],depths:false,finer:ultra},
-      boards,true,strewn,ultra,detailed ? {roads} : undefined)!;
+      boards,true,strewn,ultra,detailed ? {roads} : undefined, occupied && ((kind,x,z) => {
+        if (kind !== 'grass') return;
+        const skip = occupied(x,z);
+        const { inside } = where(boxes,key,k,i*TILE+x,j*TILE+z,0);
+        tufts.candidates++;
+        if (skip) tufts.blocked++;
+        else tufts.kept++;
+        if (skip !== inside && ++tufts.misses <= 10) console.error('tuft',key,k,x,z,{ skip,inside });
+      }))!;
+    stats.tiles++;
+    if (grass) {
+      if (tufts.blocked !== blocked) tufts.changedTiles++;
+      continue;
+    }
     const points: Plant[] = [], others: number[] = [];
     for (let q=0;q<n.things.length;q+=THING) {
       const a = n.things, p = plantSite(a,q,i*TILE,j*TILE);
@@ -201,13 +226,14 @@ for (const key of names) {
       if (!pair) throw Error('Missing previous tile '+key+'/'+k);
       checkTile(pair,row,n.kinds,n.stops,i,j);
     }
-    stats.tiles++;
     console.log('tile',JSON.stringify(row));
   }
   stats.ms = Math.round(performance.now()-start);
   stats.peak = Math.max(stats.peak,Math.round(process.memoryUsage.rss()/1048576));
-  console.log('sheet',key,Math.round(performance.now()-t0),JSON.stringify(stats));
+  const report = grass ? { ...tufts, tiles:stats.tiles, ms:stats.ms, peak:stats.peak } : stats;
+  console.log('sheet',key,Math.round(performance.now()-t0),JSON.stringify(report));
 }
+if (grass && tufts.misses) process.exitCode=1;
 if (file) {
   console.log('comparison',JSON.stringify({changes,bank,park}));
   if (changes.physics || changes.buildings || count.some(c=>c.moved || c.outside || c.stillInside)) process.exitCode=1;
