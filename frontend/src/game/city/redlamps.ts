@@ -3,6 +3,7 @@
 // slowly, the others burn on. The workers say where they are (`redLamps`), `RedLampsView.ts` draws them. DOM-free.
 import { isNarukoFront, NARUKO_LIGHTS } from './narukoFrontPlan';
 import { FRONT_LIGHTS, isFrontTower } from './frontTowerPlan';
+import { GRAND_LIGHTS, GRAND_MASTS, isGrandTower } from './grandTowerPlan';
 import { isNomura, nomuraLamps } from './nomuraPlan';
 import { isSompo, sompoLamps } from './sompoPlan';
 import { isWestStationBlock, westStationLamps } from './westStationPlan';
@@ -45,6 +46,7 @@ function corners(b: Building, y: number): [number, number][] {
 /** the masts on a high roof: one or two, painted in bands */
 export function mastsOf(b: Building): Mast[] {
   if (isKeio(b)) return keioMasts();
+  if (isGrandTower(b)) return GRAND_MASTS;
   if (isSompo(b) || isNomura(b)) return [];
   const tower = chuoTower(b);
   if (tower === 'center') return centerMasts(b);
@@ -84,6 +86,12 @@ export function redLamps(b: Building, out: number[], dx = 0, dz = 0) {
   if (isFrontTower(b)) {
     const phase = hash(b.ring[0], b.ring[1]) * .999;
     for (const { x,y,z,top } of FRONT_LIGHTS) out.push(x + dx, y, z + dz, top ? phase : -1);
+    return;
+  }
+  if (isGrandTower(b)) {
+    const phase = hash(b.ring[0], b.ring[1]) * .999;
+    for (const { x,y,z } of GRAND_LIGHTS) out.push(x+dx,y,z+dz,-1);
+    for (const { x,y1,z } of GRAND_MASTS) out.push(x+dx,y1,z+dz,phase);
     return;
   }
   if (isNarukoFront(b)) {

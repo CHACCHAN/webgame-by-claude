@@ -15,7 +15,7 @@ import { plainService } from './doorThresholds';
 import { relieve, ageOf } from './relief/relieve';
 import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
-import { buried, dress, homely, machineAt, planHome, vending, type HomeOut, type Land, type Side } from './homes';
+import { buried, dress, groundUnits, homely, machineAt, planHome, vending, type HomeOut, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
 import { addHalc } from './halc';
 import { isHalc } from './halcPlan';
@@ -61,6 +61,8 @@ import { addNarukoFront } from './narukoFront';
 import { isNarukoFront } from './narukoFrontPlan';
 import { addFrontTower } from './frontTower';
 import { isFrontTower } from './frontTowerPlan';
+import { addGrandTower } from './grandTower';
+import { grandLot } from './grandTowerPlan';
 import { addNichome } from './nichome';
 import { nichome } from './nichomeLot';
 import { addYotsuya } from './yotsuya';
@@ -534,7 +536,8 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   const cafe = nichome(out.corner, b), civic = yotsuya(out.corner, b);
   const tower = out.corner?.[0] === -2048 && out.corner[1] === 384 && isNarukoFront(b);
   const frontTower = out.corner?.[0] === -1920 && out.corner[1] === 384 && isFrontTower(b);
-  const tailored = tower || frontTower || cafe || civic ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
+  const grand = grandLot(out.corner,b);
+  const tailored = tower || frontTower || grand || cafe || civic ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -575,11 +578,12 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);
-  if (tower || frontTower || cafe || civic) {
+  if (tower || frontTower || grand || cafe || civic) {
     // Keep the survey's contacts and the next shop's name and street
     // furniture in their original order. Model the complete envelopes.
     if (tower) addNarukoFront(out, P, near !== null);
     else if (frontTower) addFrontTower(out, near !== null);
+    else if (grand) addGrandTower(out, grand, P, near !== null);
     else if (cafe) addNichome(out, cafe, P, zero, near !== null);
     else addYotsuya(out, P, zero, near !== null);
     if (near) {
@@ -587,6 +591,9 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
       // The walk signal stands just 36 cm from the chamfer. Leave the
       // paving clear from there to the double door, as before.
       if (cafe === 'chamfer') out.spots?.keep(planes[1], 0, planes[1].L, 1.25);
+      // The north plant room still has its three clear servicing bays.
+      if (grand === 'tower' && out.spots) for (const u of groundUnits(b,l,planes[10],b.walls[10],shops[10]))
+        out.spots.keep(planes[10],u-.6,u+.6,.7);
       out.spots?.houses.push({ b, l, planes, shops, plan: null });
     }
     return;
