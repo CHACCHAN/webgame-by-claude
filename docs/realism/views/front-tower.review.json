@@ -1,0 +1,68 @@
+{
+  "title": "成子坂下から見た新宿フロントタワー",
+  "before": "bf0909b6",
+  "quality": "ultra",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "front-tower.json",
+  "sameActors": "sheets",
+  "names": {
+    "corner": [
+      "北新宿の二棟と青梅街道の角",
+      "south"
+    ],
+    "south": [
+      "青梅街道側の縦の列と屋上",
+      "south"
+    ],
+    "columns": [
+      "向かいの歩道から見た柱列"
+    ],
+    "drive": [
+      "中野坂上から東への車窓"
+    ],
+    "stairs": [
+      "東の角から見上げる大屋根"
+    ],
+    "glass": [
+      "街路樹越しの低いガラスと壁"
+    ],
+    "east": [
+      "東の歩道から見た商業棟"
+    ],
+    "walk": [
+      "東に沿って北へ歩く二人"
+    ],
+    "front": [
+      "歩道先端から西の集合住宅へ"
+    ],
+    "ramp": [
+      "商業棟北側の車路と歩道"
+    ],
+    "core": [
+      "西の通りに面した階段室"
+    ],
+    "north": [
+      "北の低い棟とその上の空地"
+    ],
+    "roof": [
+      "屋上東端から斜め下へ"
+    ],
+    "upper": [
+      "高層階の窓と縦枠"
+    ]
+  },
+  "sheets": {
+    "front-tower": [
+      "dawn-corner",
+      "dawn-south",
+      "dawn-columns",
+      "dawn-glass",
+      "dawn-walk",
+      "night-drive",
+      "night-stairs"
+    ]
+  }
+}
