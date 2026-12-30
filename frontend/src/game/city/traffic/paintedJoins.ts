@@ -45,6 +45,9 @@ const PAINTED: PaintedJoin[] = [
   // Route 72. The bridge loses a lane just before the left post at -2.87.
   { a: 9311, b: 9317, x: -805.97, z: -451.5, before: 2, after: 1,
     approach: [-4.66, -1.16], shift: [-1.6, -1.14] },
+  // Nishi-shinjuku JCT, the ramp to the south. On the ground the lines of the road beside it
+  // draw the lane 66 cm to the right at once: straight off the deck first, then over to them.
+  { a: 16916, b: 17795, x: -1966.9, z: 2405.5, before: 1, after: 1, departure: [0] },
 ];
 
 // At a handful of junctions, the fitted road and the original lane
