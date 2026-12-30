@@ -3,12 +3,13 @@ import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildFar, buildNear } from '../city/build';
 import { decodeRoads, decodeSheet, GLYPH, GLYPH_SIZE, KIND, PART } from '../city/format';
+import { addGyoenTunnel } from '../city/gyoenTunnel';
 import { gyoenLimit, joinGyoenCut } from '../city/gyoenTunnelLot';
-import type { Buffers } from '../city/mesh';
+import { Solids, type Buffers } from '../city/mesh';
 import { decodeParks, withParks } from '../city/parks';
 import { MARK } from '../city/paving';
 import { withStations } from '../city/stations';
-import { frontsOf } from '../city/tunnels';
+import { addPortals, frontsOf } from '../city/tunnels';
 
 const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
 const roads = decodeRoads(read('roads'));
@@ -21,7 +22,7 @@ const near = (k: number, finer: boolean) => buildNear(sh, k, () => .3,
 // coincident vertices on the other side of each of the two joints.
 function seams(g: Buffers, start: number, shift: number) {
   const p = g.attributes.position.array, kind = g.attributes.area.array;
-  const edges = [[43.35, 6.42, 33.24, 44.36, 13.55, 33.23], [41.41, 7.01, 33.2, 42.49, 14.63, 33.2]];
+  const edges = [[43.35, 6.42, 33.24, 44.47, 14.36, 33.23], [41.41, 7.01, 33.2, 42.49, 14.63, 33.2]];
   const joins: number[][][] = [[], []];
   const tri: number[][] = [];
   const vertex = (j: number) => [p[3 * j] - shift, p[3 * j + 2] - shift, p[3 * j + 1]];
@@ -50,8 +51,8 @@ function seams(g: Buffers, start: number, shift: number) {
   // A 5 cm grid over the lanes, from before the slit to inside the
   // tunnel. Do not count the earth several metres above the asphalt.
   let holes = 0, high = 0;
-  for (let i = 0; i <= 126; i++) for (let j = 0; j <= 75; j++) {
-    const u = -8.4 + i * .05, v = -.45 + j * .05;
+  for (let i = 0; i <= 138; i++) for (let j = 0; j <= 75; j++) {
+    const u = -9 + i * .05, v = -.45 + j * .05;
     const x = f.x - f.dz * u + f.dx * v, z = f.z + f.dx * u + f.dz * v;
     let y: number | undefined;
     for (const [a, b, h, c, d, l, e, w, m, det] of tri) {
@@ -119,5 +120,69 @@ describe('the east portal of 新宿御苑トンネル', () => {
   it('also shares both edges in the coarse sheet', () => {
     const tiles = sh.tiles.map((t, i) => i === 15 ? t : null);
     seams(buildFar({ ...sh, tiles }, () => .3).ground, 0, 384);
+  });
+});
+
+// Read the finished mesh in the coordinate system used by the
+// survey. Count only downward-facing triangles for the soffit
+// and the outward face of each side of the pier.
+function faces(g: Buffers, view: 'up' | 'left' | 'right' | 'front') {
+  const p = g.attributes.position.array;
+  function vertex(k: number) {
+    const x = p[k * 3] - f.x, z = p[k * 3 + 2] - f.z, h = p[k * 3 + 1] - f.y;
+    const u = f.dx * z - f.dz * x, v = f.dx * x + f.dz * z;
+    if (view === 'up') return [u, -v, h];
+    if (view === 'front') return [u, h, v];
+    return [view === 'right' ? v : -v, h, u];
+  }
+  const triangles: number[][] = [];
+  for (let i = 0; i < g.index.length; i += 3) {
+    const [a, b, h] = vertex(g.index[i]), [c, d, y] = vertex(g.index[i + 1]), [e, w, z] = vertex(g.index[i + 2]);
+    const det = (c - a) * (w - b) - (d - b) * (e - a);
+    if (det > 1e-6) triangles.push([a, b, h, c, d, y, e, w, z, det]);
+  }
+  return (x: number, y: number, lo: number, hi: number) => {
+    for (const [a, b, h, c, d, g, e, w, z, det] of triangles) {
+      const s = ((x - a) * (w - b) - (y - b) * (e - a)) / det;
+      const t = ((y - b) * (c - a) - (x - a) * (d - b)) / det;
+      const value = h + s * (g - h) + t * (z - h);
+      if (s >= -1e-6 && t >= -1e-6 && s + t <= 1.000001 && value >= lo && value <= hi) return true;
+    }
+    return false;
+  };
+}
+
+describe('the twin mouth at Yotsuya', () => {
+  it('ignores a similar double portal and a changed survey', () => {
+    const out = { solids: new Solids(), low: new Solids(), stops: [], corner: [384, 1408] as const };
+    expect(addGyoenTunnel({ ...out, corner: [384, 1280] }, f, false)).toBe(false);
+    expect(addGyoenTunnel(out, { ...f, x: f.x + .01 }, false)).toBe(false);
+    expect(addGyoenTunnel(out, { ...f, open: f.open.slice(0, 1) }, false)).toBe(false);
+    expect(out.stops).toHaveLength(0);
+    expect(out.solids.count + out.low.count).toBe(0);
+  });
+
+  for (const far of [false, true]) it('covers the lanes and joins the centre wall, far=' + far, () => {
+    const out = { solids: new Solids(), low: new Solids(), stops: [] as number[], corner: [384, 1408] as const };
+    addPortals(out, [f], () => 0, far);
+    const g = out.solids.buffers(), small = out.low.buffers();
+    expect((g.index.length + small.index.length) / 3).toBeLessThan(far ? 400 : 4000);
+    expect(small.index.length === 0).toBe(far);
+    expect(out.stops.length / 6).toBe(far ? 0 : 14);
+    const up = faces(g, 'up'), left = faces(g, 'left'), right = faces(g, 'right'), front = faces(g, 'front');
+    let holes = 0;
+    for (let i = 0; i <= 146; i++) for (let k = 0; k < 51; k++) {
+      const u = 1.96 + i * .05, v = .18 + k * .05;
+      if (!up(-u, -v, 4.29, 5.4)) holes++;
+      if (v < 1.65 && !up(u, -v, 4.84, 5.4)) holes++;
+    }
+    for (let i = 0; i <= 55; i++) for (let j = 0; j <= 80; j++) {
+      const v = .17 + i * .05, h = .6 + j * .05;
+      if (!left(-v, h, -1.91, -1.89) || !right(v, h, 1.89, 1.91)) holes++;
+    }
+    expect(holes).toBe(0);
+    expect(front(0, 4.9, -.4, -.38)).toBe(true);
+    expect(front(-10.87, 7.95, -.94, -.92)).toBe(true);
+    if (!far) expect(faces(small, 'front')(0, 7.41, -1.05, -1)).toBe(true);
   });
 });
