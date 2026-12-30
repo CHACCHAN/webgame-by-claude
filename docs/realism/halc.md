@@ -203,3 +203,72 @@ bun --smol tools/city/l-deck-route.ts 720 1798099792
 最小2.335 m、桁下の余裕2.974 mを維持した。
 人物は朝311人241,431点、夜490人376,166点、雨237人175,725点で、
 近接時の細分をそれぞれ1,592、2,388、1,592点追加。いずれも接触は0。
+
+## 駅側の外観と公開入口の実機検査
+
+[全景・屋上](../visuals/city/halc.jpg) と [歩道橋・地上](../visuals/city/halc-landing.jpg)。
+左は `4ebf079a`、右は `ea723485` のゲームの画像。写真は含まない。
+
+`gpu` の `frontend` で `API_PROXY=http://127.0.0.1:9 bun run preview` を
+立ててから同じコンテナで次を実行。プレビューは最初の撮影だけ旧ビルドを使う。
+視点・撮影・検査のファイルは最新版を使う。各撮影と比較画像の作成はGPUゲート内で
+1回ずつ行う。`D` は保管先の絶対パス。
+
+```sh
+R="$D/review"
+export CLOCK=1798099792 QUALITY=medium W=1280 H=720 TOD=night,dawn
+export VIEWS=@../docs/realism/views/halc.json
+node tools/city-look.cjs "$R/ha-before" > "$D/ha-before-views.log" 2>&1
+```
+
+変更後のプレビューに切り替え、`D`、`R` と撮影条件を引き継ぐ。
+
+```sh
+node -e 'console.log(JSON.stringify(["halc","halc-walk"].flatMap(f=>require("../docs/realism/views/"+f+".json"))))' > "$D/halc-complete.json"
+export VIEWS=@"$D/halc-complete.json"
+node tools/city-look.cjs "$R/ha-after" > "$D/ha-after-views.log" 2>&1
+QUERY='?webgl=1' node tools/city-look.cjs "$R/ha-gl2" > "$D/ha-gl2-views.log" 2>&1
+QUALITY=high TOD=night VIEWS=@../docs/realism/views/halc-detail.json node tools/city-look.cjs "$R/ha-high" > "$D/ha-high-views.log" 2>&1
+node tools/city/west-review.cjs "$D" --halc --webgl --walk --detail --sheets
+```
+
+`fit` の `frontend` で `"$PY" -I tools/city/halc-fit.py --frames "$D/ha-after-views.log"`
+を実行。上で合わせた点をゲームのカメラ行列で再投影し、写真の天地を720 pxに縮めた
+座標と比較した。表は1,280×720 pxの画面での差。画面の色や意匠の差は含まない。
+
+| 朝の視点 | 座標ごとの二乗平均平方根 | 最大誤差 |
+| --- | ---: | ---: |
+| front | 3.64 px | 12.00 px |
+| bus | 4.24 px | 10.21 px |
+| corner | 5.03 px | 20.32 px |
+
+WebGPU の旧版と新版で朝22景・夜12景のカメラと時刻が一致。
+同じ視点での車、人物、近景・遠景の区画、灯、描画回数はすべて同数。
+画面全体の三角形は14,963〜25,575増えた。中央値は25,575。
+フレーム時間や走行中の推移は未計測。
+
+[近くの7景](views/halc-walk.json) では西曲面の敷石を出る前後、東の別の着地点、
+北階段、東と西の入口で指定した人を確認する。南西の `hst-fold` だけは人がいない
+開口を見る。中画質では `Walkers.feed` が4人組ごとの値が0.5以上の人を表示しない。
+南西の2人の値は1351099688で0.54327、1351128184で0.74519。そこで同じ入口を
+[高画質の5景](views/halc-detail.json) で調べる。高画質では境が0.8に変わる。
+表示と画面内の判定は胸の中心の座標までで、壁に隠れている部分は画像で確認する。
+
+新版の中画質で WebGPU と WebGL 2 の各41景のログと画像を SHA-256 で照合。
+全景で同じ視点、時刻と画質で、車・人物・灯・近景と遠景の区画数、
+三角形も同数。WebGL 2 は7景で描画回数が1〜4回少なかった。
+描画と街区のエラーは0。WebGL 2 の `outsideRenderPass queueSerial` 警告は4件。
+近くの7景では両方式で同じ人が画面に入り、足元の座標が1 mm単位で一致した。
+比較用の手元のページでは朝22景を幅1,366 px、夜12景を幅390 pxで切り替えた。
+
+屋上の防球網は目を通して奥を見られる一方、遠くで細かい模様に見える。
+2階の歩道は店舗まで届く。地上で西側の敷石を出る足は靴の一部が隠れる。
+西端の開口に以前の店の立て看板と可動の小物が残る。北の通用口、非常階段と
+合わせて別に確認する。
+
+高画質の WebGPU は `hhi-arrive` から `hhi-inside` で2人、`hhi-open` で
+1351146304の胸が画面内に入った。時刻1798100325.45の `hhi-inside` で
+1351099688は壁の内側5.0 cm、1351128184は内側35.2 cmにいる。
+初回の `ea723485` では先に入った人は店内の描画面に隠れ、次の人は頭が先に
+隠れた。店内は扉の両脇にも見えて空洞はない。ログの `watched.position` は
+`PeopleView` が敷居の表示用補正をする前の座標。

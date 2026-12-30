@@ -1,6 +1,33 @@
 // The first three cameras match the measured reference photographs.
 // The frames shown in the comparison are renders only.
+const assert = require('node:assert/strict');
+
+function checkExtra(index, checkCamera) {
+  function check(label, file, detail, side) {
+    const frame = index(side, label), gl2 = detail === 1 && process.argv.includes('--webgl') && index('gl2', label);
+    for (const [id, from, at, opt] of file) for (const hour of opt.tod) {
+      const key = hour + '-' + id, a = frame(key);
+      checkCamera(key, a, hour, from, at, opt, detail);
+      if (gl2) {
+        const b = gl2(key);
+        checkCamera(key, b, hour, from, at, opt, detail);
+        // GL uses a different normalised depth. Compare positions in the world.
+        const actors = m => m.watched.map(({ id, position, drawn, there }) => ({ id, position, drawn, there }));
+        assert.deepEqual(actors(a), actors(b), key);
+      }
+      const inside = a.watched.filter(w => w.drawn && w.there > 0.5 && w.ndc.every(v => Math.abs(v) <= 1));
+      // Medium leaves out the two late arrivals. The empty opening is a useful control.
+      if (id === 'hst-fold') assert.equal(a.watched.length, 0, key);
+      else assert.deepEqual(inside.map(w => w.id).sort(), [...opt.watch].sort(), key);
+      console.log(key, inside.map(w => w.id));
+    }
+  }
+  if (process.argv.includes('--walk')) check('hst', require('../../../docs/realism/views/halc-walk.json'), 1, 'after');
+  if (process.argv.includes('--detail')) check('hhi', require('../../../docs/realism/views/halc-detail.json'), 2, 'high');
+}
+
 module.exports = {
+  checkExtra,
   views: require('../../../docs/realism/views/halc.json'),
   base: '4ebf079a', title: '新宿駅西口　歩道橋に面する百貨店', stem: 'hal', folder: 'ha-', pageName: 'halc', supplement: 'night',
   names: {
