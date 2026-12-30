@@ -34,6 +34,7 @@ import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
 import { straightened } from './kerbLines';
 import { bankShrubs, parkShrubs } from './bankGreen';
+import { layNarukoWalk } from './doorApron';
 import { doorBeds } from './doorBeds';
 import { gradeNarukoVerge } from './narukoVerge';
 import { plantFootprints, type PlantGround } from './plantFootprints';
@@ -213,6 +214,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   joints(tile.parts, layer, floors), trackBeds(tile.parts, layer, floors);
   eastPaving(layer, corner);
   westPaving(layer, corner);
+  layNarukoWalk(layer, g, corner);
   // (all that is laid on the ground lies on it now)
   const ground = joined([{ g, layer }, ...floors.map(({ g: own, layer: laid, floor }) => ({ g: own, layer: laid, aloft: true, dark: floor.t === FLOOR.tunnel ? (x: number, z: number) => 1 - daylight(x, z) : undefined }))]);
   westShelter(ground.buffers, corner);

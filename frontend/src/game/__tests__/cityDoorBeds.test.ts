@@ -4,6 +4,7 @@ import { buildNear, type NearTile } from '../city/build';
 import { doorBeds } from '../city/doorBeds';
 import { KIND, decodeRoads, decodeTops } from '../city/format';
 import { landmarksOf } from '../city/landmarks';
+import { WAY_LEVEL } from '../city/mounds';
 import { THING } from '../city/planting';
 import { PART, PUT, SCALE } from '../city/relief/parts';
 import { boardsOf } from '../city/signs';
@@ -37,7 +38,7 @@ function check(n: NearTile, corner: readonly [number,number], left: number, righ
     if (a[4*q] !== KIND.tiled) continue;
     const [u,d] = project(p[3*q],p[3*q+2]);
     if (d < 0 || d > 4 || u < left || u > right) continue;
-    expect(a[4*q+2]).toBe(0);
+    expect(a[4*q+2]).toBe(q < n.points ? 0 : Math.round(255 * WAY_LEVEL));
     paving++;
   }
   expect(paving).toBeGreaterThan(0);
