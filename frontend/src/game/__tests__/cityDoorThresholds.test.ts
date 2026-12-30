@@ -83,6 +83,13 @@ it.each([false,true])('steps each shutter down to its own sill with relief %s', 
     for (const [i, [a,b,c]] of panes.entries()) {
       expect(c[1] - a[1]).toBeGreaterThan(2.1);
       const start = along(a), end = along(b);
+      if (i === 0) {
+        // The walking worker uses the actual span and recess of this
+        // open bay, including when it comes from the other sheet.
+        expect(start).toBeCloseTo(32.499,3);
+        expect(end).toBeCloseTo(35.856,3);
+        expect((a[0]-f.bx)*f.nx + (a[2]+128-f.bz)*f.nz).toBeCloseTo(-.3,4);
+      }
       for (let k = 0; k <= 16; k++) {
         const u = start + .03 + (end - start - .06)*k/16;
         expect(step(u,.1)).toBeCloseTo(a[1], 4);
