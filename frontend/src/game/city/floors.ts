@@ -4,6 +4,7 @@
 import { FLOOR, KIND, LATTICE, LEVEL, NONE, SIDE_POINTS, TILE, type Floor, type Tile } from './format';
 import { groundMesh, overCells, standing, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Layer, kerbs, paintRoad, tactile } from './paving';
+import { nishiRampDeck } from './nishiJctPaint';
 import { busLanes, southDeck } from './southPaving';
 import { yamateWall } from './yamateRamp';
 
@@ -125,7 +126,7 @@ export function storeys(tile: Tile, corner: [number, number], seed: number, far?
       tactile(layer, { borders: floor.borders, bars: tile.bars }, kindAt, level);
     }
     if (floor.t !== FLOOR.rail) paintRoad(layer, tile, level);
-    paintRoad(layer, { lines: floor.lines, bars: [], glyphs: [] }, level);
+    paintRoad(layer, { lines: nishiRampDeck(layer, floor, corner), bars: [], glyphs: [] }, level);
     return { floor, h, m, g, layer, cells };
   });
 }

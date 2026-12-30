@@ -16,7 +16,7 @@ import { enterAssembly } from './tochoPlan';
 import { openKeio } from './keioPlan';
 import { fitYamateCut } from './yamateCut';
 import { fitNishiGrade } from './nishiJctGrade';
-import { closeYamateRamp } from './yamateRamp';
+import { closeYamateRamp, fitYamateApron } from './yamateRamp';
 
 export interface Station {
   /** its board in the signs' pictures (`signs.ts` `squareUv`) */
@@ -173,6 +173,7 @@ export function withStations(s: Sheet): Sheet {
   openKeio(s);
   closeYamateRamp(s);
   fitYamateCut(s);
+  fitYamateApron(s);
   fitNishiGrade(s);
   const X = s.i * SHEET, Z = s.j * SHEET;
   for (const [t, p, x, z, a] of SET) {

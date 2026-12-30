@@ -55,6 +55,7 @@ import { addHoardings, addNoses, addStations, hoarded } from './squares';
 import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
 import { omePavement } from './omePlan';
+import { nishiRampGround } from './nishiJctPaint';
 import { omePaint } from './omeLanes';
 import { gradeGallery, inEastMouth } from './omePassage';
 import { addOmeGuard } from './omeGuard';
@@ -189,7 +190,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (near) bands(layer, tile.borders, g.seams);
   tactile(layer, tile, kindAt);
   const markings = portal === surveyed ? omePaint(sheet, k, tile, layer) : gyoenApproach(tile);
-  paintRoad(layer, markings);
+  paintRoad(layer, nishiRampGround(layer, markings, corner));
   const limit = gyoenLimit(sheet, k, tile);
   if (limit) paintRoad(layer, { lines: [], bars: [], glyphs: [limit] });
   if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);

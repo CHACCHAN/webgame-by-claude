@@ -84,3 +84,23 @@ export function clearYamateLip(corner: [number, number], borders: readonly Borde
     }
   }
 }
+
+// A 2.5 m scrap of a raised paved lot cuts into the left shoulder at
+// the joint with deck 8. Retain its break lines and the measured levels,
+// all the way to the deck's cross-section. Flatten only the 4 cm lip.
+export function fitYamateApron(s: Sheet) {
+  if (s.i !== -4 || s.j !== 4) return;
+  const tile = s.tiles[8], b = tile?.borders;
+  const join = tile?.floors.find(f => f.id === 8 && f.t === FLOOR.viaduct)?.borders[6];
+  if (!b || join?.pts.slice(0, 6).join() !== '7338,9988,7601,10044,7823,10091' ||
+      join.y?.slice(0, 6).join() !== '3473,3473,3473,3473,3476,3476' ||
+      b[183]?.pts.join() !== '7392,10000,7601,10044' || b[183].y?.join() !== '3473,3473,3473,3473' ||
+      b[184]?.pts.join() !== '7392,10000,7351,10034,7304,10182' || b[184].y?.join() !== '3473,3473,3469,3469,3465,3465' ||
+      b[185]?.pts.join() !== '7304,10182,7296,10223,7414,10259,7447,10180' || b[185].y ||
+      b[186]?.pts.join() !== '7447,10180,7474,10151,7518,10150,7601,10044' ||
+      b[186].y?.join() !== '3462,3462,3465,3465,3466,3466,3473,3473' ||
+      b[183].closed || b[183].left !== KIND.void || b[183].right !== KIND.tarred ||
+      b.slice(184,187).some(q => q.closed || q.left !== KIND.tarred || q.right !== KIND.road)) return;
+  b[183].right = KIND.road;
+  for (let i = 184; i <= 186; i++) b[i].left = KIND.road;
+}
