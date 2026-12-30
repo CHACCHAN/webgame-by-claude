@@ -54,20 +54,30 @@ export function isHalc(b: Building) {
 export const HALC_DOORS: Partial<Record<number, number[]>> = {
   2: [1.262], 5: [4.832], 6: [1.531, 7.5, 13.615],
   10: [1.572, 8.574, 20.586, 27.594, 40.604, 50.614],
-  11: [1.222, 13.027, 20.042, 27.059, 32.036],
+  // Two arrivals at the north end of the east face, one drawn
+  // from each sheet at 32.036 and 32.970 m. Centre the pair.
+  11: [1.222, 13.027, 20.042, 27.059, 32.503],
 };
+
+// Keep the shoulder clear through the sharp turn from the south,
+// and when using either approach to the last door on the east.
+export function halcHalf(side: number, u: number) {
+  if (side === 2) return 1.19;
+  if (side === 11 && u > 31) return 1.23;
+  return side === 11 && u < 2 ? .994 : 1.08;
+}
 
 // Sampled outside the shop fronts, in the solid pavement on both sides
 // of x = -1024. The building's single datum (36.2) is below the footway.
 // Pairs are distance along a face and local pavement elevation.
 const GRADE: Record<number, number[]> = {
-  0: [0, 37.21, 4, 37.84, 7.48, 38.1],
+  0: [0, 37.21, 4, 37.84, 7.48, 38],
   2: [0, 38.56, 14, 38.63, 28, 38.66, 44, 38.71, 52, 38.72, 62.18, 38.69],
   3: [0, 38.5, 5.82, 38.56],
-  4: [0, 38.33, 4, 38.13, 6.9, 38.5],
+  4: [0, 38.34, 4, 38.13, 6.9, 38.5],
   5: [0, 38.25, 3.5, 38.311, 3.6, 38.301, 4.4, 38.17, 4.5, 38.168, 5.3, 38.198,
     6.73, 38.3, 8.66, 38.34],
-  6: [0, 37.64, 9.4, 37.89, 13.73, 37.925, 14.7, 38.01, 24.42, 38.24],
+  6: [0, 37.64, 9.4, 37.89, 13.73, 37.925, 14.7, 38.01, 24.42, 38.25],
   8: [0, 36.39, 33, 36.41],
   10: [0, 36.3, 8, 36.33, 18, 36.44, 44, 36.91, 59.96, 37.1],
   11: [0, 38, 2.15, 37.955, 2.87, 37.74, 8.12, 37.27, 10.81, 37.25, 14.73, 37.44,
@@ -111,7 +121,7 @@ const openings = [2, 5, 6, 11].flatMap(side => {
   const rx = dx / length, rz = dz / length;
   return HALC_DOORS[side]!.map(u => ({
     x: RING[j] / 100 - 1152 + u * rx, z: RING[j + 1] / 100 + 768 + u * rz,
-    u, rx, rz, side, half: Math.min(1.08, u - .35), depth: apronDepth(side),
+    u, rx, rz, side, half: halcHalf(side, u), depth: apronDepth(side),
   }));
 });
 

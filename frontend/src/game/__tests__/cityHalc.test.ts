@@ -4,8 +4,11 @@ import { describe, expect, it } from 'vitest';
 import { buildNear } from '../city/build';
 import { decodeSheet, KIND, SHEET, TILE, type Building } from '../city/format';
 import { onDoorstep } from '../city/doorSteps';
+import { FRONT } from '../city/fronts';
+import { PANE } from '../city/glazing';
 import { tileOf } from '../city/ground';
-import { HALC_DOORS, apronHeight, halcPavement, isHalc } from '../city/halcPlan';
+import { SHOP } from '../city/signs';
+import { HALC_DOORS, apronHeight, halcHalf, halcPavement, isHalc } from '../city/halcPlan';
 import { edge } from '../city/halcParts';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { hasLDeck, LANDING } from '../city/lDeckPlan';
@@ -171,6 +174,71 @@ describe('station store across the west sheet boundary', () => {
     expect([doors, upper]).toEqual([16, 2]);
   });
 
+  it('keeps each public passage open to the lobby with all hardware beside or above it', () => {
+    const o = build(store, true), mesh = o.walls.buffers();
+    const { position, face, grid, wall } = mesh.attributes;
+    const p = position.array, f = face.array, g = grid.array, w = wall.array;
+    const opened = new Set<string>();
+    // A single upright pane runs from the left shop jamb to the right.
+    // A second one continues from the header with the same room UVs.
+    for (let i = 0; i < f.length; i += 4) {
+      if (f[i] !== FRONT.pane || f[i + 3] !== PANE.open) continue;
+      const j = i / 4 * 3;
+      expect(f[i + 2]).toBe(SHOP.lobby);
+      expect(g[i + 3]).toBe(1);
+      expect(g[i + 2]).toBeGreaterThan(1.74);
+      expect(w[i]).toBe(0);
+      expect(w[i + 4]).toBe(w[i + 2]);
+      expect(w[i + 9]).toBeCloseTo(2.26, 5);
+      expect(f[i + 19]).toBe(PANE.hall);
+      expect(g[i + 19]).toBe(0);
+      for (let k = 0; k < 3; k++) {
+        expect(f[i + 16 + k]).toBe(f[i + k]);
+        expect(g[i + 16 + k]).toBe(g[i + k]);
+        expect(p[j + 12 + k]).toBe(p[j + 9 + k]);
+      }
+      for (let k = 0; k < 4; k++) expect(w[i + 16 + k]).toBe(w[i + 12 + k]);
+      const length = w[i + 2], radius = g[i + 2] / 2 - .035;
+      const dx = (p[j + 3] - p[j]) / length, dz = (p[j + 5] - p[j + 2]) / length;
+      const x = p[j] + g[i + 1] * dx, z = p[j + 2] + g[i + 1] * dz;
+      opened.add([x, z].map(v => v.toFixed(3)).join('/'));
+      // Reject even a triangle whose bounds enter this clear prism.
+      for (const s of [o.solids, o.low]) {
+        const points = s.pos.out, ix = s.index.out;
+        for (let q = 0; q < ix.length; q += 3) {
+          let a = 63;
+          for (let k = 0; k < 3; k++) {
+            const v = 3 * ix[q + k], y = points[v + 1] - p[j + 1];
+            const u = (points[v] - x) * dx + (points[v + 2] - z) * dz;
+            const d = (points[v + 2] - z) * dx - (points[v] - x) * dz;
+            a &= (u < -radius ? 1 : u > radius ? 2 : 0) |
+              (d < -.012 ? 4 : d > .26 ? 8 : 0) | (y < .16 ? 16 : y > 2.1 ? 32 : 0);
+          }
+          if (!a) throw Error('Hardware in doorway ' + [x, z, q].join('/'));
+        }
+      }
+      i += 12;
+    }
+    const entries = new Set<string>();
+    for (const side of [2, 5, 6, 11]) {
+      const e = edge(plan, side);
+      for (const u of HALC_DOORS[side]!) entries.add([e.x(u, .04), e.z(u, .04)].map(v => v.toFixed(3)).join('/'));
+    }
+    expect(entries.size).toBe(10);
+    expect(opened).toEqual(entries);
+  });
+
+  it('closes the folds of the five street posts all the way to the stone', () => {
+    const mesh = build(store, true).solids.buffers();
+    for (const i of [0, 3, 4, 5, 6]) {
+      const a = edge(plan, i), b = edge(plan, i ? i - 1 : 11);
+      const x = b.bx + .04 * (a.nx + b.nx), z = b.bz + .04 * (a.nz + b.nz);
+      const levels = roofs(mesh, x, z);
+      for (const top of [43.89, 48.18]) expect(levels.some(h => Math.abs(h - top) < .0001)).toBe(true);
+      expect(levels.some(h => Math.abs(h - halcPavement(i ? i - 1 : 11, 0)) < .024)).toBe(true);
+    }
+  });
+
   it('keeps the displayed foot on each apron and releases it at the two edges', () => {
     const mesh = build(store, true).solids.buffers();
     let checked = 0;
@@ -194,7 +262,8 @@ describe('station store across the west sheet boundary', () => {
           for (const d of [-.44, .626, .79, 2.2, 6, 12]) expect(foot(t, d)).toBeCloseTo(low, 8);
           for (const y of [low - 2, LANDING, 45.2]) expect(foot(t, .095, y)).toBe(y);
         }
-        for (const dx of [-1.09, 1.09]) expect(foot(u + dx, .17)).toBe(low);
+        const beyond = halcHalf(side, u) + .01;
+        for (const dx of [-beyond, beyond]) expect(foot(u + dx, .17)).toBe(low);
         let last = low, peak = 0;
         for (let j = -45; j <= 66; j++) {
           const v = foot(u, j / 100);

@@ -3,7 +3,7 @@
 import { CLAD } from './cladding';
 import { FRONT, HAS } from './fronts';
 import type { Building } from './format';
-import { shopWindows } from './halcFront';
+import { foldedPosts, shopWindows } from './halcFront';
 import { MAT as M, edge, panel } from './halcParts';
 import { HALC_DOORS, halcPavement, halcPerimeter } from './halcPlan';
 import { halcRoof } from './halcRoof';
@@ -75,6 +75,7 @@ export function addHalc(out: HouseOut, b: Building, p: number[], near: boolean, 
     if (i >= 2 && i <= 4) storeName(out, f, i, near);
     gallery(out, f, i, near);
   }
+  if (near) foldedPosts(out, p);
   service(out, edge(p, 10), near);
   halcRoof(out, b, p, near);
 }

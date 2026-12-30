@@ -6,14 +6,15 @@ import { buildNear } from '../../src/game/city/build';
 import type { Buffers } from '../../src/game/city/mesh';
 import { onDoorstep } from '../../src/game/city/doorSteps';
 import { edge } from '../../src/game/city/halcParts';
-import { HALC_DOORS, apronDepth, apronHeight, isHalc } from '../../src/game/city/halcPlan';
+import { HALC_DOORS, apronDepth, apronHeight, halcHalf, isHalc } from '../../src/game/city/halcPlan';
 import { TICKS } from '../../src/game/city/people/told';
 import { Walkers } from '../../src/game/city/people/Walkers';
 import { initRapier } from '../../src/game/vehicle/PhysicsWorld';
 import { surveyPeople } from './people-survey';
 import { World } from './ride-world';
 
-const start = 1798099792, seconds = 240, fps = 60;
+const start = 1798099792, seconds = Number(process.argv[2] ?? 240), fps = 60;
+assert(Number.isSafeInteger(seconds) && seconds > 0);
 const eye = { x: -1034, y: 40, z: 853 };
 await initRapier();
 const world = new World(), physics = world.physics;
@@ -72,6 +73,7 @@ for (const hour of ['dawn', 'night', 'rain']) {
   people.unseen = true;
   let next = start * TICKS - 1;
   let frames = 0, parallel = 0, service = 0, lifted = 0, before = 0, after = 0;
+  let tested = 0, obstacles = 0, frameGap = Infinity, frameWhere: number[] = [];
   let raw = 0, error = 0, centre = 0, jump = 0;
   let where: number[] = [];
   let groundGap = 0, stoneGap = 0, mismatch = 0;
@@ -101,7 +103,24 @@ for (const hour of ['dawn', 'night', 'rain']) {
           parallel++;
           assert(!changed, 'Parallel to the storefront');
         }
-        const at = centres.find(t => Math.abs(u - t) < Math.min(1.08, t - .35));
+        // Compare the 24 cm shoulder with the full bounds of the
+        // parked leaves and columns. Count off-centre
+        // approaches from both sides of the sheet boundary.
+        if (side !== 10 && d > -.24 && d < .485) {
+          for (const t of centres) {
+            if (Math.abs(u - t) > 2.5) continue;
+            const a = Math.max(0, halcHalf(side, t) - .024 - Math.abs(u - t));
+            const b = Math.max(0, d - .182, .008 - d);
+            const gap = Math.hypot(a, b) - .24;
+            if (gap < frameGap) {
+              frameGap = gap;
+              frameWhere = [w.id, now, side, t, u, d, w.x, w.z].map(round);
+            }
+            if (gap < 0) obstacles++;
+            tested++;
+          }
+        }
+        const at = centres.find(t => Math.abs(u - t) < halcHalf(side, t));
         if (!at) continue;
         if (side === 10) {
           service++;
@@ -110,7 +129,7 @@ for (const hour of ['dawn', 'night', 'rain']) {
         }
         if (d > apronDepth(side)) continue;
         inside = true;
-        if (d < .04) continue; // behind the glass
+        if (d < .04) continue; // behind the face of the door
         ids.add(w.id);
         seen.add(side + '/' + at);
         frames++;
@@ -140,8 +159,10 @@ for (const hour of ['dawn', 'night', 'rain']) {
     }
   }
   console.log({ hour, people: ids.size, frames, adjusted: adjusted.size, lifted, parallel, service,
+    tested, obstacles, frameGap: round(frameGap), frameWhere,
     before, after, groundGap: round(groundGap), stoneGap: round(stoneGap), mismatch: round(mismatch), raw: round(raw), error: round(error), centre: round(centre), jump: round(jump), where });
   assert(parallel && service && frames && lifted && after < before);
+  assert(tested && obstacles === 0, 'A visible shoulder reached the doorway hardware');
   assert(mismatch < .0001, 'Measured mesh disagrees with apron height');
   assert(jump < .05, 'Inspect frame-to-frame change of the foot');
 }
