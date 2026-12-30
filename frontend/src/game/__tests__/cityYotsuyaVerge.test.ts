@@ -1,14 +1,19 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { buildFar, buildNear, RASTER } from '../city/build';
-import { decodeRoads, decodeSheet, decodeTops, KIND, TILE, TREE } from '../city/format';
+import { decodeRoads, decodeSheet, decodeTops, KIND, TILE, TREE, type CityIndex, type Sheet } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
 import { gradeGyoenMouth, GYOEN_GRADE_POINTS, joinGyoenCut } from '../city/gyoenTunnelLot';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
 import { decodeParks, withParks } from '../city/parks';
 import { MARK } from '../city/paving';
+import { Places } from '../city/people/places';
+import { Cast } from '../city/people/schedule';
+import { LevelCrossings, levelCrossings } from '../city/traffic/crossings';
+import { railways } from '../city/traffic/rails';
+import { RELEASED } from '../release';
 import { SHINJUKU_LAND } from '../city/shinjuku';
 import { withStations } from '../city/stations';
 import { AT, PUT, THING } from '../city/things/kinds';
@@ -95,6 +100,29 @@ describe('the canopy and the corner across the two tiles south of Yotsuya 4-chom
     }
   });
 
+  it('meets the unaltered eastern neighbour behind the lowered kerb', () => {
+    const east = withParks(withStations(decodeSheet(read('1_2'))), decodeParks(read('parks')));
+    const ends = (s: Sheet, k: number, x: number) => {
+      const { tile: raw, h } = tileOf(s, k);
+      const base = k === 15 ? tile(k) : raw!;
+      const joined = joinGyoenCut(s, k, base);
+      const t = { ...joined, borders: straightened(joined.borders) };
+      const m = triangulate(t, h, letDown(t));
+      if (joined !== base) gradeGyoenMouth(m);
+      const edge = new Set<string>();
+      for (let i = 0; i < m.tri.length; i++) {
+        const j = m.tri[i];
+        if (m.x[j] !== x || m.z[j] < 330 || m.z[j] > 850) continue;
+        const kind = m.kind[Math.floor(i / 3)];
+        edge.add([m.z[j], m.y[j], m.raise(j, kind), kind].join('/'));
+      }
+      return edge;
+    };
+    const raised = ends(sh, 15, TILE * 100);
+    expect([...raised].some(s => s.startsWith('489/') && s.endsWith('/15/1'))).toBe(true);
+    expect(raised).toEqual(ends(east, 12, 0));
+  });
+
   for (const finer of [false, true]) it('keeps the lamps and closes the missing stripes, finer=' + finer, () => {
     const dir = finer ? SHINJUKU_LAND.moonDir : SHINJUKU_LAND.dawnSun!;
     const lit = { tops, key: dir.map(v => v / Math.hypot(...dir)), depths: true, finer };
@@ -150,6 +178,32 @@ describe('the canopy and the corner across the two tiles south of Yotsuya 4-chom
     expect(pair[0].area + pair[1].area).toBeCloseTo(16.69 * 4, 3);
     expect(pair[1].warning).toBeGreaterThan(2);
   });
+
+  it('keeps all doorways, rests and links across the road in both pedestrian windows', () => {
+    const sheets = new Map<string, Sheet | null>();
+    const sheet = (i: number, j: number) => {
+      const key = i + '_' + j;
+      if (!sheets.has(key)) sheets.set(key, existsSync('public/city/shinjuku/' + key + '.bin') ? decodeSheet(read(key)) : null);
+      return sheets.get(key)!;
+    };
+    const index: CityIndex = JSON.parse(readFileSync('public/city/shinjuku/index.json', 'utf8'));
+    const region = (i: number) => new Cast(roads, new Places(index, roads), sheet,
+      RELEASED.cityline ? new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines))) : null).region(i, 2)!;
+    for (const i of [0, 1]) {
+      const next = region(i);
+      const skip = vi.spyOn(lot, 'yotsuyaVerge').mockImplementation((_, __, raw) => raw);
+      try {
+        const old = region(i);
+        expect(next.ground.lights).toStrictEqual(old.ground.lights);
+        expect(next.ground.zebras).toStrictEqual(old.ground.zebras);
+        expect(next.ways.links).toStrictEqual(old.ways.links);
+        expect(next.stands).toStrictEqual(old.stands);
+        expect(next.doors).toStrictEqual(old.doors);
+      } finally {
+        skip.mockRestore();
+      }
+    }
+  }, 25000);
 
   it('gives the far sheet the same tree as the near tile', () => {
     const far = trees(buildFar(sh, () => .4, true).things, true);

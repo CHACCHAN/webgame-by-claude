@@ -344,7 +344,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   if (island) railIsland(street, over), put(over);
   // Preserve the order of the tunnel rail stops on the neighbouring tile.
-  if (told !== civic) vergeFixture(street, over, k === 11), put(over);
+  if (told !== civic) vergeFixture(street, over, k === 11, out.stops), put(over);
   const display = displayLot(corner[0], corner[1], told);
   if (display) addGyoenDisplay(street, display, over, out.stops, things), put(over);
   const looseTile = noses === tile.borders ? tile : { ...tile, borders: noses };

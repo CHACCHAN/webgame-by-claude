@@ -5,14 +5,24 @@ import { roadPanel } from './gyoenDisplayGlyphs';
 import { paint, STUFF } from './mesh';
 import { disc, rounded } from './shapes';
 import type { StreetOut } from './street';
-import { cabinet, plate } from './yotsuyaVergeLot';
+import { barrier, cabinet, hedge, lowBank, plate } from './yotsuyaVergeLot';
 
 const zinc = paint('#9b9d98', STUFF.galv), rim = paint('#96979a', STUFF.paint);
 const shadow = paint('#3b4041', STUFF.worn), graphite = paint('#242426', STUFF.worn);
 const white = paint('#ebece7', STUFF.paint), red = paint('#bd2933', STUFF.paint), blue = paint('#1d5790', STUFF.paint);
 const enamel = paint('#55453b', STUFF.worn), copper = paint('#715644', STUFF.worn);
 
-export function vergeFixture(o: StreetOut, y: (x: number, z: number) => number, north: boolean) {
+export function vergeFixture(o: StreetOut, y: (x: number, z: number) => number, north: boolean, stops: number[]) {
+  // The three post circles along each hedge and the rail leave gaps.
+  // Close the same span for a vehicle and the walking proximity map.
+  for (const row of north ? [hedge, barrier] : [lowBank]) {
+    const { pts } = row, rail = row === barrier;
+    for (let i = 2; i < pts.length; i += 2) {
+      const a = pts[i - 2] / 100, b = pts[i - 1] / 100, c = pts[i] / 100, d = pts[i + 1] / 100;
+      const lo = Math.min(y(a, b), y(c, d)), hi = Math.max(y(a, b), y(c, d));
+      stops.push(a, b, c, d, lo + (rail ? .20 : 0), hi + (rail ? .78 : .5));
+    }
+  }
   const g = o.tall, fine = o.low;
   if (north) {
     const [x, z, radius] = plate, foot = y(x, z), h = 35.43;

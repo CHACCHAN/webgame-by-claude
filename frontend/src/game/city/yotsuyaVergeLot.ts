@@ -26,8 +26,10 @@ export const front = edge([
   west[west.length - 2], 12800, 11272, 12772, 11308, 12752, 11372, 12726, 11602, 12676, 11804, 12623,
   11994, 12582, 12040, 12590, 12072, 12609, 12094, 12645, 12112, 12706, 12134, 12800,
 ]);
+// Pin the end of the lowered part one metre before x = 512,
+// where the path rises back to its full height on the next sheet.
 export const east = edge([
-  front.pts[front.pts.length - 2], 0, 12159, 105, 12202, 270, 12245, 377, 12282, 435, 12321, 477, 12376, 503, 12724, 503, 12800, 489,
+  front.pts[front.pts.length - 2], 0, 12159, 105, 12202, 270, 12245, 377, 12282, 435, 12321, 477, 12376, 503, 12695, 503, 12724, 503, 12800, 489,
 ]);
 
 const same = (a: number[], b: number[]) => a.length === b.length && a.every((v, i) => v === b[i]);
