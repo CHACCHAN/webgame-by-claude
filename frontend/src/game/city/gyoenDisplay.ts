@@ -16,8 +16,10 @@ const soot = paint('#272421', STUFF.paint), zinc = paint('#a6a5a1', STUFF.galv);
 const mid = paint('#777675', STUFF.galv), cream = paint('#d6cdbc', STUFF.paint);
 const concrete = paint('#827e73', STUFF.concrete), stone = paint('#a6a397', STUFF.concrete);
 const leaves = paint('#2e421d', STUFF.leaf), dark = paint('#162214', STUFF.leaf);
-const glass = paint('#181b22', STUFF.glass), dim = paint('#282729', STUFF.worn);
-const louvre = paint('#121419', STUFF.worn), joint = paint('#575651', STUFF.concrete);
+const glass = paint('#181b22', STUFF.glass), joint = paint('#575651', STUFF.concrete);
+// Black weatherproof coating. Worn metal shows the lamp as a broad
+// bright patch over both unlit banks even behind the individual hoods.
+const dim = paint('#302e2e', STUFF.membrane), louvre = paint('#121419', STUFF.membrane);
 const red = paint('#6a1b20', STUFF.glass), amber = paint('#895123', STUFF.glass);
 const f = .9701425001453319, s = -f / 4;
 
@@ -189,14 +191,20 @@ function plantedBase(o: StreetOut, bank: NonNullable<DisplayLot['bank']>, y: Hei
       things.push(PROP.tree, m, top(u) - .96, n, 6.28 * hash(i, 33), TREE.shrub * 8 + 3,
         scale, .31 / (shrub.reach * scale), 0, 0);
     }
-    const h = 36.03 + .2 * hash(i, 24) - (i === 0 || i === 12 ? .31 : 0);
-    g.box(a, b, top(u) - .05, h - .19, .58, .62, dx, dz, dark);
-    g.box(a, b, top(u) - .018, h - .04, .565, .82 + .048 * hash(i, 11), dx, dz, outer(leaves));
+    // The near end of the hedge lies directly in front of the lowest
+    // plate as the road curves. Cut both the core and the outer shoots
+    // down there. Keep the taller crown behind the instrument cabinet.
+    const clip = Math.min(1, Math.max(0, (u - 1.85) / 1.6));
+    const h = 36.095 + .19 * hash(i, 24) - .865 * clip - (i === 0 || i === 12 ? .15 : 0);
+    const crown = h - top(u);
+    g.box(a, b, top(u) - .05, h - .31, .58, .62, dx, dz, dark);
+    g.box(a, b, top(u) - .018, h - (o.planted ? .185 : .04), .565, .82 + .048 * hash(i, 11), dx, dz, outer(leaves));
     if (o.planted) for (let j = 0; j < 3; j++) {
       const [m, n] = pos(u + .136 * (hash(i, j, 2) - .5), .133 + .12 * (hash(i, j, 4) - .5));
-      const scale = (.72 + .14 * hash(i, j, 7)) / shrub.tall;
+      const rise = crown * (.48 + .085 * hash(i, j, 7));
+      const scale = rise / shrub.tall;
       const girth = (.48 + .06 * hash(i, j, 8)) / (shrub.reach * scale);
-      things.push(PROP.tree, m, top(u) + j * .49, n, 6.28 * hash(i, j, 9), TREE.shrub * 8 + 3, scale, girth, 0, 0);
+      things.push(PROP.tree, m, top(u) + j * (crown - rise) / 2, n, 6.28 * hash(i, j, 9), TREE.shrub * 8 + 3, scale, girth, 0, 0);
     }
   }
 }

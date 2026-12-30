@@ -113,8 +113,12 @@ describe('the two Gyoen approaches at Yotsuya', () => {
           expect(a[j]).toBe(PROP.tree);
           expect(Math.floor(a[j + 5] / 8)).toBe(TREE.shrub);
           const d = Math.abs((a[j + 1] - x) * (B - z) - (a[j + 3] - z) * (A - x)) / Math.hypot(A - x, B - z);
-          expect(d + shrub.reach * a[j + 6] * a[j + 7]).toBeLessThan(.76);
-          expect(a[j + 2] + a[j + 6] * shrub.tall).toBeLessThan(36.53);
+          const reach = shrub.reach * a[j + 6] * a[j + 7];
+          expect(d + reach).toBeLessThan(.76);
+          // The square pedestrian sign starts at 35.822 m and faces east.
+          // Keep shoots on the approach below the view of its lower edge.
+          const inFront = a[j + 1] + reach > lot.masts[1][0];
+          expect(a[j + 2] + a[j + 6] * shrub.tall).toBeLessThan(inFront ? 35.45 : 36.53);
         }
       }
       const { normal, position, look } = data.tall.attributes;

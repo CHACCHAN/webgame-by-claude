@@ -114,6 +114,21 @@ def rims(frame, image, island):
     return result
 
 
+def verge(frame, image):
+    # Median rim colour did not catch the lower left corner of this
+    # sign behind the hedge. Inspect the four sides separately. At the
+    # furthest viewpoint the whole square is just 15 pixels across.
+    pos = around(476.90, 36.226, 1412.52, .147)
+    r = .404 * .91
+    side = np.linspace(-r, r, 51)
+    result = []
+    for xs, ys in [([-r], side), ([r], side), (side, [-r]), (side, [r])]:
+        rgb = sample(frame, image, pos, xs, ys)
+        red = rgb[:, 0] - np.maximum(rgb[:, 1], rgb[:, 2])
+        result.append(np.mean(red > 8) * 100)
+    return result
+
+
 def display(frame, image):
     face = around(475.86, 39.52, 1413.14, .918)
     # Inactive amber and red lenses either side of the upper bank.
@@ -157,8 +172,8 @@ def check(folder, before):
     methods = {
         'far': [arrows], 'mouth': [arrows], 'exit': [arrows],
         'guide': [arrows, ink, roman], 'boards': [arrows, ink, roman],
-        'slope': [], 'approach': [], 'ramps': [],
-        'notice': [rims, display], 'bikes': [rims], 'align': [],
+        'slope': [verge], 'approach': [verge], 'ramps': [verge],
+        'notice': [rims, display, verge], 'bikes': [rims], 'align': [verge],
     }
     wanted = {f'{hour}-{name}' for hour in ('dawn', 'night') for name in methods}
     for line in (folder / 'capture.log').read_text().splitlines():
@@ -186,6 +201,8 @@ def check(folder, before):
                     continue
                 if method == display:
                     assert min(values[:2]) - values[2] > 3 and values[2] < 100 and values[3] < 120
+                elif method == verge:
+                    assert min(values) > (90 if name == 'notice' else 60)
                 else:
                     assert min(values) > 5
     assert not wanted, sorted(wanted)
