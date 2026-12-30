@@ -88,10 +88,11 @@ for (const [origin, list] of [[-1152, a], [-1024, right.loose!]] as const) {
       assert(Number.isFinite(sink) && Number.isFinite(rise) && onStone + onGround > 0, 'Support ' + label);
       if (side === 'north' || side === 'west') assert(sink > -.01 && rise < .01, 'Shop ' + label);
       else assert(sink > -.005 && rise < .015, 'Kerb ' + label);
+      if (side === 'east') assert(reach < .45, 'Basket ' + label);
       assert(wall > (side === 'west' ? .19 : .02), 'Wall ' + label);
       console.log(side, i / PUT, k.id, level, list[i + AT.when],
         onStone, onGround, ...[sink, rise, wall, reach].map(x => +x.toFixed(5)));
     }
   }
 }
-assert.deepEqual([stands, moved, rank], [25, 3, 31]);
+assert.deepEqual([stands, moved, rank], [25, 6, 31]);

@@ -27,6 +27,7 @@ module.exports = {
   names: {
     'aisle': ['東から西へ'],
     'angle': ['角を回る二人'],
+    'west': ['西の柱と駐輪列の端'],
     'poster': ['立て看板と西の駐輪列'],
     'bicycle': ['駐輪列に沿う歩行者'],
     'racks': ['歩道と駐輪列'],
@@ -50,7 +51,7 @@ module.exports = {
   },
   sheets: [
     ['halc-cycles', '新宿西口　自転車の脇を通る', ['dawn-hb-belt', 'night-hb-gate', 'night-hb-pole', 'rain-hb-gap']],
-    ['halc-spacing', '新宿西口　駐輪の間隔とかごの向き', ['dawn-hb-racks', 'dawn-hb-baskets', 'night-hb-poster', 'night-hb-bicycle']],
+    ['halc-spacing', '新宿西口　駐輪の間隔とかごの向き', ['dawn-hb-racks', 'dawn-hb-baskets', 'night-hb-poster', 'night-hb-west']],
     ['halc-net', '新宿西口　集積所の歩道', ['dawn-hb-net', 'dawn-hb-pickup', 'night-hb-stack', 'rain-hb-bags']],
   ],
 };

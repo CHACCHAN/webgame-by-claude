@@ -163,8 +163,8 @@ describe('station store across the west sheet boundary', () => {
       for (const k of [AT.kind, AT.look, AT.when, AT.share, AT.scale, AT.lift]) expect(a[i + k]).toBe(b[i + k]);
       changed++;
     }
-    // The 25 shop stands, one bicycle, and two bags at the west kerb.
-    expect(changed).toBe(28);
+    // The 25 shop stands, four bicycles, and two bags at the west kerb.
+    expect(changed).toBe(31);
   });
 
   it('opens the three east ranks without changing draws, hours or unrelated placements', () => {
@@ -238,6 +238,34 @@ describe('station store across the west sheet boundary', () => {
       // A bike in the next block, or one knocked down here.
       expect(shift(side, 1.25, true, false, 128)).toBe(0);
       expect(shift(side, 1.25, true, true)).toBe(0);
+    }
+  });
+
+  it('keeps a second line of walkers by the western signs and uses only standing objects', () => {
+    const f = edge(plan, 10);
+    function depth(side: number, u: number, d: number, centre: number, wide: number, long: number, present = true) {
+      const round = new Round({ surface: () => 36.5, kindAt: () => KIND.pavement });
+      const turn = Math.atan2(-f.rx, -f.rz) + (u > 51 ? .415 : 0);
+      round.standing = (_, __, out) => {
+        if (present) out.push(f.x(u, centre) - 1152, f.z(u, centre) + 768, Math.sin(turn), Math.cos(turn), wide, long);
+      };
+      const by = round.aside((step, to) => {
+        to.x = f.x(u + side * step * .65, d) - 1152;
+        to.z = f.z(u + side * step * .65, d) + 768;
+        to.heading = Math.atan2(f.rx * side, f.rz * side);
+        return true;
+      });
+      return d - side * by;
+    }
+    for (const side of [1, -1]) {
+      const inner = depth(side, 54.73, 1.42, 2.265, .28, .90);
+      const outer = depth(side, 54.73, 2.54, 2.265, .28, .90);
+      expect(inner).toBeGreaterThan(1.05);
+      expect(outer).toBeLessThan(1.46);
+      expect(outer - inner).toBeGreaterThan(.29);
+      expect(depth(side, 54.73, 1.42, 2.265, .28, .90, false)).toBe(1.42);
+      expect(depth(side, 39.41, 2.67, 2.54, .25, .22)).toBeLessThan(2.04);
+      expect(depth(side, 39.41, 2.67, 2.54, .25, .22, false)).toBe(2.67);
     }
   });
 

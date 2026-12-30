@@ -1,4 +1,4 @@
-// bun --smol tools/city/halc-north-walk.ts [seconds] [--start=1798099792] [--fps=20] [--before] [--entry=33.6] [--street] [--trace=ID] [--hour=night] [--slide] [--profile] [--neighbours] [--no-rank] [--frames] [--control] [--pairs]
+// bun --smol tools/city/halc-north-walk.ts [seconds] [--start=1798099792] [--fps=20] [--before] [--entry=33.6] [--street] [--trace=ID] [--hour=night] [--slide] [--profile] [--neighbours] [--no-rank] [--frames] [--control] [--pairs] [--detail=3]
 // Follow both regions together. The local avoidance pass sees the actual
 // GLB records, including parking exclusions. No moving vehicles or player.
 // Measure shoulders against the closed collision volumes used by Things.
@@ -39,6 +39,8 @@ import { World } from './ride-world';
 const args = process.argv.slice(2);
 const seconds = Number(args.find(a => !a.startsWith('--')) ?? 720);
 const value = (key: string, v: number) => Number(args.find(a => a.startsWith('--' + key + '='))?.split('=')[1] ?? v);
+const detail = value('detail', 3);
+assert(Number.isInteger(detail) && detail >= 0 && detail <= 3);
 const start = value('start', 1798099792), fps = value('fps', 20), before = args.includes('--before');
 const entry = value('entry', 0);
 const street = args.includes('--street'), watch = value('trace', 0);
@@ -68,7 +70,7 @@ const model = new Uint8Array(readFileSync('public/models/things/things.glb'));
 const parts = readParts((await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(model.buffer, '')).scene);
 const shapes = pack(parts);
 const picture = () => ({ width: 8, height: 8 }) as unknown as ImageBitmap;
-const things = new Things({ shapes, colour: picture(), surface: picture() }, { detail: 3, shadows: true });
+const things = new Things({ shapes, colour: picture(), surface: picture() }, { detail, shadows: true });
 const dir = 'public/city/shinjuku', index = JSON.parse(readFileSync(dir + '/index.json', 'utf8')) as CityIndex;
 const towns = index.towns.map(t => lifeOf(t.name));
 const boards = { ...boardsOf(index), marks: landmarksOf(dir) };
@@ -80,7 +82,8 @@ for (const east of [false, true]) {
   // Use the original loose draws. A one-centimetre roof change disables
   // the custom front without touching the outline, time, seed or roads.
   if (!east && before) sheet.tiles[k]!.buildings[14].roofs[3].ring[0]++;
-  const data = buildNear(sheet, k, t => towns[t] ?? .3, undefined, boards, true, true, true, { roads })!;
+  const data = buildNear(sheet, k, t => towns[t] ?? .3, undefined, boards, true, detail > 0, detail === 3,
+    detail > 1 ? { roads } : undefined)!;
   if (street) {
     const x = east ? -1024 : -1152, f = edge(ring, 10);
     lane.add(data.ground, data.solid, x);
@@ -103,7 +106,7 @@ for (const east of [false, true]) {
   // as close as possible to the kerb without rotating it. Ignore poles,
   // other bicycles and the grade. The real placement has less freedom.
   if (args.includes('--slide')) {
-    assert(street);
+    assert(street && detail > 0);
     const list = data.loose!, f = edge(ring, 10);
     for (let j = 0; j < list.length; j += PUT) {
       const k = KINDS[list[j + AT.kind]];
@@ -129,7 +132,7 @@ for (const east of [false, true]) {
   things.parked(park(sheet, roads, shut).stands);
   things.add({ key: east ? '-8,6' : '-9,6', x: east ? -1024 : -1152, z: 768, data } as Near);
   things.update(0, origin);
-  console.log(east ? 'east' : 'west', data.loose!.length / PUT);
+  console.log(east ? 'east' : 'west', (data.loose?.length ?? 0) / PUT);
 }
 assert.equal(things.count.full, 0);
 
@@ -199,7 +202,7 @@ for (const hour of ['night', 'dawn', 'rain']) {
     surface: (x, z, h) => physics.surface(x, z, h) ?? world.heightAt(x, z) ?? 0,
     land: (x, z) => physics.heightAt(x, z), kindAt: (x, z) => physics.kindAt(x, z), closed: closed.at,
   });
-  people.share = 1;
+  people.share = [.2, .5, .8, 1][detail]; // People.ts
   people.unseen = true;
   const visible = standingOf(things);
   const f = sides[1].f;

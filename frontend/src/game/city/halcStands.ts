@@ -90,8 +90,18 @@ export function halcStands([x, z]: [number, number], tile: Tile): Rearrange | un
       for (const f of [west, north]) {
         const dx = x - f.bx, dz = z - f.bz, d = dx * f.nx + dz * f.nz;
         // Separate two bicycles in the shorter west rank.
-        if (f === north && name === 'bicycle' && Math.abs(d - 2.298) < .002 &&
-          Math.abs(dx * f.rx + dz * f.rz - 51.513) < .002) return { x: f.x(51.4, d), z: f.z(51.4, d) };
+        if (f === north && name === 'bicycle') {
+          const t = dx * f.rx + dz * f.rz;
+          if (Math.abs(d - 2.298) < .002 && Math.abs(t - 51.513) < .002) return { x: f.x(51.4, d), z: f.z(51.4, d) };
+          // The last bicycle blocked the turning space by the post.
+          // Add it to the diagonal and leave the next two end to end.
+          if (Math.abs(t - 59.372) < .002 && Math.abs(d - 1.757) < .002)
+            return { x: f.x(54.73, 2.265), z: f.z(54.73, 2.265), turn: Math.atan2(-f.rx, -f.rz) + .415 };
+          for (const [from, deep, to] of [[55.885, 2.520, 56.65], [57.855, 2.507, 58.56]]) {
+            if (Math.abs(t - from) < .002 && Math.abs(d - deep) < .002)
+              return { x: f.x(to, 2.48), z: f.z(to, 2.48) };
+          }
+        }
         if (d < .21 || d > (name === 'sack' && f === north ? 2.1 : .56)) continue;
         const u = dx * f.rx + dz * f.rz;
         for (const [kind, along, deep, to, out, square] of f === west ? WEST : NORTH) {
