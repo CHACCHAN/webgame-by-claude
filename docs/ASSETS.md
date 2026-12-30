@@ -232,6 +232,8 @@ pictures, `vending_machine.py` = the build; set into the game by `render/vending
 (夜霧珈琲, 山彦茶, 朧サイダー) with invented drinks, one model of 27,450 triangles, two atlases (`vending_body`; `vending_lit`: what the
 case's light strips light, worked out with Cycles) and the pane. Outer size from a maker's published sheet, the places of the parts
 measured on photographs from Wikimedia Commons; no photograph and nothing drawn after a real label is in them.
+Quality low loads `vending_machine.lite.glb` instead: the same shape, its pictures at half the side, 914 kB for 2,094 kB
+(`tools/lite-props.cjs` writes it, `blender-models.cjs props vending_machine` calls that by itself, `--check` compares the two).
 Re-modelled 2026-11-12 (all thirteen, the AUTOBAHN's five included): real construction (footings, base plates and
 anchor bolts, brackets, hinges, gutters, wedges, window reveals) and used surfaces. The surfaces are made in the
 scripts too: `prop_bake.py` describes each material as a procedural node graph (paint, galvanised steel, concrete,
