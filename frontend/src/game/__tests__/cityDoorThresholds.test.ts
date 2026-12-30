@@ -2,6 +2,7 @@ import { expect, it, vi } from 'vitest';
 import { cityIndex, citySheet, PACK, readCity } from '../../../tools/city/plant-survey';
 import { buildNear } from '../city/build';
 import { doorBeds } from '../city/doorBeds';
+import { onDoorstep } from '../city/doorSteps';
 import { decodeRoads, decodeTops } from '../city/format';
 import { PANE } from '../city/glazing';
 import { Walls } from '../city/houses';
@@ -60,6 +61,11 @@ it('keeps the double service door and both treads clear of the bank behind them'
     expect(top - earth(u,0)).toBeGreaterThan(.02);
     expect(first - earth(u,.35)).toBeGreaterThan(.005);
     expect(first - earth(u,.58)).toBeLessThan(.23);
+    for (const o of [.1, .4, .65, 1.25]) {
+      const x = f.x(u,o) - 1536, z = f.z(u,o) + 256, y = earth(u,o);
+      expect(onDoorstep(x,y,z,true)).toBeCloseTo(o < .59 ? step(u,o) : y, 4);
+      expect(onDoorstep(x,y,z,false)).toBe(y);
+    }
   }
 });
 
@@ -81,6 +87,11 @@ it.each([false,true])('steps each shutter down to its own sill with relief %s', 
         const u = start + .03 + (end - start - .06)*k/16;
         expect(step(u,.1)).toBeCloseTo(a[1], 4);
         expect(a[1] - earth(u,0)).toBeGreaterThan(.025);
+        const rise = (o: number) => onDoorstep(f.x(u,o)-1792, earth(u,o), f.z(u,o)+384, relief);
+        expect(rise(.075)).toBeCloseTo(a[1], 4);
+        // The slope buries the high end of some of the lower treads.
+        for (const o of i === 2 ? [.33,.61] : [.33]) expect(rise(o)).toBeCloseTo(Math.max(earth(u,o),step(u,o)),4);
+        for (const o of [.72,1.1,1.9]) expect(rise(o)).toBe(earth(u,o));
       }
       const u = start + .16, first = step(u,.38);
       expect(a[1] - first).toBeCloseTo(i === 0 ? .175 : .17, 4);
