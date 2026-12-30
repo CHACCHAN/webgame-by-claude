@@ -81,6 +81,63 @@ def halc(points):
     print('HALC elevation p05/50/95', np.percentile(levels, [5, 50, 95]).round(3))
 
 
+def south_profile(points):
+    """Separate the two stair flights from the covered escalator."""
+    u, v, _ = frame(points, (-1050.46, 845.38), (-989.38, 857.01))
+    y = points[:, 2]
+
+    def fit(label, trace, ends, lower, upper):
+        s, t = trace.T
+        keep = (s > ends[0]) & (s < ends[1]) & np.isfinite(t)
+        slope, b = np.polyfit(s[keep], t[keep], 1)
+        run = [(h - b) / slope for h in [lower, upper]]
+        rms = np.sqrt(np.mean((t[keep] - slope * s[keep] - b) ** 2))
+        print(label, int(keep.sum()), 'sections, levels', np.round([lower, upper], 4),
+              'slope', round(slope, 5), 'u limits', np.round(run, 3), 'RMS', round(rms, 4))
+
+    def landing(s, t, a, b):
+        return np.median(t[(s >= a) & (s < b) & np.isfinite(t)])
+
+    # At the west end the deck overhangs part of the stair.
+    hit = ((u > 24) & (u < 40) & (v > 6.92) & (v < 7.46) & (y >= 38)
+           & (y < 45.2) & ((u >= 34) | (y < 44)))
+    a, b = u[hit], y[hit]
+    rows = []
+    for centre in np.arange(24.25, 39.751, .25):
+        pick = abs(a - centre) < .125
+        if pick.sum() >= 2:
+            rows.append((np.median(a[pick]), np.median(b[pick])))
+    trace = np.array(rows)
+    s, t = trace.T
+    lower, middle, upper = [landing(s, t, *pair) for pair in
+                            [(24.25, 26), (31.97, 32.92), (38.65, 39.7)]]
+    print('Open flight', len(a), 'returns')
+    fit('lower stair', trace, (26.5, 31.6), lower, middle)
+    fit('upper stair', trace, (33.3, 38.1), middle, upper)
+
+    # Each section can contain two layers. Keep the observations within
+    # 67 cm of the approximate roof, and those near the lower surface.
+    hit = (u > 21) & (u < 42) & (v > 8.42) & (v < 8.86) & (y >= 38) & (y < 48.8)
+    a, b = u[hit], y[hit]
+    rows = []
+    for centre in np.arange(21, 41.251, .25):
+        pick = abs(a - centre) < .125
+        if pick.sum() < 2:
+            continue
+        pos = np.median(a[pick])
+        guess = np.clip(41.96 + (pos - 25.63) * .6, 41.96, 48.3)
+        roof = b[pick & (abs(b - guess) < .67)]
+        moving = b[pick & (abs(b - guess + 3.33) < .74)]
+        rows.append((pos, np.median(roof) if len(roof) else np.nan,
+                     np.median(moving) if len(moving) else np.nan))
+    trace = np.array(rows)
+    print('Covered flight', len(a), 'returns')
+    for i, name in [(1, 'canopy'), (2, 'escalator')]:
+        s, t = trace[:, [0, i]].T
+        fit(name, trace[:, [0, i]], (26.45, 35.7),
+            landing(s, t, 23.3, 25.35), landing(s, t, 37.55, 40.3))
+
+
 def steps(points, name, p, q, width):
     u, v, _ = frame(points, p, q)
     y = points[:, 2]
@@ -105,6 +162,7 @@ if __name__ == '__main__':
     print(len(sample), 'returns')
     crossing(sample)
     halc(sample)
+    south_profile(sample)
     cap(sample, 'lift', -1085.1, -1080.5, 867, 872)
     cap(sample, 'north cap', -1072, -1065.5, 839, 845)
     cap(sample, 'east cap', -1019, -1012, 859, 863)

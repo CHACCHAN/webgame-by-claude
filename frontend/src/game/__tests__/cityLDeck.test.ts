@@ -102,6 +102,36 @@ describe('the L Tower public crossing', () => {
     }
   });
 
+  it.each([false, true])('keeps the HALC lower foot free and follows the measured rises, near = %s', near => {
+    const y = section(model(near, true).mesh);
+    // The old first riser occupied the cell centred at (-1027, 855).
+    expect(halcAt(125, 87)).toBe(0);
+    expect(y(-3, 87)).toHaveLength(0);
+    const at = (u: number, v: number) => {
+      const [x, , z] = NEXT.p(u, v, 0);
+      return y(x, z);
+    };
+    const gap = (u: number, v: number, level: number) => Math.min(...at(u, v).map(q => Math.abs(q - level)));
+    let stair = 0, roof = 0, moving = 0;
+    // Compare the emitted surfaces with the regressions in l-deck-fit.py.
+    for (let i = 0; i < 120; i++) {
+      const u = 26.46 + i * .1;
+      const expected = Math.min(41.81, 38.574 + (u - 26.202) * .56776) + .59283 * Math.max(0, u - 33.1);
+      stair = Math.max(stair, gap(u, 5.38, expected));
+    }
+    for (let i = 0; i < 180; i++) {
+      const u = 22.55 + i * .1;
+      const level = 41.945 + .5831 * Math.min(11.008, Math.max(0, u - 25.409));
+      roof = Math.max(roof, gap(u, 7.43, level));
+      if (u >= 26.4 && u < 36.98) moving = Math.max(moving, gap(u, 7.43, 38.511 + .58013 * (u - 25.953)));
+    }
+    // One rise at most between a flat tread and the slope of the cloud.
+    expect(stair).toBeLessThan(.18);
+    expect(roof).toBeLessThan(.1);
+    expect(moving).toBeLessThan(.09);
+    for (const u of [31.98, 32.52, 33.02]) expect(gap(u, 5.38, 41.81)).toBeLessThan(.00001);
+  });
+
   it.each([false, true])('matches every 50 cm section, keeping the underside open, near = %s', near => {
     const { mesh, stops } = model(near), y = section(mesh);
     expect(stops.length > 0).toBe(near);
@@ -150,7 +180,7 @@ describe('the L Tower public crossing', () => {
         expect(Math.min(...y(a, b).concat(other(a - TILE, b)).map(h => Math.abs(h - here)))).toBeLessThan(.2);
         n++;
       }
-      expect(n).toBe(eastern ? 81 : 164);
+      expect(n).toBe(eastern ? 81 : 163);
     }
   });
 
