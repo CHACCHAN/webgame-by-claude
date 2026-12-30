@@ -1,7 +1,7 @@
-// From frontend/ run bun tools/city/kita-garden-fit.ts [--residuals].
+// From frontend/ run bun tools/city/kita-garden-fit.ts [--residuals] [--centres=file.json].
 // Project the actual board faces in the street tile. Only readings from
 // C05, at its original 2000 × 1500, are used. See docs/realism/kita.md.
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { buildNear, RASTER } from '../../src/game/city/build';
 import { decodeRoads, decodeSheet, decodeTops, KIND, type CityIndex } from '../../src/game/city/format';
@@ -20,6 +20,7 @@ import { projectC05 } from './kita-camera';
 const heading = [[120, 143, 1121, 1134], [149, 170, 1121, 1134], [176, 198, 1122, 1134],
   [203, 224, 1122, 1134], [230, 252, 1122, 1134], [257, 280, 1122, 1134]];
 const lower = [1154, 1161, 1164, 1160];
+const file = process.argv.find(v => v.startsWith('--centres='))?.slice('--centres='.length);
 const root = new URL('../../public/city/shinjuku/', import.meta.url);
 const read = (key: string) => gunzipSync(readFileSync(new URL(key + '.bin', root)));
 const index: CityIndex = JSON.parse(readFileSync(new URL('index.json', root), 'utf8'));
@@ -39,6 +40,7 @@ for (const planted of [false, true]) {
   const t = buildNear(s, 9, life, { tops: decodeTops(read('tops')), key: [-.5, .45, .6], depths: true, finer: true },
     boardsOf(index), planted, undefined, true, { roads: decodeRoads(read('roads')) })!;
   const { face, position, wall } = t.walls.attributes;
+  const centres = new Map<number, number[]>();
   const rows = new Map<number, number[][]>();
   for (let i = 0; i < position.array.length / 3; i++) {
     const x = position.array[i * 3], y = position.array[i * 3 + 1], z = position.array[i * 3 + 2];
@@ -46,11 +48,17 @@ for (const planted of [false, true]) {
         Math.floor(wall.array[4 * i]) !== SECOND) continue;
     const key = face.array[4 * i + 1];
     const points = rows.get(key) ?? [];
+    const centre = centres.get(key) ?? [0, 0, 0];
+    centre[0] += (x - 1408) / 4;
+    centre[1] += y / 4;
+    centre[2] += (z + 768) / 4;
+    centres.set(key, centre);
     points.push(projectC05([x - 1408, y, z + 768])!);
     rows.set(key, points);
   }
   console.log(planted ? 'planted' : 'plain', rows.size, 'plates');
   if (rows.size !== 20 || [...rows.values()].some(p => p.length !== 4)) throw Error('Expected one front per plate');
+  if (planted && file) writeFileSync(file, JSON.stringify([...centres.values()]));
   report('headings', heading.flatMap(([l, r, a, b], i) => {
     const [p, q, u, v] = rows.get(17 * i)!;
     return [v[0] - l, u[0] - r, .5 * (u[1] + v[1]) - a, .5 * (p[1] + q[1]) - b];
