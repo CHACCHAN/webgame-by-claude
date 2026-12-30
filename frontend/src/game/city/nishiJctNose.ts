@@ -6,17 +6,14 @@ import type { Storey } from './floors';
 import { STUFF, paint, type V3 } from './mesh';
 import { hasNishiNose } from './nishiJctGrade';
 import { atNose } from './nishiJctMerge';
+import sections from './nishiJctNose.json';
 import { mitred, sweep, type Rim } from './rims';
 import type { StructureOut } from './structures';
 
-// Metres back from the paint, north and south limits. Meet the transverse
-// parapet inside its thickness (the exposed edge lies at s = 22.98).
-const sections = [
-  [14.02, .245, .575], [14.11, .064, .763], [14.30, -.087, .951],
-  [14.58, -.221, 1.127], [15.54, -.613, 1.702], [16.68, -1.084, 2.363],
-  [18.23, -1.779, 3.324], [19.82, -2.487, 4.284], [21.35, -3.288, 5.292],
-  [22.87, -4.015, 6.007],
-];
+// [s, north edge, south edge, setback north, setback south] in metres
+// from the end of the paint. Both arms close against the parapet across
+// the back of the deck (s = 22.98 m). Keep the kerb at the asphalt edge.
+// The steel beam is further in, except at the very tip.
 const riser = paint('#9e9d94', STUFF.concrete);
 const footing = paint('#69685f', STUFF.concrete);
 const bevel = paint('#c3c2b8', STUFF.concrete), bed = paint('#84837e', STUFF.concrete);
@@ -28,8 +25,10 @@ export function nishiNose(o: StructureOut, s: Storey, far: boolean) {
 
   // Clockwise around the two sides, open at the back against the wall.
   const r: Rim = { x: [], z: [], y: [], nx: [], nz: [], closed: false };
+  const lip: number[] = [];
   const side = (i: number, j: number) => {
     const [x,z] = atNose(sections[i][0], sections[i][j]);
+    lip.push(sections[i][j+2]);
     r.x.push(x);
     r.z.push(z);
     r.y.push(s.h.at(x*100, z*100) / 100);
@@ -47,13 +46,18 @@ export function nishiNose(o: StructureOut, s: Storey, far: boolean) {
   sweep(o.solids, r, 0, end, i => [[0, r.y[i]+.063], [0, r.y[i]+.323]], riser);
   sweep(o.solids, r, 0, end, i => [[0, r.y[i]+.323], [-.027, r.y[i]+.35]], bevel);
 
+  const beam = mitred({
+    x: r.x.map((x,i) => x - lip[i]*r.nx[i]),
+    z: r.z.map((z,i) => z - lip[i]*r.nz[i]),
+    y: r.y, nx: [], nz: [], closed: false,
+  });
   // Keep a closed silhouette even when the fasteners are culled.
   const profile = far ?
     [[-.12,.64],[-.05,.64],[-.05,1],[-.12,1],[-.12,.64]] :
     [[-.118,.655],[-.083,.655],[-.036,.739],[-.036,.771],[-.091,.834],
       [-.036,.902],[-.036,.938],[-.081,1.006],[-.118,1.006],[-.118,.655]];
-  sweep(o.solids, r, 0, end, i => profile.map(([off,h]) => [off, r.y[i]+h]), face);
-  for (const [x,z,y,dx,dz] of along(r, 0, end, i => r.y[i], 1.6, .37)) {
+  sweep(o.solids, beam, 0, end, i => profile.map(([off,h]) => [off, r.y[i]+h]), face);
+  for (const [x,z,y,dx,dz] of along(beam, 0, end, i => r.y[i], 1.6, .37)) {
     const u = x+.193*dz, v = z-.193*dx;
     o.solids.tube(u,v,y+.341,y+.977,.088,.088,far ? 4 : 8,zinc);
     if (far) continue;

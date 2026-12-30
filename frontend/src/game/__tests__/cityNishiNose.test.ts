@@ -89,10 +89,29 @@ describe.runIf(existsSync(file))('西新宿JCT between the two ramps', () => {
         for (const rise of [.19,.75]) {
           const eye = mid.clone().addScaledVector(dir,-.35);
           eye.y += rise;
-          const ray = new Raycaster(eye,dir,0,.52);
+          const ray = new Raycaster(eye,dir,0,.85);
           const d = ray.intersectObject(body)[0]?.distance;
-          expect(d, i + '/' + rise).toBeCloseTo(rise < .3 ? .35 : .392, 1);
+          if (rise < .3) expect(d).toBeCloseTo(.35, 3);
+          else {
+            expect(d).toBeGreaterThan(.36);
+            expect(d).toBeLessThan(.75);
+          }
         }
+      }
+      // Medians of the upper band (Tokyo 2024), reduced to the middle
+      // of each 90 cm interval. The outer fold of the rail sits a
+      // little outside its centre. Look in from both carriageways.
+      const at = [
+        [-.119,1.173],[-.531,1.672],[-.897,2.173],[-1.277,2.640],
+        [-1.775,3.332],[-2.307,3.998],[-2.793,4.664],[-3.310,5.358],
+      ];
+      for (const [k,pair] of at.entries()) for (const [side,d] of pair.entries()) {
+        const sign = side ? 1 : -1;
+        const [x,z] = atNose(15+k,d);
+        const axis = new Vector3(.635847,0,.771815).multiplyScalar(-sign);
+        const start = new Vector3(x,floor.h.at(x*100,z*100)/100+.915,z).addScaledVector(axis,-.6);
+        const hit = new Raycaster(start,axis,0,.96).intersectObject(body)[0];
+        expect(Math.abs(hit?.distance-.6), k+'/'+d).toBeLessThan(.183);
       }
     } finally {
       body.geometry.dispose();
