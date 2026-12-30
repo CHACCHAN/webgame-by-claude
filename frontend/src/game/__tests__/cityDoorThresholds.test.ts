@@ -40,8 +40,16 @@ function below(mesh: Buffers, f: Plane, ceiling: number, dz = 0) {
   };
 }
 
-it.each([false,true])('keeps the service door and both treads clear of the bank with relief %s', relief => {
-  const n = near('-3_0', 8, relief), f = doorBeds([-1536, 256], undefined)!.kept[0].f;
+it.each(['low','medium','high','ultra'])('keeps both leaves and the two clear treads at %s', quality => {
+  const relief = quality === 'ultra', fine = relief || quality === 'high';
+  const f = doorBeds([-1536, 256], undefined)!.kept[0].f, garden: number[][] = [];
+  const n = buildNear(citySheet('-3_0'), 8, i => life[i] ?? .3,
+    { tops, key: [-.5,.45,.6], depths: false, finer: relief }, boards, true, quality !== 'low', relief,
+    fine ? { roads } : undefined, (_,x,z) => {
+      const dx = x-f.bx, dz = z-f.bz;
+      garden.push([dx*f.rx+dz*f.rz,dx*f.nx+dz*f.nz]);
+    })!;
+  expect(garden.filter(([u,d]) => u > 2.279 && u < 4.039 && d >= 0 && d < 1.6)).toHaveLength(0);
   const earth = below(n.ground, f, 37), step = below(n.solids, f, 36);
   const a = n.relief ?? new Uint32Array(0), pos = new Float32Array(a.buffer, a.byteOffset, a.length);
   let leaves = 0;
@@ -62,6 +70,19 @@ it.each([false,true])('keeps the service door and both treads clear of the bank 
     edges.add(Math.round((dx*f.rx + dz*f.rz)*10000));
   }
   expect([...edges].sort((a,b)=>a-b)).toEqual(relief ? [] : [24015,31165,32015,39165]);
+  // Two grilles of seven louvres and a plate on each leaf. Count
+  // the thin faces at their own heights and depths above the panels.
+  const detail = n.little.attributes.position.array;
+  let blades = 0, plates = 0;
+  for (let i = 0; i < detail.length; i += 3) {
+    const dx = detail[i]-f.bx, dz = detail[i+2]-f.bz;
+    const u = dx*f.rx+dz*f.rz, d = dx*f.nx+dz*f.nz, h = detail[i+1]-35.78;
+    if (u < 2.279 || u > 4.039) continue;
+    if (Math.abs(d-.038) < .0001 && (Math.abs(h-.275) < .087 || Math.abs(h-1.764) < .087)) blades++;
+    if (Math.abs(d-.033) < .0001 && Math.abs(h-1.418) < .019) plates++;
+  }
+  expect(blades).toBe(relief ? 0 : 2*2*7*4);
+  expect(plates).toBe(relief ? 0 : 2*4);
   for (let k = 0; k <= 12; k++) {
     const u = 2.3 + 1.71*k/12;
     const top = step(u,.1), first = step(u,.45);

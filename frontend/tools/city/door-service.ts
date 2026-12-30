@@ -21,7 +21,7 @@ const digest = (...arrays: (Float32Array | Int8Array | Uint32Array | Uint16Array
   for (const a of arrays) h.update(String(a?.length)).update(a ?? new Uint8Array());
   return h.digest('hex');
 };
-const sheet = citySheet('-3_0');
+const sheet = citySheet('-3_0'), length = Math.hypot(8.86,31.25);
 const rows = [];
 for (const quality of ['low','medium','high','ultra-gl','ultra']) {
   const relief = quality === 'ultra', roadsHere = quality !== 'low' && quality !== 'medium';
@@ -35,7 +35,7 @@ for (const quality of ['low','medium','high','ultra-gl','ultra']) {
         const plant = plantSite(t,i,-1536,256);
         if (plant && !plant.park) {
           const x = plant.x-17.43, z = plant.z-63.17;
-          const u = (-8.86*x + 31.25*z)/32.482, d = (-31.25*x - 8.86*z)/32.482;
+          const u = (-8.86*x + 31.25*z)/length, d = (-31.25*x - 8.86*z)/length;
           if (u > 2.279-1.17 && u < 4.039+1.17 && d>=0 && d<=7) { removed++; continue; }
         }
       }
@@ -70,7 +70,12 @@ else {
     assert.equal(tile.physical,prev.physical);
     assert.equal(tile.others,prev.others);
     assert.equal(tile.removed,0);
+    const green = tile.quality === 'high' || tile.quality === 'ultra-gl';
+    assert.equal(prev.removed,green ? 3 : 0);
+    assert.equal(tile.paving !== prev.paving,green);
     assert.notEqual(tile.solids,prev.solids);
+    assert.equal(tile.main-prev.main,92);
+    assert.equal(tile.fine-prev.fine,92-(green ? 612 : 0));
     console.log(tile.quality,{shrubs:prev.removed,main:tile.main-prev.main,fine:tile.fine-prev.fine,soil:tile.paving!==prev.paving});
   }
   console.log(rows.length,'tiles, only the service entrance changed');
