@@ -23,6 +23,9 @@ interface Book {
   used: number;
 }
 const books: Book[] = [];
+const tables = new WeakSet<object>();
+/** is this node one of those arrays? (`tableBuffer.ts`: each has one buffer on the card) */
+export const isRenderTable = (node: object) => tables.has(node);
 /** where the tables with a name lie, and how many rows each has room for */
 const named = new Map<string, { book: Book; first: number; room: number }>();
 
@@ -32,6 +35,7 @@ function room(n: number): Book {
   const rows: Vector4[] = Array.from({ length: ROWS }, () => nothing);
   const book = { rows, all: (uniformArray(rows, 'vec4') as N).setName(books.length ? `renderTable${books.length + 1}` : 'renderTable').setGroup(renderGroup), used: 0 };
   books.push(book);
+  tables.add(book.all);
   return book;
 }
 

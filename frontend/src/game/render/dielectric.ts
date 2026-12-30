@@ -9,6 +9,9 @@ import type { Vec3 } from './tslNoise';
 // and scale the direct reflection once, after all the lights. The diffuse
 // term and indirect light already use the weighted specularColor / F90.
 // Recheck with tools/light-checks.cjs when upgrading three.
+/** A dielectric's gloss has no colour (`specularColorNode`): one number for every light instead of three. One node for all: a shader's key names it. */
+export const WHITE_GLOSS = vec3(1);
+
 function weightDirectReflection<T extends PhysicalLightingModel>(model: T) {
   const start = model.start;
   model.start = function (builder) {
@@ -22,17 +25,20 @@ function weightDirectReflection<T extends PhysicalLightingModel>(model: T) {
 
 export class SoilMaterial extends MeshPhysicalNodeMaterial {
   static override get type() { return 'SoilMaterial'; }
+  override specularColorNode: Node | null = WHITE_GLOSS;
   override setupLightingModel() { return weightDirectReflection(super.setupLightingModel()); }
 }
 
 export class LeafMaterial extends MeshSSSNodeMaterial {
   static override get type() { return 'LeafMaterial'; }
+  override specularColorNode: Node | null = WHITE_GLOSS;
   override setupLightingModel() { return weightDirectReflection(super.setupLightingModel()); }
 }
 
 /** Lambert, and the light that comes through from behind: `MeshSSSNodeMaterial`'s term with the numbers `LeafMaterial` is given. */
 class ThinLeafModel extends PhongLightingModel {
-  constructor() { super(false); }
+  /** (`coatGlint.ts` `LightReads`) */
+  constructor(readonly reads: Node[]) { super(false); }
   override direct(...args: Parameters<PhongLightingModel['direct']>) {
     const [{ lightDirection, lightColor, reflectedLight }, builder] = args, { throughNode } = builder.material as unknown as ThinLeafMaterial;
     const half = (lightDirection as unknown as Vec3).add(normalView.mul(0.4)).normalize();
@@ -47,5 +53,5 @@ export class ThinLeafMaterial extends MeshLambertNodeMaterial {
   static override get type() { return 'ThinLeafMaterial'; }
   /** what comes through of a light straight behind */
   throughNode: Node = float(0);
-  override setupLightingModel() { return new ThinLeafModel(); }
+  override setupLightingModel() { return new ThinLeafModel([this.throughNode]); }
 }

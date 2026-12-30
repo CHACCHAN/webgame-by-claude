@@ -12,6 +12,7 @@ import { layerTexture } from '../render/surfaceTextures';
 import { cityFrontsGlow, citySky } from '../render/cityLight';
 import { byNight } from '../render/vegetation';
 import { receiveVehicleShade, vehicleSky } from '../render/vehicleShade';
+import { WHITE_GLOSS } from '../render/dielectric';
 import { waterFilm } from '../render/wetRoad';
 import { wetness } from '../render/weather';
 import { GLYPH, KIND } from './format';
@@ -39,6 +40,7 @@ type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 export function groundMaterial(detail: number, planted: boolean, floors: { set: SurfaceArray; near: THREE.Texture } | null = null): MeshPhysicalNodeMaterial {
   const mat = new MeshPhysicalNodeMaterial({ metalness: 0, roughness: 1 });
   mat.name = 'city-ground';
+  mat.specularColorNode = WHITE_GLOSS;
   mat.userData.lampBeam = 1;
   // (a kerb with its back to the lamps: half of what it faces is the lit gutter and asphalt at its foot)
   mat.userData.lampBack = 0.16;

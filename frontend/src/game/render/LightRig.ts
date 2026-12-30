@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PMREMGenerator } from 'three/webgpu';
-import { BeamLight, KeyLight } from './coatGlint';
+import { BeamLight, KeyLight, NearLight } from './coatGlint';
 import { contactFilter, keyBias, keyShadow, tentFilter, type KeyMapFrame, type NearKey } from './keyShadow';
 import { cityLightFrom } from './cityLight';
 import { FarShade } from './farShade';
@@ -105,7 +105,7 @@ export class LightRig {
   /** the course's fixed light as numbers for the shaders: the lamps' grid and the far shade share one texture */
   readonly atlas: LightAtlas;
   readonly lamps: LampField;
-  readonly vending = new THREE.PointLight('#e8f4ff', 0, 14, 1.6);
+  readonly vending = new NearLight('#e8f4ff', 0, 14, 1.6);
   private readonly spots: BeamLight[] = [];
   /** the first spot is the garage's light from above (set its values on `showroom`), not a car's headlights */
   showroomOn = false;
@@ -128,7 +128,6 @@ export class LightRig {
 
   constructor(q: { shadows: boolean; shadowMapSize: number; headlightShadows: boolean; contactShadows?: boolean }) {
     this.atlas = new LightAtlas(q.shadows);
-    this.lamps = new LampField(this.atlas);
     this.farShade = new FarShade(this.atlas);
     cityLightFrom(this.atlas);
     townLightFrom(this.hemi, this.atlas);
@@ -166,7 +165,7 @@ export class LightRig {
       this.near = { light, map };
       this.group.add(light, light.target);
     }
-    this.group.add(this.lamps, this.vending);
+    this.group.add(this.vending);
     for (let i = 0; i < 3; i++) {
       const spot = new BeamLight(HEADLIGHT.color, 0, HEADLIGHT.distance, HEADLIGHT.angle, HEADLIGHT.penumbra, HEADLIGHT.decay);
       spot.castShadow = i === 0 && q.headlightShadows;
@@ -182,6 +181,10 @@ export class LightRig {
       this.spots.push(spot);
       this.group.add(spot, spot.target);
     }
+    // (three.js works its lights out in the order they were made. The street lamps are a loop, and whatever a later light still needs is
+    // carried through every turn of it, for every pixel: so they are the last)
+    this.lamps = new LampField(this.atlas);
+    this.group.add(this.lamps);
   }
 
   /**

@@ -18,4 +18,9 @@ describe('values a shader reads before they are set (tools/shader-branches.cjs)'
     expect(stray('if ( ( v.x > 1.0 ) ) {\n a = 1.0;\n} else {\n if ( ( v.y > 1.0 ) ) {\n a = 2.0;\n } else {\n a = 3.0;\n }\n}\nb = a;')).toEqual([]);
     expect(stray('for ( var i : i32 = 0; i < 4; i ++ ) {\n a = 1.0;\n}\nb = a;')).toEqual([]);
   });
+  it('finds a sum that a branch begins anew, after another branch or the code before it', () => {
+    expect(stray('if ( ( v.x > 1.0 ) ) {\n a = 0.0;\n a = ( a + 1.0 );\n}\nif ( ( v.y > 1.0 ) ) {\n a = 0.0;\n a = ( a + 2.0 );\n}')).toEqual(['a']);
+    expect(stray('c = vec2<f32>( 0.0, 0.0 );\nc = ( c + v.xy );\nif ( ( v.y > 1.0 ) ) {\n c = vec2<f32>( 0.0, 0.0 );\n}')).toEqual(['c']);
+    expect(stray('a = 0.0;\nif ( ( v.x > 1.0 ) ) {\n a = ( a + 1.0 );\n}\nif ( ( v.y > 1.0 ) ) {\n b = 0.0;\n a = ( a + b );\n} else {\n b = 0.0;\n}\nc.x = b;')).toEqual([]);
+  });
 });

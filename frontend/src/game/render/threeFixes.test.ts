@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Color, InstancedMesh, Matrix3, Mesh, MeshBasicMaterial, PerspectiveCamera, Scene, Texture, Vector4, type Material } from 'three';
-import { MeshBasicNodeMaterial, StorageBufferAttribute, WebGPURenderer, WGSLNodeBuilder } from 'three/webgpu';
-import { instanceIndex, int, lights, renderGroup, storage, uniformArray, varying } from 'three/tsl';
-import { compileHeldScene, countBuffers, forgetShaders, keepShaders, prepareBindings } from './threeFixes';
+import { MeshBasicNodeMaterial, MeshStandardNodeMaterial, StorageBufferAttribute, WebGPURenderer, WGSLNodeBuilder } from 'three/webgpu';
+import { float, instanceIndex, int, lights, renderGroup, storage, uniformArray, varying } from 'three/tsl';
+import { compileHeldScene, countBuffers, forgetShaders, keepShaders, prepareBindings, withoutMetal } from './threeFixes';
 
 // Exercise three's installed clone, initial upload and shared-group paths. These
 // internal classes have no type declarations. Only the GPU backend is a stub.
@@ -297,5 +297,41 @@ describe('the shader of a mesh of instances', () => {
     const seen = (node: object) => builder.getBindings().flatMap((g) => g.bindings).filter((b) => b.nodeUniform === node).map((b) => b.visibility);
     expect(seen(table)).toEqual([7]);
     expect(seen(own)).toEqual([1]); // (its own: only where it is read)
+  });
+});
+
+describe('a surface without any metal', () => {
+  const shaderOf = (material: MeshStandardNodeMaterial) => {
+    const renderer = new WebGPURenderer({ canvas: { width: 1, height: 1 } as HTMLCanvasElement });
+    renderer.hasFeature = () => false;
+    Object.assign(renderer.backend, { capabilities: { getUniformBufferLimit: () => 65536 } });
+    const builder = new WGSLNodeBuilder(new Mesh(new BoxGeometry(), material), renderer) as InstanceType<typeof WGSLNodeBuilder> & { context: { material: Material }; build(): void; fragmentShader: string };
+    Object.assign(builder, { scene: new Scene(), camera: new PerspectiveCamera(), lightsNode: lights([]) });
+    builder.context.material = material;
+    builder.build();
+    return /\bMetalness = (.*);/.exec(builder.fragmentShader)?.[1];
+  };
+  const made = (metalness: number) => Object.assign(new MeshStandardNodeMaterial(), { metalness });
+
+  it('says so in its shader, once it is told to, and nothing of that stays in the material', () => {
+    expect(shaderOf(made(0))).toMatch(/nodeUniform/);
+    withoutMetal();
+    withoutMetal();
+    const plain = made(0), iron = made(0.4);
+    expect(shaderOf(plain)).toBe('0.0');
+    expect(plain.metalnessNode).toBeNull();
+    expect(shaderOf(iron)).toMatch(/nodeUniform/);
+    // (a map's share of nothing is nothing, too, but a node of the material's own is whatever it says)
+    const own = made(0);
+    own.metalnessNode = float(0.7);
+    expect(shaderOf(own)).toBe('0.7');
+  });
+
+  it('never shares a shader with one that has some (three.js\' own key)', async () => {
+    const { default: RenderObject } = await internal('RenderObject');
+    const key = (m: Material) => RenderObject.prototype.getMaterialCacheKey.call({ object: { receiveShadow: true }, material: m, renderer: { backend: { isWebGPUBackend: true } }, clippingContextCacheKey: '', context: { id: 0 } });
+    expect(key(made(0))).toBe(key(made(0)));
+    expect(key(made(0.3))).toBe(key(made(0.4)));
+    expect(key(made(0))).not.toBe(key(made(0.4)));
   });
 });

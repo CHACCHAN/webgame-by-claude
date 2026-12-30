@@ -524,7 +524,7 @@ class SurroundingsNode extends TempNode {
       const to: N = up.sub(vec3(0, LAMP_LIGHT_DROP, 0)).toVar();
       const far: N = to.length().toVar();
       const fade: N = getDistanceAttenuation({ lightDistance: far, cutoffDistance: float(LAMP_REACH), decayExponent: float(LAMP_DECAY) } as never);
-      light.addAssign(lampPool(up, vec3(0, 1, 0), tint).mul(this.s.beam));
+      light.addAssign(lampPool(up, up.y, tint).mul(this.s.beam));
       light.addAssign(this.s.lampLight.mul(tint).mul(fade.mul(max(to.y, 0)).div(far)));
     }
     const road: N = light.mul(mix(float(ROAD_DRY), float(ROAD_WET), wetness));

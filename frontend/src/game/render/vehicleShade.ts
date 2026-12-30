@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { Material } from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { output, Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, uniform, vec2, vec3, vec4 } from 'three/tsl';
+import { output, Fn, If, Loop, abs, float, int, max, min, mix, positionWorld, renderGroup, smoothstep, step, uniform, vec2, vec3, vec4 } from 'three/tsl';
 import { renderTable } from './renderTable';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -236,14 +236,16 @@ function clearanceNode(o: N, d: N, h: N): N {
     // A pair of parallel slabs places no further limit. A zero here instead of
     // a negative value turned a dead-centre, axis-aligned hit half transparent.
     const span = ai.add(aj);
-    const gap = abs(oj.mul(di).sub(oi.mul(dj))).sub(hi.mul(aj)).sub(hj.mul(ai));
-    return span.greaterThan(0).select(gap.div(span.max(1e-20)), min(hi, hj).negate());
+    return abs(oj.mul(di).sub(oi.mul(dj))).sub(hi.mul(aj)).sub(hj.mul(ai)).sub(step(span, 0)).div(span.max(1e-20));
   };
-  const xy = pair(o.x, o.y, d.x, d.y, h.x, h.y, a.x, a.y);
-  const xz = pair(o.x, o.z, d.x, d.z, h.x, h.z, a.x, a.z);
-  const yz = pair(o.y, o.z, d.y, d.z, h.y, h.z, a.y, a.z);
-  const ends: N = abs(o.add(d.mul(0.5))).sub(a.mul(0.5)).sub(h);
-  return max(max(max(xy, xz), max(yz, ends.x)), max(max(ends.y, ends.z), min(min(h.x, h.y), h.z).negate()));
+  const end = (oi: N, di: N, ai: N, hi: N): N => abs(oi.add(di.mul(0.5))).sub(ai.mul(0.5)).sub(hi);
+  // (one limit after the other: none waits for the next)
+  const m: N = pair(o.x, o.y, d.x, d.y, h.x, h.y, a.x, a.y).toVar();
+  m.assign(max(m, pair(o.x, o.z, d.x, d.z, h.x, h.z, a.x, a.z)));
+  m.assign(max(m, pair(o.y, o.z, d.y, d.z, h.y, h.z, a.y, a.z)));
+  m.assign(max(m, end(o.x, d.x, a.x, h.x)));
+  m.assign(max(m, end(o.y, d.y, a.y, h.y)));
+  return max(m, max(end(o.z, d.z, a.z, h.z), min(min(h.x, h.y), h.z).negate()));
 }
 
 /**

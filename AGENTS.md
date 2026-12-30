@@ -329,6 +329,16 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   fails only at run time: `float(0)`.) After a change of a shader:
   `PLACES=garage,oboro-downhill,shinjuku TOD=night,rain,dawn node tools/shader-branches.cjs` reads every shader the game
   builds there and must find no such read.
+- **What a shader costs is what waits in it** (12-30; the rules, the figures and how to look: `docs/realism/round-2.md`, the last section). The card works on 14 / 12 / 10 / 8 / 6
+  waves of a material's pixels at once with up to 72 / 84 / 100 / 128 / 168 vector registers a pixel, and a value worked out early and used late takes one all the
+  way, across a loop above all. After a change of a lit material, of a light or of what every material carries: `node tools/shader-registers.cjs` (two builds side by side; the road is
+  at 84, the town's ground at 100, its near walls at 121: one more and they lose two waves), `tools/shader-live.py` says what waits where.
+  - Work out where it is used; the same expression in two far places is kept in between. Tell the shader a 0: a material with `metalness` 0 has it as a constant
+    (`threeFixes.withoutMetal`; whoever gives a drawn one metal sets `needsUpdate`), a gloss without colour takes `specularColorNode = WHITE_GLOSS` (`dielectric.ts`).
+  - The lights are worked out only where they reach (`coatGlint.ts` `whereLit`), the street lamps last (`LightRig`: three.js goes by the order they were made in). What a
+    lighting model of our own reads besides three.js' own values it lists in `reads`, or it is 0 behind the first branch (`madeBefore`).
+  - A table for all shaders goes through `renderTable`: one buffer, only its changed rows are sent (`tableBuffer.ts`). Any other `uniformArray` is sent whole for every shader.
+  - Nothing to be seen: `tools/still-pair.cjs` + `tools/picture-diff.py` (0.00 where nothing changed). What a kind of thing costs: `GROUPS=` of `tools/perf-pair.cjs`; the script by function: `PROFILE=`.
 - Quality `ultra` since 12-24 (read each file's header first). `taa`, `probe`, `contactShadows`, `focus` and `vegetation.blades`
   (`store/settings.ts`) are `ultra` only; the road's cracks (`cracks.webp`) and the rock face of steps narrower than the land's grid are
   medium and up. **Low keeps its look**: `roadMaterial(look, 0)` writes the old shader on the old texture (`roadmarks`, also the town's

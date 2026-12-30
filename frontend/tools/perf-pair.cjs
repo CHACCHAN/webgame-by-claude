@@ -11,7 +11,10 @@
 // LIST=1 (every pass), RUNNING=1 (let people and traffic move from CLOCK at each place).
 // TOD may list several hours, e.g. night,dawn. COURSES='[["oboro-downhill",[300,1500]],["autobahn",[900]]]'
 // measures those roads as well as VIEWS, if given. REPORT=<json file> saves each result as it comes in.
-// SNAPS=<directory> saves the last frame at each place. CPU time is the median of all sampled frames.
+// SNAPS=<directory> saves the last frame at each place (STILL=1: with the game's clock and the grain held, so that two builds' pictures
+// can be laid over each other: tools/picture-diff.py). GROUPS='walls=city-walls;people=town-people' says instead what those things
+// cost in each build: every place once more without them (a regex over `<mesh name>|<material name>`; NAMES=1 lists both). PROFILE=60 says
+// instead where the page's script goes, function by function, over so many frames a round (builds made with `--minify false`). CPU time is the median of all sampled frames.
 // All pages must fit into the card's memory together (about 2 GB each at `ultra`): one build against itself came out equal
 // within 0.1 ms, but 0.7 ms apart at one of three places while others had filled that memory. Measure a build against
 // itself first, and take a difference for real only when it comes out the same way round with the builds changed over.
@@ -58,6 +61,58 @@ async function round(n) {
   await window.__game.renderer.backend.device.queue.onSubmittedWorkDone();
   await P.gather();
   return { each: P.each, script: F.ms };
+}
+
+/** in the page: how many of each `<mesh name>|<material name>` are to be seen */
+function names1() {
+  const n = {};
+  window.__game.scene.traverseVisible((o) => {
+    if (!(o.isMesh || o.isSprite) || !o.layers.mask) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material, k = `${o.name || '-'}|${m?.name || m?.type}`;
+    n[k] = (n[k] || 0) + 1;
+  });
+  return JSON.stringify(n);
+}
+/** in the page: leaves out what `re` names (null: nothing), says how many that are */
+async function without(re) {
+  const r = re && new RegExp(re);
+  let n = 0;
+  window.__game.scene.traverse((o) => {
+    if (!(o.isMesh || o.isSprite)) return;
+    const m = Array.isArray(o.material) ? o.material[0] : o.material, off = r && r.test(`${o.name || '-'}|${m?.name || m?.type}`);
+    o.__mask ??= o.layers.mask;
+    o.layers.mask = off ? 0 : o.__mask;
+    if (off) n++;
+  });
+  window.__frames.go();
+  for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+  window.__frames.hold();
+  return n;
+}
+/** where the page's script goes in `n` frames, added to what it took before (`p.took`: ms by function, alone and with all it calls) */
+async function sampled(p, n) {
+  if (!p.cdp) {
+    p.cdp = await p.page.context().newCDPSession(p.page);
+    await p.cdp.send('Profiler.enable');
+    await p.cdp.send('Profiler.setSamplingInterval', { interval: 100 });
+    p.took = { self: {}, total: {}, frames: 0 };
+  }
+  await p.cdp.send('Profiler.start');
+  await p.page.evaluate(async (n) => {
+    window.__frames.go();
+    await new Promise((r) => { const go = () => (n-- ? requestAnimationFrame(go) : r()); go(); });
+    window.__frames.hold();
+  }, n);
+  const { profile } = await p.cdp.send('Profiler.stop'), { self, total } = p.took;
+  const by = new Map(profile.nodes.map((q) => [q.id, q])), up = new Map(profile.nodes.flatMap((q) => (q.children || []).map((c) => [c, q.id])));
+  const name = (id) => by.get(id).callFrame.functionName || `(line ${by.get(id).callFrame.lineNumber})`;
+  p.took.frames += n;
+  profile.samples.forEach((id, i) => {
+    const ms = profile.timeDeltas[i] / 1000, seen = new Set();
+    self[name(id)] = (self[name(id)] || 0) + ms;
+    for (let q = id; q !== undefined; q = up.get(q)) seen.add(name(q));
+    for (const k of seen) total[k] = (total[k] || 0) + ms;
+  });
 }
 
 (async () => {
@@ -109,6 +164,15 @@ async function round(n) {
   for (const p of PAGES) await open(p);
   const results = [], names = PAGES.map((p) => p.name);
   let last = VIEWS[0];
+  const inTurn = async (each) => {
+    for (let r = 0; r < ROUNDS; r++) for (let k = 0; k < PAGES.length; k++) await each(PAGES[(k + r) % PAGES.length], (k + r) % PAGES.length);
+  };
+  const measured = async () => {
+    const got = PAGES.map(() => []);
+    await inTurn(async (p, i) => got[i].push(await p.page.evaluate(round, FRAMES)));
+    return got.map(summary);
+  };
+  const costs = [], groups = (E.GROUPS || '').split(';').filter(Boolean).map((g) => [g.slice(0, g.indexOf('=')), g.slice(g.indexOf('=') + 1)]);
   for (const view of VIEWS) {
     const { course, tod, label, from, at, opt } = view;
     if (course !== last.course) for (const p of PAGES) await enter(p.page, view);
@@ -139,12 +203,26 @@ async function round(n) {
       F.hold();
     }, [from, at, opt, CLOCK, E.RUNNING === '1', course === last.course && tod !== last.tod ? tod : null]);
     last = view;
-    const got = PAGES.map(() => []);
-    for (let r = 0; r < ROUNDS; r++) for (let k = 0; k < PAGES.length; k++) {
-      const i = (k + r) % PAGES.length;
-      got[i].push(await PAGES[i].page.evaluate(round, FRAMES));
+    if (E.NAMES) for (const p of PAGES) console.log(label, p.name, await p.page.evaluate(names1));
+    if (groups.length) {
+      const full = await measured(), cost = (s, i, key) => [key(full[i], /^output/) - key(s, /^output/), key(full[i], /Shadow/) - key(s, /Shadow/), full[i].script[1] - s.script[1]];
+      const passes = (s, which) => Object.entries(s.passes).reduce((a, [k, v]) => a + (which.test(k) ? v : 0), 0);
+      console.log(`\n${label}: scene pass, shadow maps, script (ms) of ${names.join(' | ')}: ${full.map((s) => [passes(s, /^output/), passes(s, /Shadow/), s.script[1]].map((x) => x.toFixed(2)).join(' ')).join(' | ')}`);
+      for (const [name, re] of groups) {
+        const count = [];
+        for (const p of PAGES) count.push(await p.page.evaluate(without, re));
+        const took = (await measured()).map((s, i) => cost(s, i, passes));
+        costs.push([name, took]);
+        console.log(`  ${name.padEnd(14)} ${took.map((t, i) => `${t.map((x) => x.toFixed(2).padStart(6)).join(' ')} (${count[i]})`).join('  |  ')}`);
+      }
+      for (const p of PAGES) await p.page.evaluate(without, null);
+      continue;
     }
-    const stats = got.map(summary);
+    if (E.PROFILE) {
+      await inTurn((p) => sampled(p, +E.PROFILE));
+      continue;
+    }
+    const stats = await measured();
     for (const [i, p] of PAGES.entries()) {
       const counts = await p.page.evaluate(() => {
         const g = window.__game, r = g.renderer.info.render;
@@ -155,6 +233,13 @@ async function round(n) {
       if (E.SNAPS) {
         const dir = path.join(E.SNAPS, String(i + 1) + '-' + p.name.replace(/[^a-z0-9_-]/gi, '_'));
         fs.mkdirSync(dir, { recursive: true });
+        if (E.STILL) await p.page.evaluate(async () => {
+          const g = window.__game;
+          (g.timeScale = 1e-7), (g.time = 100), (g.lens.grain.value = 0);
+          window.__frames.go();
+          await new Promise((r) => { let n = 30; const go = () => (n-- ? requestAnimationFrame(go) : r()); go(); });
+          window.__frames.hold();
+        });
         await p.page.screenshot({ path: path.join(dir, label.replace(/[^a-z0-9_-]/gi, '_') + '.png') });
       }
     }
@@ -165,6 +250,23 @@ async function round(n) {
       const v = stats.map((s) => s.passes[l] || 0);
       if (E.LIST || Math.max(...v) - Math.min(...v) > 0.05) console.log(`    ${l.padEnd(34)} ${v.map((x) => x.toFixed(2).padStart(6)).join('  ')}`);
     }
+  }
+  if (costs.length) {
+    console.log(`\nmean of ${VIEWS.length} places`);
+    for (const [name] of groups) {
+      const own = costs.filter((c) => c[0] === name);
+      console.log(`  ${name.padEnd(14)} ${names.map((_, i) => [0, 1, 2].map((k) => (own.reduce((a, c) => a + c[1][i][k], 0) / own.length).toFixed(2).padStart(6)).join(' ')).join('  |  ')}`);
+    }
+    return browser.close();
+  }
+  if (E.PROFILE) {
+    const per = (p, kind, k) => (p.took[kind][k] || 0) / p.took.frames, [a, b] = PAGES;
+    for (const kind of ['self', 'total']) {
+      console.log(`\n${kind}: ms a frame, ${a.name} | ${b.name}, the largest differences first`);
+      const all = [...new Set([a, b].flatMap((p) => Object.keys(p.took[kind])))].map((k) => [k, per(a, kind, k), per(b, kind, k)]).sort((x, y) => Math.abs(y[2] - y[1]) - Math.abs(x[2] - x[1]));
+      for (const [k, x, y] of all.slice(0, 40)) console.log(`  ${(y - x >= 0 ? '+' : '') + (y - x).toFixed(3)}  ${x.toFixed(3)} | ${y.toFixed(3)}  ${k}`);
+    }
+    return browser.close();
   }
   const mean = (i, f) => (results.reduce((s, r) => s + f(r.stats[i]), 0) / results.length).toFixed(2);
   console.log(`\nmean of ${VIEWS.length} places: ${names.map((n, i) => `${n} ${mean(i, (s) => s.gpu)} ms, script ${mean(i, (s) => s.script[1])}`).join(', ')}`);
