@@ -9,6 +9,7 @@ import { gunzipSync } from 'node:zlib';
 import { Vector3 } from 'three';
 import { decodeFar, farHeight } from '../../src/game/city/far';
 import { Walkers } from '../../src/game/city/people/Walkers';
+import { Closed } from '../../src/game/city/people/closed';
 import { TICKS } from '../../src/game/city/people/told';
 import { LevelCrossings } from '../../src/game/city/traffic/crossings';
 import { FLEET, fleetOf } from '../../src/game/city/traffic/fleet';
@@ -85,9 +86,10 @@ function atStop(c: Car) {
   }
 }
 
+const closed = new Closed((x, z) => physics.tileAt(x, z), (x, z) => physics.heightAt(x, z));
 function walk() {
   return new Walkers({
-    surface: (x, z, h) => physics.surface(x, z, h) ?? world.heightAt(x, z) ?? 0,
+    surface: (x, z, h) => physics.surface(x, z, h) ?? farHeight(far, x, z), closed: closed.at,
     land: (x, z) => physics.heightAt(x, z), kindAt: (x, z) => physics.kindAt(x, z),
   });
 }
