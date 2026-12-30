@@ -39,8 +39,10 @@
   "sheets": {
     "door-thresholds": [
       "dawn-service",
+      "dawn-leaves",
       "dawn-shop",
       "dawn-shutter",
+      "dawn-lock",
       "night-front"
     ]
   }
