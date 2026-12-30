@@ -1,13 +1,19 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
+import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { geometryOf } from '../city/CityStream';
 import { floorAt, storeys } from '../city/floors';
 import { decodeSheet, encodeSheet, KIND, type Sheet } from '../city/format';
+import { Solids } from '../city/mesh';
+import { atUpperFork, nishiFork } from '../city/nishiJctFork';
+import { forkInk } from '../city/nishiJctForkInk';
 import { fitNishiFork, hasNishiFork } from '../city/nishiJctForkPlan';
 import { inboundWidths, towardsNorth, towardsSouth } from '../city/nishiJctInboundPlan';
 import { onRamp } from '../city/nishiJctPlan';
 import { rims } from '../city/rims';
 import { withStations } from '../city/stations';
+import type { StructureOut } from '../city/structures';
 
 const root = 'public/city/shinjuku/';
 const file = (i: number) => root+i+'_3.bin';
@@ -42,6 +48,16 @@ function distance(wall: number[][], x: number, z: number) {
   }
   return nearest;
 }
+
+it('cuts both strokes of a cross into one coat of paint even when a stroke is retraced', () => {
+  const strokes = [[0,50,100,50,0,50],[50,0,50,100]];
+  const areas = forkInk(strokes).map(f => f.reduce((sum,[x,y],i) => {
+    const [u,v] = f[(i+1)%f.length];
+    return sum+(y*u-x*v)/2;
+  },0));
+  expect(Math.min(...areas)).toBeGreaterThan(0);
+  expect(areas.reduce((a,b) => a+b,0)).toBeCloseTo(2*108*8-8*8,6);
+});
 
 describe.runIf(existsSync(file(-4)) && existsSync(file(-5)))('西新宿JCT upper fork', () => {
   it('only refits the surveyed viaduct and leaves its height grid and the lower ramps alone', () => {
@@ -87,6 +103,44 @@ describe.runIf(existsSync(file(-4)) && existsSync(file(-5)))('西新宿JCT upper
     });
     expect(Math.max(...misses)).toBeLessThan(.37);
     expect(misses.reduce((sum,v) => sum+v,0) / misses.length).toBeLessThan(.17);
+  });
+
+  it.each([false,true])('faces the inbound lanes at the measured heights, distant = %s', far => {
+    const f = decks(far)[2].f;
+    const o: StructureOut = { corner, solids:new Solids(), low:new Solids(), stops:[] };
+    nishiFork(o,f,far);
+    const [a,b] = atUpperFork(31,-.8), base = f.h.at(a*100,b*100)/100;
+    const body = new Mesh(geometryOf(o.solids.buffers(),new Vector3()),new MeshBasicMaterial());
+    const front = (d: number, h: number) => {
+      const [x,z] = atUpperFork(23,d);
+      const ray = new Raycaster(new Vector3(x,base+h,z),new Vector3(.8221020879655908,0,-.5693401065818356),0,15);
+      return 23+ray.intersectObject(body)[0]?.distance;
+    };
+    expect(front(-.60,.35)).toBeCloseTo(26.43,3);
+    expect(front(-1.32,.53)).toBeCloseTo(29.80,3);
+    expect(front(-.73,1.638)).toBeCloseTo(far ? 30.996 : 31.028,3);
+    for (const d of [-1.37,-.26]) expect(front(d,2.78)).toBeCloseTo(32.388,3);
+    expect(front(-.816,2.78)).toBeGreaterThan(32.50);
+    expect(o.low.count === 0).toBe(far);
+    body.geometry.dispose();
+    body.material.dispose();
+
+    if (far) return expect(o.stops).toHaveLength(0);
+    // Inspect only the segments at bumper height. Check that they
+    // close the nose on all four sides and surround each drum.
+    const walls: number[][][] = [];
+    for (let i=0;i<o.stops.length;i+=6) {
+      const [x,z,X,Z,lo,hi] = o.stops.slice(i,i+6);
+      if (lo < base+.32 && hi > base+.32) walls.push([[x,z],[X,Z]]);
+    }
+    const clearance = (s: number,d: number) =>
+      Math.min(...walls.map(w => distance(w,...atUpperFork(s,d))));
+    for (const [s,d] of [[26.43,-.6],[27.72,-.6],[27,-.945],[27,-.255]]) {
+      expect(clearance(s,d)).toBeLessThan(.001);
+    }
+    for (const [s,d] of [[36.61,-5.54],[37.39,-5.94],[36.61,3.16],[37.39,3.455]]) {
+      expect(clearance(s,d)).toBeCloseTo(.368,3);
+    }
   });
 
   it('keeps wheel cells and a shoulder beyond the new paint on both approaches', () => {
