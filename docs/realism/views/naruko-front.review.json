@@ -1,0 +1,63 @@
+{
+  "title": "成子坂下と北新宿の集合住宅",
+  "before": "51ccbf07",
+  "quality": "ultra",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "naruko-front.json",
+  "sameActors": "sheets",
+  "names": {
+    "front": [
+      "青梅街道の正面"
+    ],
+    "corner": [
+      "東の角から見る段差"
+    ],
+    "turn": [
+      "交差点で見上げる外壁"
+    ],
+    "rail": [
+      "ガラス手すりと床の縁"
+    ],
+    "foot": [
+      "歩道と低層の壁"
+    ],
+    "west": [
+      "西へ向かう歩道"
+    ],
+    "east": [
+      "青梅街道沿いの基壇"
+    ],
+    "high": [
+      "北新宿側の最上階"
+    ],
+    "roof": [
+      "屋上と外周"
+    ],
+    "back": [
+      "北側の隣棟との間"
+    ],
+    "near": [
+      "二階の見切りと縦の目地"
+    ],
+    "lane": [
+      "東からの車窓"
+    ],
+    "way": [
+      "夜の歩道と行き交う二人"
+    ]
+  },
+  "sheets": {
+    "naruko-front": [
+      "dawn-front",
+      "dawn-corner",
+      "dawn-rail",
+      "dawn-foot",
+      "dawn-west",
+      "night-turn",
+      "night-way"
+    ]
+  }
+}
