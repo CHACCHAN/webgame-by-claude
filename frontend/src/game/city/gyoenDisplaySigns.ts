@@ -50,7 +50,7 @@ const letters: Record<string, number[][]> = {
   '1': [[0, 6, 3, 8, 3, 0], [0, 0, 5, 0]],
 };
 
-function kanji(b: Board, text: string, u: number, v: number, w: number, h: number, col: Paint) {
+function kanji(b: Board, text: string, u: number, v: number, w: number, h: number, col: Paint, d = .064) {
   const symbols = text === '新宿駅東口' ? destination : [...text].map((c) => strokes[c]);
   const step = w / symbols.length;
   for (const [i, paths] of symbols.entries()) for (const path of paths) {
@@ -58,7 +58,7 @@ function kanji(b: Board, text: string, u: number, v: number, w: number, h: numbe
     const weight = Math.min(step, h) * (path.length % 2 ? path.at(-1)! : 8.8) / 100;
     for (let j = 2; j + 1 < path.length; j += 2)
       b.stroke(left + step * path[j - 2] / 100, v + h * (.5 - path[j - 1] / 100),
-        left + step * path[j] / 100, v + h * (.5 - path[j + 1] / 100), weight, .064, col);
+        left + step * path[j] / 100, v + h * (.5 - path[j + 1] / 100), weight, d, col);
   }
 }
 
@@ -221,7 +221,7 @@ function noEntry(g: Solids, x: number, z: number, height: number, r: number, i: 
     box(0, -r * 1.37, 0, r * 1.82, r * .62, .045, zinc);
     box(0, -r * 1.37, -.056, r * .48, .057, .078, iron);
     rect(-.88 * r, -1.65 * r, .88 * r, -1.09 * r, .028, white);
-    kanji(b, '原付', 0, -1.365 * r, 1.124 * r, .481 * r, ink);
+    kanji(b, '原付', 0, -1.365 * r, 1.124 * r, .481 * r, ink, .035);
   }
 }
 

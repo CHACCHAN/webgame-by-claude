@@ -1,4 +1,4 @@
-// bun tools/city/yotsuya-split-walk.ts 1800 [--curb]
+// bun tools/city/yotsuya-split-walk.ts 1800 [--curb | --display] [--curb]
 // Compare the pedestrian and driving tiles at both islands.
 // Cycle the cast with signals and transport at three times of day.
 import { createHash } from 'node:crypto';
@@ -23,6 +23,7 @@ import { AT, KINDS, PUT } from '../../src/game/city/things/kinds';
 import { lifeOf } from '../../src/game/city/towns';
 import { LevelCrossings, levelCrossings } from '../../src/game/city/traffic/crossings';
 import { railways } from '../../src/game/city/traffic/rails';
+import { displayLot, inbound, outbound } from '../../src/game/city/gyoenDisplayLot';
 import { crowns, crossing, guide, planting, signposts, wall, yotsuyaCurb } from '../../src/game/city/yotsuyaCurbLot';
 import { markerAt, nose, signalAt, splitAxis, splitRail, verge, yotsuyaSplit } from '../../src/game/city/yotsuyaSplitLot';
 import { RELEASED } from '../../src/game/release';
@@ -42,12 +43,18 @@ const sh = withParks(withStations(decodeSheet(read('0_2'))), parks);
 const raw = sh.tiles[11]!, updated = yotsuyaSplit(raw, 384, 1280);
 ok(updated !== raw);
 const world = ([x, z]: number[]) => [384 + x / 100, 1280 + z / 100];
-const civic = process.argv.includes('--curb');
+const civic = process.argv.includes('--curb'), display = process.argv.includes('--display');
+ok(!(civic && display));
+if (display) {
+  ok(displayLot(384, 1280, yotsuyaCurb(updated, 384, 1280)) === outbound);
+  ok(displayLot(384, 1408, sh.tiles[15]!) === inbound);
+}
 if (civic) ok(yotsuyaCurb(updated, 384, 1280) !== updated);
-const poles = civic ? [...signposts.map(([x, z, r]) => [...world([x, z]), r]), ...crowns.map(({ x, z }) => [...world([x, z]), .30])] :
+const poles = display ? [outbound, inbound].flatMap((lot, i) =>
+  lot.masts.map(([x, z, r]) => [384 + x, 1280 + 128 * i + z, r])) : civic ? [...signposts.map(([x, z, r]) => [...world([x, z]), r]), ...crowns.map(({ x, z }) => [...world([x, z]), .30])] :
   [[...world(signalAt), .12], [...world(markerAt), .192]];
-const X = 514, Z = 1394.4;
-const [acrossX, acrossZ] = civic ? world([crossing.x, crossing.z]) : [505, 1395];
+const X = display ? 479 : 514, Z = display ? 1384.5 : 1394.4;
+const [acrossX, acrossZ] = civic || display ? world([crossing.x, crossing.z]) : [505, 1395];
 const at = (u: number, v: number) => [X + (u + .25 * v) * splitAxis, Z + (v - .25 * u) * splitAxis];
 const spans = (civic ? [...planting, { pts: wall }] : updated.runs.slice(-2)).flatMap(({ pts }, i) =>
   Array.from({ length: pts.length / 2 - 1 }, (_, j) => {
@@ -55,6 +62,11 @@ const spans = (civic ? [...planting, { pts: wall }] : updated.runs.slice(-2)).fl
     const dx = a - x, dz = b - z, length = Math.hypot(dx, dz);
     return { x, z, ax: dx / length, az: dz / length, length, r: civic ? [.4, .5, .14, .14, .14, .4][i] : i ? .5 : .14 };
   }));
+if (display) {
+  const [x, z, a, b, r] = inbound.bank!, length = Math.hypot(a - x, b - z);
+  spans.length = 0;
+  spans.push({ x: x + 384, z: z + 1408, ax: (a - x) / length, az: (b - z) / length, length, r });
+}
 const margin = (x: number, z: number) => {
   let d = Infinity;
   for (const [a, b, r] of poles) d = Math.min(d, Math.hypot(x - a, z - b) - r);
@@ -98,6 +110,29 @@ for (const finer of castOnly ? [] : [false, true]) {
       physics.world.castRay(new RAPIER.Ray({ x, y, z }, { x: dx, y: dy, z: dz }),
         5, true, undefined, groups(GROUP_CAR, mask))?.timeOfImpact ?? Infinity;
     const closed = new Closed((x, z) => physics.tileAt(x, z), (x, z) => physics.tileAt(x, z) ? physics.heightAt(x, z) : null);
+    if (display) {
+      for (const [i, [x, z, r]] of poles.entries()) {
+        const kind = g.kindAt(x - g.x0, z - g.z0);
+        ok(kind === (i === 0 || i === 2 ? KIND.pavement : i < 6 ? KIND.island : KIND.tarred));
+        ok(g.clear(x - g.x0, z - g.z0) < -.04 && closed.at(x, z), 'Pole ' + [i, x, z]);
+        // The high ray clears the hedge and its stone plinth.
+        const hit = ray(x, i < 6 ? 35.64 : 36.77, z - .7, 0, 0, 1, GROUP_WALL);
+        ok(Math.abs(hit - .7 + r) < .002, 'Mast radius ' + [i, hit, r]);
+      }
+      const e = spans[0];
+      let samples = 0;
+      for (const side of [-1, 1]) for (let u = .05; u < e.length; u += .05) {
+        const a = e.x + u * e.ax, b = e.z + u * e.az, dx = -e.az * side, dz = e.ax * side;
+        const x = a + dx * e.r, z = b + dz * e.r;
+        ok(g.clear(x - g.x0, z - g.z0) < .02 && closed.at(x, z), 'Verge ' + [x, z]);
+        const hit = ray(x + dx * .3, 34.17, z + dz * .3, -dx, 0, -dz, GROUP_WALL);
+        ok(Math.abs(hit - .3) < .003, 'Bank edge ' + [x, z, hit]);
+        samples++;
+      }
+      console.log({ finer, poles: poles.length, bank: samples, loose: round(loose) });
+      ok(samples > 270 && loose > .25);
+      continue;
+    }
     if (civic) {
       const [east, south] = world([crossing.x, crossing.z]), angle = crossing.a * Math.PI / 128;
       const dx = -Math.cos(angle), dz = Math.sin(angle);
@@ -203,7 +238,7 @@ for (const finer of castOnly ? [] : [false, true]) {
 
 const cast = new Cast(roads, new Places(index, roads), sheet,
   RELEASED.cityline ? new LevelCrossings(levelCrossings(roads, railways(index.tracks, index.lines))) : null);
-if (civic && !castOnly) for (const i of [0, 1]) {
+if ((civic || display) && !castOnly) for (const i of [0, 1]) {
   const { ways: w, ground: g } = cast.region(i, 2)!;
   // Across both ends of each step, sample eleven offsets. Between
   // those two rows, take 25 substeps. Subtract both half cell widths
@@ -215,7 +250,7 @@ if (civic && !castOnly) for (const i of [0, 1]) {
   let samples = 0, steps = 0, low = Infinity, measured = Infinity;
   for (let j = 0; j < w.n; j++) {
     const x = g.x0 + w.x[j], z = g.z0 + w.z[j], k = w.next[j];
-    if (x < 454 || x > 508 || z < 1374 || z > 1391 || w.a[j] > w.b[j] || k < 0 || w.a[k] > w.b[k]) continue;
+    if (x < 454 || x > 508 || z < 1374 || z > (display ? 1426 : 1391) || w.a[j] > w.b[j] || k < 0 || w.a[k] > w.b[k]) continue;
     let length = 0, gap = Infinity;
     for (let u = 0; u <= 10; u++) for (let v = 0; v <= 10; v++) {
       const [a, b] = point(j, u), [c, d] = point(k, v);

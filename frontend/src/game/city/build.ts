@@ -254,14 +254,15 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   if (original !== split) yotsuyaBollard(street, over, out.stops), put(over);
   if (split !== told) civicFixtures(street, over, out.stops, things), put(over);
-  const display = displayLot(corner[0], corner[1], told);
-  if (display) addGyoenDisplay(street, display, over, out.stops, things), put(over);
   if (survey !== told && k === 15) {
     const other = tileOf(sheet, 11);
     if (other.tile && yotsuyaSplit(other.tile, corner[0], corner[1] - TILE) !== other.tile)
       splitStops(out.stops, (x, z) => other.h.at(x * 100, z * 100) / 100 + RAISE[KIND.island], true);
   }
   if (island) railIsland(street, over), put(over);
+  // Preserve the order of the tunnel rail stops on the neighbouring tile.
+  const display = displayLot(corner[0], corner[1], told);
+  if (display) addGyoenDisplay(street, display, over, out.stops, things), put(over);
   const looseTile = noses === tile.borders ? tile : { ...tile, borders: noses };
   const loose = spots && strew(spots, { tile: looseTile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   let low = Infinity, high = -Infinity;

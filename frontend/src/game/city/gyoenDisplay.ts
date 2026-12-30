@@ -136,8 +136,8 @@ function display(o: StreetOut, lot: DisplayLot) {
   }
   const steps = o.fine ? 22 : 11;
   for (let i = 0; i < steps; i++) box(1.84, -.63, -1.04 + 1.88 * (i + .5) / steps, 3.64, .04, 1.23 / steps, mid);
-  if (o.fine) for (const a of [.046, .486, 3.254, 3.597]) for (const h of [-.612, .55])
-    disc(g, ...p(a, h, .125), f, s, .024, 8, zinc);
+  if (o.fine) for (const a of [.49, 3.25]) for (const h of [-.608, .558]) for (const q of [-.039, .039])
+    disc(g, ...p(a, h + q, .139), f, s, .018, 8, zinc);
 }
 
 // A low, stepped retaining wall under the service platform. The

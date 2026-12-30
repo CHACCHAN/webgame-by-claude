@@ -8,7 +8,7 @@ import { yotsuyaSplit } from '../../src/game/city/yotsuyaSplitLot';
 import { read, segments, verify } from './yotsuya-paths';
 
 const routeViews = [
-  ['far', '15097#0→15490#0', 0.18],
+  ['far', '15097#0→15490#0', 0.51],
   ['reveal', '15097#1→15490#1', 0.75],
   ['mouth', '15490#0', 0.02],
   ['exit', '15490#1', 0.17],
