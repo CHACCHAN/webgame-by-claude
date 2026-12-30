@@ -11,7 +11,7 @@ import { STREET_TREES, THING } from '../city/planting';
 import { SHINJUKU_LAND } from '../city/shinjuku';
 import { withStations } from '../city/stations';
 import { yotsuyaCurb } from '../city/yotsuyaCurbLot';
-import { yotsuyaSplit } from '../city/yotsuyaSplitLot';
+import { splitRail, yotsuyaSplit } from '../city/yotsuyaSplitLot';
 
 const read = (name: string) => gunzipSync(readFileSync('public/city/shinjuku/' + name + '.bin'));
 const roads = decodeRoads(read('roads'));
@@ -25,6 +25,27 @@ describe('the two Gyoen approaches at Yotsuya', () => {
     const raw = sh.tiles[11]!, split = yotsuyaSplit(raw, x0, 1280);
     for (const t of [raw, split, yotsuyaCurb(raw, x0, 1280)])
       expect(lots.displayLot(x0, 1280, t)).toBeUndefined();
+  });
+
+  it('keeps the two island legs off the guard pipe and out of the plates', () => {
+    // At this end of the handrail the post list by itself misses
+    // collisions with the horizontal tubes between supports.
+    const { masts } = lots.outbound;
+    const [ax, az, bx, bz] = splitRail.pts.slice(-4).map((v) => v / 100);
+    const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz);
+    for (const [x, z, r] of [masts[1], masts[4]]) {
+      const s = ((x - ax) * dx + (z - az) * dz) / len;
+      expect(s).toBeGreaterThan(0);
+      expect(s).toBeLessThan(len);
+      const side = Math.abs((x - ax) * dz - (z - az) * dx) / len;
+      expect(side - r - .026).toBeGreaterThan(.035);
+    }
+    for (const [x, z] of masts.slice(4)) for (const [a, b, r] of masts.slice(0, 4)) {
+      const along = (4 * (a - x) - (b - z)) / Math.sqrt(17);
+      const across = Math.abs((a - x) + 4 * (b - z)) / Math.sqrt(17);
+      const distance = Math.hypot(Math.max(0, across - .321), Math.max(0, Math.abs(along - .122) - .05));
+      expect(distance - r).toBeGreaterThan(.04);
+    }
   });
 
   for (const k of [11, 15]) {
@@ -85,7 +106,7 @@ describe('the two Gyoen approaches at Yotsuya', () => {
       }
 
       const a = data.things;
-      expect(a.length - old.things.length).toBe(north ? 0 : 39 * THING);
+      expect(a.length - old.things.length).toBe(north ? 0 : 52 * THING);
       if (lot.bank) {
         const [x, z, A, B] = lot.bank, shrub = STREET_TREES[TREE.shrub];
         for (let j = old.things.length; j < a.length; j += THING) {
@@ -103,7 +124,12 @@ describe('the two Gyoen approaches at Yotsuya', () => {
       for (let i = old.tall.attributes.position.array.length / 3; i < position.array.length / 3; i++) {
         const x = position.array[i * 3], y = position.array[i * 3 + 1], z = position.array[i * 3 + 2];
         if (!(x > 0 && x < TILE && z > 0 && z < TILE && y > 32 && y < 41)) throw Error('outside ' + [x, y, z]);
-        if (north ? z > 108 && z < 120 : z > 1 && z < 3) overhead = Math.min(overhead, y);
+        // Use the paved outline. The median runs at an angle, and
+        // an axis-aligned rectangle includes the near sign's corners.
+        if ((data.kinds[cell(x, z)] & 127) === KIND.road) {
+          if (y < 37.9) throw Error('clearance ' + [x, y, z]);
+          overhead = Math.min(overhead, y);
+        }
         if (look.array[i * 4 + 3] !== STUFF.paint) continue;
         if (normal.array[i * 4] < -120 && y > 38) facingWest++;
         if (normal.array[i * 4] > 120) for (const d of disks) {

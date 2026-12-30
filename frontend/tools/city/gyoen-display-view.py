@@ -62,8 +62,42 @@ def ink(frame, image):
     return result
 
 
+ISLAND = [(478.19, 1402.04), (482.30, 1400.43)]
+
+
+def gaps(frame, name):
+    # Measure the two horizontal gaps to the near leg from both
+    # incoming lanes, with the widest radius of its concrete foot
+    # at every height. A positive gap separates the silhouettes.
+    result = []
+    for h in [37.17, 36.206, 35.44]:
+        def bounds(x, z, r, d):
+            pos = around(x, h, z, d)
+            return sorted(project(frame, pos(u, 0))[0] for u in (-r, r))
+
+        left, right = [bounds(x, z, .321, .147) for x, z in ISLAND]
+        pole = bounds(482.57, 1400.96, .14, 0)
+        result.extend([pole[0] - left[1], right[0] - pole[1]])
+    print(name, 'projected gaps px', np.round(result, 1))
+    assert min(result) > 1
+
+
+def roman(frame, image):
+    result = []
+    for u, base, width, height in [(-3.49 + .565, -.277, 1.556, .196),
+                                   (1.924 - 1.108, -.316, 1.459, .197),
+                                   (1.924 + 1.108, -.316, 1.459, .197),
+                                   (6.711 - .466, -.316, 1.433, .197)]:
+        xs = np.linspace(u - width / 2, u + width / 2, 151)
+        ys = 39.624 + base + np.linspace(0, height, 19)
+        rgb = sample(frame, image, over, xs, ys)
+        a, b = np.percentile(rgb.mean(axis=1), [10, 90])
+        result.append(b - a)
+    return result
+
+
 def rims(frame, image, island):
-    centres = [(478.19, 1401.48), (481.04, 1401.06)] if island else [(476.90, 1412.52)]
+    centres = ISLAND if island else [(476.90, 1412.52)]
     radius = .321 if island else .404
     heights = [37.17, 36.206, 35.44] if island else [38.31, 37.16, 36.226]
     result = []
@@ -89,7 +123,7 @@ def display(frame, image):
         lenses.append(np.median(rgb[:, 0]))
     mat = around(475.86, 39.52, 1413.14, .86)
     rgb = sample(frame, image, mat, np.linspace(1.28, 2.5, 55), np.linspace(-.44, .44, 41))
-    return [*lenses, np.median(rgb[:, 0])]
+    return [*lenses, np.median(rgb[:, 0]), np.percentile(rgb.mean(axis=1), 95)]
 
 
 def compare(frame, name):
@@ -122,7 +156,8 @@ def compare(frame, name):
 def check(folder, before):
     methods = {
         'far': [arrows], 'mouth': [arrows], 'exit': [arrows],
-        'guide': [arrows, ink], 'boards': [arrows, ink],
+        'guide': [arrows, ink, roman], 'boards': [arrows, ink, roman],
+        'slope': [], 'approach': [], 'ramps': [],
         'notice': [rims, display], 'bikes': [rims], 'align': [],
     }
     wanted = {f'{hour}-{name}' for hour in ('dawn', 'night') for name in methods}
@@ -142,13 +177,15 @@ def check(folder, before):
             assert image.size == (1280, 720)
             if name in ('guide', 'align') and hour == 'dawn':
                 compare(q, name)
+            if name in ('slope', 'approach', 'ramps', 'align', 'bikes') and hour == 'dawn':
+                gaps(q, name)
             for method in methods[name]:
                 values = method(q, image, name == 'bikes') if method == rims else method(q, image)
                 print(folder.name, key, method.__name__, np.round(values, 1))
-                if before or name == 'far':
+                if before:
                     continue
                 if method == display:
-                    assert min(values[:2]) - values[2] > 3 and values[2] < 100
+                    assert min(values[:2]) - values[2] > 3 and values[2] < 100 and values[3] < 120
                 else:
                     assert min(values) > 5
     assert not wanted, sorted(wanted)

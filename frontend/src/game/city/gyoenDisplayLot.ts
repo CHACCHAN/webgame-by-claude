@@ -11,12 +11,13 @@ export interface DisplayLot {
 }
 
 // Keep both southern legs of the spans on the island in the game.
-// The last two are the small signs either side of its lamp.
+// From both incoming lanes the two small signs must separate in
+// projection, clear of the near leg of the instrument frame.
 export const outbound: DisplayLot = {
   masts: [
     [89.25, 106.12, .215], [93.15, 121.78, .215],
-    [94.82, 105.80, .13], [98.56, 120.77, .14],
-    [94.19, 121.48, .06], [97.04, 121.06, .06],
+    [94.82, 105.80, .13], [98.57, 120.96, .14],
+    [94.19, 122.04, .06], [98.30, 120.43, .06],
   ],
 };
 export const inbound: DisplayLot = {

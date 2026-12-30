@@ -16,7 +16,8 @@ const soot = paint('#272421', STUFF.paint), zinc = paint('#a6a5a1', STUFF.galv);
 const mid = paint('#777675', STUFF.galv), cream = paint('#d6cdbc', STUFF.paint);
 const concrete = paint('#827e73', STUFF.concrete), stone = paint('#a6a397', STUFF.concrete);
 const leaves = paint('#2e421d', STUFF.leaf), dark = paint('#162214', STUFF.leaf);
-const glass = paint('#181b22', STUFF.glass), dim = paint('#302c2c', STUFF.paint);
+const glass = paint('#181b22', STUFF.glass), dim = paint('#282729', STUFF.worn);
+const louvre = paint('#121419', STUFF.worn), joint = paint('#575651', STUFF.concrete);
 const red = paint('#6a1b20', STUFF.glass), amber = paint('#895123', STUFF.glass);
 const f = .9701425001453319, s = -f / 4;
 
@@ -105,7 +106,7 @@ function display(o: StreetOut, lot: DisplayLot) {
   box(u, .03, .557, 2.42, 1.27, .51, iron);
   box(u, .674, .555, 2.475, .049, .62, mid);
   box(u, .025, .829, 2.377, 1.219, .051, soot);
-  rect(u - 1.157, -.549, u + 1.157, .604, .856, glass);
+  rect(u - 1.157, -.549, u + 1.157, .604, .856, louvre);
   for (const side of [-1, 1]) {
     const a = u + side * .93;
     bar(g, p(a, .302, .827), p(a, .302, .916), .199, .18, 16, soot);
@@ -115,15 +116,21 @@ function display(o: StreetOut, lot: DisplayLot) {
     box(u + side * .596, .022, .257, 1.065, .972, .026, brown);
     box(u + side * .071, .046, .227, .04, .17, .04, zinc);
   }
-  // The rectangular pixel banks remain unlit.
+  // Matt louvers in front of the inactive rectangular banks. A
+  // continuous pane reflected the nearest lamp as a single white spot.
   for (const v of [-.274, .262]) for (let i = 0; i < 6; i++) {
     if (v > 0 && (i === 0 || i === 5)) continue;
     const x0 = u - 1.096 + .371 * i;
     rect(x0, v - .215, x0 + .337, v + .215, .86, dim);
-    if (o.fine) for (let k = 0; k < 7; k++) {
+    for (let k = 0; k < 7; k++) {
       const y = v - .2 + k * .061;
-      rect(x0 + .012, y, x0 + .325, y + .032, .863, glass);
+      rect(x0 + .012, y, x0 + .325, y + .032, .865, louvre);
     }
+  }
+  if (o.fine) {
+    const lip = roadPanel(o.low, x, z, 39.52, f, s);
+    for (const v of [-.274, .262]) for (let k = 0; k < 7; k++)
+      lip.box(u, v - .167 + k * .061, .868, v < 0 ? 2.183 : 1.441, .009, .022, louvre);
   }
   for (const a of [.09, 1.807, 3.58]) {
     box(a, -.69, -.153, .065, .095, 1.88, iron);
@@ -155,13 +162,33 @@ function plantedBase(o: StreetOut, bank: NonNullable<DisplayLot['bank']>, y: Hei
   const top = (u: number) => 34.64 - .15 * u / len;
   for (let i = 0; i < 6; i++) {
     const step = len / 6, u = (i + .5) * step, [a, b] = pos(u, 0);
-    g.box(a, b, y(a, b) - .18, top(u) - .036, step + .008, 2 * r - .124, dx, dz, concrete);
-    g.box(a, b, top(u) - .1, top(u), step - .009, 2 * r, dx, dz, stone);
+    const [m, n] = pos(u, .185), floor = y(a, b), base = top(u) - .918;
+    g.box(a, b, floor - .18, base - .06, step + .008, 2 * r - .124, dx, dz, concrete);
+    g.box(a, b, floor - .06, floor + .077, step, 2 * r - .103, dx, dz, joint);
+    g.box(a, b, base - .122, base, step - .009, 2 * r, dx, dz, stone);
+    g.box(m, n, base - .028, top(u) - .057, step, .845, dx, dz, concrete);
+    g.box(m, n, top(u) - .102, top(u), step - .009, .918, dx, dz, stone);
+    if (o.fine) for (const side of [-1, 1]) {
+      const q = roadPanel(o.low, a, b, floor, -dz * side, dx * side);
+      q.box(0, .218, r - .064, .136, .122, .02, stone);
+      disc(o.low, ...q.p(0, .218, r - .051), -dz * side, dx * side, .045, 10, joint);
+    }
   }
   const shrub = STREET_TREES[TREE.shrub];
   for (let i = 0; i < 13; i++) {
     const u = (i + .5) * len / 13;
     const [a, b] = pos(u, .146 + .04 * hash(i, 25));
+    // The lower row reaches the first cluster of cloud returns at
+    // 34.5–34.6 m. Keep the tall shoots behind it, clear of the signs.
+    const [m, n] = pos(u, -.424);
+    const shoulder = top(u) - .102 + .147 * hash(i, 26);
+    g.box(m, n, top(u) - .96, shoulder - .138, .565, .339, dx, dz, dark);
+    g.box(m, n, top(u) - .934, shoulder - .061, .578, .426, dx, dz, outer(leaves));
+    if (o.planted) {
+      const scale = (shoulder - top(u) + 1) / shrub.tall;
+      things.push(PROP.tree, m, top(u) - .96, n, 6.28 * hash(i, 33), TREE.shrub * 8 + 3,
+        scale, .31 / (shrub.reach * scale), 0, 0);
+    }
     const h = 36.03 + .2 * hash(i, 24) - (i === 0 || i === 12 ? .31 : 0);
     g.box(a, b, top(u) - .05, h - .19, .58, .62, dx, dz, dark);
     g.box(a, b, top(u) - .018, h - .04, .565, .82 + .048 * hash(i, 11), dx, dz, outer(leaves));

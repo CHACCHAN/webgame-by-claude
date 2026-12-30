@@ -6,7 +6,7 @@ import { paint, STUFF, type Paint, type Solids } from './mesh';
 import { bar, disc } from './shapes';
 import type { StreetOut } from './street';
 
-const blue = paint('#144a7d', STUFF.paint), white = paint('#f0efdf', STUFF.paint);
+const blue = paint('#145088', STUFF.paint), white = paint('#f5f4e8', STUFF.paint);
 const red = paint('#bd2421', STUFF.paint), ink = paint('#262834', STUFF.paint);
 const zinc = paint('#9f9d98', STUFF.galv), iron = paint('#483e38', STUFF.worn);
 const back = paint('#8d6e54', STUFF.worn);
@@ -55,7 +55,7 @@ function kanji(b: Board, text: string, u: number, v: number, w: number, h: numbe
   const step = w / symbols.length;
   for (const [i, paths] of symbols.entries()) for (const path of paths) {
     const left = u - w / 2 + i * step;
-    const weight = Math.min(step, h) * (path.length % 2 ? path.at(-1)! : 8.8) / 100;
+    const weight = Math.min(step, h) * (path.length % 2 ? path.at(-1)! : 9.4) / 100;
     for (let j = 2; j + 1 < path.length; j += 2)
       b.stroke(left + step * path[j - 2] / 100, v + h * (.5 - path[j - 1] / 100),
         left + step * path[j] / 100, v + h * (.5 - path[j + 1] / 100), weight, d, col);
@@ -69,7 +69,7 @@ function small(b: Board, text: string, u: number, v: number, w: number, h: numbe
     for (let j = 2; j < path.length; j += 2)
       b.stroke(a + path[j - 2] * .144 * step, v + path[j - 1] * h / 8,
         a + path[j] * .144 * step, v + path[j + 1] * h / 8,
-        Math.min(.17 * step, .122 * h), .066, col);
+        Math.min(.219 * step, .148 * h), .066, col);
   }
 }
 
@@ -119,7 +119,7 @@ function station(g: Solids) {
   }
   b.rect(-.567, -.156, -.348, -.129, .063, white);
   kanji(b, '新宿駅東口', .549, .152, 1.48, .303, blue);
-  small(b, 'Shinjuku Sta.-E.', .565, -.265, 1.48, .177, blue);
+  small(b, 'Shinjuku Sta.-E.', .565, -.277, 1.556, .196, blue);
   b.rect(-1.065, -.33, -.966, .111, .057, white);
   g.tri(b.p(-1.153, .101, .058), b.p(-.873, .101, .058), b.p(-1.013, .346, .058), white);
   b.stroke(-1.038, .046, -1.286, -.119, .088, .058, white);
