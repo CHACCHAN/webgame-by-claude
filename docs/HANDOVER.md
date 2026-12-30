@@ -86,8 +86,8 @@ docker compose ps -a
 - **押さえているもの**: 作業中のものはない。ただし `opus/next` が `frontend/src/game/render/`・`vehicle/trains.ts`・`frontend/public/models/{trains,nature,roadside,props}`・`tools/blender/{nature,props,roadside}`・`tools/textures/` を変えている。そこを直すなら `main` ではなく `opus/next` を見てから。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-30 07:03 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku 276e4fdc。信号・環状・敷居WG25枚GL2 11枚、JCT旧43枚を両側に置き幅1366/390確認。15m案は3期24Hz1195台3150624位置、接触0。35期で17.2m案は補正前から停止958347→691802秒、消去76→6、通過23500→23260台。次は17.2mを適用し120Hz実車と大型車再確認、地上から高架の区画線・R40の赤舗装。nishiJct*・yamateCut・stations・floors・structures・関連試験・tools/city・docs。
+### Astra の欄（12-30 07:09 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 276e4fdc。17.2m案は型以外14件、新宿JCT9街路の車3種各47478点と1498415の120Hz388台で接触0。西端の車輪24回は地図外1〜50cm。次はnishi-jct-flow --study・traffic-clearの地図外内訳、残る2期120Hz、docs、扉1a8bee6a統合とnishiJctPaint・build・floors・structures・関連試験のR40赤舗装。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。親は初台の道路・structures・stations・traffic、サインリング右側、別枝の統合。北通りの塔、四谷、植栽は別担当。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲート、描画は /tmp/astra-draw.lock 併用。ゲート自体を必ず昇格起動（sandboxからのkill -0は他PIDを確認できず待ち列が消える、15:14正常復帰）。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
