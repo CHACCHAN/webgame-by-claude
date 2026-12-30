@@ -88,4 +88,6 @@ unset TOD
 node tools/city/entrance-review.cjs "$R" --set=../docs/realism/views/signal-heads.review.json --sheets
 ```
 
+その後の[南西角の歩道整備](../yotsuya-verge/README.md)で、歩行者用信号だけ足元が5 cm下がった。現在の検査ツールでこのページの旧記録を検査する場合は、以下の両コマンドに `--before-verge` を足す。整備後の画面はそのまま調べられる。
+
 `models` で `python3 -I tools/city/signal-image.py "$R/before"`、改修後は `python3 -I tools/city/signal-image.py --extra "$R/after"`。WebGL 2は同じく `--extra` を付けて `"$R/gl"` を使う。

@@ -75,6 +75,8 @@ import { gyoenRuns } from './gyoenLot';
 import { splitGrade, splitRail, yotsuyaSplit } from './yotsuyaSplitLot';
 import { splitStops, yotsuyaBollard } from './yotsuyaSplit';
 import { yotsuyaCurb } from './yotsuyaCurbLot';
+import { crown as cornerTree, yotsuyaVerge } from './yotsuyaVergeLot';
+import { vergeFixture, vergeWalk } from './yotsuyaVerge';
 import { civicFixtures, civicTrees, civicWalk } from './yotsuyaCurb';
 import { displayLot } from './gyoenDisplayLot';
 import { addGyoenDisplay } from './gyoenDisplay';
@@ -177,7 +179,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const { tile: original, h } = tileOf(sheet, k);
   if (!original) return null;
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
-  const split = yotsuyaSplit(original, corner[0], corner[1]), told = yotsuyaCurb(split, corner[0], corner[1]);
+  const split = yotsuyaSplit(original, corner[0], corner[1]), civic = yotsuyaCurb(split, corner[0], corner[1]);
+  const told = yotsuyaVerge(sheet, k, civic, true);
   const lanes = yanagiAt(told);
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const surveyed = omePavement(told, corner[0], corner[1]);
@@ -203,7 +206,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   if (near) bands(layer, tile.borders, g.seams);
   const crossing = narukoCrossings(layer, tile, corner);
-  tactile(layer, split === told ? crossing?.walk ?? tile : civicWalk(tile, layer), kindAt);
+  const walk = split === civic ? crossing?.walk ?? tile : civicWalk(tile, layer);
+  tactile(layer, told === civic ? walk : vergeWalk(walk, layer, k === 11), kindAt);
   const markings = portal === surveyed ? omePaint(sheet, k, crossing?.road ?? tile, layer) : gyoenApproach(tile);
   paintRoad(layer, nishiRampGround(layer, markings, corner));
   const limit = gyoenLimit(sheet, k, tile);
@@ -227,7 +231,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     for (let i = feet.length; i < street.posts.length / 4; i++) feet.push(y(street.posts[4 * i], street.posts[4 * i + 1]));
   };
   const trees = planted ? rooted(treesOf(sheet, k), lies, over, (x, z) => kindAt(x * 100, z * 100)) : [];
-  if (planted && split !== told) trees.push(...civicTrees());
+  if (planted && split !== civic) trees.push(...civicTrees());
+  if (planted && told !== civic && k === 15) trees.push(cornerTree);
   // (two tiles by two: a quarter has its pits alike)
   if (planted) beds(layer, tile, trees, hash(Math.floor(corner[0] / (2 * TILE)), Math.floor(corner[1] / (2 * TILE)), 77) < 0.5, kindAt, over, street.low);
   const halc = hasHalcWalk(corner[0], corner[1], tile);
@@ -332,7 +337,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     feet.push(markerLevel(p.x, p.z));
   }
   if (original !== split) yotsuyaBollard(street, over, out.stops), put(over);
-  if (split !== told) civicFixtures(street, over, out.stops, things), put(over);
+  if (split !== civic) civicFixtures(street, over, out.stops, things), put(over);
   if (portal !== surveyed && k === 15) {
     const other = tileOf(sheet, 11);
     if (other.tile && yotsuyaSplit(other.tile, corner[0], corner[1] - TILE) !== other.tile)
@@ -340,6 +345,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   if (island) railIsland(street, over), put(over);
   // Preserve the order of the tunnel rail stops on the neighbouring tile.
+  if (told !== civic) vergeFixture(street, over, k === 11, out.stops), put(over);
   const display = displayLot(corner[0], corner[1], told);
   if (display) addGyoenDisplay(street, display, over, out.stops, things), put(over);
   const looseTile = noses === tile.borders ? tile : { ...tile, borders: noses };
@@ -515,7 +521,8 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     const { tile: original, h } = tileOf(sheet, k);
     if (!original) continue;
     const x = sheet.i * SHEET + (k % PER) * TILE, z = sheet.j * SHEET + Math.floor(k / PER) * TILE;
-    const split = yotsuyaSplit(original, x, z), told = yotsuyaCurb(split, x, z);
+    const split = yotsuyaSplit(original, x, z), civic = yotsuyaCurb(split, x, z);
+    const told = yotsuyaVerge(sheet, k, civic);
     const surveyed = omePavement(told, x, z);
     const tile = joinGyoenCut(sheet, k, surveyed);
     const options = tile === surveyed ? AFAR : { ...AFAR, points: GYOEN_GRADE_POINTS };
@@ -552,7 +559,8 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     const over = (x: number, z: number) => h.at(x * 100, z * 100) / 100 + 0.12;
     addSignRing(out.solids, tile, x, z, over);
     addGyoenGate(out, tile, over, false);
-    if (planted && split !== told) treeRows(civicTrees(), over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    if (planted && split !== civic) treeRows(civicTrees(), over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    if (planted && told !== civic && k === 15) treeRows([cornerTree], over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
     if (planted) {
       const trees = rooted(treesOf(sheet, k), new Floors(floors), over, kind).filter((t) => t.species !== TREE.shrub);
       treeRows(halc ? byStair(trees) : trees, over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);

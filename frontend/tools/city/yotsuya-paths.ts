@@ -1,4 +1,4 @@
-// Traffic pose sampling shared by the two surveys at Yotsuya 4-chome.
+// Traffic pose sampling for the surveys at Yotsuya 4-chome.
 // Use street IDs, direction and lane, independent of other joins in town.
 import { surveyPath } from './survey-path';
 import { ok } from 'node:assert/strict';
@@ -31,7 +31,7 @@ for (let i = -1; i <= 2; i++) for (let j = 1; j <= 3; j++) {
 const tracks = new Tracks(web, network, marks);
 const streets = (e: number) => web.runs[web.runOf[e]].pieces.map((p) => p.street);
 const routes = [15487, 15490, 15494, 15495, 15497, 15498, 15499, 15501, 15503, 15510,
-  15511, 15512, 15513, 15514, 15515, 15516, 15518, 15854, 15855];
+  15511, 15512, 15513, 15514, 15515, 15516, 15518, 15840, 15843, 15845, 15846, 15847, 15854, 15855];
 const place = surveyPath(web);
 const touching: number[] = [];
 for (let e = 0; e < web.n; e++) {
