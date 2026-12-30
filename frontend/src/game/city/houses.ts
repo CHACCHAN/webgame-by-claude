@@ -369,6 +369,8 @@ const asFront = (face: Face, l: Look) => {
 };
 
 export interface HouseOut {
+  /** The public footbridge meets the terrace in this tile. */
+  lDeck?: true;
   walls: Walls;
   solids: Solids;
   /** small parts that matter close by only */

@@ -7,6 +7,7 @@
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, USE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
 import { CLOSED } from '../traffic/fleet';
 import { oiwakePosts } from '../southeastLot';
+import { hasLDeck, lDeckBodies } from '../lDeckPlan';
 import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
@@ -337,6 +338,10 @@ export class Ground {
       for (const [x,z,u,v] of railings) this.put(BODY.rail, X+x, Z+z, X+u, Z+v, .068);
       const { x, z, half, depth } = marker;
       this.put(BODY.post, X+x, Z+z-half+depth, X+x, Z+z+half-depth, depth+.032);
+    }
+    if (hasLDeck(this.x0 + X, this.z0 + Z, t)) {
+      lDeckBodies((a, b, c, d) => this.put(BODY.step, X + a, Z + b, X + c, Z + d, .04),
+        ring => fill(ring, CELL, N, N, (u, v) => void (this.kinds[v * N + u] = BUILT), 1, X, Z));
     }
     const passage = omeBodies(this.x0 + X, this.z0 + Z, t, (ax, az, bx, bz, r, rail) => {
       this.put(rail ? BODY.rail : BODY.step, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);
