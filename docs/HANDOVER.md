@@ -86,8 +86,8 @@ docker compose ps -a
 - **押さえているもの**: 作業中のものはない。ただし `opus/next` が `frontend/src/game/render/`・`vehicle/trains.ts`・`frontend/public/models/{trains,nature,roadside,props}`・`tools/blender/{nature,props,roadside}`・`tools/textures/` を変えている。そこを直すなら `main` ではなく `opus/next` を見てから。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-30 07:56 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku 81b9a008。次便の表示時刻を修正、60Hz欠落360→0、別期120Hz計3093240位置と34万組超も接触・欠落0。保守扉6573d33e（build・door*・houses・people・専用試験と資料）を統合、16区画×5設定の比較元を保存済み。型と歩行600秒・3期目の西端120Hz・08:01に統合前のGL2確認後、2か所の合流部の点群・区画線（nishiJct*,floors,試験、docs）へ。
+### Astra の欄（12-30 07:59 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 90e453bf。西新宿八丁目の保守扉6573d33eを統合、前後16区画×5、型・120件・600秒朝夜で段差を確認。81b9a008の西端実車120Hz3期目中。四谷・エルタワーの統合時点e8f632c7のGL2を同じdist B061zXURで08:01に撮る。次の作業は西新宿JCTの2か所の導流帯と本線4→2車線の白線（nishiJctPaint・nishiJctMerge・専用試験・tools/city・docs）。遮音板・標識へ。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。親は初台の道路・structures・stations・traffic、サインリング右側、別枝の統合。北通りの塔、四谷、植栽は別担当。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲート、描画は /tmp/astra-draw.lock 併用。ゲート自体を必ず昇格起動（sandboxからのkill -0は他PIDを確認できず待ち列が消える、15:14正常復帰）。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
