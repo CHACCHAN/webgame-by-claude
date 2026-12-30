@@ -96,7 +96,7 @@ function blueTower(s: Solids, p: number[]) {
 /** Own upper walls are held out of the random sign draws. The shops
  * keep their normal doors, goods and awnings and all stops still use
  * the exact outline. The high-rises keep their geometry on far sheets. */
-export function guardWest(out: HouseOut, b: Building, p: number[], l: Look, near: boolean): readonly number[] | undefined {
+export function guardWest(out: HouseOut, b: Building, p: number[], l: Look, near: boolean, ownRoof = false): readonly number[] | undefined {
   const kind = westBlock(b);
   if (!kind) return;
   const coat = (front: number, clad: number, colour: string, bay: number) => {
@@ -114,7 +114,9 @@ export function guardWest(out: HouseOut, b: Building, p: number[], l: Look, near
       return;
     case 'steps':
       coat(FRONT.ribbon, CLAD.panel, '#b4bec6', 1.67);
-      skyline(out.solids, b, kind);
+      // Keep the ground-floor style and sign slots when the measured
+      // L Tower replaces the old trim around the ends of the steps.
+      if (!ownRoof) skyline(out.solids, b, kind);
       return;
     case 'grid':
       coat(FRONT.office, CLAD.panel, '#a4adb0', 1.64);

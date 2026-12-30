@@ -1,4 +1,4 @@
-// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden] [--views] [--webgl] [--sheets]
+// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden | --l-tower] [--views] [--webgl] [--sheets]
 // Logs live beside review/{before,after,gl2,ref}. Only the game goes on the sheets.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,6 +22,7 @@ const west = {
   ],
 };
 const { views, base, title: heading, stem, folder, names, sheets: plates, pageName = stem, supplement = 'rain' } =
+  process.argv.includes('--l-tower') ? require('./l-tower-review.cjs') :
   process.argv.includes('--kita-garden') ? require('./kita-review.cjs').garden :
   process.argv.includes('--kita') ? require('./kita-review.cjs').towers :
   process.argv.includes('--tocho') ? require('./tocho-review.cjs') :
@@ -49,8 +50,8 @@ function index(side) {
     for (const line of fs.readFileSync(path.join(root, log), 'utf8').split('\n')) {
       const start = /^the town stands after .* s (webgpu|webgl2)$/.exec(line);
       if (start) backend = start[1];
-      const match = /^(night|dawn|rain) ((?:west|cocoon|chuo|tocho|kita)-[a-z0-9]+) (\{.*\})$/.exec(line);
-      if (!match) continue;
+      const match = /^(night|dawn|rain) ([a-z]+-[a-z0-9]+) (\{.*\})$/.exec(line);
+      if (!match || !match[2].startsWith(stem + '-')) continue;
       const m = JSON.parse(match[3]);
       found.set(match[1] + '-' + match[2] + '-' + m.sha256, { ...m, backend });
     }
