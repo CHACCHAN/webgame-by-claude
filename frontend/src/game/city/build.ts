@@ -43,6 +43,7 @@ import { addGyoenGate } from './gyoen';
 import { gyoenRuns } from './gyoenLot';
 import { gyoenIsland } from './gyoenIslandLot';
 import { layIsland, railIsland } from './gyoenIsland';
+import { gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
 import { lightFacts, type LightFacts } from './transport';
 import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
@@ -137,7 +138,8 @@ function outlines(sheet: Sheet, k: number): number[][] {
 export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, relieved = false, near?: { roads: Roads | null }): NearTile | null {
   const { tile: told, h } = tileOf(sheet, k);
   if (!told) return null;
-  const tile: Tile = { ...told, borders: straightened(told.borders) };
+  const survey = joinGyoenCut(sheet, k, told);
+  const tile: Tile = { ...survey, borders: straightened(survey.borders) };
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
@@ -152,6 +154,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (near) bands(layer, tile.borders, g.seams);
   tactile(layer, tile, kindAt);
   paintRoad(layer, tile);
+  const limit = gyoenLimit(sheet, k, tile);
+  if (limit) paintRoad(layer, { lines: [], bars: [], glyphs: [limit] });
   if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);
   const island = gyoenIsland(corner[0], corner[1], told);
   if (island) layIsland(layer, !!near);
@@ -405,8 +409,9 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
   const parts: { ground: ReturnType<typeof groundMesh>; out: HouseOut; k: number; dark?: boolean }[] = [], things: number[] = [], reds: number[] = [];
   let low = Infinity, high = -Infinity;
   for (let k = 0; k < PER * PER; k++) {
-    const { tile, h } = tileOf(sheet, k);
-    if (!tile) continue;
+    const { tile: told, h } = tileOf(sheet, k);
+    if (!told) continue;
+    const tile = joinGyoenCut(sheet, k, told);
     const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
     const m = triangulate(tile, h, AFAR), out: HouseOut = { corner, walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
     for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
