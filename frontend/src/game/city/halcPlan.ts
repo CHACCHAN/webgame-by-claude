@@ -139,8 +139,10 @@ export function onHalcApron(x: number, y: number, z: number) {
     if (Math.abs(u) >= door.half || d >= door.depth || d <= -.43) continue;
     const delta = apronHeight(door.side, door.u + u, d) - y;
     if (delta <= 0 || delta >= .68) return y;
+    // Use the full depth on the inside. A visitor turning sharply
+    // through the south entrance can drop 36 cm behind the glass.
     return y + delta * ease((door.half - Math.abs(u)) / .19) * ease((door.depth - d) / .168) *
-      ease((d + .43) / .12) * ease((.68 - delta) / .16);
+      ease((d + .43) / .43) * ease((.68 - delta) / .16);
   }
   return y;
 }

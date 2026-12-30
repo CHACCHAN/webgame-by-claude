@@ -282,6 +282,17 @@ describe('station store across the west sheet boundary', () => {
     }
   });
 
+  it('lets the south arrival descend gradually behind the threshold', () => {
+    // halc-doors.ts 720, walker 1351128184 at 1798100325.45
+    // and one frame later. The whole drop once took two frames.
+    const a = onDoorstep(-1049.268895, 38.232489, 845.248054, true);
+    const b = onDoorstep(-1049.258733, 38.221399, 845.223798, true);
+    expect(a).toBeGreaterThan(38.232489);
+    expect(b).toBeGreaterThan(38.221399);
+    expect(a - b).toBeGreaterThan(0);
+    expect(a - b).toBeLessThan(.04);
+  });
+
   it.each([false, true])('keeps all new sky occlusion inside the actual building, bare = %s', bare => {
     for (const e of [true, false]) {
       const original = e ? east() : before();
