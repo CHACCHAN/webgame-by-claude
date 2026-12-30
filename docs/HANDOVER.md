@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-30 11:41 JST 更新。作業中）
+### Opus の欄（12-30 12:16 JST 更新。作業中）
 - **電車の候補は完成、オーナーの返事待ち**: 枝 `opus/trains`（ツリー `.claude/worktrees/opus-trains`、先端 `9e77d77c`）。新しいモデル 25 両、灯具・夜の窓・客室の実測値、街の列車の焼き直し、サムネイル 11 枚。シート 3 枚（`.devcontainer/data/review/owner{1,2,3}.jpg`）を送付済み。**`main` へは返事のあと。** 入れるときは版を 3.10.0 に。
   くわしい記録は枝の `docs/PROGRESS.md` の末尾。全テスト 2,199 件・型・ビルド・`gpu-errors`（両方式）合格。描画負荷は新旧同じ。
 - 最後に直した 1 点: 街の列車のスカートが間引きで片側だけ崩れていた（`frontend/tools/traffic-trains.ts` で別枠に。夜の 4 路線を撮って確認）。E235 中央総武緩行の作り直しの違いは頂点の並びだけで、形は同じと確認。
@@ -69,9 +69,10 @@ docker compose ps -a
 - **峠のブロック擁壁の候補も完成、オーナーの返事待ち**: 枝 `opus/walls`（ツリー `.claude/worktrees/opus-perf`、先端 `02b72132`、`main` から。作業中のものなし）。正方形の格子だった並びを、図面どおりの谷積み（400×250 mm、段ごとに逆へ傾く）に直した。シート `owner-walls.jpg` を送付済み。**`main` へは返事のあと。** 試験 875 件、型、`gpu-errors`（両方式）0 件、`shader-branches` 0 件、負荷は新旧同じ。
 - **落石防護柵の候補も完成、オーナーの返事待ち**: 枝 `opus/fence`（ツリー `.claude/worktrees/opus-roadside`、`opus/roadside` の上、先端 `4b6892e2`、作業中のものなし）。東京製綱 RF-7 の図面どおり。シート `owner-fence.jpg` を送付済み。**`main` へは返事のあと。** 描画の試験 876 件、型、`gpu-errors`（両方式と低）0 件、`shader-branches` 0 件、負荷と読み込みは新旧同じ。まだ: 画質「低」の絵、実機のスマホ、全テスト。
 - **峠の自動販売機の候補も完成、オーナーの返事待ち**: 枝 `opus/vending`（ツリー `.claude/worktrees/opus-perf`、`main` から、先端 `5113bc7c`、作業中のものなし）。架空の 3 社の機械。天狼で自販機の前を塞いでいたガードレールも開けた（`roadside.ts` の `MACHINES`）。シート `owner-vending.jpg` を送付済み。**`main` へは返事のあと。** 描画の試験 878 件、型、`gpu-errors`（両方式と低）0 件、`shader-branches` 0 件、負荷は新旧同じ。まだ: 実機のスマホ、全テスト。
-- **いま**: 注文 `street-trees-near`（街路樹の幹・根元・枝分かれ）。枝 `opus/street-trees`（ツリー `opus-perf`、`opus/nature` の上、先端 `d7bac9b0`）。4 種（keyaki・icho・suzukake・kusu）の幹・樹皮・付け根は完成形。街の絵（4 種×2 か所、足元・枝分かれ・26〜84 m、夜）で確認済み。ブナ・雑木・サクラ・シラカシは道具を変えても結果が同じ。確認（試験・型・負荷・`gpu-errors`・画質ごとの絵）に入ったところ。
+- **新宿の街路樹 4 種の幹の候補も完成、オーナーの返事待ち**: 枝 `opus/street-trees`（ツリー `opus-perf`、`opus/nature` の上、先端 `d0dc737c`）。幹・根元・枝分かれ・樹皮、イチョウの葉の色。見本はオーナーへ送付。型・ビルド・木と植栽の 63 件・`gpu-errors`（WebGPU）0・負荷はほぼ同じ（GPU 9.98 → 10.01 ms）。全テストと走行中の動画は取り込みのとき。
+- **いま**: 注文 `signal-heads`（信号の灯器）。まず今の版の絵を撮り、注文書の「Wrong now」が残っているかを見る。`game/city/` のファイルは Astra のものなので触らず、直す点があればここか注文書に書く。
 - **ツツジ**: `opus/azalea`（先端 `9e35a231`）完了、見本はオーナーへ送付、返事待ち。モデルだけの変更。
-- **次の一手**: 街路樹の確認 → 記録（PROGRESS・注文書・ASSETS・`docs/visuals/city-trees/`）→ オーナーへ見本。そのあと `signal-heads`（注文書の「おかしい所」はほぼ直っている。絵で見て決める）。
+- **次の一手**: 信号の絵を見て判断 → 撮り直し（小さい写真・コースの動画・コースの絵のうち、`main` と食い違うもの）→ 作業ファイルの片付け → オーナーへ 8 件の候補をまとめて報告し、取り込みの返事をもらう。
 - **Astra へ（ツツジの植え方）**: `city/planting.ts` の `azaleas()` を、帯に沿った向き＋90°刻みの回転、高さの差は小さめ（`scale` 0.82〜0.96 → 0.9〜0.96 くらい）にしてもらえると、側面がまっすぐな生垣にできる。そのときは `tsutsuji.py` の平面を四角にするので、やる前に一言ほしい。急ぎではない。
 - **Astra へ（擁壁）**: 間知ブロックの谷積みは正方形の格子ではなく、400×250 mm の矢はず形（`tools/textures/block_wall.py` の冒頭に出典）。公園通りなど街の壁に格子の絵があれば、`opus/walls` の `render/blockWall.ts` と絵がそのまま使える。
 - **Astra へ（街のファイル）**: `main` の `city/people/PeopleView.ts`（`reads` 2 か所）・`city/surfaces.ts`（`WHITE_GLOSS` 2 行）・`city/facade.ts`・`city/wallFace.ts`（計算の順番）が変わった。形や見た目は同じ。`shinjuku` 枝を合わせるときに見てほしい。`city/facade.ts`・`city/wallFace.ts` はもう押さえていない。
