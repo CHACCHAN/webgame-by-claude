@@ -15,8 +15,10 @@ import { plainService } from './doorThresholds';
 import { relieve, ageOf } from './relief/relieve';
 import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
-import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
+import { buried, dress, homely, machineAt, planHome, vending, type HomeOut, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
+import { addHalc } from './halc';
+import { isHalc } from './halcPlan';
 import { addLTower } from './lTower';
 import { isLTower } from './lTowerPlan';
 import { addNomura } from './nomura';
@@ -431,6 +433,18 @@ function reserve(o: HouseOut): FrontOut {
  */
 export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number, near: Land | null) {
   const P = b.ring.map((v) => v / 100);
+  if (out.corner?.[0] === -1152 && out.corner[1] === 768 && isHalc(b)) {
+    if (near) {
+      // Retain the mapped stops and the names and street slots drawn
+      // by this shop. Only replace the proxy walls, signs and rooms.
+      const main: FrontOut = out;
+      const old: HouseOut & FrontOut & HomeOut = { ...reserve(out), fronts: main.fronts, taken: out.taken,
+        stops: out.stops, roof: out.roof, escape: out };
+      house(old, b, P, h, life, near);
+      main.fronts = old.fronts;
+    }
+    return addHalc(out, b, P, near !== null, pack565);
+  }
   const annex = keioWing(b), hotel = isKeio(b);
   if (hotel || annex || keioScreen(b)) {
     // The original podium had several shop signs. Run just that

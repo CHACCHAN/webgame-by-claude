@@ -189,6 +189,54 @@ describe('the L Tower public crossing', () => {
     }
   });
 
+  it('keeps the same level and top area across the patterned paving', () => {
+    for (const eastSide of [true, false]) {
+      const areas = [true, false].map(near => {
+        const { mesh: { attributes, index } } = model(near, eastSide);
+        const p = attributes.position.array;
+        let area = 0, faces = 0;
+        for (let i = 0; i < index.length; i += 3) {
+          const a = 3 * index[i], b = 3 * index[i + 1], c = 3 * index[i + 2];
+          if (![a, b, c].every(j => Math.abs(p[j + 1] - LANDING) < .0001)) continue;
+          const ny = (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]);
+          if (ny <= 0) continue;
+          // The last tread reaches this datum only on the near mesh.
+          // At distance the stair is one sloping surface per flight.
+          const stair = eastSide ? SOUTH : NORTH;
+          if ([a, b, c].every(j => {
+            const pt: V3 = [p[j], p[j + 1], p[j + 2]];
+            return Math.abs(stair.line.v(pt)) < stair.half + .0001 &&
+              stair.line.u(pt) >= stair.flights.at(-2)![0] && stair.line.u(pt) <= stair.flights.at(-1)![0] + .0001;
+          })) continue;
+          area += ny / 2;
+          faces++;
+        }
+        if (near) expect(faces).toBeGreaterThan(1400);
+        return area;
+      });
+      expect(areas[0]).toBeCloseTo(areas[1], 2);
+    }
+  });
+
+  it.each([false, true])('bridges the old 1.63 m setback up to the store, near = %s', near => {
+    for (const eastSide of [false, true]) {
+      const sectionAt = section(model(near, eastSide).mesh);
+      const frame = eastSide ? NEXT : SIDE;
+      for (let u = eastSide ? 22.23 : .23; u < (eastSide ? 62.18 : 22); u += .5) {
+        for (const v of [.073, .68, 1.63, 2.21]) {
+          const [x, , z] = frame.p(u, v, 0);
+          const floor = sectionAt(x, z).filter(h => Math.abs(h - LANDING) < .0001);
+          expect(floor.length).toBeGreaterThan(0);
+          expect(halcAt(x + (eastSide ? TILE : 0), z)).toBeCloseTo(LANDING, 6);
+          // The entrance and shop windows are clear of the old fence.
+          expect(sectionAt(x, z).some(h => h > LANDING + .11 && h < LANDING + 2)).toBe(false);
+        }
+        const [x, , z] = SIDE.p(u, -.01, 0);
+        expect(halcAt(x, z)).toBe(0);
+      }
+    }
+  });
+
   it.each([false, true])('casts shade only below a physical deck, with no height change outside, near = %s', near => {
     const y = section(model(near).mesh), other = section(model(near, true).mesh);
     for (const eastern of [false, true]) {
@@ -204,7 +252,9 @@ describe('the L Tower public crossing', () => {
         expect(Math.min(...y(a, b).concat(other(a - TILE, b)).map(h => Math.abs(h - here)))).toBeLessThan(.2);
         n++;
       }
-      expect(n).toBe(eastern ? 81 : 163);
+      // Include the 12 western and 15 eastern cell centres under
+      // the strip of paving that now reaches the store entrance.
+      expect(n).toBe(eastern ? 96 : 175);
     }
   });
 

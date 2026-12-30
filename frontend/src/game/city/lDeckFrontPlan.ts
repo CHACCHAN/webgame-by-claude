@@ -32,21 +32,23 @@ type Section = [V3, V3];
 function sections(east: boolean): Section[] {
   const f = east ? NEXT : SIDE;
   const ends = (u: number, v: number, w: number): Section => [f.p(u, v, LANDING), f.p(u, w, LANDING)];
-  const seam = ends(22, 1.63, DEPTH - 2);
+  // The open landing meets the facade from the western tangent to
+  // the chamfer. Retain the outer outline and the stairwell.
+  const seam = ends(22, 0, DEPTH - 2);
   if (!east) return [
     [top(END, -HALF), top(END, HALF)],
     ends(-5.65, .34, 6.54),
-    ends(0, 1.63, 7.38),
-    ends(7.54, 1.63, 7.89),
-    ends(16.74, 1.63, 7.89),
-    ends(19.68, 1.63, 7.63),
+    ends(0, 0, 7.38),
+    ends(7.54, 0, 7.89),
+    ends(16.74, 0, 7.89),
+    ends(19.68, 0, 7.63),
     seam,
   ];
   return [
-    seam, ends(30.6, 1.63, DEPTH - 2), ends(39.6, 1.63, DEPTH - 2),
-    ends(39.6, 1.63, DEPTH + 2), ends(42.28, 1.63, 9.2),
-    ends(50.32, 1.63, 9.86), ends(57.84, 1.63, 9.22),
-    ends(62.18, 1.63, 9.18), ends(66.62, .5, 8.32), ends(70.61, -.9, 7.17),
+    seam, ends(30.6, 0, DEPTH - 2), ends(39.6, 0, DEPTH - 2),
+    ends(39.6, 0, DEPTH + 2), ends(42.28, 0, 9.2),
+    ends(50.32, 0, 9.86), ends(57.84, 0, 9.22),
+    ends(Math.hypot(61.08, 11.63), 0, 9.18), ends(66.62, .5, 8.32), ends(70.61, -.9, 7.17),
   ];
 }
 export const SIDE_WALK = sections(false), EAST_WALK = sections(true);
