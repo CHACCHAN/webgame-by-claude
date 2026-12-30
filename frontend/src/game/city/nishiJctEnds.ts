@@ -3,6 +3,7 @@
 // Keep a longitudinal grade on each carriageway, with the change
 // between them confined to the strip separating the two lanes.
 import { FLOOR, KIND, LATTICE, NONE, PART, SIDE_POINTS, TILE, type Floor, type Sheet, type Tile } from './format';
+import { seatNishiScreens } from './nishiJctSeats';
 
 type Joint = [border: number, part: number, edge: number[], strip: number[]];
 interface End {
@@ -130,6 +131,7 @@ function fit(t: Tile, q: End) {
     }
   }
   for (const [i,x,z,foot,side] of q.lamps) t.parts[i].pts[2] = level(q,!!side,x/100,z/100,foot);
+  if (q.plate === 9) seatNishiScreens(t, q === bend ? 'bend' : 'east');
 }
 
 export function fitNishiEnds({i,j,tiles}: Sheet) {

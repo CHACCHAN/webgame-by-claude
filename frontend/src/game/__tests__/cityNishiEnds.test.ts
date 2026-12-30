@@ -59,7 +59,8 @@ describe.runIf(existsSync(pack+'/roads.bin'))('西新宿JCT, the four ends of sh
           })).toBe(true);
           b.floors[i] = a.floors[i];
         }
-        for (const i of [...q.joints,...q.lamps]) b.parts[i] = a.parts[i];
+        const screens = q.tile === 9 ? [32,33,34] : q.tile === 15 ? [34,35,36] : [];
+        for (const i of [...q.joints,...q.lamps,...screens]) b.parts[i] = a.parts[i];
       }
       expect(Buffer.from(encodeSheet(live)).equals(encodeSheet(src))).toBe(true);
     }

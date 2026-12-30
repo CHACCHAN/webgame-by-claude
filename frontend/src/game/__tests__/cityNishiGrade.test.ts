@@ -14,7 +14,7 @@ const ids = [7, 10];
 const decks = (s: Sheet) => ids.map(id => tile(s).floors.find(f => f.id === id)!);
 
 describe.runIf(existsSync(pack + '/index.json'))('西新宿JCT across the Route 4 expansion joint', () => {
-  it('fits only the surveyed decks, their joints, two boxes and one lamp', () => {
+  it('fits only the surveyed decks, their joints, two boxes, two screens and one lamp', () => {
     for (const j of [3, 4]) {
       const s = sheet(j), old = sheet(j);
       fitNishiGrade(s);
@@ -34,7 +34,7 @@ describe.runIf(existsSync(pack + '/index.json'))('西新宿JCT across the Route 
       if (j === 4) {
         const q = tile(s).floors.findIndex(f => f.id === 8);
         tile(s).floors[q] = tile(old).floors[q];
-        for (const i of [15, 16, 28, 31, 35]) tile(s).parts[i] = tile(old).parts[i];
+        for (const i of [15, 16, 28, 31, 35, 43, 44]) tile(s).parts[i] = tile(old).parts[i];
       }
       expect(Buffer.from(encodeSheet(s)).equals(encodeSheet(old))).toBe(true);
 

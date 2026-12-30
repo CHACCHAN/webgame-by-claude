@@ -2,6 +2,7 @@
 // (floor 10) climbs. Near the nose the pack has sampled one through
 // the other, then changed height by 39 cm inside the right-hand lane.
 import { FLOOR, KIND, LATTICE, NONE, PART, SIDE_POINTS, TILE, type Floor, type Sheet, type Tile } from './format';
+import { seatNishiScreens } from './nishiJctSeats';
 
 function sameSurvey(t: Tile, ramp: Floor, main: Floor, north: boolean) {
   const a = ramp.borders, b = main.borders, q = north ? SIDE_POINTS * (SIDE_POINTS - 1) : 0;
@@ -185,6 +186,7 @@ export function fitNishiGrade(s: Sheet) {
     right[8] = 5606;
     right.splice(6, 0, 7844, 893, 5590);
     tile.parts[35].pts[2] = 5649;
+    seatNishiScreens(tile, 'west');
   }
   b.pts = a.pts.slice();
   b.y = a.y.slice();
