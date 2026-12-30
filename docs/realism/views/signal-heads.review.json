@@ -11,8 +11,8 @@
     "three": ["車両灯 3 m"],
     "five": ["車両灯 5 m"],
     "eight": ["車両灯 8 m"],
-    "fifteen": ["車両灯 15 m"],
-    "thirty": ["車両灯 30 m"],
+    "fifteen": ["車両灯 15 m","e-road1"],
+    "thirty": ["車両灯 30 m","e-town-141"],
     "short": ["張り出しのない柱の背面"],
     "walk": ["歩行者灯 1.8 m"],
     "cross": ["歩行者灯 6 m"],
@@ -23,6 +23,7 @@
       "dawn-visor",
       "dawn-floor",
       "dawn-arm",
+      "dawn-short",
       "dawn-walk"
     ],
     "signal-heads-distance": [
