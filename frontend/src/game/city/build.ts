@@ -41,6 +41,7 @@ import { strew } from './things/strew';
 import { markerLevel, oiwakePosts } from './southeastLot';
 import { addGyoenGate } from './gyoen';
 import { gyoenRuns } from './gyoenLot';
+import { yotsuyaSplit } from './yotsuyaSplitLot';
 import { gyoenIsland } from './gyoenIslandLot';
 import { layIsland, railIsland } from './gyoenIsland';
 import { GYOEN_GRADE_POINTS, gradeGyoenMouth, gyoenApproach, gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
@@ -136,12 +137,13 @@ function outlines(sheet: Sheet, k: number): number[][] {
  * `near`: with what each place of its ground is near to, by the town's streets.
  */
 export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, relieved = false, near?: { roads: Roads | null }): NearTile | null {
-  const { tile: told, h } = tileOf(sheet, k);
-  if (!told) return null;
+  const { tile: original, h } = tileOf(sheet, k);
+  if (!original) return null;
+  const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
+  const told = yotsuyaSplit(original, corner[0], corner[1]);
   const survey = joinGyoenCut(sheet, k, told);
   const tile: Tile = { ...survey, borders: straightened(survey.borders) };
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
-  const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
   if (survey !== told) gradeGyoenMouth(m);
   // (where the kerb is let down for those who cross it bears no paint)
@@ -207,7 +209,9 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, seed ^ (i * 104729), things);
     put(on);
   }
-  addHoardings(street, tile.borders, over, out.stops, tile.borders.some(hoarded) ? outlines(sheet, k) : []), addNoses(street, tile.borders, over), addStations(street, corner, TILE, over, out.stops), addCarParks(street, corner, TILE, over), addNotices(street, tile.borders, over, (x, z) => new Dice(seed ^ (Math.round(x) * 7919 + Math.round(z) * 104729))), put(over);
+  // The Yotsuya ends have a post and a hedge in place of flexible bollards.
+  const noses = original === told ? tile.borders : tile.borders.slice(0, original.borders.length);
+  addHoardings(street, tile.borders, over, out.stops, tile.borders.some(hoarded) ? outlines(sheet, k) : []), addNoses(street, noses, over), addStations(street, corner, TILE, over, out.stops), addCarParks(street, corner, TILE, over), addNotices(street, tile.borders, over, (x, z) => new Dice(seed ^ (Math.round(x) * 7919 + Math.round(z) * 104729))), put(over);
   if (relief) {
     const strung = tile.runs.flatMap((r) => (r.t === RUN.wires && r.level === LEVEL.ground ? clear(r, lies, over) : [])), poles = tile.props.filter((p) => p.t === PROP.pole && p.level === LEVEL.ground).map((p) => [p.x / 100, over(p.x / 100, p.z / 100), p.z / 100]);
     drops(relief, street.wires, hooks, poles, tile.buildings), lines(relief, street.wires, strung, poles, trees, tile.buildings, over), tangle(relief, street.wires, ties, tile.buildings);
@@ -410,10 +414,11 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
   const parts: { ground: ReturnType<typeof groundMesh>; out: HouseOut; k: number; dark?: boolean }[] = [], things: number[] = [], reds: number[] = [];
   let low = Infinity, high = -Infinity;
   for (let k = 0; k < PER * PER; k++) {
-    const { tile: told, h } = tileOf(sheet, k);
-    if (!told) continue;
-    const tile = joinGyoenCut(sheet, k, told);
+    const { tile: original, h } = tileOf(sheet, k);
+    if (!original) continue;
     const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
+    const told = yotsuyaSplit(original, corner[0], corner[1]);
+    const tile = joinGyoenCut(sheet, k, told);
     const options = tile === told ? AFAR : { ...AFAR, points: GYOEN_GRADE_POINTS };
     const m = triangulate(tile, h, options), out: HouseOut = { corner, walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
     if (tile !== told) gradeGyoenMouth(m);
