@@ -59,6 +59,14 @@ describe('course downloads', () => {
     await loadProps(oboro);
     await loadProps(autobahn);
     expect(files).toEqual([]);
+    // low has a smaller file of the drinks machines, fetched once at each change of quality
+    await loadProps(oboro, 0);
+    await loadProps(ridge, 0);
+    expect(files.splice(0)).toEqual(['vending_machine.lite.glb']);
+    await loadProps(oboro, 1);
+    expect(files.splice(0)).toEqual(['vending_machine.glb']);
+    await loadProps(oboro, 3);
+    expect(files).toEqual([]);
   });
 
   it('takes just the compact road textures on low and only what each course uses', async () => {

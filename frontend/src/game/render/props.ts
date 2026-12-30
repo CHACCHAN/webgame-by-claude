@@ -82,6 +82,9 @@ export interface PropModel {
 }
 
 const models = new Map<PropId, PropModel>();
+/** the drinks machines carry three makers' fronts: 2 MB and three pictures of 2048 px. Low draws half a megapixel, mostly on phones: half of each side (`tools/lite-props.cjs`) */
+const small = new Set<PropId>(['vending']);
+const loaded = new Map<PropId, string>();
 
 /** The loaded model, or null (procedural fallback). */
 export function prop(id: PropId) {
@@ -96,15 +99,15 @@ export function autobahnSignAtlas() {
 }
 
 /** Match TrackScenery's lamps, signs, landmarks and turbines, and autobahnScenery's own signs and villages. */
-/** (`power`: the poles along the road too, `passPower.ts`) */
-export async function loadProps(course: CourseInfo, power = false) {
+/** (`detail`: the quality's `surfaceDetail`; 3 has the poles along the road too, `passPower.ts`) */
+export async function loadProps(course: CourseInfo, detail = 2) {
   if (course.style === 'airbase') return;
   const motorway = course.style === 'autobahn';
   const ids: PropId[] = ['streetLight'];
   if (course.landform.features.turbines?.length) ids.push('windTurbine');
   if (motorway) ids.push('signGantry', 'emergencyPhone', 'villageHouse', 'villageFarmhouse', 'villageChurch');
   else ids.push('curveMirror', 'vending');
-  if (course.id === 'oboro-downhill') ids.push('torii', 'stoneLantern', 'busStop', ...(power ? ['utilityPole' as const] : []));
+  if (course.id === 'oboro-downhill') ids.push('torii', 'stoneLantern', 'busStop', ...(detail >= 3 ? ['utilityPole' as const] : []));
   if (course.id === 'kirifuri-lakeside') ids.push('townHouse', 'townHotel', 'utilityPole', 'utilityPoleTransformer');
 
   const loader = new GLTFLoader();
@@ -122,13 +125,15 @@ export async function loadProps(course: CourseInfo, power = false) {
   await Promise.all([
     atlas,
     ...ids.map(async (id) => {
-      if (models.has(id)) return;
       const def = PROPS[id];
+      const file = !detail && small.has(id) ? def.file.replace('.glb', '.lite.glb') : def.file;
+      if (loaded.get(id) === file) return;
       try {
-        const gltf = await loader.loadAsync(asset(`/models/props/${def.file}`));
+        const gltf = await loader.loadAsync(asset(`/models/props/${file}`));
         models.set(id, normalise(gltf.scene, def));
+        loaded.set(id, file);
       } catch (err) {
-        console.warn(`scenery model ${def.file} not loaded, using the procedural shape`, err);
+        console.warn(`scenery model ${file} not loaded, using ${models.has(id) ? 'the one at hand' : 'the procedural shape'}`, err);
       }
     }),
   ]);

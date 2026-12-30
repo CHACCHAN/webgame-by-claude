@@ -424,6 +424,8 @@ async function optimise(raw, out, id) {
     }
   }
   await io.write(out, doc);
+  const { liteProp, FILES } = require('./lite-props.cjs');
+  if (args[0] === 'props' && FILES.includes(id)) await liteProp(id);
   if (kind.lite) {
     const lite = out.replace(/\.glb$/, '.lite.glb');
     await writeLite(io, doc, lite);

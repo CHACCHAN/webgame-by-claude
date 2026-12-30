@@ -77,3 +77,21 @@ it('keeps a share of the near light in the shader’s key', () => {
   expect(m.userData.nearShare).toBe(0.5);
   expect(m.customProgramCacheKey()).toContain('near:0.5');
 });
+
+it('has the same machines for low, with pictures of half the side', () => {
+  const read = (name: string) => {
+    const b = readFileSync(new URL(`../../../public/models/props/${name}`, import.meta.url)), end = 20 + b.readUInt32LE(12);
+    const json = JSON.parse(b.toString('utf8', 20, end)), bin = b.subarray(end + 8);
+    const sides = json.images.map((i: { bufferView: number }) => {
+      const at = json.bufferViews[i.bufferView].byteOffset ?? 0, chunk = bin.toString('latin1', at + 12, at + 16);
+      // (the width's place in a lossy, an extended or a lossless WebP)
+      return chunk === 'VP8 ' ? bin.readUInt16LE(at + 26) & 0x3fff : chunk === 'VP8X' ? 1 + bin.readUIntLE(at + 24, 3) : 1 + (bin.readUInt16LE(at + 21) & 0x3fff);
+    });
+    return { json, sides, size: b.length };
+  };
+  const whole = read('vending_machine.glb'), lite = read('vending_machine.lite.glb');
+  expect(lite.sides).toEqual(whole.sides.map((w: number) => w / 2));
+  expect(lite.json.accessors).toEqual(whole.json.accessors);
+  expect(lite.json.materials).toEqual(whole.json.materials);
+  expect(lite.size).toBeLessThan(whole.size / 2);
+});

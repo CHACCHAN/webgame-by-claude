@@ -748,7 +748,7 @@ export class Game {
       title,
       loadSurfaceTextures(course, surfaceDetail, photoTextures, scans || naturePhotos() ? Promise.resolve(scans).then(() => !!naturePhotos()) : null),
       scans,
-      loadProps(course, surfaceDetail >= 3),
+      loadProps(course, surfaceDetail),
       course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
       loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, scrubOn(course.style, vegetation) > 0, vegetation.overhang), vegetation.tier).then(() => {
         if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();
