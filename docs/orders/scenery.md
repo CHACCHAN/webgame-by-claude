@@ -155,7 +155,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Render at 5, 15 and 30 m beside two photographs of the same type. 2. Dimensions within 5 mm of the maker's. 3. Lamp centres listed.
 - **Seen from**: 15 to 40 m at every junction, 100 to 250 px wide; the driver looks at it on purpose while waiting. The pedestrians' signal 5 to 15 m.
 - **Weight**: later
-- **State**: Nobody changes its shape now. real/light has one changed line in furniture.ts. Ask Opus before starting whether he prefers to correct the numbers himself: this is close to ordinary kit work.
+- **State**: LOOKED AT AGAIN 12-30 (Opus, ultra, dawn, from 1.3, 3, 8, 15 and 30 m; the people's signal from 1.8, 6 and 13 m): most of "Wrong now" is cured in the present code (single diodes in the lit and the dark lamps, a rounded case with its seams, hoods open below, holders, the figures in diodes). No model is needed. Left, all in `furniture.ts` (the folder is Astra's; nothing was changed): (1) the arm's two tubes end open, from below one looks into them past the case: a cap on each; (2) `signal()`'s hoods are nine flat faces, seen as a polygon from under 5 m: 14 to 16 for the near level, and a front edge a few mm thick; (3) the case's floor (`out.box(… W - 0.06, 0.07 …)`) stands apart from the body, from below a light strip with a broken dark line: bring its edges under the body's. Not known still: the maker's measures of the 300 mm heads and of the people's signal.
 
 ## Commands
 
