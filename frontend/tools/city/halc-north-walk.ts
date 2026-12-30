@@ -1,6 +1,6 @@
-// bun --smol tools/city/halc-north-walk.ts [seconds] [--start=1798099792] [--fps=20] [--before] [--entry=33.6] [--street] [--trace=ID] [--hour=night] [--slide] [--profile] [--neighbours] [--no-rank] [--frames] [--control] [--pairs] [--detail=3]
+// bun --smol tools/city/halc-north-walk.ts [seconds] [--start=1798099792] [--fps=20] [--before] [--entry=33.6] [--street] [--trace=ID] [--hour=night] [--slide] [--profile] [--neighbours] [--no-rank] [--frames] [--control] [--pairs] [--detail=3] [--traffic]
 // Follow both regions together. The local avoidance pass sees the actual
-// GLB records, including parking exclusions. No moving vehicles or player.
+// GLB records, including parking exclusions. --traffic adds moving vehicles. No player.
 // Measure shoulders against the closed collision volumes used by Things.
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -142,6 +142,8 @@ if (street) for (let u = .25; u < 60; u += .5) {
   console.log('paving', u, ...[kerb, inner, outer, warn].map(round));
 }
 const body = outlines(parts, things);
+if (args.includes('--traffic')) assert(street && detail === 3, 'Use --street and highest detail with --traffic');
+const fleet = args.includes('--traffic') ? await (await import('./halc-cycle-traffic')).vehicleSurvey(world, origin, fps) : undefined;
 const reached = new Set<number>();
 for (const hour of ['night', 'dawn', 'rain']) {
   if (timeOfDay && hour !== timeOfDay) continue;
@@ -197,6 +199,9 @@ for (const hour of ['night', 'dawn', 'rain']) {
     console.log(hour, 'prop', p.name, p.i, round(p.u), round(p.d), round(min), round(max),
       round(p.s * f.rx + p.c * f.rz), round(p.s * f.nx + p.c * f.nz), things.at(p.i, AT.when), round(road), round(tactile));
   }
+  const traffic = fleet?.(sides[1].props.map(p => ({
+    ...p, x: things.x[p.i], y: things.y[p.i], z: things.z[p.i],
+  })));
   const { cast } = surveyPeople();
   const people = new Walkers({
     surface: (x, z, h) => physics.surface(x, z, h) ?? world.heightAt(x, z) ?? 0,
@@ -301,6 +306,7 @@ for (const hour of ['night', 'dawn', 'rain']) {
       }
       people.feed(t);
     }
+    traffic?.move(now, frame, people);
     people.update(now, 1 / fps, eye);
     peers.length = 0;
     for (const w of people.shown) {
@@ -342,6 +348,7 @@ for (const hour of ['night', 'dawn', 'rain']) {
           if (physics.kindAt(w.x, w.z) === KIND.road) road++;
           peers.push({ id: w.id, u, d });
           visitors.add(w.id);
+          traffic?.shoulder(w.x, foot, w.z, w.id, now);
           for (const [key, , target] of here)
             if (Math.hypot(w.x - target[0], w.z - target[2]) <= 5)
               console.log('frame', hour, key, round(now), w.id, round(u), round(d), round(w.x), round(w.z), round(w.there));
@@ -381,6 +388,7 @@ for (const hour of ['night', 'dawn', 'rain']) {
       }
     }
   }
+  traffic?.report(hour);
   if (compared) console.log(hour, 'control', compared, 'elsewhere', elsewhere, 'different', different);
   for (const [key, count] of bins) console.log('bin', hour, key, count);
   if (street) {
