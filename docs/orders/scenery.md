@@ -125,7 +125,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. A row of ten bushes rendered from the driver's eye at 4, 10 and 25 m beside avenue-day.jpg: one body with a cut top, no lumps. 2. No light gap under it: stems and soil seen. 3. cityTrees tests pass ('have their azaleas within the strip, one in the next', 'have models of the size that the planting reckons with'). 4. Colour stays with Opus (trees.ts LOOK).
 - **Seen from**: 2 to 10 m, along the kerb of many avenues, a band 300 to 450 px long and 100 px high in the frames named.
 - **Weight**: second
-- **State**: real/nature worked on hedges today (59219b20, 13:14: darker, knee and hip height; clipped hedges in beb88a01) and is not yet merged. Start after the merge, with a new picture.
+- **State**: DONE by Opus on `opus/azalea` (12-30), waits for the owner's word on the sheet (`docs/visuals/city-trees/tsutsuji.jpg`). The model only: tufts of leaves laid in the shears' cut (level top, upright side, round edge) instead of a ball on twigs; round in plan, because `azaleas()` turns every bush its own way, so a row still swells by a hand from bush to bush. Straight sides need the planting (Astra's): turned along the strip in quarter turns, less difference in height; the model would then get a square plan.
 
 ### rockfall-fence
 
