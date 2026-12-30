@@ -101,6 +101,11 @@ the map's footways over wood and lawn → `parks.bin` and its stamp in `index.js
 and `npx tsx tools/city/crosswalks.ts` (a minute): the crossings with a light, for the traffic, and those nobody uses →
 `src/game/city/people/crosswalks.json`, `shut.json`; the latter also after a change of how the lanes are woven
 (`traffic/paths.ts`) or the crossings are found (`people/ways.ts`): `people/crosswalks.test.ts` fails while they do not match.
+Also after every new pack: `bun tools/city/car-parks.ts` (rows of bays → `carParks.json`; after a change of `traffic/parking.ts` too),
+`bun tools/city/plant-edges.ts --write` (walls beyond a sheet's edge that shrubs would meet → `plantEdges.json`) and `bun tools/city/shop-names.ts`
+(→ `shopNames.json`; after a change of the fronts of a few tiles `--tiles=…`, then `--check`: a front that asks one name more or less moves
+all names behind it in its tile). `decodeRoads` lays local corrections of the streets over the survey; what writes the pack reads
+`readRoadSurvey`, or the corrections would be written into the survey.
 `npx tsx tools/city-wav.ts <dir>` writes the town's sound as WAVs with their levels (nothing the game loads).
 
 What the pack weighs, by part and by place: `CITY_WORK=… npx tsx tools/city/weigh.ts [x,z …]`.

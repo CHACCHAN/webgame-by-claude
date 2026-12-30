@@ -410,7 +410,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
 - Shinjuku (`src/game/city/`; read `docs/SHINJUKU.md` before touching it or `tools/city/`): workers build the tiles near
   the player from the packed survey, DOM-free and from the place alone (the same town for everyone); a tile is five merged
   meshes; no light, material or texture per tile. What stands in the streets keeps to the survey, 道路標識令 and invented
-  names. After a new pack run `tools/city/boards.cjs`, then `city*.test.ts`. Look at it with `tools/city-look.cjs` (views
+  names. After a new pack run `tools/city/boards.cjs`, `bun tools/city/car-parks.ts`, `bun tools/city/plant-edges.ts --write` and `bun tools/city/shop-names.ts`
+  (which shop has which name goes by the order the fronts ask in: with `--tiles=…`, then `--check`, after any change of a front), then `city*.test.ts`. The game's
+  `decodeRoads` puts small corrections of the streets on top of the survey (JCT, 成子坂, ramps); a tool that writes the pack reads with `readRoadSurvey`. A lane
+  that must leave a street where its paint does: `traffic/paintedJoins.ts`. A tile's solid parts are drawn before its walls (0.6 ms). Look at it with `tools/city-look.cjs` (views
   from the driver's seat, by street name: `tools/city/eyes.ts`), drive it without a screen with `tools/city/drive.ts`,
   weigh it with `tools/city/weigh.ts`. The pack belongs to the code that reads it: commit both together,
   and raise `FORMAT` (`city/format.ts`) by one with a pack that the game of before would misread: a page left open over the

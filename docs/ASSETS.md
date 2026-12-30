@@ -615,7 +615,7 @@ numpy / PIL, Noto Sans CJK for the LED displays and car numbers, no photo pixels
 trains [ids]` builds and optimises `frontend/public/models/trains/<id>.glb` and each line variant
 (`--variant <name>` → `<id>-<name>.glb`: the same train painted and signed for another line). Dimensions and layout
 from public figures (Japanese Wikipedia) and photos, used for measuring only; no drawings. Company marks and service
-logos (JR mark, KEIKYU logotype, the Hayabusa and H5 logos) are drawn by our scripts as shapes, never cut from photos
+logos (JR mark, KEIKYU logotype, TOBU mark, the TOBU URBAN PARK LINE wordmark, the Hayabusa and H5 logos) are drawn by our scripts as shapes, never cut from photos
 (owner's choice, 2026-11-04; to be removed if a rights holder objects). The displays show the line's name, not a station.
 
 In v3.6.0 the production build splits each family with repeated geometry into one shared file and its line
