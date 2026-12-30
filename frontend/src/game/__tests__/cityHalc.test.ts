@@ -1,6 +1,7 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { northProfile } from '../../../tools/city/halc-north-shell';
 import { buildNear } from '../city/build';
 import { decodeSheet, KIND, SHEET, TILE, type Building, type CityIndex } from '../city/format';
 import { onDoorstep } from '../city/doorSteps';
@@ -150,14 +151,30 @@ describe('station store across the west sheet boundary', () => {
       expect(a[i + AT.x]).toBeCloseTo(to.x, 4);
       expect(a[i + AT.z]).toBeCloseTo(to.z, 4);
       expect(a[i + AT.turn]).toBeCloseTo(to.turn ?? b[i + AT.turn], 5);
-      if (to.support) expect(a[i + AT.y]).toBeGreaterThan(to.support + a[i + AT.lift] - .0001);
+      if (to.support) {
+        const turn = a[i + AT.turn], c = Math.cos(turn), s = Math.sin(turn);
+        const { y, dx, dz } = to.support;
+        expect(a[i + AT.y]).toBeCloseTo(y + a[i + AT.lift], 4);
+        expect(a[i + AT.pitch]).toBeCloseTo(dx * s + dz * c, 5);
+        expect(a[i + AT.roll]).toBeCloseTo(dx * c - dz * s, 5);
+      }
       for (const k of [AT.kind, AT.look, AT.when, AT.share, AT.scale, AT.lift]) expect(a[i + k]).toBe(b[i + k]);
       changed++;
     }
     expect(changed).toBe(25);
   });
 
-  it('keeps the ten alleyside doorways open to the rear panels', () => {
+  it('leaves the northeast turn open below the first service hood', () => {
+    const shell = northProfile(build(store, true), plan);
+    // 2551504192 at 1798101033.3 to 1798101034.35 (both sides of the turn).
+    for (const [u, d] of [[-.92621, -.86283], [-.35223, -.10231], [-.04229, .07442], [.2335, .18707]])
+      expect(shell(u, d)).toBeGreaterThan(.10);
+    // The post and the closed part of the return are still solid.
+    expect(shell(.36, -.28)).toBeLessThan(-.18);
+    expect(shell(2.86, .01)).toBeLessThan(-.17);
+  });
+
+  it('keeps eleven service doorways open to the rear panels', () => {
     const f = edge(plan, 10), o = build(store, true), s = o.solids.buffers();
     let clear = 0;
     for (const [u, half, datum = u] of NORTH_ENTRIES) {
@@ -181,7 +198,7 @@ describe('station store across the west sheet boundary', () => {
       expect(roofs(s, f.x(u, -.42), f.z(u, -.42)).some(y => Math.abs(y - base + .024) < .001)).toBe(true);
       clear++;
     }
-    expect(clear).toBe(10);
+    expect(clear).toBe(11);
   });
 
   it('returns the displayed foot to the upper pavement at the curved west sill', () => {

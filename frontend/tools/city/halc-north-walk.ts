@@ -10,10 +10,14 @@ import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.j
 import type { Near } from '../../src/game/city/CityStream';
 import { buildNear } from '../../src/game/city/build';
 import { onDoorstep } from '../../src/game/city/doorSteps';
-import type { CityIndex } from '../../src/game/city/format';
+import { KIND, type CityIndex } from '../../src/game/city/format';
 import { edge } from '../../src/game/city/halcParts';
 import { isHalc } from '../../src/game/city/halcPlan';
-import { NORTH_BACK, NORTH_ENTRIES } from '../../src/game/city/halcService';
+import { NORTH_ENTRIES } from '../../src/game/city/halcService';
+import { tileOf } from '../../src/game/city/ground';
+import { addBuilding, Walls, type HouseOut } from '../../src/game/city/houses';
+import { Solids } from '../../src/game/city/mesh';
+import { northProfile } from './halc-north-shell';
 import { landmarksOf } from '../../src/game/city/landmarks';
 import { DECK, TICKS } from '../../src/game/city/people/told';
 import { standingOf } from '../../src/game/city/people/round';
@@ -41,6 +45,11 @@ const hall = world.sheet('-3_1')!.tiles[11]!.buildings[14];
 assert(isHalc(hall));
 for (const [x, z] of [[eye.x, eye.z], [-993, 856], [-991, 810], [-1053, 790], [-1070, 810]]) assert(world.round(x, z));
 const ring = hall.ring.map(p => p / 100);
+const { h } = tileOf(world.sheet('-3_1')!, 11);
+const out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(),
+  stops: [], names: new Map(), glows: [], corner: [-1152, 768] };
+addBuilding(out, hall, h, .3, { kind: () => KIND.lot, y: (x, z) => h.at(x * 100, z * 100) / 100 });
+const shell = northProfile(out, ring);
 
 const model = new Uint8Array(readFileSync('public/models/things/things.glb'));
 const shapes = pack(readParts((await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(model.buffer, '')).scene));
@@ -106,24 +115,21 @@ for (const hour of ['night', 'dawn', 'rain']) {
       for (const { side, f, props } of sides) {
         const x = w.x + 1152 - f.bx, z = w.z - 768 - f.bz;
         const u = f.rx * x + f.rz * z, d = f.nx * x + f.nz * z;
-        if (u < -.1 || u > f.L + .1 || d > 4.1) continue;
-        if (side === 10 && d <= .34) {
-          // Use even those fading out on the inside. The trim reaches
-          // 96 mm forwards. The rear push bars project 116 mm into the room.
+        // Include the approach from the east, before the corner.
+        if (side === 10 && u >= -1.8 && u <= f.L + .25 && d >= -1.95 && d <= .66) {
           const [t, half] = NORTH_ENTRIES.reduce((a, b) => Math.abs(a[0] - u) < Math.abs(b[0] - u) ? a : b);
-          const gap = Math.min(d + NORTH_BACK - .116,
-            Math.hypot(Math.max(0, half - Math.abs(t - u)), Math.max(0, d - .096))) - .24;
+          const gap = shell(u, d);
           if (gap < jamb) {
             jamb = gap;
             who = [w.id, now, t, u, d, w.there].map(round);
           }
-          if (Math.abs(d) < .075) {
+          if (Math.abs(d) < .075 && Math.abs(t - u) < half) {
             visits.add(t + '/' + w.id);
             reached.add(t);
           }
           tried++;
         }
-        if (w.there < .5) continue;
+        if (w.there < .5 || u < -.1 || u > f.L + .1 || d > 4.1) continue;
         const foot = onDoorstep(w.x, w.y, w.z);
         for (const p of props) {
           if (foot > things.y[p.i] + p.h + .04 || foot + 1.65 < things.y[p.i]) continue;

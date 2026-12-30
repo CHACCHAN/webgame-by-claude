@@ -1,11 +1,12 @@
 // Door service by both regions. Count planned starts and finishes over a
 // longer period than the expensive shoulder and shop-front walk-through.
-// bun --smol tools/city/halc-north-trips.ts
+// bun --smol tools/city/halc-north-trips.ts [6000|18000]
 import { strict as assert } from 'node:assert';
 import { surveyPeople } from './people-survey';
 
 const { cast } = surveyPeople();
-const start = 1798099792, seconds = 6000;
+const start = 1798099792, seconds = Number(process.argv[2] ?? 6000);
+assert(Number.isSafeInteger(seconds) && seconds > 0);
 const dx = -58.81, dz = -11.71, length = Math.hypot(dx, dz);
 const eye = { x: -1019, z: 800, r: 57 };
 for (const i of [-3, -2]) {

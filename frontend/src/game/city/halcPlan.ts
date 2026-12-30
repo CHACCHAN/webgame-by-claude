@@ -115,12 +115,17 @@ export function apronCuts(side: number, a: number, b: number) {
 // The worker fades arriving people inside the building. The visible
 // recess holds their last stride, bag and hands before the room image.
 export const HALC_RECESS = .96;
+
+// Return from the alley into the east shops under the first service
+// hood. The kerb, collision edge and upper storeys keep the survey line.
+export const HALC_CORNER = { east: 1.35, north: -.32 };
 // Height of the glass above the footway, and the cut through the
 // concrete and the inner reveals, relative to the bottom of the glass.
 export const HALC_PORTAL = { sill: .041, bottom: -.24, top: 2.26 };
 
 // The ten public openings use the same locations as the shop windows.
-// There is no raised apron at the six service doors on the north wall.
+// The north service entries (including arrivals from the adjoining
+// sheet, in halcService.ts) do not have a raised apron.
 // Shoppers appear just behind the threshold (atDoor in trips.ts).
 const openings = [2, 5, 6, 11].flatMap(side => {
   const i = side * 2, j = (i + 2) % RING.length;

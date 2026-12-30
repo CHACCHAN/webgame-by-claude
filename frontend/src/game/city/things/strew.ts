@@ -262,7 +262,7 @@ const WET: Partial<Record<number, number>> = { [SHOP.store]: 0.9, [SHOP.drugs]: 
 const GAP = [0, 0.35, 0.8, 1.6, 3, 6, 12, 24];
 
 /** what `buildNear` hands over: m from the tile's corner */
-interface Target { x: number; z: number; turn?: number; support?: number }
+interface Target { x: number; z: number; turn?: number; support?: { y: number; dx: number; dz: number } }
 
 /** A measured storefront replacing the proxy that drew the original
  * things. Keep every draw, check each new position on the final tile. */
@@ -404,7 +404,15 @@ class Strewer {
         lift: a[i + AT.lift], when: a[i + AT.when],
       });
       if (n < 0) { a.length = before; return; }
-      if (to.support !== undefined) a[n * PUT + AT.y] = Math.max(a[n * PUT + AT.y], to.support + a[i + AT.lift]);
+      // A raised stone threshold can slope across the underlying footway.
+      // Rotate the local grade into the prop axes, including stacked crates.
+      const k = n * PUT, p = to.support;
+      if (p && p.y + a[i + AT.lift] > a[k + AT.y]) {
+        const t = a[k + AT.turn], s = Math.sin(t), c = Math.cos(t);
+        a[k + AT.y] = p.y + a[i + AT.lift];
+        a[k + AT.pitch] = p.dx * s + p.dz * c;
+        a[k + AT.roll] = p.dx * c - p.dz * s;
+      }
     }
     for (let k = 0, j = before; k < moves.length; k++, j += PUT)
       a.copyWithin(moves[k].index, j, j + PUT);

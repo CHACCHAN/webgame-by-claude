@@ -1,7 +1,7 @@
 // Rear elevation facing the alley. Station-side and tower-side trips use
 // the same doors. Dimensions and limits of the survey in halc-north.md.
 import { MAT as M, edge, panel } from './halcParts';
-import { halcPavement } from './halcPlan';
+import { HALC_CORNER, halcPavement } from './halcPlan';
 import type { Face, HouseOut } from './houses';
 import { paint, STUFF } from './mesh';
 import { bar } from './shapes';
@@ -17,8 +17,8 @@ const warning = paint('#dda43d', STUFF.paint);
 // The last number keeps the height of its original eastern sill.
 export const NORTH_ENTRIES: readonly (readonly [u: number, half: number, datum?: number])[] = [
   [1.572, 1.18], [8.574, 1.16], [12.578, 1.12], [21.087, 1.63, 20.586],
-  [27.594, 1.17], [37.602, 1.02], [40.604, 1.16], [46.611, 1.09],
-  [50.614, 1.14], [58.624, 1.13],
+  [27.594, 1.17], [33.6, 1.18], [37.602, 1.02], [40.604, 1.16],
+  [46.611, 1.09], [50.614, 1.14], [58.624, 1.13],
 ];
 export const NORTH_BACK = 1.17;
 const split = 33.82024;
@@ -87,23 +87,42 @@ function serviceHeight(half: number) {
   return half > 1.4 ? 2.915 : 2.512;
 }
 
+const first = NORTH_ENTRIES[0];
+export const cornerHead = halcPavement(10, first[0]) + serviceHeight(first[1]);
+
+// A short splay between the end post of the east shop and the inset
+// first jamb. Close it below the overhanging wall and down to grade.
+// A pedestrian turning into the alley cuts across the old post here.
+function corner(o: HouseOut, north: Plane, east: Plane) {
+  const s = o.solids, left = first[0] - first[1], t = east.L - HALC_CORNER.east;
+  const d = HALC_CORNER.north, top = cornerHead;
+  const a = east.p(t, top, 0), b = north.p(left, top, d);
+  s.quad(east.p(t, 35, 0), north.p(left, 35, d), b, a, M.sill);
+  s.quad(a, b, north.p(left, top, 0), north.p(0, top, 0), M.joint);
+  // Match the apron and the floor of the recess at the two ends.
+  const y = halcPavement(10, first[0]) - .024;
+  s.quad(east.p(t, halcPavement(11, t) + .023, 0), north.p(0, 36.323, 0),
+    north.p(left, y, 0), north.p(left, y, d), M.sill);
+}
+
 // A short service vestibule. People fade out in the first .40 m.
 // Keep the back, its two leaves and the push bars behind the last
 // stride. Park the open grille well above heads. No transparent wall.
 function portal(a: Assembly, f: Plane, u: number, half: number, y: number) {
   const { solids: s, low } = a.out, left = u - half, right = u + half, d = -NORTH_BACK;
   const wide = half > 1.4, top = y + serviceHeight(half);
+  const recess = u === first[0] ? HALC_CORNER.north : 0;
   f.box(s, left - .13, right + .13, top, top + .219, 0, .596, steel, 59);
   f.box(s, left - .16, right + .16, top + .219, top + .28, -.01, .665, zinc, 59);
   if (!a.near) {
     panel(s, f, left, right, y - .09, top, .034, dark);
     return;
   }
-  for (const [x, p, q, dir] of [[left, .04, d, -1], [right, d, .04, 1]]) {
+  for (const [x, p, q, dir] of [[left, .04 + recess, d, -1], [right, d, .04, 1]]) {
     s.quad(f.p(x, y - .19, p), f.p(x, y - .19, q), f.p(x, top, q), f.p(x, top, p), M.joint);
-    const v = x + .055 * dir;
-    f.box(s, v - .055, v + .055, y - .08, top, -.022, .056, zinc, 59);
-    panel(low, f, v - .04, v + .04, y + .078, y + .743, .071, steel);
+    const v = x + .055 * dir, inset = dir < 0 ? recess : 0;
+    f.box(s, v - .055, v + .055, y - .08, top, inset - (inset ? .18 : .022), inset + .056, zinc, inset ? 63 : 59);
+    panel(low, f, v - .04, v + .04, y + .078, y + .743, inset + .071, steel);
     if (wide) for (let i = 0; i < 4; i++)
       panel(low, f, v - .045, v + .045, y + .155 + .151 * i, y + .229 + .151 * i, .081, warning);
   }
@@ -133,8 +152,8 @@ function portal(a: Assembly, f: Plane, u: number, half: number, y: number) {
     for (let row = 0; row < 6; row++)
       f.box(low, left, right, top - .357 + row * .06, top - .305 + row * .06, -.167, -.106, M.edge, 59);
   } else {
-    f.box(low, left - .129, left - .019, y + 1.093, y + 1.33, .051, .084, M.frame, 63);
-    panel(low, f, left - .109, left - .04, y + 1.248, y + 1.292, .096, go);
+    f.box(low, left - .129, left - .019, y + 1.093, y + 1.33, recess + .051, recess + .084, M.frame, 63);
+    panel(low, f, left - .109, left - .04, y + 1.248, y + 1.292, recess + .096, go);
   }
 }
 
@@ -142,24 +161,25 @@ function portal(a: Assembly, f: Plane, u: number, half: number, y: number) {
 // building outlines there deviate by less than 5 mm at street level.
 export function serviceFront(a: Assembly, p: number[], face: Face) {
   const f = edge(p, 10), walls = a.out.walls;
-  for (const [start, end, roof] of [[0, split, 69.4], [split, f.L, 56.5]]) {
-    const wall = (l: number, r: number, lo: number, hi: number) =>
-      walls.panel([f.p(l, lo, 0), f.p(r, lo, 0), f.p(r, hi, 0), f.p(l, hi, 0)],
-        l, lo - 35, r, hi - 35, f.L, 34.4, face);
-    let prev = start;
-    for (const [u, half, datum = u] of NORTH_ENTRIES) {
-      if (u < start || u > end) continue;
-      const y = halcPavement(10, datum), top = y + serviceHeight(half);
-      if (a.near) {
-        wall(prev, u - half, 35, roof);
-        wall(u - half, u + half, 35, y - .19);
-        wall(u - half, u + half, top, roof);
-        prev = u + half;
-      }
-      portal(a, f, u, half, y);
+  const wall = (l: number, r: number, lo: number, hi: number) =>
+    walls.panel([f.p(l, lo, 0), f.p(r, lo, 0), f.p(r, hi, 0), f.p(l, hi, 0)],
+      l, lo - 35, r, hi - 35, f.L, 34.4, face);
+  // Above the loading dock is the break in the two roof heights.
+  // One of the less frequent destinations lies right below that break.
+  wall(0, split, 56.5, 69.4);
+  if (a.near) corner(a.out, f, edge(p, 11));
+  let prev = 0;
+  for (const [u, half, datum = u] of NORTH_ENTRIES) {
+    const y = halcPavement(10, datum), top = y + serviceHeight(half);
+    if (a.near) {
+      wall(prev, u - half, prev === 0 ? top : 35, 56.5);
+      wall(u - half, u + half, 35, y - .19);
+      wall(u - half, u + half, top, 56.5);
+      prev = u + half;
     }
-    wall(prev, end, 35, roof);
+    portal(a, f, u, half, y);
   }
+  wall(prev, f.L, 35, 56.5);
   courses(a, f);
   lights(a, f);
 }

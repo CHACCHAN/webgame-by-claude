@@ -25,6 +25,15 @@ const NORTH: readonly Move[] = [
   ['poster', 50.539, .36, 54.1, .31, true], ['lit', 57.914, .5, 55.64, .5],
 ];
 
+// Each of the west stands is on a single plane of the stone apron.
+// Use its two slopes in world coordinates for all levels of a stack.
+function slope(f: Plane, u: number, d: number) {
+  const y = apronHeight(6, u, d);
+  const along = (apronHeight(6, u + .01, d) - y) / .01;
+  const out = (apronHeight(6, u, d + .01) - y) / .01;
+  return { y, dx: along * f.rx + out * f.nx, dz: along * f.rz + out * f.nz };
+}
+
 export function halcStands([x, z]: [number, number], tile: Tile): Rearrange | undefined {
   if (x !== -1152 || z !== 768) return;
   const b = tile.buildings[14];
@@ -43,7 +52,7 @@ export function halcStands([x, z]: [number, number], tile: Tile): Rearrange | un
         for (const [kind, along, deep, to, out, square] of f === west ? WEST : NORTH) {
           if (kind !== name || Math.abs(u - along) > .005 || Math.abs(d - deep) > .005) continue;
           return { x: f.x(to, out), z: f.z(to, out), turn: square ? Math.atan2(f.nx, f.nz) : undefined,
-            support: f === west ? apronHeight(6, to, out) : undefined };
+            support: f === west ? slope(f, to, out) : undefined };
         }
       }
     },

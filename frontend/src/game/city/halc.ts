@@ -5,8 +5,8 @@ import { FRONT, HAS } from './fronts';
 import type { Building } from './format';
 import { foldedPosts, shopWindows } from './halcFront';
 import { MAT as M, edge, panel } from './halcParts';
-import { HALC_DOORS, HALC_PORTAL, halcHalf, halcPavement, halcPerimeter } from './halcPlan';
-import { serviceFront } from './halcService';
+import { HALC_CORNER, HALC_DOORS, HALC_PORTAL, halcHalf, halcPavement, halcPerimeter } from './halcPlan';
+import { cornerHead, serviceFront } from './halcService';
 import { halcRoof } from './halcRoof';
 import { gallery, storeName, windows } from './halcSkin';
 import type { Face, HouseOut, pack565 } from './houses';
@@ -56,7 +56,11 @@ function frontage(o: HouseOut, f: Plane, face: Face, side: number, near: boolean
     wall(u - half, u + half, y + HALC_PORTAL.top, 69.4);
     left = u + half;
   }
-  wall(left, f.L, 35, 69.4);
+  if (side === 11) {
+    const returnAt = f.L - HALC_CORNER.east;
+    wall(left, returnAt, 35, 69.4);
+    wall(returnAt, f.L, cornerHead, 69.4);
+  } else wall(left, f.L, 35, 69.4);
 }
 
 export function addHalc(out: HouseOut, b: Building, p: number[], near: boolean, code: typeof pack565) {
