@@ -25,7 +25,9 @@ export const MARK = {
 /** what a tree's pit shows (its `shade`): bare soil, or an iron grate with a round opening in its middle (`planting.ts`) */
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;
 /** what a coloured piece of the carriageway shows (its `shade`) */
-export const LANE_RED = 0.25, LANE_ARROW = 0.75;
+export const LANE_BLUE = 0.125, LANE_RED = 0.25, LANE_ARROW = 0.75;
+/** Linear colours of the aggregate in the two kinds of resin. */
+export const RESIN = { red: [0.235,0.062,0.04], blue: [0.032,0.185,0.421] } as const;
 /** how a kerb is painted yellow (the `shade` of its top and of its face): a metre on, a metre off; all along */
 export const KERB_DASHED = 0.5, KERB_SOLID = 0.7;
 

@@ -1,10 +1,11 @@
 // 4号上り to the two arms of the Central Circular Route.
 // The traffic survey keeps the original markings. Only the draw
 // layers receive the new taper, shared markings and one-lane bends.
-import { KIND, LEVEL, type Line } from './format';
+import { GLYPH, KIND, LEVEL, type Line } from './format';
 import { inboundWidths, towardsNorth, towardsSouth } from './nishiJctInboundPlan';
+import { firstJunctionSlot, junctionSlots, type Letter } from './nishiJctLetters';
 import { onRamp, type Ramp } from './nishiJctPlan';
-import { LANE_RED, MARK, paintRoad, type Layer } from './paving';
+import { LANE_BLUE, LANE_RED, MARK, paintRoad, type Layer } from './paving';
 
 type Span = [number, number];
 type Point = { x: number; z: number };
@@ -133,7 +134,7 @@ export function inboundPaint(layer: Layer, cut: Cut) {
     const outer = start(north), inner: number[] = [];
     if (!range && !cut.opening) return;
     const [lo,hi] = range ?? [-100,-100];
-    const redStart = north ? 32 : 36, redEnd = north ? 104 : 128;
+    const startOfColour = 22, endOfColour = north ? 104 : 128, shade = north ? LANE_RED : LANE_BLUE;
     let previous: number[] | undefined;
     for (const {x,z,s,dx,dz} of ramp) {
       if (s < lo || s > hi) continue;
@@ -141,24 +142,14 @@ export function inboundPaint(layer: Layer, cut: Cut) {
       const at = (d: number) => local({ x: x-dz*d*sign, z: z+dx*d*sign });
       outer.push(...at(-a));
       if (s >= nose) inner.push(...(s === nose ? local(middle(s)) : at(b)));
-      if (s < redStart || s > redEnd) continue;
+      if (s < startOfColour || s > endOfColour) continue;
       const p = [...at(-a+.09),...at(b-.09)];
-      if (previous) layer.lay([...previous,p[2],p[3],p[0],p[1]], [0,.01,0,0,0,.01], ROAD,MARK.colour,LANE_RED,.295);
+      if (previous) layer.lay([...previous,p[2],p[3],p[0],p[1]], [0,.01,0,0,0,.01], ROAD,MARK.colour,shade,.295);
       previous = p;
     }
     if (outer.length >= 4) white(outer);
     if (inner.length >= 4) white(inner);
-    if (!range) return;
-
-    // The short bars straddle the lane. End at the rear edge of the resin.
-    for (let s = redStart-13; s <= redEnd-2; s += 4) {
-      if (s < lo || s > hi) continue;
-      const [a,b] = inboundWidths(ramp,s);
-      for (const d of [-a+.37,b-.37]) {
-        const p = onRamp(ramp,s,d*sign), [x,z] = local(p);
-        layer.rect(x,z,Math.atan2(p.dx,p.dz),30,114,ROAD,MARK.white,.26);
-      }
-    }
+    if (range && lo < 20) approachPaint(layer,ramp,range,local,shade);
   };
   if (cut.main || (cut.opening && cut.id === 7)) {
     stripes(through.map(([width,on,phase,p]) => ({
@@ -174,8 +165,56 @@ export function inboundPaint(layer: Layer, cut: Cut) {
       pts: [-100,-88,-78,-61,-49].flatMap(s => local(middle(s))) }]);
   }
   layer.strip([-40,-20,-12,0,6,12,16,18].flatMap(s => local(middle(s))),
-    false,-9.5,9.5,ROAD,MARK.yellow,.15,.4,0,false);
+    false,-9.5,9.5,ROAD,MARK.white,.15,.4,0,false);
   if (!cut.opening) forkBars(layer,local);
+}
+
+function approachPaint(layer: Layer, ramp: Ramp, range: Span, local: (p: Point) => number[], shade: number) {
+  const north = ramp === towardsNorth, sign = north ? 1 : -1;
+  const [lo,hi] = range;
+  const point = (s: number, offset = 0) => {
+    const p = onRamp(ramp,s,offset*sign), [x,z] = local(p);
+    return { x, z, a: Math.atan2(p.dx,p.dz) };
+  };
+  // Short edge blocks on the climb. The outer edge of each belongs
+  // to the colour of that lane, including on the far side of x=-2048.
+  for (let i = 0; i < 72; i++) {
+    const s = -98.25 + 1.2*i;
+    if (s < lo || s > hi) continue;
+    const [outer] = inboundWidths(ramp,s);
+    const p = point(s,.385-outer);
+    layer.rect(p.x,p.z,p.a,52,67,ROAD,MARK.colour,shade,.295);
+  }
+
+  // Eight warning stripes, two metres on, two off. The final three
+  // metres precede the solid carpet in each bend.
+  for (let s = -10; s < 22; s += 4) {
+    if (s < lo || s > hi) continue;
+    const cross = (k: number) => {
+      const [a,b] = inboundWidths(ramp,k);
+      const p = point(k,.1-a), q = point(k,b-.1);
+      return [p.x,p.z,q.x,q.z];
+    };
+    const end = cross(s+1);
+    layer.lay([...cross(s-1),end[2],end[3],end[0],end[1]], [0,.01,0,0,0,.01], ROAD,MARK.colour,shade,.295);
+  }
+
+  // Each character follows the local grade. The first one in the
+  // word is furthest from the driver. The second lane has one fewer.
+  const glyph = (s: number, id: number, width: number, length: number) => {
+    if (s < lo-3 || s > hi+3) return;
+    const p = point(s);
+    layer.rect(p.x,p.z,p.a,width,length,ROAD,MARK.glyph,id/64,.5,true);
+  };
+  const caption = (s: number, text: Letter[]) => {
+    text.forEach((letter,i) => glyph(s-6*i,firstJunctionSlot+junctionSlots.indexOf(letter),124,487));
+  };
+  const place: Letter[] = north ? ['東','北','道'] : ['東','名'];
+  for (const s of [-81,-14]) {
+    glyph(s,GLYPH.ahead,237,478);
+    caption(s-6,place);
+  }
+  caption(-46.5,['速','度','落','せ']);
 }
 
 // The narrow triangle on Route 4 stops at the break between the

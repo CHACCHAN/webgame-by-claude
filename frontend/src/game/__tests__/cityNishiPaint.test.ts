@@ -2,15 +2,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { FloorRelief, storeys } from '../city/floors';
-import { decodeRoads, decodeSheet, encodeSheet, KIND, LEVEL, type Sheet } from '../city/format';
+import { decodeRoads, decodeSheet, encodeSheet, GLYPH, KIND, LEVEL, type Sheet } from '../city/format';
 import { tileOf, triangulate } from '../city/ground';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
-import { towardsNorth, towardsSouth } from '../city/nishiJctInboundPlan';
+import { inboundWidths, towardsNorth, towardsSouth } from '../city/nishiJctInboundPlan';
+import { firstJunctionSlot, junctionSlots } from '../city/nishiJctLetters';
 import { atNose } from '../city/nishiJctMerge';
 import { nishiRampDeck, nishiRampGround } from '../city/nishiJctPaint';
 import { north, onRamp, south, type Ramp } from '../city/nishiJctPlan';
-import { LANE_RED, Layer, MARK, paintRoad } from '../city/paving';
+import { LANE_BLUE, LANE_RED, Layer, MARK, paintRoad } from '../city/paving';
 import { withStations } from '../city/stations';
 import { CLOSED, NIGHT } from '../city/traffic/fleet';
 import { SLOTS, weave } from '../city/traffic/paths';
@@ -45,7 +46,8 @@ type Triangle = [number, number, number, number, number, number];
 // Intersect the real clipped triangles with u=0 in the paint shader.
 // A painted width of 26 cm denotes a short block, not an edge line.
 function coverage(list = cases) {
-  const edges: Segment[] = [], red: Triangle[] = [], hatches: Triangle[] = [], west: [...Segment, number][] = [];
+  const red: Triangle[] = [], blue: Triangle[] = [], glyphs: Triangle[][] = [];
+  const edges: Segment[] = [], hatches: Triangle[] = [], west: [...Segment, number][] = [];
   for (const { corner, road, floor, layer: l } of survey(list)) {
     if (floor) nishiRampDeck(l, floor, corner);
     else nishiRampGround(l, road, corner);
@@ -54,6 +56,8 @@ function coverage(list = cases) {
       const [a,b,c] = l.index.slice(i,i+3);
       const mark = l.area[4*a+1], shade = l.area[4*a+2];
       if (mark === MARK.colour && shade === LANE_RED) red.push([x(a),z(a),x(b),z(b),x(c),z(c)]);
+      if (mark === MARK.colour && shade === LANE_BLUE) blue.push([x(a),z(a),x(b),z(b),x(c),z(c)]);
+      if (mark === MARK.glyph) (glyphs[Math.round(shade*64)] ??= []).push([x(a),z(a),x(b),z(b),x(c),z(c)]);
       if (mark !== MARK.white) continue;
       if (shade === .36) hatches.push([x(a),z(a),x(b),z(b),x(c),z(c)]);
       const pts: number[] = [];
@@ -68,7 +72,7 @@ function coverage(list = cases) {
       else if (shade === .2 || shade === .15) edges.push(pts as Segment);
     }
   }
-  return { edges, red, west, hatches };
+  return { edges, red, blue, glyphs, west, hatches };
 }
 
 function across(ramp: Ramp, s: number, edges: Segment[]) {
@@ -300,10 +304,10 @@ describe.runIf(existsSync(pack + '/index.json'))('山手トンネル to Route 4'
     }
     const { road, corner } = survey().at(-1)!;
     const floors = storeys(road, corner, 0);
-    // Compare every red vertex on the built floor against only the
-    // two arcs that belong to it. Both decks carry the same material.
+    // Compare every coloured vertex on the built floor against only the
+    // two arcs that belong to it. Check the colour of each descent.
     const bands: [number, Ramp, number, number][] = [
-      [7,north,438,519], [7,south,472,568.1], [8,towardsNorth,32,104], [8,towardsSouth,36,128],
+      [7,north,438,519], [7,south,472,568.1], [8,towardsNorth,-100,104], [8,towardsSouth,-100,128],
     ];
     for (const id of [7,8]) {
       const { area, pos } = floors.find(f => f.floor.id === id)!.layer!;
@@ -311,10 +315,11 @@ describe.runIf(existsSync(pack + '/index.json'))('山手トンネル to Route 4'
       const hits = [0,0];
       let peak = 0;
       for (let i = 0; 4*i < area.length; i++) {
-        if (area[4*i+1] !== MARK.colour || area[4*i+2] !== LANE_RED) continue;
+        if (area[4*i+1] !== MARK.colour) continue;
         const x = pos[3*i]+corner[0], z = pos[3*i+2]+corner[1];
         let nearest = Infinity, side = -1;
         for (const [j,r] of arcs.entries()) for (let k = 1; k < r.length; k++) {
+          if (area[4*i+2] !== (id === 8 && j === 1 ? LANE_BLUE : LANE_RED)) continue;
           const p = r[k-1], dx = r[k].x-p.x, dz = r[k].z-p.z;
           const t = Math.max(0, Math.min(1, ((x-p.x)*dx+(z-p.z)*dz)/(dx*dx+dz*dz)));
           const d = Math.hypot(x-p.x-t*dx, z-p.z-t*dz);
@@ -446,16 +451,45 @@ describe.runIf(existsSync(pack + '/index.json'))('Route 4 to 山手トンネル'
     expect(count).toBe(12);
   });
 
-  it('lays one red band on each curve and none through the split', () => {
-    const { red } = coverage(inbound);
+  it('reserves one survey-free cell per character and faces the words up the road', () => {
+    expect(firstJunctionSlot).toBeGreaterThan(Math.max(...Object.values(GLYPH)));
+    expect(firstJunctionSlot + junctionSlots.length).toBeLessThanOrEqual(8*4);
+    const { glyphs } = coverage(inbound);
+    const read = (r: Ramp, s: number) => {
+      const { x,z } = onRamp(r,s);
+      const id = glyphs.findIndex(tris => tris && inside(tris,x,z));
+      return id === GLYPH.ahead ? '↑' : junctionSlots[id-firstJunctionSlot] ?? '-';
+    };
+    for (const r of [towardsNorth,towardsSouth]) {
+      const word = r === towardsNorth ? '↑東北道' : '↑東名-';
+      for (const start of [-81,-14]) {
+        expect([0,1,2,3].map(i => read(r,start-6*i)).join('')).toBe(word);
+      }
+      expect([0,1,2,3].map(i => read(r,-46.5-6*i)).join('')).toBe('速度落せ');
+      expect(read(r,-39)).toBe('-');
+    }
+  });
+
+  it('carries red left and blue right through eight bars into each solid bend', () => {
+    const { red, blue } = coverage(inbound);
     for (const ramp of [towardsNorth,towardsSouth]) {
-      const a = ramp === towardsNorth ? 32 : 36, b = ramp === towardsNorth ? 104 : 128;
-      const misses: number[] = [];
-      for (let s = .13; s < b+6; s += .25) for (const d of [-1.53,0,1.53]) {
-        const {x,z} = onRamp(ramp,s,d);
-        if (inside(red,x,z) !== (s > a && s < b)) misses.push(+s.toFixed(2));
+      const isLeft = ramp === towardsNorth;
+      const own = isLeft ? red : blue, other = isLeft ? blue : red;
+      const b = isLeft ? 104 : 128, misses: number[] = [];
+      // Probe within the edge blocks on the climb. Test the full
+      // width from the first transverse stripe into the bend.
+      for (let s = -100+.13; s < b+6; s += .25) for (const side of [-1,0,1]) {
+        const {x,z} = onRamp(ramp,s,side*(s < -11 ? .9 : 1.38));
+        const block = s > -11 && s < 19 && Math.abs(s+10-4*Math.round((s+10)/4)) < 1;
+        if (inside(other,x,z) || inside(own,x,z) !== (block || (s > 22 && s < b))) misses.push(+s.toFixed(2));
       }
       expect(misses.slice(0,10),String(misses.length)).toEqual([]);
+      for (let i = 0; i < 72; i++) {
+        const s = -98.25+1.2*i, [outer] = inboundWidths(ramp,s);
+        const { x,z } = onRamp(ramp,s,(isLeft ? -1 : 1)*(outer-.385));
+        if (!inside(own,x,z) || inside(other,x,z)) misses.push(+s.toFixed(2));
+      }
+      expect(misses).toEqual([]);
     }
   });
 });
