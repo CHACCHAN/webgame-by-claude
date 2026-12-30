@@ -30,12 +30,20 @@ export function addTruss(s: Solids, f: Plane, near: boolean) {
       box(6.565, v, 46.02, 46.4, 12.95, .36, silver);
     }
     for (const u of [.22, 12.91]) box(u, 9.33, 45.98, 46.28, .22, 18, silver);
-    for (const v of [4.27, 7.95, 11.59]) box(6.56, v, 46.35, 46.93, 12.67, .25, silver);
+    for (const v of [4.27, 7.95, 11.59]) box(6.56, v, 46.25, 46.93, 12.67, .25, silver);
     return;
   }
   drum(41.57, 44.31, 5.86, 5.86, truss);
   drum(44.31, 45.35, 5.86, 5.78, grey);
   drum(45.35, 45.6, 5.97, 5.97, silver, true);
+  // Close the overhang of the fan rim, using the same world axes
+  // and reduction in sides as the two tubes meeting here.
+  const n = s.sides(36);
+  function rim(i: number, r: number): V3 {
+    const a = i / n * Math.PI * 2;
+    return [f.x(U + cx, -cz) + r * Math.cos(a), f.zero + 45.35, f.z(U + cx, -cz) + r * Math.sin(a)];
+  }
+  for (let i = 0; i < n; i++) s.quad(rim(i, 5.78), rim(i, 5.97), rim(i + 1, 5.97), rim(i + 1, 5.78), grey);
   drum(45.6, 46.22, 4.72, 3.84, grey, true);
   for (const h of [42.3, 42.52, 42.74, 42.96, 43.18, 43.4, 43.62, 43.84, 44.06]) drum(h, h + .071, 5.92, 5.92, grey);
   for (let i = 0; i < 28; i++) {
@@ -65,7 +73,8 @@ export function addTruss(s: Solids, f: Plane, near: boolean) {
   // A second set of closely spaced crossbeams over the fan housing.
   for (let i = 0; i <= 7; i++) {
     const v = 3.05 + i * 1.22;
-    box(6.56, v, 46.35, 46.9, 12.67, .143, i % 2 ? grey : silver);
+    box(6.56, v, 46.25, 46.33, 12.73, .267, grey);
+    box(6.56, v, 46.31, 46.9, 12.67, .143, i % 2 ? grey : silver);
     box(6.56, v, 46.86, 46.96, 12.73, .267, silver);
   }
   for (const u of [2.35, 10.55]) {

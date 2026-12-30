@@ -88,8 +88,8 @@ describe('Yotsuya fire station, museum and rooftop exhibit', () => {
   });
 
   it('keeps the measured recesses open, roofs closed and daylight through the upper frame', () => {
-    for (const near of [false, true]) {
-      const next = model(near, false), mat = new THREE.MeshBasicMaterial();
+    for (const near of [false, true]) for (const plain of [false, true]) {
+      const next = model(near, plain), mat = new THREE.MeshBasicMaterial();
       const meshes = [next.solids, next.walls, next.low].filter(part => part.count)
         .map(part => new THREE.Mesh(geometryOf(part.buffers(), new THREE.Vector3()), mat));
       const at = (f: Plane, u: number, y: number, d: number) => new THREE.Vector3(...f.p(u, y, d));
@@ -112,6 +112,12 @@ describe('Yotsuya fire station, museum and rooftop exhibit', () => {
         const through = depth(at(f, 21.76, 43.15, .78), at(f, 21.76, 43.15, -2));
         expect(through).toBeGreaterThan(3);
         expect(roof(6.7, 4.28)).toBeGreaterThan(46.55);
+        // From the underside, the transverse beam must reach the two
+        // rails at 46.28 m. The near drum has a closed overhanging lip.
+        const underside = (u: number, v: number) => 45 +
+          depth(at(f, u + 20.636, 45, -v), at(f, u + 20.636, 47, -v));
+        expect(underside(1.03, 4.27)).toBeCloseTo(46.25, 3);
+        if (near) expect(underside(7.14, 3.13)).toBeCloseTo(45.35, 3);
       } finally {
         for (const mesh of meshes) mesh.geometry.dispose();
         mat.dispose();
