@@ -50,3 +50,35 @@ python3 -I tools/city/grand_tower.py /path/to/09LD1627.zip
   北へ続く n = 34.4～77.2 の屋根は同じ方法で標高 31.64 付近に 2,623 点、中央値 31.639。
 - 地表点の中央値は西の車寄せが 27.845、東の広場が 30.802。西で北へ下がる斜面の中央付近は 24.971。
   配信地図の斜面の高さや広場の勾配は異なるため、地上部はゲーム内の路面で別に確認する。
+
+## 扉の位置と訪問者
+
+建物の外周自体は人の目的地でもある。歩く人の出入りに合わせ、入口の内側にも空間をとる。
+入口はゲームの訪問先と扉の位置を対応させたもの。竣工図で全扉を特定したものではない。
+
+- `tools/city/grand-tower.ts --doors` は周囲 6 シートで人の行き先を採り、
+  この 2 棟の輪郭にある候補 23 点の位置と歩道に向かう方向を出力する。
+  同じ入口でも、出発する区域により別の点が割り当たる。
+- [検査スクリプト](../../frontend/tools/city/grand-tower.ts) は各点の前後 40 cm を 20 cm 刻みで検査する。
+  さらに朝と夜それぞれ 3 回、各 30 秒を 10 Hz で再生する。
+  歩行者のうち、足元が輪郭から 62 cm 以下の距離か、輪郭の内側に入った位置を調べる。
+  その位置で地面から 1 cm～2 m、平面上は世界座標で縦横 48 cm の範囲を調べる。
+  対象は配信地図からこの 2 棟だけを近景用に組み立てた三角形で、扉、壁と屋根を含む。
+  腕の動き、通りの他の物体、静止中の車との重なりはこの数に含まない。
+- 旧版 `093964e3` の再生で、周辺を通る人の位置 17,535 点と車 47,668 点を記録した。
+  車体の半対角長を差し引いた建物輪郭までの最小距離は 8.72 m 以上。
+  人は 20 人、223 点が輪郭の 62 cm 以内に近づき、最も深く入った点は壁から 35.52 cm。
+  うち 151 点で三角形に重なった。訪問先の前後の 115 点では 69 点で重なった。
+
+```sh
+# 各版の frontend から。A は手元の比較用ディレクトリ。
+# 旧版にも検査用の grand-tower.ts と tower-street.ts を同じ場所に置く。
+bun --smol tools/city/grand-tower.ts --doors
+bun --smol tools/city/grand-tower.ts --mesh
+bun --smol tools/city/door-apron.ts > "$A/before.json"
+bun --smol tools/city/grand-tower.ts > "$A/visits-old.json"
+
+# 新版
+bun --smol tools/city/door-apron.ts > "$A/after.json"
+bun --smol tools/city/grand-tower.ts "$A/visits-old.json" "$A/before.json" "$A/after.json"
+```
