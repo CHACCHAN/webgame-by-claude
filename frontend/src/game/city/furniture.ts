@@ -193,6 +193,54 @@ function lamp(out: Solids, m: V3, s: number, c: number, w: number, controller: n
   out.index.push3(k, k + 1, k + 2), out.index.push3(k, k + 2, k + 3);
 }
 
+// Close an existing ring. Taking the actual corners keeps every
+// crease of the case and the slope of the tapered arm, including
+// when the worker uses fewer sides. Give the lid a flat normal.
+function lid(out: Solids, first: number, step: number, n: number, nx: number, ny: number, nz: number, coat: Paint) {
+  const start = out.count, p = out.pos.a;
+  for (let i = 0; i < n; i++) {
+    const j = 3 * (first + step * i);
+    out.vertex(p[j], p[j + 1], p[j + 2], nx, ny, nz, coat);
+    if (i >= 2) out.index.push3(start, start + i - 1, start + i);
+  }
+}
+
+function signalCase(out: Solids, m: V3, top: number, w: number, d: number, r: number, s: number, c: number) {
+  const first = out.count;
+  rounded(out, m[0], m[2], m[1], top, w, d, c, -s, r, LACK.box, .02);
+  // rounded emits bottom, shoulder and crown per corner.
+  lid(out, first, 3, 8, 0, -1, 0, LACK.box);
+}
+
+// A bent sheet, open below the lens. Rounded on both sides, dark
+// inside, with a 4 mm return over the front and both cut ends.
+function hood(out: Solids, m: V3, s: number, c: number, n: number) {
+  const inner = .163, outer = .167, drop = .02;
+  const normal = (p: V3, x: number, y: number, z: number, paint: Paint) => {
+    const scale = 1 / Math.hypot(x, y, z);
+    out.vertex(...p, (c * x + s * z) * scale, y * scale, (c * z - s * x) * scale, paint);
+  };
+  for (let i = 0; i <= n; i++) {
+    const t = -.42 + i / n * (Math.PI + .84), a = Math.cos(t), b = Math.sin(t);
+    const depth = .13 * (.45 + .55 * Math.max(0, b)), slope = b > 0 ? .13 * .55 * a / .165 : 0;
+    const at = (r: number, f: number): V3 => [m[0] + c * r * a + s * f, m[1] + r * b - (f ? drop : 0), m[2] - s * r * a + c * f];
+    const A = at(outer, 0), B = at(outer, depth), C = at(inner, 0), D = at(inner, depth);
+    if (!i) out.quad(C, A, B, D, LACK.box);
+    const k = out.count, j = k - 6, lean = drop / depth;
+    normal(A, a, b, lean * b, LACK.box);
+    normal(B, a + lean * slope, b, lean * b, LACK.box);
+    normal(C, -a, -b, -lean * b, BLACK);
+    normal(D, -a - lean * slope, -b, -lean * b, BLACK);
+    normal(B, slope * b, -slope * a, 1, LACK.box);
+    normal(D, slope * b, -slope * a, 1, LACK.box);
+    if (!i) continue;
+    out.index.push3(j, k, k + 1), out.index.push3(j, k + 1, j + 1);
+    out.index.push3(j + 2, j + 3, k + 3), out.index.push3(j + 2, k + 3, k + 2);
+    out.index.push3(j + 4, k + 4, k + 5), out.index.push3(j + 4, k + 5, j + 5);
+    if (i === n) out.quad(A, C, D, B, LACK.box);
+  }
+}
+
 /** the signal of the vehicles: a flat case of diodes on an arm over the road, as the ward has had them since the bulbs went */
 export function signal(o: StreetOut, q: Placed, seed: number) {
   const { x, y, z, a, p } = q, reach = p & 7, rest = Math.floor(p / 8), phase = rest & 1, ctl = rest >> 1, out = o.tall, low = o.low, s = Math.sin(a), c = Math.cos(a), d = new Dice(seed);
@@ -201,14 +249,19 @@ export function signal(o: StreetOut, q: Placed, seed: number) {
   post(out, x, y, z, H, 0.1, 0.075, 14, coat);
   const end = reach + 0.4, mid = Math.max(0.75, reach - 0.35), W = 1.16, hc = h1 + 0.32;
   if (reach) {
-    for (const h of [h1 + 0.55, h1 + 0.1]) bar(out, to(0, h - 0.12), to(end, h), 0.038, 0.03, 8, coat), out.tube(x, z, y + h - 0.2, y + h - 0.03, 0.098, 0.098, 12, coat, false);
+    for (const h of [h1 + .55, h1 + .1]) {
+      // bar emits the two ends in pairs around the arm.
+      const second = out.count + 1, length = Math.hypot(end, .12);
+      bar(out, to(0, h - .12), to(end, h), .038, .03, 8, coat);
+      lid(out, second, 2, out.sides(8), c * end / length, .12 / length, -s * end / length, coat);
+      out.tube(x, z, y + h - .2, y + h - .03, .098, .098, 12, coat, false);
+    }
     for (let r = 0.7; r < end - 0.2; r += 0.9) bar(out, to(r, h1 + 0.55 - 0.12 * (1 - r / end)), to(r, h1 + 0.1 - 0.12 * (1 - r / end)), 0.012, 0.012, 5, coat);
     // (the cable along the arm, hanging a little from its ties)
     for (let r = 0.1; r < mid - W / 2; r += 0.6) slack(low, to(r, h1 + 0.4), to(Math.min(r + 0.6, mid - W / 2), h1 + 0.4), 0.04, 0.009, 3, RUBBER);
   }
   // the case: three lamps side by side, the green on the left; behind it its two holders
-  const m = to(mid, h1 + 0.12, 0.055);
-  rounded(out, m[0], m[2], m[1] - 0.005, y + h1 + 0.525, W, 0.1, c, -s, 0.03, LACK.box, 0.02), out.box(m[0], m[2], m[1] - 0.005, m[1] - 0.004, W - 0.06, 0.07, c, -s, LACK.box, 32);
+  signalCase(out, to(mid, h1 + .115, .055), y + h1 + .525, W, .1, .03, s, c);
   for (const k of [-0.36, 0.36]) low.box(...flat(to(mid + k, 0, -0.02)), y + h1 + 0.02, y + h1 + 0.6, 0.05, 0.06, c, -s, ZINC, 63);
   for (const k of [-0.36, 0, 0.36]) low.box(...flat(to(mid + k, 0, -0.004)), y + h1 + 0.17, y + h1 + 0.47, 0.3, 0.012, c, -s, LACK.box, 63);
   // the junction's name beside it, towards the post; on a short arm under the lamps
@@ -216,13 +269,7 @@ export function signal(o: StreetOut, q: Placed, seed: number) {
   if (name >= 0) reach >= 3 ? plate(o, x, y + hc, z, s, c, r - W / 2 - 0.86, 0.06, 1.44, 0.356, plateUv(name)) : plate(o, x, y + h1 - 0.16, z, s, c, r + 0.1, 0.06, 1.44, 0.356, plateUv(name));
   for (const [k, which] of [[-0.36, LAMP_OF.green], [0, LAMP_OF.amber], [0.36, LAMP_OF.red]] as const) {
     lamp(out, to(mid + k, hc, 0.112), s, c, 0.33, ctl, phase, which);
-    // its hood: a short sleeve open below, dark inside
-    const n = 9, R = 0.163, deep = 0.13;
-    for (let i = 0; i < n; i++) {
-      const t = (j: number) => -0.42 + (j / n) * (Math.PI + 0.84), at = (j: number, f: number, R: number): V3 => to(mid + k + Math.cos(t(j)) * R, hc + Math.sin(t(j)) * R - (f ? 0.02 : 0), 0.105 + f);
-      const f0 = deep * (0.45 + 0.55 * Math.max(0, Math.sin(t(i)))), f1 = deep * (0.45 + 0.55 * Math.max(0, Math.sin(t(i + 1))));
-      out.quad(at(i, 0, R + 0.004), at(i, f0, R + 0.004), at(i + 1, f1, R + 0.004), at(i + 1, 0, R + 0.004), LACK.box), out.quad(at(i, f0, R), at(i, 0, R), at(i + 1, 0, R), at(i + 1, f1, R), BLACK);
-    }
+    hood(out, to(mid + k, hc, .105), s, c, o.fine === false ? 9 : 16);
   }
   if (d.chance(0.45)) {
     // the box of its wires on the post, its door towards the pavement
@@ -247,8 +294,7 @@ function door(out: Solids, x: number, z: number, y: number, w: number, deep: num
 export function walkSignal(o: StreetOut, q: Placed, seed: number) {
   const { x, y, z, a, p } = q, rest = Math.floor(p / 8), phase = rest & 1, ctl = rest >> 1, out = o.tall, low = o.low, s = Math.sin(a), c = Math.cos(a), d = new Dice(seed), to = (r: number, h: number, f = 0): V3 => [x + c * r + s * f, y + h, z - s * r + c * f];
   post(out, x, y, z, 3.26, 0.06, 0.055, 12, d.chance(0.35) ? LACK.brown : ZINC);
-  const m = to(0, 0, 0.15);
-  rounded(out, m[0], m[2], y + 2.42, y + 3.18, 0.37, 0.09, c, -s, 0.025, LACK.box, 0.02), out.box(m[0], m[2], y + 2.42, y + 2.421, 0.32, 0.06, c, -s, LACK.box, 32);
+  signalCase(out, to(0, 2.42, .15), y + 3.18, .37, .09, .025, s, c);
   for (const h of [2.55, 3.05]) low.box(...flat(to(0, 0, 0.08)), y + h - 0.02, y + h + 0.02, 0.05, 0.07, c, -s, ZINC, 63);
   for (const [h, which] of [[2.99, LAMP_OF.stand], [2.62, LAMP_OF.walk]] as const) {
     lamp(out, to(0, h, 0.2), s, c, 0.3, ctl, phase, which);
