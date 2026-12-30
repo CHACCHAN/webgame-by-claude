@@ -41,12 +41,12 @@
   },
   "sheets": {
     "door-beds": [
-      "dawn-service",
       "dawn-step",
       "dawn-slope",
+      "dawn-strip",
       "dawn-shop",
       "night-front",
-      "night-service"
+      "night-step"
     ]
   }
 }
