@@ -8,7 +8,7 @@ import { clamp, lerp, rng } from '../util/math';
 import type { CourseId } from '../track/courses';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { attribute, materialEmissive, texture, uv } from 'three/tsl';
-import { bendBoards, Shape, roofSpans, type LampBase } from './roadside';
+import { bendBoards, MACHINES, machinesSide, Shape, roofSpans, type LampBase } from './roadside';
 import { concreteMaterial, metalMaterial } from './structureMaterials';
 import { drawSignFace, type SignKind } from './textures';
 import { wetness } from './weather';
@@ -19,7 +19,7 @@ type Sides = ReturnType<typeof classifySides>;
 /** One level for the three vending machines, their foundation and the shelter.
  * The backs stand just short of the retaining wall's foot at out = 0.95. */
 export function vendingSite(track: Track, terrain: TerrainData, sides: Sides) {
-  const i = 12, side = sides.right.valley[i] ? -1 : 1;
+  const i = MACHINES.at, side = machinesSide(sides.right);
   const yaw = track.heading[i] + side * Math.PI / 2;
   const out = track.width[i] / 2 + SHOULDER + 0.48;
   let top = -Infinity;

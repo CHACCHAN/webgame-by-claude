@@ -657,6 +657,11 @@ export function townEntrance(track: Track, side: number, s: number) {
   return s >= access.s - 5 && s < access.s + 5;
 }
 
+/** The drinks machines at a pass' start (`tougeStructures.ts` `vendingSite`): the middle of the first of the three, and the metres of the
+ * road where the rail leaves them open. On a ridge both sides have one, and it shut the machines off from who wants a drink. */
+export const MACHINES = { at: 12, from: 10, to: 17 };
+export const machinesSide = (right: { valley: ArrayLike<number> }) => right.valley[MACHINES.at] ? -1 : 1;
+
 /** Expose the plinth on the uphill side too. The horizontal slab covers
  * 0.4 m along the road and up to 0.53 m across from the pole axis. */
 export const lampRise = (track: Track, s: number) => track.zone[s] === 'bridge' ? 0
@@ -830,7 +835,8 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       const start = bridge[a2 - 1] ? a2 - 1 : a2;
       rs.groundStrip(roadRows(start, Math.min(b2 + 1, last)), side, (i) => valleyVerge(i, side));
       if (b2 - a2 < 6) continue;
-      guardrail(a2, b2, side);
+      const shut = (i: number) => side !== machinesSide(sides.right) || i < MACHINES.from || i >= MACHINES.to;
+      for (const [from, to] of stretches(a2, b2, shut)) guardrail(from, to, side);
       for (let s = Math.ceil((a2 + 2) / 20) * 20; s <= b2 - 2; s += 20) delineator(s, side, RAIL + 0.3);
     }
   };

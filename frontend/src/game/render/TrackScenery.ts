@@ -56,7 +56,7 @@ import { buildTownStreets } from './townStreets';
 import { villageYards } from './villageYards';
 import { streetLights } from './fixedProps';
 import { townPower } from './townWires';
-import { clearRoadbed, lampFootings, lampRise, layBridges, layRoadside, layRocksheds, roofSpans, Roadside, Shape, townEntrance, type LampBase } from './roadside';
+import { clearRoadbed, lampFootings, lampRise, layBridges, layRoadside, layRocksheds, MACHINES, machinesSide, roofSpans, Roadside, Shape, townEntrance, type LampBase } from './roadside';
 
 export interface Lamp {
   position: THREE.Vector3;
@@ -382,8 +382,10 @@ export function plainRoadside(
     // contiguous runs of valley / mountain
     let runStart = 0;
     for (let i = 1; i <= track.count; i++) {
-      const open = townEntrance(track, sideSign, runStart);
-      const changed = i === track.count || side.valley[i] !== side.valley[runStart] || townEntrance(track, sideSign, i) !== open;
+      const opening = (s: number) => townEntrance(track, sideSign, s)
+        || sideSign === machinesSide(sides.right) && !!side.valley[s] && s >= MACHINES.from && s < MACHINES.to;
+      const open = opening(runStart);
+      const changed = i === track.count || side.valley[i] !== side.valley[runStart] || opening(i) !== open;
       if (!changed) continue;
       const a = runStart, b = i - 1;
       runStart = i;
