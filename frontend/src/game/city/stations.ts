@@ -14,6 +14,7 @@ import { raiseEastLinks } from './eastLinkPlan';
 import { openKoshu } from './eastKerbs';
 import { enterAssembly } from './tochoPlan';
 import { openKeio } from './keioPlan';
+import { fitYamateCut } from './yamateCut';
 import { closeYamateRamp } from './yamateRamp';
 
 export interface Station {
@@ -170,6 +171,7 @@ export function withStations(s: Sheet): Sheet {
   enterAssembly(s);
   openKeio(s);
   closeYamateRamp(s);
+  fitYamateCut(s);
   const X = s.i * SHEET, Z = s.j * SHEET;
   for (const [t, p, x, z, a] of SET) {
     const i = Math.floor((x - X) / TILE), j = Math.floor((z - Z) / TILE), tile = i >= 0 && j >= 0 && i < PER && j < PER ? s.tiles[j * PER + i] : null;

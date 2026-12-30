@@ -1,7 +1,8 @@
 // The two ramps rise side by side out of the Yamate tunnel. The
 // survey has two banks on deck 8, leaving deck 7 hollow.
 // Use its own edges on both tiles, just as bearings.ts does for 8.
-import { FLOOR, PART, TILE, type Floor, type Sheet } from './format';
+import type { Storey } from './floors';
+import { FLOOR, KIND, PART, TILE, type Border, type Floor, type Sheet } from './format';
 
 const deck = 7;
 const WEST = '9776,0,9541,1315,9194,3017,8887,4310,8417,6107';
@@ -61,4 +62,25 @@ export function yamateWall(corner: [number, number], f: Floor) {
     }
     return -Infinity;
   };
+}
+
+// The upper street reaches the west side of deck 8. Its last
+// ground cells are 65 cm above the decking. A void with the step
+// flag searches neighbouring cells for a foothold. Inside this
+// opening the wheels already have one on the deck itself.
+export function clearYamateLip(corner: [number, number], borders: readonly Border[], floors: readonly Storey[], kinds: Uint8Array, stride: number, steps: number) {
+  if (corner[0] !== -2048 || corner[1] !== 2304 ||
+      borders[31]?.pts.slice(-4).join() !== '7992,7714,7389,9811' ||
+      borders[32]?.pts.join() !== '7389,9811,7359,9886,7348,9964,7392,10000') return;
+  const ramp = floors.find(f => f.floor.id === 8 && f.floor.t === FLOOR.viaduct);
+  if (ramp?.floor.borders[4]?.pts.join() !== '8418,6107,7992,7714,7338,9988') return;
+  const cell = TILE * 100 / stride;
+  for (let j = Math.floor(7714 / cell); j < 9988 / cell; j++) {
+    const z = (j + .5) * cell, west = 7338 + (9988 - z) * (7992 - 7338) / (9988 - 7714);
+    for (let i = Math.floor(west / cell); i < (west + 150) / cell; i++) {
+      const c = ramp.cells, k = j * stride + i;
+      if (kinds[k] !== (KIND.void | steps) || i < c.i0 || i >= c.i0 + c.w || j < c.j0 || j >= c.j0 + c.h) continue;
+      if (Number.isFinite(c.y[(j - c.j0) * c.w + i - c.i0])) kinds[k] = KIND.void;
+    }
+  }
 }

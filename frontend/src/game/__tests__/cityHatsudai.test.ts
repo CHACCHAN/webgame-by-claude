@@ -16,13 +16,13 @@ const pack = 'public/city/shinjuku';
 const read = (name: string) => gunzipSync(readFileSync(pack + '/' + name + '.bin'));
 
 describe.runIf(existsSync(pack + '/index.json'))('surface streets beside the ramps at Hatsudai', () => {
-  it('changes six stretches only, preserving the ends and the number of lanes', () => {
+  it('changes nine stretches only, preserving the ends and the number of lanes', () => {
     const bytes = read('roads'), original = readRoadSurvey(bytes), live = decodeRoads(bytes);
     fitEastRoads(original);
     const current = encodeRoads(live);
     fitHatsudai(live);
     expect(Buffer.from(current).equals(encodeRoads(live))).toBe(true);
-    for (const i of [17484, 17485, 17499, 17792, 17793, 17523]) {
+    for (const i of [17484, 17485, 17499, 17792, 17793, 17523, 17913, 17794, 16918]) {
       const a = original.streets[i], b = live.streets[i];
       expect(b.r).not.toBe(a.r);
       expect(b.line.slice(0, 2)).toEqual(a.line.slice(0, 2));
@@ -39,6 +39,7 @@ describe.runIf(existsSync(pack + '/index.json'))('surface streets beside the ram
     roads.streets[17485].line[3]++;
     roads.streets[17499].ma++;
     roads.streets[17793].b++;
+    roads.streets[17794].y[0]++;
     const original = encodeRoads(roads);
     fitHatsudai(roads);
     expect(Buffer.from(original).equals(encodeRoads(roads))).toBe(true);

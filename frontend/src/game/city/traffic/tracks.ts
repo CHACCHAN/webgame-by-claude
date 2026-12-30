@@ -4,7 +4,7 @@
 // rounded, and the ways across the junctions bent to meet them. Nothing here changes what a vehicle does
 // (`timetable.ts` counts metres along the lane), only where it is seen.
 import { KIND, PER, PROP, SHEET, TILE, type Roads, type Sheet, type Street } from '../format';
-import { PaintedJoins, throughJoin } from './paintedJoins';
+import { alignYamate, PaintedJoins, throughJoin } from './paintedJoins';
 import type { Ranked } from './parking';
 import { courseOf, lanesOf, placeOn, type Course, type Spot, type Web } from './paths';
 
@@ -443,6 +443,7 @@ export class Tracks {
     // off the taxis that wait at its kerb (all along it: nobody weaves in and out between them)
     if (ranks.some((v) => v)) smooth(ranks, 2).forEach((by, i) => o.forEach((q) => (q[i] += by)));
     this.joins.align(run, r.length, step, o);
+    alignYamate(r, step, o);
     if (run === this.into || run === this.past) {
       // Relative to the surveyed centre at the mouth: kerb at −1.31 m,
       // divider at +3.84 m, two tracks 2.50 m apart. Ease into this gap

@@ -1,0 +1,136 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { buildFar, buildNear, type NearTile } from '../city/build';
+import { CityPhysics } from '../city/CityPhysics';
+import { geometryOf, type CityStream, type Near } from '../city/CityStream';
+import { decodeRoads, decodeSheet, encodeSheet, KIND, POINTS, type Sheet } from '../city/format';
+import { tileOf, triangulate } from '../city/ground';
+import { SHINJUKU } from '../city/shinjuku';
+import { withStations } from '../city/stations';
+import { CLOSED, NIGHT } from '../city/traffic/fleet';
+import { weave, type Run } from '../city/traffic/paths';
+import { Marks, Tracks } from '../city/traffic/tracks';
+import { fitYamateCut } from '../city/yamateCut';
+import { Track } from '../track/Track';
+import { initRapier } from '../vehicle/PhysicsWorld';
+
+const pack = 'public/city/shinjuku';
+const read = (name: string) => gunzipSync(readFileSync(pack + '/' + name + '.bin'));
+const raw = () => decodeSheet(read('-4_4'));
+
+describe.runIf(existsSync(pack + '/index.json'))('the two levels below Yamate-dori', () => {
+  let sheet: Sheet, city: CityPhysics, data: NearTile, tracks: Tracks, ramp: Run, cut: Run;
+  const material = new MeshBasicMaterial();
+  const at = (e: number, s: number) => tracks.pose(e, s, 0, [0, 0, 0, 1]);
+  beforeAll(async () => {
+    await initRapier();
+    sheet = withStations(raw());
+    const roads = decodeRoads(read('roads')), marks = new Marks();
+    marks.add('-4_4', sheet);
+    const web = weave(roads, { closed: CLOSED, nights: NIGHT });
+    tracks = new Tracks(web, roads, marks);
+    cut = web.runs.find(r => r.pieces[0].street === 17913)!;
+    ramp = web.runs.find(r => r.pieces[0].street === 17794)!;
+    city = new CityPhysics(new Track(SHINJUKU), { land: () => sheet.y, heightAt: () => null } as unknown as CityStream);
+    for (const k of [8, 12]) {
+      data = buildNear(sheet, k, () => .3)!;
+      city.add({ key: '-4_4_' + k, x: -2048, z: 2048 + k * 32, k, sheet: '-4_4', data } as unknown as Near);
+    }
+  }, 25000);
+  afterAll(() => {
+    city?.dispose();
+    material.dispose();
+  });
+
+  it('requires the surveyed walls and shutters together and retains all shared edge heights', () => {
+    const a = raw(), before = Buffer.from(encodeSheet(a));
+    const t = a.tiles[12]!;
+    const heights = a.y.slice();
+    fitYamateCut(a);
+    const once = Buffer.from(encodeSheet(a));
+    expect(once.equals(before)).toBe(false);
+    fitYamateCut(a);
+    expect(Buffer.from(encodeSheet(a)).equals(once)).toBe(true);
+    const { h } = tileOf(a, 12);
+    for (const opt of [undefined, { flat: true, fine: 14, coarse: 30 }]) expect(triangulate(t, h, opt).lost).toBe(0);
+    const outside = a.y.some((v, i) => v !== heights[i] &&
+      (i % POINTS <= 0 || i % POINTS >= 64 || Math.floor(i / POINTS) <= 192 || Math.floor(i / POINTS) >= 256));
+    expect(outside).toBe(false);
+    for (const f of [0, 1, 2]) {
+      const next = raw(), tile = next.tiles[12]!;
+      if (f === 0) tile.parts[5].pts[0]++;
+      if (f === 1) tile.borders[97].pts[3]++;
+      if (f === 2) tile.lines[24].pts[0]++;
+      const bytes = Buffer.from(encodeSheet(next));
+      fitYamateCut(next);
+      expect(bytes.equals(encodeSheet(next))).toBe(true);
+    }
+  });
+
+  it('seats each curtain inside its own concrete reveal, also on the distant sheet', () => {
+    const far = buildFar(sheet, () => .3, false);
+    const length = Math.hypot(10.67, 1.9), dx = 10.67 / length, dz = 1.9 / length;
+    for (const [mesh, oz] of [[data.solids, 0], [far.solids, 384]] as const) {
+      const body = new Mesh(geometryOf(mesh, new Vector3()), material);
+      try {
+        for (const [u, y, f] of [[2.8, 29.5, .204], [8.79, 28.25, .204], [6.25, 30.2, .72], [2.2, 32.94, .84]]) {
+          const eye = new Vector3(44.05 + u * dx + 3 * dz, y, oz + 72.36 + u * dz - 3 * dx);
+          const ray = new Raycaster(eye, new Vector3(-dz, 0, dx), 0, 4);
+          expect(ray.intersectObject(body)[0]?.distance).toBeCloseTo(3 - f, 3);
+        }
+      } finally {
+        body.geometry.dispose();
+      }
+    }
+    // Check the barrier in front of the steel at both different levels.
+    const spans = [];
+    for (let i = 0; i < data.stops.length; i += 6) {
+      const [x, z, a, b, y, top] = data.stops.subarray(i, i + 6);
+      if (Math.abs(top - 32.59) < .001 && Math.hypot(a - x, b - z) > 3) spans.push([x, z, a, b, y]);
+    }
+    expect(spans).toHaveLength(2);
+    expect(spans[0][4] - spans[1][4]).toBeCloseTo(1.06, 3);
+    for (const [x, z, a, b] of spans) for (const [u, v] of [[x, z], [a, b]])
+      expect((u - 44.05) * dz - (v - 72.36) * dx).toBeCloseTo(.225, 3);
+  });
+
+  it('carries both bus wheel lines on their own ramp and off the closed end', () => {
+    expect(cut.lanes).toBe(2);
+    expect(cut.pieces[0].skip).toBe(13);
+    let cross = 0, change = 0, gap = Infinity;
+    for (const lane of [0, 1]) {
+      let prev: number | undefined;
+      for (let i = 0; i <= 256; i++) {
+        const [x, z, dx, dz] = at(cut.first + lane, i / 4);
+        const wheel = (w: number) => city.surface(x - dz * w, z + dx * w, 40)!;
+        const left = wheel(-1.075), right = wheel(1.075);
+        if (left == null || right == null) throw Error('unsupported ramp');
+        cross = Math.max(cross, Math.abs(left - right));
+        if (prev !== undefined) change = Math.max(change, Math.abs(left - prev));
+        prev = left;
+        const [a, b] = at(cut.first + 1 - lane, i / 4);
+        gap = Math.min(gap, Math.hypot(a - x, b - z));
+      }
+    }
+    expect(cross).toBeLessThan(.08);
+    expect(change).toBeLessThan(.05);
+    expect(gap).toBeGreaterThan(2.72);
+  });
+
+  it('keeps the six-centimetre joints straight and clears the high cell by the left wheel', () => {
+    for (const lane of [0, 1]) {
+      const [x, z, dx, dz] = at(cut.first + lane, cut.length);
+      const [a, b, ex, ez] = at(ramp.first + lane, 0);
+      expect(Math.hypot(x - a, z - b)).toBeLessThan(.06);
+      expect(dx * ex + dz * ez).toBeGreaterThan(.995);
+    }
+    // The city bus sees a 65 cm step when this area of the open
+    // ground mistakenly borrows the adjacent surface street.
+    const x = -1973.007, z = 2401.49;
+    expect(city.kindAt(x, z)).toBe(KIND.void);
+    expect(city.heightAt(x, z, 36.3)).toBeNull();
+    expect(city.surface(x, z, 36.3)).toBeCloseTo(34.877, 2);
+  });
+});
