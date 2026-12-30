@@ -12,6 +12,7 @@ recipe['wood']:
   flutes   depth of the long hollows along a stem, as a share of its radius (hornbeams have them)
   eyes     how many scars of old limbs on a stem, and `eye` their half width (m)
   stubs    how many broken stubs and thin dead boughs
+  burls    how many flat swellings where a tree has grown over its wounds (a plane cut back every winter), `burl` their size (m)
   roots    of the trunk: how many run out, `ground` the height in the model where the soil is (a tree is planted that deep)
   stool    of a coppice: the knob its stems come out of (radius at the soil)
 """
@@ -58,6 +59,17 @@ def sweep(rng, start, out, lean, length, segs, bend=0.7, wander=0.1, kink=0.1, e
             at += every * rng.u(0.5, 1.5)
         pts.append(pts[-1] + unit(d + off * settled) * ds)
     return np.array(pts)
+
+
+
+def bole(lean=0.05, wander=0.05, kink=0.06, every=1.5, segs=22):
+    """the trunk of a planted tree, from 0.6 m under the ground (a recipe's `way`): nearly upright, in long slow bends, a little askew at its foot"""
+
+    def way(rng, H):
+        aim = rng.vec() * [lean, 0, lean]
+        return sweep(rng, [0.0, -0.6, 0.0], UP + rng.vec() * [lean, 0, lean] * 1.5, aim, H + 0.6, segs, bend=0.9, wander=wander, kink=kink, every=every, dense=1.1)
+
+    return way
 
 
 # ------------------------------------------------------------------------------------------------ one stem

@@ -166,6 +166,38 @@ def _dashes(rng, h, w, n, around, along):
     return out
 
 
+def footed(bark, dark='#2b2620', much=0.55, moss=0.0, runs=0.35):
+    """
+    a street tree's bark with what the street does to it: soot and splashes at the foot, where it is coarser too, and dark runs below the
+    boughs, where the rain comes down. The band begins under the ground (0.6 m) and turns back above a man's reach: both its ends are dark
+    """
+    raw, paint = bark
+
+    def low(rng, h, w):
+        x = np.arange(w)[None, :] / w + _blobs(rng, h, w, 14, 40) * 0.035
+        return np.clip(1.25 - x / 0.36, 0, 1) ** 1.3
+
+    def height(rng, h, w):
+        a = raw(rng, h, w)
+        foot = low(np.random.default_rng(7), h, w)
+        crust = _blobs(rng, h, w, 2.2, 5) * 0.09 + _blobs(rng, h, w, 1.0, 9) * 0.07
+        return np.clip(a + crust * foot, 0, 1)
+
+    def colour(rng, hgt):
+        h, w = hgt.shape
+        c = paint(rng, hgt)
+        foot = low(np.random.default_rng(7), h, w)
+        run = np.clip(_blobs(rng, h, w, 7, 150) * 0.5 + _blobs(rng, h, w, 2.2, 90) * 0.35 - 0.25, 0, 1) * runs
+        soot = np.clip(foot * much * (0.85 + 0.25 * _blobs(rng, h, w, 6, 14)) + run, 0, 0.85)[..., None]
+        c = _mix(c, srgb(dark), soot)
+        if moss:
+            green = np.clip(foot * 1.3 + _blobs(rng, h, w, 12, 30) * 0.4 - 0.75, 0, 1)[..., None] * moss
+            c = _mix(c, srgb('#4a5230'), green)
+        return c
+
+    return height, colour
+
+
 def _cells(rng, h, w, rows, cols, jitter=0.36, warp=1.2, same=0.0):
     """
     upright plates: a wandering brick of `rows` around × `cols` along → (distance to the nearest crack, a number per
