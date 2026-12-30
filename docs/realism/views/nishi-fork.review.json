@@ -1,6 +1,6 @@
 {
   "title": "西新宿JCT　中央環状線へ分かれる上段",
-  "before": "色を分けた路面（86b23e52）",
+  "before": "色を分けた路面（6f818923）",
   "views": "nishi-fork.json",
   "quality": "high",
   "times": [
@@ -73,6 +73,18 @@
     ],
     "fork-thirty": [
       "北の連絡路から速度標識へ"
+    ],
+    "north-open": [
+      "北の下り坂"
+    ],
+    "north-screen": [
+      "北の連絡路"
+    ],
+    "fork-crown": [
+      "北のカーブの頂上から"
+    ],
+    "fork-side": [
+      "北の下りの壁を見下ろす"
     ]
   },
   "sheets": {
@@ -81,6 +93,12 @@
       "dawn-fork-right",
       "night-fork-left",
       "dawn-fork-drum"
+    ],
+    "nishi-jct-fork-wall": [
+      "dawn-fork-crown",
+      "dawn-fork-side",
+      "dawn-north-turn",
+      "night-north-nose"
     ]
   }
 }
