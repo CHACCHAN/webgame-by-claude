@@ -1,4 +1,4 @@
-// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho] [--views] [--webgl] [--sheets]
+// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden] [--views] [--webgl] [--sheets]
 // Logs live beside review/{before,after,gl2,ref}. Only the game goes on the sheets.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -21,7 +21,9 @@ const west = {
     ['west-b1', '西口地下　中央通りと車寄せ', ['night-west-north', 'dawn-west-south', 'dawn-west-concourse', 'rain-west-loop']],
   ],
 };
-const { views, base, title: heading, stem, folder, names, sheets: plates } =
+const { views, base, title: heading, stem, folder, names, sheets: plates, pageName = stem, supplement = 'rain' } =
+  process.argv.includes('--kita-garden') ? require('./kita-review.cjs').garden :
+  process.argv.includes('--kita') ? require('./kita-review.cjs').towers :
   process.argv.includes('--tocho') ? require('./tocho-review.cjs') :
   process.argv.includes('--chuo') ? require('./chuo-review.cjs') :
   process.argv.includes('--cocoon') ? require('./cocoon-review.cjs') : west;
@@ -47,7 +49,7 @@ function index(side) {
     for (const line of fs.readFileSync(path.join(root, log), 'utf8').split('\n')) {
       const start = /^the town stands after .* s (webgpu|webgl2)$/.exec(line);
       if (start) backend = start[1];
-      const match = /^(night|dawn|rain) ((?:west|cocoon|chuo|tocho)-[a-z0-9]+) (\{.*\})$/.exec(line);
+      const match = /^(night|dawn|rain) ((?:west|cocoon|chuo|tocho|kita)-[a-z0-9]+) (\{.*\})$/.exec(line);
       if (!match) continue;
       const m = JSON.parse(match[3]);
       found.set(match[1] + '-' + match[2] + '-' + m.sha256, { ...m, backend });
@@ -71,7 +73,7 @@ for (const [label, from, at, opt] of views) {
   for (const time of times(label)) {
     const key = time + '-' + label;
     const a = before(key), b = after(key);
-    assert.ok(a.hour === time && a.detail === 1 && a.fov === opt.fov && a.clock === 1798099792, key);
+    assert.ok(a.hour === time && a.detail === 1 && a.fov === opt.fov && a.clock === (opt.clock ?? 1798099792), key);
     assert.ok(a.view.length === 16 && a.view.every(Number.isFinite), key);
     assert.deepEqual(a.view.slice(12, 15), from.map(Number), key + ' origin');
     const direction = at.map((v, i) => from[i] - v);
@@ -86,11 +88,13 @@ for (const [label, from, at, opt] of views) {
   }
 }
 const html = fs.readFileSync(path.join(__dirname, 'entrance-review.html'), 'utf8')
-  .replaceAll('v3.9.0', base).replaceAll('新宿　駅から歌舞伎町へ', heading)
   .replace("side + '/' + row.key", JSON.stringify(folder) + " + side + '/' + row.key");
-for (const rainy of [false, true]) {
-  const list = rows.filter(({ time }) => (time === 'rain') === rainy);
-  fs.writeFileSync(path.join(output, stem + (rainy ? '-rain.html' : '.html')), html.replace('<!--manifest-->', JSON.stringify(list)));
+// The slider needs all its times of day available for every place on a page.
+const pages = [[pageName, 1366], [pageName + '-' + supplement, 390]];
+for (const [page] of pages) {
+  const list = rows.filter(({ time }) => (time === supplement) === (page !== pageName));
+  const manifest = JSON.stringify({ title: heading, previous: base, rows: list }).replaceAll('<', '\\u003c');
+  fs.writeFileSync(path.join(output, page + '.html'), html.replace('<!--manifest-->', () => manifest));
 }
 fs.writeFileSync(path.join(output, folder + 'cameras.json'), JSON.stringify(cameras));
 console.log(rows.length, 'paired viewpoints on WebGPU', gl2 ? 'also checked against WebGL 2' : '');
@@ -106,13 +110,13 @@ async function sheets() {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.on('requestfailed', r => errors.push(r.url()));
-    for (const [name, width] of [[stem, 1366], [stem + '-rain', 390]]) {
+    for (const [name, width] of pages) {
       await page.setViewportSize({ width, height: 884 });
       await page.goto(pathToFileURL(path.join(output, name + '.html')).href);
       const count = await page.evaluate(async () => {
         const el = id => document.getElementById(id);
         const decode = () => Promise.all([el('before').decode(), el('after').decode()]);
-        const list = JSON.parse(el('images').textContent);
+        const { rows: list } = JSON.parse(el('images').textContent);
         for (const row of list) {
           await decode();
           if (el('place').value !== row.label) {

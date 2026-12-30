@@ -4,6 +4,7 @@ import { RELEASED } from '../release';
 import { bands, looksBy } from './bands';
 import { addBanks } from './banks';
 import { fitIron, stationIron, type Railing } from './eastRailings';
+import { addKitaGarden, kitaGarden } from './kitaGarden';
 import { addFlowerBed, flowerBed } from './tochoBeds';
 import { plazaPaving } from './tochoPaving';
 import { keioStairFoot } from './keioPortico';
@@ -242,6 +243,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
     const runSeed = seed ^ (i * 104729);
     if (flowerBed(r, corner)) addFlowerBed(street, r, on, runSeed);
+    else if (kitaGarden(r, corner)) addKitaGarden(street, r, on, runSeed, things);
     else {
       for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, runSeed, stationIron(q, corner) ? iron : undefined);
       if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, runSeed, things);

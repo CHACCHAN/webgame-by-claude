@@ -3,7 +3,8 @@
 In frontend run bun tools/city/kita-fit.ts --caps=/path/to/caps.json, then
 in fit run "$PY" tools/city/kita-roof.py /path/to/caps.json. Coordinates
 come from the game. Append 1280 × 720 kita-head or kita-west JPEGs to compare
-contrast. Only readings, no source photos, are needed here.
+contrast. Use --plates centres.json before.jpg after.jpg [gl2.jpg] for the
+directory. Only readings, no source photos, are needed here.
 """
 import json
 import runpy
@@ -89,10 +90,10 @@ def height_at(points, x):
     return min(hits)
 
 
-def frame_points(path, name, vectors, origin=None):
+def frame_points(path, name, vectors, origin=None, camera='kita'):
     """Project relative directions or world points in one fixed game view."""
     from PIL import Image
-    views = Path(__file__).resolve().parents[3] / 'docs/realism/views/kita.json'
+    views = Path(__file__).resolve().parents[3] / f'docs/realism/views/{camera}.json'
     eye, aim, options = next(v[1:] for v in json.loads(views.read_text()) if v[0] == name)
     eye = np.asarray(eye, float)
     rays = np.asarray(vectors, float)
@@ -143,6 +144,31 @@ def joint(path):
           (np.mean(shade), np.mean(delta), np.quantile(delta, .95)))
 
 
+def plates(file, before, after, *other):
+    """Median sRGB luma in the middle 3 × 3 pixels of each enamel plate.
+    The plate centres come from kita-garden-fit.ts --centres.
+    """
+    centres = json.loads(Path(file).read_text())
+    if len(centres) != 20:
+        raise ValueError('Expected 20 plate centres')
+    shot = Path(before).name
+    if any(Path(p).name != shot for p in (after, *other)):
+        raise ValueError('Expected the same view and lighting')
+    name = Path(shot).stem.split('-', 1)[1]
+
+    def values(path):
+        q, points = frame_points(Path(path), name, centres, camera='kita-garden')
+        if np.any(points < 1) or np.any(points >= [1278, 718]):
+            raise ValueError('Every plate must be in frame')
+        return np.array([np.median(q[y-1:y+2, x-1:x+2]) for x, y in np.rint(points).astype(int)])
+
+    new = values(after)
+    for path in (before, *other):
+        delta = np.abs(new - values(path))
+        print(shot, Path(path).parent.name, '20 plates, median %.2f, max %.2f / 255' %
+              (np.median(delta), np.max(delta)))
+
+
 def main(file, images):
     caps = json.loads(Path(file).read_text())
     for source in ('NM04', 'NM05'):
@@ -161,4 +187,7 @@ def main(file, images):
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2:])
+    if sys.argv[1] == '--plates':
+        plates(*sys.argv[2:])
+    else:
+        main(sys.argv[1], sys.argv[2:])
