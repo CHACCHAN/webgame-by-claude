@@ -2,6 +2,11 @@
 
 In models, from frontend:
   python3 -I tools/city/nishi-fork-fit.py /path/to/private/archives
+  python3 -I tools/city/nishi-fork-fit.py /path/to/private/archives --north
+
+For the second command add 09LD1666 and 09LD1676 to 09LD1677. It
+extends the measurements along the descending curve and checks all
+422 half-metre samples in nishi-fork-sections.json.
 
 See tokyo_cloud.py for source and projection. Output is one JSON array
 per section, then per search window and per section of wall. For the windows the three triplets
@@ -76,9 +81,32 @@ def rear_wall(s, d, y):
                 break
 
 
+def descent(directory):
+    # A coarse grade estimate selects the upper deck. The screen rises
+    # 3.15–4.10 m above it. Demand some returns above 2.4 m, otherwise
+    # an isolated strip 1.8 m high on the far side can win the vote.
+    bounds = [-2137, -1977, 1711, 1944, 52, 75]
+    points = np.vstack([READ(directory / f'09LD{key}.zip', bounds)[:, :3].copy()
+                        for key in ('1676', '1677', '1666')])
+    s, d = ((points[:, :2] - ORIGIN) @ [[DX, -DZ], [DZ, DX]]).T
+    y = points[:, 2]
+    for offset in np.arange(-180, -24, .5):
+        drop = .001*(offset+45)**2 if offset > -85 else 1.6-(offset+85)*.088
+        road = 66.45-drop
+        keep = (abs(d-offset) < .25) & (s > 29) & (s < 62) & (y > road+1.75) & (y < road+4.85)
+        ss, yy = s[keep], y[keep]
+        ids = np.argsort(ss)
+        runs = np.split(ids, np.flatnonzero(np.diff(ss[ids]) > .8) + 1)
+        for run in reversed(runs):
+            if len(run) >= 4 and yy[run].max() > road+2.4:
+                yield ['wall', float(offset), len(run), np.round(np.median(ss[run]), 3).item()]
+                break
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
+    parser.add_argument('--north', action='store_true')
     options = parser.parse_args()
     points = READ(options.directory / '09LD1677.zip', [-2050, -1940, 1907, 2010, 57, 75])
     s, d = ((points[:, :2] - ORIGIN) @ [[DX, -DZ], [DZ, DX]]).T
@@ -91,8 +119,18 @@ def main():
         group = np.column_stack([s[mask], d[mask], h[mask]])
         values = np.quantile(group, [.05, .5, .95], axis=0).T.round(3).tolist()
         print(json.dumps([name, len(group), *values]))
-    for row in rear_wall(s, d, y):
+    sections = list(rear_wall(s, d, y))
+    if options.north:
+        sections = list(descent(options.directory)) + sections
+    for row in sections:
         print(json.dumps(row))
+    if options.north:
+        expected = json.loads((HERE / 'nishi-fork-sections.json').read_text())
+        if len(sections) != 422 or len(expected) != len(sections):
+            raise ValueError('missing sections')
+        for j, (_, d, _, observed) in enumerate(sections):
+            if d != j/2-180 or abs(observed-expected[j]) > .001:
+                raise ValueError(f'changed station at {d}: {observed} vs {expected[j]}')
 
 
 if __name__ == '__main__':

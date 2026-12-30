@@ -16,6 +16,7 @@ import { enterAssembly } from './tochoPlan';
 import { openKeio } from './keioPlan';
 import { fitYamateCut } from './yamateCut';
 import { fitNishiEnds } from './nishiJctEnds';
+import { fitNishiFork } from './nishiJctForkPlan';
 import { fitNishiGrade } from './nishiJctGrade';
 import { closeYamateRamp, fitYamateApron } from './yamateRamp';
 
@@ -176,6 +177,7 @@ export function withStations(s: Sheet): Sheet {
   fitYamateCut(s);
   fitYamateApron(s);
   fitNishiGrade(s);
+  fitNishiFork(s);
   fitNishiEnds(s);
   const X = s.i * SHEET, Z = s.j * SHEET;
   for (const [t, p, x, z, a] of SET) {

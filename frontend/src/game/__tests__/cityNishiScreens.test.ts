@@ -18,6 +18,22 @@ const pack = 'public/city/shinjuku/';
 const survey: number[][] = JSON.parse(readFileSync('tools/city/nishi-screen-sections.json', 'utf8'));
 const areas: [number, number, number[]][] = [[-4,3,[8,12,13]],[-4,4,[0,1,4]],[-5,3,[11,15]],[-5,4,[3]]];
 
+// The original LAS windows stay fixed. The top of the fork and the
+// descent now run through those windows. Probe the new cap centres
+// and their actual tangent, including the turn by the lamp. Verify
+// the plan distance to the measured crest as well as its elevation.
+const refitted = [
+  [-1996.33, 1912.82, -1996.185, 1912.737, -0.43736, -0.89929],
+  [-2002.57, 1902.83, -2002.472, 1902.762, -0.6035, -0.79736],
+  [-2007.44, 1896.69, -2007.563, 1896.791, -0.69826, -0.71585],
+  [-1965.23, 1958.88, -1965.345, 1958.971, -0.77452, -0.63255],
+  [-1976.25, 1954.15, -1976.262, 1954.061, -0.96577, -0.25939],
+  [-1988.11, 1952.46, -1987.904, 1952.461, -0.9271, -0.37483],
+  [-1993.21, 1941.81, -1993.269, 1941.803, 0.24831, -0.96868],
+  [-1992.01, 1927.84, -1992.081, 1927.845, -0.06854, -0.99765],
+  [-2092.29, 1796.85, -2092.407, 1796.941, -0.60836, -0.79366],
+];
+
 // Clip the projection of each lid and post head against the actual
 // underside triangles. The difference between two planes is linear,
 // so look at all corners of the overlap, including cuts along an edge.
@@ -50,7 +66,7 @@ function clearance(upper: Mesh2, bodies: Buffers[]) {
 
 describe.runIf(existsSync(pack+'-4_3.bin'))('西新宿JCT stacked noise screens', () => {
   it.each([false,true])('keeps the surveyed profiles clear of the upper roadway, distant = %s', far => {
-    let runs = 0, faces = 0, checks = 0, gap = Infinity;
+    let shifted = 0, runs = 0, faces = 0, checks = 0, gap = Infinity;
     const errors: number[] = [];
     for (const [i,j,tiles] of areas) {
       const sh = withStations(decodeSheet(gunzipSync(readFileSync(pack+i+'_'+j+'.bin'))));
@@ -84,11 +100,16 @@ describe.runIf(existsSync(pack+'-4_3.bin'))('西新宿JCT stacked noise screens'
 
           const obj = new Mesh(geometryOf(body,new Vector3()), new MeshBasicMaterial());
           try {
-            for (const [id,x,z,dx,dz,offset,,,,,height] of survey) {
+            for (const [id,x,z,tx,tz,offset,,,,crest,height] of survey) {
               if (id !== s.floor.id) continue;
-              // Restore the model rim and aim at the centre of the cap.
-              const a = x-corner[0]+dz*(offset+.125), b = z-corner[1]-dx*(offset+.125);
+              const moved = id === 8 && refitted.find(row => row[0] === x && row[1] === z);
+              const [cx,cz,dx,dz] = moved ? moved.slice(2) : [x+tz*(offset+.125),z-tx*(offset+.125),tx,tz];
+              const a = cx-corner[0], b = cz-corner[1];
               if (Math.min(a,b)<0 || Math.max(a,b)>=128) continue;
+              if (moved) {
+                expect(Math.hypot(cx-x+tz*crest,cz-z-tx*crest)).toBeLessThan(.33);
+                shifted++;
+              }
               const y = s.h.at(a*100,b*100)/100;
               const hit = new Raycaster(new Vector3(a,y+5,b),new Vector3(0,-1,0),0,5).intersectObject(obj)[0];
               expect(hit, 'missing cap at '+[x,z]).toBeDefined();
@@ -110,6 +131,7 @@ describe.runIf(existsSync(pack+'-4_3.bin'))('西新宿JCT stacked noise screens'
         }
       }
     }
+    expect(shifted).toBe(refitted.length);
     expect(runs).toBe(25);
     expect(faces).toBeLessThan(far ? 1800 : 32500);
     expect(errors).toHaveLength(64);
