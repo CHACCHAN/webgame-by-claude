@@ -225,8 +225,13 @@ Since 2026-11-03 every scenery model is our own: built from numbers by Python sc
 (meshopt, WebP) into `frontend/public/models/props/*.glb`; size, facing and origin are set in `PROPS`
 (`src/game/render/props.ts`), placement in `TrackScenery.ts`. The original props fall back to procedural shapes when
 they fail to load. No third-party geometry or textures. Dimensions from public figures and photos (used for measuring
-only). Street light, wind turbine (rotor turns), curve mirror, vending machine (front lit at night; generic drinks,
-no brands or logos), torii, stone lantern, bus stop, traffic cone.
+only). Street light, wind turbine (rotor turns), curve mirror, vending machines (below), torii, stone lantern, bus stop,
+traffic cone.
+The drinks machines of the passes (2026-12-30; `vending_plan.py` = the measures and their sources, `paint_vending.py` = the
+pictures, `vending_machine.py` = the build; set into the game by `render/vendingMachines.ts`): three machines of invented makers
+(夜霧珈琲, 山彦茶, 朧サイダー) with invented drinks, one model of 27,450 triangles, two atlases (`vending_body`; `vending_lit`: what the
+case's light strips light, worked out with Cycles) and the pane. Outer size from a maker's published sheet, the places of the parts
+measured on photographs from Wikimedia Commons; no photograph and nothing drawn after a real label is in them.
 Re-modelled 2026-11-12 (all thirteen, the AUTOBAHN's five included): real construction (footings, base plates and
 anchor bolts, brackets, hinges, gutters, wedges, window reveals) and used surfaces. The surfaces are made in the
 scripts too: `prop_bake.py` describes each material as a procedural node graph (paint, galvanised steel, concrete,

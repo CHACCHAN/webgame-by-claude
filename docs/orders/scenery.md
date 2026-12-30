@@ -110,7 +110,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Render at 1.5, 3 and 8 m, by day and lit from within, beside vm-45814.jpg: door seam, hinges, lock, flap with depth, coin slot and lever seen as shapes. 2. Bottles and cans turn against each other when the eye moves (real depth behind the pane). 3. All lettering legible at 1.5 m and invented. 4. Start pass pictures at a summit by night: no black patches in the bake.
 - **Seen from**: In the town 1.5 to 8 m at walls and before shutters, brightest thing of a side street at night: about 240 x 400 px in the frame named. On the passes three in a row on the summit's shoulder of each touge course.
 - **Weight**: second
-- **State**: Nobody changes vending_machine.py. The town's machine got its recessed lit window on real/street, merged into real/all (the old finding 'a lit poster' is cured). real/light changes one line in furniture.ts. I have not seen a recent picture of the passes' three machines: look at them first.
+- **State**: DONE by Opus on 12-30 on the branch opus/vending for the passes (docs/PROGRESS.md, last section): three makers' machines, 1.03 m wide after the maker's sheet. The contract above no longer holds for (a). Waits for the owner's word before it goes into main. The town's machine (`furniture.ts`) is as it was: Astra holds the town's files.
 
 ### clipped-azalea-hedge
 

@@ -27,6 +27,7 @@ import { roadMaterial as roadSurface } from './roadMaterial';
 import { dampen } from './seeps';
 import { findCorners } from '../track/corners';
 import { placeProp, prop, type PropModel } from './props';
+import { vendingMachines } from './vendingMachines';
 import { beaconPulse, buildBeacons } from './beacons';
 import type { CourseId, CourseStyle } from '../track/courses';
 import { ChunkedLods } from './instancing';
@@ -55,7 +56,7 @@ import { buildTownStreets } from './townStreets';
 import { villageYards } from './villageYards';
 import { streetLights } from './fixedProps';
 import { townPower } from './townWires';
-import { clearRoadbed, lampFootings, lampRise, layBridges, layRoadside, layRocksheds, roofSpans, Roadside, Shape, townEntrance, type LampBase } from './roadside';
+import { clearRoadbed, lampFootings, lampRise, layBridges, layRoadside, layRocksheds, MACHINES, machinesSide, roofSpans, Roadside, Shape, townEntrance, type LampBase } from './roadside';
 
 export interface Lamp {
   position: THREE.Vector3;
@@ -275,7 +276,7 @@ function placePass(track: Track, terrain: TerrainData, quality: SceneryQuality) 
 
   // ------------------------------------------------------------- signs & touge architectural structures
   const mirrors = curveMirrorSpots(track);
-  const roadMirrors = buildSigns(track, terrain, sides, group, mirrors, barriers && { barriers, trees: casters, lamps });
+  const roadMirrors = buildSigns(track, terrain, sides, group, mirrors, detail, barriers && { barriers, trees: casters, lamps });
   nightEmissive.push(...nightEmissiveSigns);
   const avoid = [...lamps.map((l) => l.position), ...mirrors.map((m) => m.position)];
   const keepOut = buildLandmarks(track, terrain, sides, group, avoid, quality.courseId);
@@ -381,8 +382,10 @@ export function plainRoadside(
     // contiguous runs of valley / mountain
     let runStart = 0;
     for (let i = 1; i <= track.count; i++) {
-      const open = townEntrance(track, sideSign, runStart);
-      const changed = i === track.count || side.valley[i] !== side.valley[runStart] || townEntrance(track, sideSign, i) !== open;
+      const opening = (s: number) => townEntrance(track, sideSign, s)
+        || sideSign === machinesSide(sides.right) && !!side.valley[s] && s >= MACHINES.from && s < MACHINES.to;
+      const open = opening(runStart);
+      const changed = i === track.count || side.valley[i] !== side.valley[runStart] || opening(i) !== open;
       if (!changed) continue;
       const a = runStart, b = i - 1;
       runStart = i;
@@ -1134,7 +1137,7 @@ export const vendingSpot = { position: new THREE.Vector3(), on: false };
 
 function buildSigns(
   track: Track, terrain: TerrainData, sides: ReturnType<typeof classifySides>, group: THREE.Group,
-  mirrorSpots: ReturnType<typeof curveMirrorSpots>, surroundings?: MirrorScene,
+  mirrorSpots: ReturnType<typeof curveMirrorSpots>, detail: number, surroundings?: MirrorScene,
 ) {
   // module-level list: only this course's materials (it used to keep every earlier course's)
   nightEmissiveSigns.length = 0;
@@ -1176,15 +1179,7 @@ function buildSigns(
       nightEmissiveSigns.push(face);
     }
     if (model) {
-      // the front glows through its emissive map (brighter at night)
-      const glow = (m: THREE.MeshStandardMaterial) => {
-        const c = m.clone();
-        if (c.emissiveMap && c.emissive.getHex() === 0) c.emissive.set('#ffffff');
-        c.emissiveIntensity = 1.3;
-        nightEmissiveSigns.push(c);
-        return c;
-      };
-      group.add(placeProp(model, machines, { castShadow: true, material: glow, name: 'vending-machines' }).group);
+      group.add(vendingMachines(model, machines, new THREE.Vector3(centre.x, top, centre.z), detail, nightEmissiveSigns));
     }
     // the machines light their surroundings
     track.pointAt(i + 1.3, side * (track.width[i] / 2 - 0.5), p);

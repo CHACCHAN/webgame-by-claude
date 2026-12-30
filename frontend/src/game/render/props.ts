@@ -46,7 +46,8 @@ const PROPS: Record<PropId, PropDef> = {
   windTurbine: { file: 'wind_turbine.glb', height: 86.8, origin: [0, 0], moving: 'Blades', base: 0 },
   // (what stands on a footing: the footing reaches below y = 0, since the ground under a prop is never quite level)
   curveMirror: { file: 'curve_mirror.glb', height: 3.669, origin: [0, 0], base: 0 },
-  vending: { file: 'vending_machine.glb', height: 2.02, origin: [0, 0], base: 0 },
+  // (three machines, one node `sign_<n>` each: `vendingMachines.ts` sets them side by side)
+  vending: { file: 'vending_machine.glb', origin: [0, 0], base: 0, signs: true },
   torii: { file: 'torii.glb', height: 4.85, origin: [0, 0], base: 0 },
   stoneLantern: { file: 'stone_lantern.glb', height: 1.75, origin: [0, 0], base: 0 },
   busStop: { file: 'bus_stop.glb', height: 4.196, origin: [0, 0], base: 0 },
