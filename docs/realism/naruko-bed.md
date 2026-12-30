@@ -60,6 +60,19 @@
 植え込みの西端から東端までを通行する間の歩行者の中心から車までの間隔は最短で朝 3.53 m、夜 3.37 m。
 この再生は初期状態の路上の小物を含む。プレイヤー、移動後の小物、カメラによる省略、手荷物の振れまでは含めない。
 
+## 近くでの見え方
+
+朝の車道側からは、縁石と植え込みの間に排水口が見える。歩道側では低木と点字ブロックの間に舗装を残し、
+通行人の足元と白帯からの入口を確認した。夜の葉は暗く、車道と並行する縁石と石の縁が輪郭を作る。
+[組写真](../visuals/city/naruko-bed.jpg) は左が旧版、右が新版。
+
+- 低木は既存のツツジ 3 形を流用した。70 cm の標準高に対する倍率を指定するため、枝葉の頂点の最高点には個体差がある。近くの形では西から約 57、65、63、55、56、59、68、64 cm。
+- 小物の三角形は最高画質の詳細な柵からの置換で 596 枚減り、通常の柵からなら 72 枚増える。これに 8 株の葉と枝が加わる。全株が最も細かい形なら 10,852 枚、その次は 2,508 枚、遠くの板は 32 枚。新しいモデルや材質を読み込む処理はない。
+- 実機で 1280 × 720、最高画質。WebGPU 朝 9 組・夜 11 組、WebGL 2 朝 5 組。指定した延べ 25 人の番号、位置、画面上の座標が一致。区画の読込と車・人のエラーは 0。WebGL 2 には両版ともドライバーの `outsideRenderPass` の性能警告が 4 回。
+- 実機のビデオメモリ使用量のピークは WebGPU で 3,155 → 3,163 MiB、WebGL 2 で 2,667 → 2,660 MiB。システムの空きメモリの最小値は 13,190 MiB、スワップ書込とメモリ不足による強制終了の増加はなかった。別作業も動いており、差を植え込みの負荷とはみなせない。
+- WebGPU は最初の 20 組中 13 組で近景の読み込みが 1 区画違った。旧版の全 20 景を同じ順で撮り直すと、全組で視点、時刻、近景と遠景の区画数、車の台数と歩行者数、指定の人の位置が一致。組写真と数値には撮り直した回を使った。20 組を PC 幅 1,366 px と携帯幅 390 px で確認した。
+- 描画呼出の総数は WebGPU の 20 組で 6,434 → 6,544、三角形は 82,256,745 → 82,215,368。WebGL 2 は車の数が 1 台違う最初の俯瞰を除く 4 組で 1,446 → 1,534、16,630,981 → 17,459,782。背景も含む値で、同じ旧版の WebGPU 初回と再撮影でも 6,602 → 6,434、84,058,768 → 82,256,745 と変動した。
+
 ## 確認手順
 
 `frontend` から実行する。数値比較の旧版はゲーム本体が `0438631c` と同じ `53150d7f` に、
@@ -79,6 +92,8 @@ do
 done
 
 # 新版
+bun run typecheck
+bun run test --maxWorkers=1 cityNarukoBed cityEntranceReview cityNarukoCrossings cityDoorApron cityNarukoRoads cityKerbDrops cityOmeRoutes cityTsunohazuPassage cityNarukoDoors src/game/city/people cityStreetFloor
 bun --smol tools/city/door-apron.ts > "$R/new.json"
 bun --smol tools/city/naruko-bed.ts "$R"
 for n in 0 1
@@ -99,4 +114,17 @@ for speed in 35 60
 do
   bun --smol tools/city/drive.ts r34,hayate --via=9275,9281,9284,9288 --kmh="$speed" --parks
 done
+```
+
+[比較の 11 視点](views/naruko-bed.json)を [共用ゲート](../../AGENTS.md) 経由の GPU コンテナで撮る。
+外部 API を無効にした各版のプレビューを `URL` に指定し、旧版 `SIDE=before`、新版 `SIDE=after`。
+指定した時刻へ移動し、0.8 秒進めて撮る仕組みのため、上の 22 秒の再生とは開始時点が違う。
+組写真は両版の撮影後に作る。
+
+```sh
+export CLOCK=1798099792 VIEWS=@../docs/realism/views/naruko-bed.json
+export QUALITY=ultra W=1280 H=720
+TOD=dawn,night node tools/city-look.cjs "$R/$SIDE" | tee "$R/$SIDE.log"
+TOD=dawn QUERY='?webgl=1' ONLY=plan,along,kerb,clear,together node tools/city-look.cjs "$R/gl-$SIDE" | tee "$R/gl-$SIDE.log"
+node tools/city/entrance-review.cjs "$R" --sheets --set=../docs/realism/views/naruko-bed.review.json
 ```
