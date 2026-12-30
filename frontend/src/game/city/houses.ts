@@ -16,6 +16,8 @@ import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
+import { addLTower } from './lTower';
+import { isLTower } from './lTowerPlan';
 import { addNomura } from './nomura';
 import { isNomura } from './nomuraPlan';
 import { addSompo } from './sompo';
@@ -461,7 +463,7 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   const parapet = pitched || b.roofs.length ? 0 : l.storeys <= 2 ? 0.35 : 0.9;
   const cinema = l.high && hasDisplay(b, A);
   if (cinema) displayTower(out, new Plane(RECESS.ax, RECESS.az, RECESS.bx, RECESS.bz, zero, RECESS.w));
-  const west = guardWest(out, b, P, l, near !== null);
+  const lTower = isLTower(b), west = guardWest(out, b, P, l, near !== null, lTower);
   const faces: Face[] = [], len: number[] = [];
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, L = Math.hypot(P[2 * j] - P[2 * i], P[2 * j + 1] - P[2 * i + 1]);
@@ -565,7 +567,8 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
     addDepartment(out, P, zero, near !== null);
     if (near) departmentStands(out, planes);
   }
-  if (b.roofs.length) pieces(out, lot?.front === 'arcade' ? arcadeDeck(b) : b, P, faces, len, zero, starts, near !== null, l, shops, sides, masts, southGate);
+  if (lTower) addLTower(out, b, P, starts, near !== null, pack565);
+  else if (b.roofs.length) pieces(out, lot?.front === 'arcade' ? arcadeDeck(b) : b, P, faces, len, zero, starts, near !== null, l, shops, sides, masts, southGate);
   else {
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;

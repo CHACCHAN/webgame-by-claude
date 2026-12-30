@@ -59,7 +59,7 @@ for (const near of [false, true]) {
   }
   ranges.sort((a, b) => a[0] - b[0]);
   const gaps = [];
-  let previous = 50;
+  let previous = 51; // above the lobby glazing
   for (const [lo, hi] of ranges) {
     if (lo - previous > .3) gaps.push([previous, lo]);
     previous = Math.max(previous, hi);

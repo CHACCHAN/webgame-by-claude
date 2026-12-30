@@ -1,7 +1,8 @@
 """Shinjuku L Tower. From frontend/ in fit, run
-"$PY" tools/city/l-tower-fit.py [--photo path/to/C05.jpg].
+"$PY" tools/city/l-tower-fit.py [--photo path/to/C05.jpg] [--bands=file.json].
 See docs/realism/l-tower.md for directions and sources.
 """
+import json
 from argparse import ArgumentParser
 from pathlib import Path
 
@@ -128,11 +129,22 @@ if __name__ == '__main__':
     options = ArgumentParser()
     options.add_argument('--photo', type=Path)
     options.add_argument('--station', type=Path)
+    options.add_argument('--bands', type=Path)
     args = options.parse_args()
     report('C05 (m)', WEST)
     report('KL01 (px)', EAST)
     for name in ROOF:
         calibrate(name)
+    if args.bands:
+        mesh = np.asarray(json.loads(args.bands.read_text()))[::-1]
+        if mesh.shape != (27, 2):
+            raise ValueError('Expected 27 pairs of elevations from l-tower-survey.ts')
+        heights = mesh[:, 1] - mesh[:, 0]
+        err = mesh[:len(WEST)].mean(axis=1) - WEST
+        print('West openings, mean height %.3f m, centres RMS %.3f m, max %.3f m' %
+              (heights.mean(), np.mean(err**2)**.5, np.abs(err).max()))
+        np.testing.assert_allclose(heights, 1.28, atol=.001)
+        np.testing.assert_allclose(err, 0, atol=.125)
     if args.photo:
         np.testing.assert_allclose(photo(args.photo), WEST, atol=.006)
     if args.station:

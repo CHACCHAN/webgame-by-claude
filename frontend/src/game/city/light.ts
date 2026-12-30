@@ -11,6 +11,7 @@ import { isOpenRoof } from './roofPlan';
 import { COCOON, cocoonTops, isCocoon } from './cocoonShape';
 import { LAMP } from './street';
 import { kitaRoof, kitaTower } from './kitaPlan';
+import { CANOPY, isLTower, L_TOWER, lTowerCanopy } from './lTowerPlan';
 import { isNomura, nomuraTops } from './nomuraPlan';
 import { isSompo, sompoTops } from './sompoPlan';
 import { assemblyLightRoofs } from './tochoPlan';
@@ -77,7 +78,12 @@ export function rasterOf(sheet: Sheet, bare = false): Float32Array {
         cocoonTops((ring, h) => fill(ring, FINE, N, N, put(h * 10), 0.01, ox, oz));
         continue;
       }
-      fill(b.ring, FINE, N, N, put(b.roofs.length ? 25 : b.height), 0.01, ox, oz);
+      // The L Tower's two outer strips have no surveyed cap. Their
+      // continuous terrace stands at 44.3 m, above the usual fallback.
+      if (isLTower(b)) {
+        fill(b.ring, FINE, N, N, put(L_TOWER.terrace * 10 - b.base), 0.01, ox, oz);
+        fill(lTowerCanopy(b), FINE, N, N, put(CANOPY.top * 10 - b.base), 0.01, ox, oz);
+      } else fill(b.ring, FINE, N, N, put(b.roofs.length ? 25 : b.height), 0.01, ox, oz);
       for (const p of assemblyLightRoofs(b)) fill(p.ring, FINE, N, N, put(p.y.reduce((s, v) => s + v, 0) / p.y.length), 0.01, ox, oz);
     }
   }
