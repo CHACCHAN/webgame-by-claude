@@ -118,7 +118,7 @@ GOODS = {
     'grape': ('葡萄', '#4c1a52', '#5b2a8c', '#c79be2', '#ffffff', '#f2eef6', 'grape', '皮ごとしぼり'),
     'orange': ('蜜柑', '#f38a12', '#f47d0e', '#ffe3b0', '#ffffff', '#f47d0e', 'citrus', '温州みかん'),
     'peach': ('白桃', '#f6d9d2', '#f4a6b0', '#ffffff', '#b8283c', '#ffffff', 'drop', 'もも果汁入り'),
-    'energy': ('力水', '#0f2e1c', '#0f2e1c', '#8fe02c', '#8fe02c', '#0f2e1c', 'bolt', '覚醒'),
+    'energy': ('峠力', '#0f2e1c', '#0f2e1c', '#8fe02c', '#8fe02c', '#0f2e1c', 'bolt', '覚醒'),
     'black': ('夜霧', '#17171a', '#17171a', '#c9a24c', '#f0dfae', '#1c1c20', 'crest', '無糖 ブラック'),
     'blue': ('朝霧', '#173f7c', '#173f7c', '#d9e1e8', '#ffffff', '#173f7c', 'peak', '無糖'),
     'fine': ('微糖', '#8c1a1c', '#8c1a1c', '#e9d6a4', '#f8ecc8', '#c9a24c', 'crest', '深煎り'),

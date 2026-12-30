@@ -70,7 +70,8 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   const streak = smoothstep(0.52, 0.8, run.g.mul(0.7).add(slow.b.mul(0.3))) as Float;
   col = col.mul(mix(float(1), float(0.62), streak.mul(kind === 'cast' ? 0.5 : 1))) as unknown as Vec3;
 
-  if (own) col = col.mul(fract(own.b.mul(23)).mul(0.36).add(0.8)) as unknown as Vec3;
+  // (its tone only while a block is wider than a pixel or two: past that a far wall was a flicker of single stones; the tones' mean is 0.98)
+  if (own) col = col.mul(mix(fract(own.b.mul(23)).mul(0.36).add(0.8), float(1), smoothstep(0.18, 0.5, (fwidth(at) as unknown as Vec2).length()))) as unknown as Vec3;
   if (kind === 'formed') {
     // formwork: a panel joint every 1.8 m × 0.9 m, a tie hole at the panels' quarter points
     const g = at.div(vec2(1.8, 0.9)) as Vec2;
@@ -105,7 +106,7 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
 }
 
 /** what a steel part is: colour (linear), metalness, roughness */
-export const METAL: Record<string, [number, number, number, number, number]> = {
+export const METAL = {
   // the guardrail's white paint over galvanised steel
   galvanised: [0.61, 0.63, 0.61, 0.12, 0.44],
   bare: [0.41, 0.44, 0.45, 0.78, 0.41],
@@ -117,7 +118,10 @@ export const METAL: Record<string, [number, number, number, number, number]> = {
   zinc: [0.33, 0.345, 0.345, 0.34, 0.56],
   pit: [0.003, 0.003, 0.003, 0, 1],
   blue: [0.02, 0.09, 0.3, 0, 0.5],
-};
+  // the handrail along the lake (`townStreets.ts`): dark square posts, matt, so that rails thinner than a pixel do not flicker
+  rope: [0.15, 0.155, 0.15, 0.5, 0.65],
+} satisfies Record<string, [number, number, number, number, number]>;
+export type Metal = keyof typeof METAL;
 
 /**
  * Added to a guardrail's `uv.y`, which is then where in its length of 4 m a vertex lies (m, in the traffic's direction; other parts: their
@@ -340,7 +344,7 @@ export class LensShapes {
  * ultra had it so; below, a picture with wires twelve millimetres thick was cut out: a trellis that ended thirty metres off.)
  */
 export function netMaterial(): MeshStandardNodeMaterial {
-  const mat = new MeshStandardNodeMaterial({ metalness: 0.25, roughness: 0.62, side: THREE.DoubleSide, transparent: true, depthWrite: false });
+  const mat = new MeshStandardNodeMaterial({ metalness: 0.25, roughness: 0.62, side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true });
   mat.name = 'roadside-net';
   const st = uv() as unknown as Vec2;
   mat.colorNode = vec4(0.13, 0.145, 0.14, 1);

@@ -167,8 +167,8 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
   (header of tools/blender/roadside/guardrail.py; AGENTS.md 'Roadside': '--render does not work for this kind: run the script with --out <dir> --render <dir>'. Read, not run)
 - **Trees, hedges and plants (writes three files a species: .glb, .lite.glb, .low.glb)**: from <worktree>/frontend: BLENDER=/opt/blender/blender /webgame-by-claude/tools/gate/run.sh cpu node tools/blender-models.cjs nature keyaki --render <tmp dir>
   (header of frontend/tools/blender-models.cjs (lines for 'nature' and '--render [dir]'); run() in tools/blender/nature/nature_kit.py, line 1534 on real/nature. Read, not run)
-- **The block wall's tile (colour with height in alpha, normal map; sizes 512 and 1024)**: from <worktree>/frontend: node tools/surface-textures.cjs blocks   -> public/textures/terrain/{512,1024}/blockwall_c.webp and blockwall_n.webp
-  (frontend/tools/surface-textures.cjs lines 4, 184-240 and 376. Read, not run)
+- **The block wall's tile (colour with height in alpha, normal map; sizes 512 and 1024)**: from <worktree>, in the `models` container: /webgame-by-claude/tools/gate/run.sh cpu python3 tools/textures/block_wall.py [--sheet <file.jpg>]   -> frontend/public/textures/terrain/{512,1024}/blockwall_c.webp and blockwall_n.webp
+  (header of tools/textures/block_wall.py; since 12-30 surface-textures.cjs has no mode `blocks` any more)
 - **Props (vending machine of the passes and others)**: from <worktree>/frontend: BLENDER=/opt/blender/blender /webgame-by-claude/tools/gate/run.sh cpu node tools/blender-models.cjs props vending_machine --render <tmp dir>   -> public/models/props/vending_machine.glb
   (header of frontend/tools/blender-models.cjs; header of tools/blender/props/vending_machine.py. Read, not run)
 - **Look at it in the town on the graphics card (needs a build served by vite preview)**: from <worktree>/frontend: npm run build; API_PROXY=http://127.0.0.1:9 npx vite preview --port 4173 ; then W=1920 H=1080 QUALITY=ultra TOD=dawn,night VIEWS=@<views.json> /webgame-by-claude/tools/gate/run.sh gpu node tools/city-look.cjs <out dir>
@@ -191,7 +191,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - Nature: what costs is card over card, each pixel lit by all lights, not triangles (header of vegetation.ts). Denser crowns cost frames, rounder trunks hardly do.
 - Nature: trees of the passes are placed by dice and by clearance; a changed height, reach or stem moves the woods and can hide a view. vegetationPlanting, wallClearance and cityTrees tests hold the numbers.
 - Nature: cards seen edge-on become strokes; a plant on a slope is turned, never sheared (notes/nature.md, 'Learnt').
-- Block tile: the code swaps whole blocks between places of the tile, so joints must lie exactly on the lattice and nothing may cross a block's edge (comment over blockWall in surface-textures.cjs; weatheredConcrete.ts lines 100-108). A later run of `surface-textures.cjs own`, `blocks` or `all` may write over hand-made files.
+- Block tile: the code swaps whole blocks between places of the tile, so joints must lie exactly on the lattice and nothing may cross a block's edge (header of tools/textures/block_wall.py; how the blocks lie, in a herring-bone: frontend/src/game/render/blockWall.ts).
 - Baking: a part flush with or inside another bakes black; stand small parts 10 to 15 mm proud (AGENTS.md, Tanks). Look at every bake for black patches.
 - Normals stored in 8 bits crumple sharp reflections on flat panels, and one model cannot be switched alone (AGENTS.md, TSL section). For a flat glossy door give the panel its own rows of vertices.
 - A thing thinner than a pixel flickers: rope, wire, hinge pins. Keep thin steel dark and leave the fading to the shader (AGENTS.md 'Roadside').

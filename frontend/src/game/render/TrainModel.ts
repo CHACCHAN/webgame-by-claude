@@ -414,6 +414,9 @@ function pane(src: THREE.Material): THREE.Material {
   THREE.MeshStandardMaterial.prototype.copy.call(mat, src as THREE.MeshStandardMaterial);
   Object.assign(mat, { specularIntensity: 0, clearcoat: 1, clearcoatRoughness: 0.05 });
   mat.userData.lampGlint = PANE_GLINT;
+  // (it writes no motion of its own, and what is seen through it, the cab with its lit display, has its own: marked by the pane's opacity it was
+  // hardly gathered over time and trembled with the camera's jitter)
+  mat.userData.reactive = 0;
   // (the lights read the limit while the shader is built: it belongs to the shader's key)
   const key = mat.customProgramCacheKey.bind(mat);
   mat.customProgramCacheKey = () => `${key()}|glint:${PANE_GLINT}`;

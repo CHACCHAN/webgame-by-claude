@@ -9,7 +9,7 @@ import type { TerrainData } from '../track/terrain';
 import { SHOULDER, type classifySides } from '../track/roadGeometry';
 import { clamp, lerp, smoothstep } from '../util/math';
 import { roadsidePart, type RoadsideId, type RoadsidePart } from './roadsideModels';
-import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, tapeMaterial, METAL, SCUFFED, SPAN } from './structureMaterials';
+import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, tapeMaterial, METAL, SCUFFED, SPAN, type Metal } from './structureMaterials';
 import { rootingPoint } from './vegetationPlanting';
 import { lumps, rough, slopeWorks, type SlopeWork, type WorkedSlope } from './slopeWorks';
 import { CAST, FACE, weatheredConcrete } from './weatheredConcrete';
@@ -131,8 +131,8 @@ export class Shape {
   }
 
   /** what the next vertices are made of: a name of `METAL`, or a colour */
-  use(what: string | readonly [r: number, g: number, b: number] | readonly [r: number, g: number, b: number, metalness: number, roughness: number]) {
-    this.paint = typeof what === 'string' ? (METAL[what] ?? METAL.galvanised) : [...what, 0, 0.5];
+  use(what: Metal | readonly [r: number, g: number, b: number] | readonly [r: number, g: number, b: number, metalness: number, roughness: number]) {
+    this.paint = typeof what === 'string' ? METAL[what] : [...what, 0, 0.5];
     if (this.pbr) this.packed = packed(this.paint);
     return this;
   }
@@ -457,7 +457,7 @@ export class Roadside {
     for (const [name, geo] of part) {
       const shape = sink(name);
       if (!shape) continue;
-      if (name in METAL) shape.use(name);
+      if (name in METAL) shape.use(name as Metal);
       const beam = rail && name === 'galvanised';
       const pos = geo.getAttribute('position').array, nor = geo.getAttribute('normal').array, uv = geo.getAttribute('uv').array;
       const first = shape.count, { zs, of } = stations(geo);
@@ -937,7 +937,7 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
     const plain = (far: Shape, from: number, to: number, post: number) => {
       far.use('galvanised');
       const beam = (s: number): Profile => [0, 2, 3, 6, 7, 10, 11, 13].map((k) => [out(s) + FOLD[k][0], hang.up(s) + FOLD[k][1]]);
-      rs.sweep(far, [from, to], side, (r) => beam(r ? to : from));
+      rs.sweep(far, [from, to], side, beam);
       rs.box(far, post - 0.057, post + 0.057, side, out(post) - 0.027, out(post) + 0.087, -0.2, 0.71 + hang.up(post), 'fse');
     };
     for (let k = 0; k < spans; k++) {

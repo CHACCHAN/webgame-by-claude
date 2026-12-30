@@ -17,7 +17,7 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, leafFine, leafLace, nearSky, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, windTold, type VegetationQuality } from './render/vegetation';
+import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, hedgeGlow, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, leafFine, leafLace, nearSky, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, windTold, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
 import { DISTANT_WOOD, WOOD_RELIEF, HILLSIDE, TURF } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
@@ -395,6 +395,7 @@ export class Game {
   readonly crownDepth = crownDepth;
   readonly crownFill = crownFill;
   readonly crownGlow = crownGlow;
+  readonly hedgeGlow = hedgeGlow;
   /** the gaps between the leaves in a tree's shade: live, for a pair */
   readonly sunflecks = sunflecks;
   readonly walls = WALLS;

@@ -95,7 +95,7 @@ const KINDS = {
   // what stands along the road in modules (render/roadside.ts lays them out; materials are swapped by name)
   roadside: {
     dir: path.join(BLENDER_DIR, 'roadside'), out: path.join(MODELS_DIR, 'roadside'), palette: false, textureSize: 512, big: {}, outDir: true,
-    ids: ['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'],
+    ids: ['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence', 'rockfall_fence_end'],
   },
   // the fighters (render/JetModel.ts: named nodes for gear, nozzles and moving surfaces stay apart; one atlas each)
   jets: { dir: path.join(BLENDER_DIR, 'jets'), out: path.join(MODELS_DIR, 'jets'), palette: false, textureSize: 2048, big: {}, ids: ['f15j', 'f15c', 'su47'], variants: { f15j: ['dj'], f15c: ['d'] } },
@@ -431,6 +431,9 @@ async function optimise(raw, out, id) {
     console.log(lite, fs.statSync(lite).size, 'bytes');
   }
 }
+
+// The E233's scripts are ahead of its four shipped models: new bogies, pantographs and underfloor, not finished (12-29).
+if (args[0] === 'trains' && ids.includes('e233')) console.warn('e233: the scripts hold running gear that is not finished; the shipped models are older. Read tools/blender/fitdata/e233/README.md before you replace them.');
 
 (async () => {
   for (const id of ids) {

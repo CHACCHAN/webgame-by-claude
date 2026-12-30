@@ -393,7 +393,8 @@ export function plainRoadside(
       if (side.valley[a]) {
         // The bridge has its own two rails. Reuse the existing uprights under them.
         railGeos.push(...plainRailSpans(track, a, b, sideSign, bridges, low));
-        for (let k = a; k <= b; k += 4) {
+        // (behind the drinks machines the posts go on at the places they have without them, or no delineator, one in five, comes again)
+        for (let k = a; k <= b; k += a === MACHINES.to && k % 4 ? 4 - (k % 4) : 4) {
           const deck = track.zone[k] === 'bridge';
           // The named end piers already enclose these uprights.
           if (low && deck && bridges.some(([start, end]) => k === start || k === end)) continue;
