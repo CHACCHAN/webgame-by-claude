@@ -7,6 +7,7 @@ import { Floors, isDeck, type Storey } from './floors';
 import type { Mesh2 } from './ground';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { nishiNose } from './nishiJctNose';
+import { nishiScreens } from './nishiJctScreens';
 import { omeRibs } from './omeSteel';
 import { TSUNO_RAIL } from './tsunohazuPassage';
 import { rims, runs, sweep, type Rim, type Section } from './rims';
@@ -233,9 +234,12 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         }
         const { thick, wall } = DECK[t], n = r.x.length, foot = (i: number) => (what === 'bank' ? Math.min(r.y[i] - 0.1, (land.at(r.x[i] + r.nx[i] * 0.4, r.z[i] + r.nz[i] * 0.4) ?? r.y[i] - thick) - 0.3) : r.y[i] - thick);
         sweep(out, r, from, to, (i) => [[0, foot(i)], [0, r.y[i]]], what === 'bank' ? WALL : SIDE);
+        const screens = what === 'edge' && style === EDGE.wall && nishiScreens(o, s.floor, r, from, to, far);
         if (far) {
-          sweep(out, r, from, to, (i) => [[0, r.y[i]], [0, r.y[i] + wall]], SIDE);
-          sweep(out, r, from, to, (i) => [[-BROAD, r.y[i] + wall], [-BROAD, r.y[i]]], SIDE);
+          const height = screens ? SCREEN_FOOT : wall;
+          sweep(out, r, from, to, (i) => [[0, r.y[i]], [0, r.y[i] + height]], SIDE);
+          sweep(out, r, from, to, (i) => [[-BROAD, r.y[i] + height], [-BROAD, r.y[i]]], SIDE);
+          if (screens) sweep(out, r, from, to, (i) => [[0, r.y[i] + height], [-BROAD, r.y[i] + height]], SIDE);
           continue;
         }
         // On 甲州街道 at 新宿駅 both long pavements meet occupied buildings.
@@ -247,7 +251,7 @@ export function addStructures(o: StructureOut, land: Land, list: readonly Storey
         const trim = frontage ? EDGE.railings : style;
         const solidly = t === FLOOR.rail ? wall : trim === EDGE.railings ? 0.3 : trim === EDGE.net ? 1.05 : SCREEN_FOOT;
         sweep(out, r, from, to, (i) => parapet(r.y[i], solidly), SIDE, true);
-        if (t !== FLOOR.rail) {
+        if (!screens && t !== FLOOR.rail) {
           if (trim === EDGE.railings) railings(o.low, r, from, to, 1.25, POST);
           else if (trim === EDGE.net) netting(o.low, r, from, to, 1.05, 2.6);
           else rail(o.low, r, from, to, (i) => r.y[i] + solidly, wall - solidly, -BROAD / 2);
