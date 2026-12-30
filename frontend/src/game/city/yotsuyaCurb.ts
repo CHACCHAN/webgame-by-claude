@@ -36,6 +36,60 @@ export function civicTrees(): Tree[] {
   });
 }
 
+// Keep a low, rounded outline when the close leaves stop drawing.
+// The top of the hedge stands lower than the shoots. Vary the
+// shoulders independently of the stone and soften both ends.
+function clippedBank(o: StreetOut, y: Height, things: number[]) {
+  const g = o.tall, shrub = STREET_TREES[TREE.shrub];
+  const centre: { x: number; z: number; dx: number; dz: number; base: number; top: number; r: number }[] = [];
+  for (let i = 2; i < wall.length; i += 2) {
+    const a = wall[i - 2] / 100, b = wall[i - 1] / 100, u = wall[i] / 100 - a, v = wall[i + 1] / 100 - b;
+    const len = Math.hypot(u, v), dx = u / len, dz = v / len, n = Math.ceil(len / .58);
+    const shape = (s: number) => {
+      const x = a + dx * s, z = b + dz * s, f = (i - 2 + 2 * s / len) / (wall.length - 2);
+      const rim = Math.min(1, i === 2 ? s : i === wall.length - 2 ? len - s : 1);
+      const base = y(x, z) + 1.12 - .54 * f;
+      const top = 36.73 + .22 * f + .08 * Math.sin(x * 1.6) - .49 * (1 - rim) ** 2;
+      return { x, z, dx, dz, base, top, r: Math.min(1, .23 + 1.5 * rim) };
+    };
+    for (let k = i === 2 ? 0 : 1; k <= n; k++) centre.push(shape(len * k / n));
+    if (!o.planted) continue;
+    // Rows overlap, with a different pitch and phase on each tier.
+    // Keep the first and last cushions near the ends of the coping.
+    for (let row = 0; row < 3; row++) {
+      const count = Math.ceil(len / [.88, .78, .84][row]), step = len / count;
+      for (let k = 0; k < count; k++) {
+        const t = (k + .25 + .48 * hash(i, k, row)) * step;
+        const { x, z, base, top } = shape(t);
+        const side = .21 * (hash(i, k, row + 3) - .5);
+        const height = top - base, offset = (.286 * row - .012 + .048 * hash(i, k, row + 6)) * height;
+        const scale = height * (.41 + .052 * hash(i, k, row + 9)) / shrub.tall;
+        const girth = (.77 + .18 * hash(i, k, row + 12)) / (scale * shrub.reach);
+        things.push(PROP.tree, x - dz * side, base + offset, z + dx * side, hash(i, k, row + 15) * 2 * Math.PI,
+          TREE.shrub * 8 + 3, scale, girth, 0, 0);
+      }
+    }
+  }
+  for (const skin of [false, true]) {
+    const col = skin ? outer(leaves) : dark;
+    let prior: V3[] | undefined;
+    for (const [i, { x, z, dx, dz, base, top, r }] of centre.entries()) {
+      const height = top - base - (skin ? .08 : .23), edge = (skin ? .40 : .265) * r;
+      const at = (u: number, h: number): V3 => [x - dz * u, base + h, z + dx * u];
+      const p = [at(edge * .8, -.06), at(edge, .34 * height), at(edge * .91, height - .23),
+        at(edge * .59, height - .042), at(0, height), at(-edge * .72, height - .09),
+        at(-edge, height - .31), at(-edge * .92, .38 * height), at(-edge * .72, -.06)];
+      const end = i === centre.length - 1;
+      for (let k = 0; k < p.length; k++) {
+        const j = (k + 1) % p.length;
+        if (prior && j !== 0) g.quad(prior[k], p[k], p[j], prior[j], col);
+        if (!prior || end) g.tri(at(0, height / 2), p[end ? j : k], p[end ? k : j], col);
+      }
+      prior = p;
+    }
+  }
+}
+
 function retainingWall(o: StreetOut, y: Height, stops: number[], things: number[]) {
   const g = o.tall;
   // Stone sill, copings and a clipped green bank. Continue the
@@ -48,20 +102,11 @@ function retainingWall(o: StreetOut, y: Height, stops: number[], things: number[
     for (let j = 0; j < n; j++) {
       const t = (j + .5) / n, x = ax + t * (bx - ax), z = az + t * (bz - az), base = y(x, z);
       const upper = base + 1.12 - .54 * (i - 2 + 2 * t) / (wall.length - 2);
-      const top = 36.62 + .32 * (i - 2 + 2 * t) / (wall.length - 2) + .08 * hash(i, j);
       g.box(x, z, base - .18, upper, step + .022, .65, dx, dz, concrete);
       g.box(x, z, upper - .065, upper + .05, step - .012, .71, dx, dz, cap);
-      g.box(x, z, upper + .048, top, step + .025, .65, dx, dz, dark);
-      g.box(x, z, upper + .11, top + .075, step + .014, .78, dx, dz, outer(leaves));
-      if (o.planted) {
-        for (const [row, h] of [0, .33, .66].entries()) {
-          const shift = (hash(i, j, row) - .5) * .19, width = 1.45 + hash(j, i) * .1;
-          things.push(PROP.tree, x + shift * dx, upper + (top - upper) * h, z + shift * dz,
-            hash(i, j, 3 + row) * Math.PI * 2, TREE.shrub * 8 + 3, (top - upper) / 1.96, width / ((top - upper) / 1.96 * 1.16), 0, 0);
-        }
-      }
     }
   }
+  clippedBank(o, y, things);
   // Hedge posts can be farther apart than the avoidance raster joins.
   // Preserve the short openings between separate pieces of railing.
   for (const { t, pts } of planting) for (let i = 2; i < pts.length; i += 2) {
@@ -165,7 +210,7 @@ function direction(o: StreetOut, x: number, z: number, ground: number) {
   g.tri(p(1.032, .044, .054), p(1.436, .044, .054), p(1.234, .394, .054), white);
   for (const [i, symbol] of destination.entries()) {
     for (const path of symbol) {
-      const w = path.length % 2 ? path[path.length - 1] * .003 : .024;
+      const w = path.length % 2 ? path[path.length - 1] * .00345 : .028;
       const cx = -.695 + i * .328;
       for (let k = 2; k + 1 < path.length; k += 2)
         stroke(cx + path[k - 2] * .003, .328 - path[k - 1] * .00335,
@@ -176,7 +221,7 @@ function direction(o: StreetOut, x: number, z: number, ground: number) {
     const cx = -.686 + i * .102;
     for (let k = 2; k < path.length; k += 2)
       stroke(cx + path[k - 2] * .014, -.267 + path[k - 1] * .021,
-        cx + path[k] * .014, -.267 + path[k + 1] * .021, .016, .055, blue);
+        cx + path[k] * .014, -.267 + path[k + 1] * .021, .019, .055, blue);
   }
 }
 
@@ -223,7 +268,7 @@ function regulations(o: StreetOut, x: number, z: number, ground: number) {
           const left = -.182 + j * .101;
           for (let k = 2; k < path.length; k += 2)
             stroke(left + path[k - 2] * .0125, -.455 + path[k - 1] * .013,
-              left + path[k] * .0125, -.455 + path[k + 1] * .013, .013, .131, clip);
+              left + path[k] * .0125, -.455 + path[k + 1] * .013, .016, .131, clip);
         }
       }
     }
