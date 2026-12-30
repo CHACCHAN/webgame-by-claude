@@ -18,6 +18,7 @@ import { omeBodies, omePavement } from '../omePlan';
 import { yanagiAt } from '../yanagiPlan';
 import { arcadeOf, columnAt } from '../omoidePlan';
 import { stationBodies } from '../stations';
+import { narukoDoor } from '../narukoLot';
 import { narukoEdges } from '../narukoRoads';
 import { RING } from '../signRingPlan';
 import { isKeio, KEIO_POST } from '../keioPlan';
@@ -509,8 +510,9 @@ export class Ground {
   /** Where the cut-out doorway actually stands on a modelled front. */
   threshold(k: number, x: number, z: number) {
     const h = this.house[k], b = this.houses[h];
-    if (b.town !== 49 && b.town !== 32) return;
+    if (b.town !== 49 && b.town !== 32 && b.town !== 84) return;
     const ox = this.corner[2 * h], oz = this.corner[2 * h + 1], corner = [this.x0 + ox, this.z0 + oz];
+    if (b.town === 84) return narukoDoor(corner, b, this.wall[k], x, z, ox, oz);
     if (yotsuya(corner, b)) return yotsuyaDoor(this.wall[k], x, z, ox, oz);
     const kind = nichome(corner, b);
     if (!kind) return;

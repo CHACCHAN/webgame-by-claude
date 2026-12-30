@@ -28,9 +28,11 @@ export function onDoorstep(x: number, y: number, z: number, relieved: boolean) {
   const dx = x - f.bx, dz = z - f.bz;
   const u = dx*f.rx + dz*f.rz, d = dz*f.rx - dx*f.rz;
   const steps = f === back ? service : u < phone.b ? phone : u < left.b ? left : right;
-  // Include the lip of the shop floor in its recess. Passers-by on
-  // the walk in front of the steps and people below stay on their way.
-  if (u < steps.a || u > steps.b || d < (steps === phone ? -.3 : steps === service ? 0 : -.16) ||
+  // Inside the open doorway the last 35 cm are where a person comes
+  // into view (atDoor in trips.ts). Carry the level back that far and
+  // another 5 cm so the shoes don't spring up at the 30 cm reveal.
+  // The street side still ends exactly at the outermost nosing.
+  if (u < steps.a || u > steps.b || d < (steps === phone ? -.7 : steps === service ? 0 : -.16) ||
       y < f.zero + steps.bottom || y > f.zero + steps.treads[0][1]) return y;
   for (let k = steps.treads.length - 1; k >= 0; k--) {
     const [edge, level] = steps.treads[k], top = f.zero + level;
