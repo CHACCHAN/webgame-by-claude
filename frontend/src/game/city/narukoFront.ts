@@ -1,10 +1,11 @@
 // Two different balcony sections on Ome-kaido. The surveyed outline
 // follows the slab edges. Bring the inhabited walls *inside* them.
 // Dimensions, source and approximation limits: docs/realism/naruko-front.
+import { CLAD } from './cladding';
 import { FRONT, HAS } from './fronts';
 import { frontRoom, PANE } from './glazing';
 import { pack565, type HouseOut } from './houses';
-import { paint, STUFF, type Paint, type Solids } from './mesh';
+import { hash, paint, STUFF, type Paint, type Solids } from './mesh';
 import { NARUKO_LIGHTS, NARUKO_TOP } from './narukoFrontPlan';
 import { HALL } from './signs';
 import { glow, Plane } from './shops';
@@ -16,6 +17,7 @@ const dark = paint('#34393b', STUFF.paint), vent = paint('#1e272b', STUFF.metal)
 const tile = paint('#bcb7a8', STUFF.tile), granite = paint('#c5c3bb', STUFF.stone);
 const paving = paint('#dbdad4', STUFF.concrete), grout = paint('#908577', STUFF.concrete);
 const membrane = paint('#9a9f9e', STUFF.membrane), green = paint('#657054', STUFF.leaf);
+const sedum = ['#5b6544','#657756','#808966','#777952','#646449'].map(c => paint(c, STUFF.leaf));
 const solar = paint('#293c54', STUFF.glass), beacon = paint('#a92319', STUFF.metal);
 const jade = paint('#508488', STUFF.glass), shade = paint('#203737', STUFF.glass);
 const spill = paint('#302c23', STUFF.board), bulb = paint('#c4ac83', STUFF.tube);
@@ -38,12 +40,25 @@ function rooms(o: HouseOut, f: Plane, a: number, b: number, y: number, h: number
       has: HAS.balcony, colour: pack565('#4e5151'), age: 0, eaves: true });
 }
 
-// The lower apartments have narrow vertical pickets. Progressively
-// group them above the street and on the coarse mesh, retaining the
-// fraction open to the windows behind. The rest use frosted panels.
-function rail(s: Solids, f: Plane, a: number, b: number, k: number, detail: number, grille: boolean) {
-  const y = floor(k), h = y + (grille ? 1.12 : 1.10);
-  if (!grille) {
+// The fine vertical grille used to beat against the pixel grid from
+// across the avenue. Use the city's rail with its own levels of detail.
+// The distant panel and the cheaper views use filtered 10 cm ribs.
+function rail(o: HouseOut, f: Plane, a: number, b: number, k: number, detail: number, grille: boolean) {
+  const s = o.solids, y = floor(k), h = y + (grille ? 1.12 : 1.10);
+  if (grille) {
+    const n = Math.round((b-a)/.8), span = (b-a)/n;
+    if (detail && o.relief) {
+      for (let i=0; i<n; i++) o.relief.on(f, 'rail', a+(i+.5)*span, y, -.074, { sx: span, tint:'#fafbf8' });
+    }
+    const d = -.13, seed = 641 + k;
+    o.walls.add(f.x(b,d), f.z(b,d), f.x(a,d), f.z(a,d), y, h, h, y, 0, b-a,
+      { front: FRONT.blank, seed, bays:n, storeys:0, ground:1.12, storey:PITCH, has:0, clad:CLAD.rib, under:CLAD.rib,
+        colour: pack565(detail && o.relief ? '#9ca09e' : '#c3c6c3'), age:0, eaves:true });
+    if (detail && !o.relief) for (let i=1; i<n; i++) {
+      const u = a+i*span;
+      face(s, f, u-.018, u+.018, y, h, -.064, pearl);
+    }
+  } else {
     face(s, f, a, b, y, h, -.07, glass);
     if (detail === 2) {
       const n = Math.round((b-a)/1.075);
@@ -52,15 +67,8 @@ function rail(s: Solids, f: Plane, a: number, b: number, k: number, detail: numb
         face(s, f, u-.019, u+.019, y, h, -.04, edge);
       }
     }
-  } else if (detail) {
-    const n = detail === 2 ? k <= 6 ? 134 : 78 : k <= 6 ? 36 : 19;
-    const step = (b-a)/n;
-    for (let i=0; i<n; i++) {
-      const u = a + (i+.25)*step;
-      face(s, f, u, u+step*.45, y, h, -.07, white);
-    }
-  } else face(s, f, a, b, y, h, -.07, joint);
-  if (detail) {
+  }
+  if (detail && (!grille || !o.relief)) {
     face(s, f, a, b, h-.045, h+.01, -.026, pearl);
     if (detail === 2 || grille) face(s, f, a, b, y, y+.04, -.032, aluminium);
   }
@@ -75,16 +83,20 @@ type Row = {
 function balconies(o: HouseOut, f: Plane, r: Row, detail: number) {
   const s = o.solids, { a, b, first, last, roof } = r;
   const left = r.openLeft ? a + DEPTH : a, right = r.openRight ? b - DEPTH : b;
-  rooms(o, f, left, right, floor(first)-.08, roof, -DEPTH, r.bays);
+  rooms(o, f, left, right, floor(first), roof, -DEPTH, r.bays);
   for (let k=first; k<=last; k++) {
     const y = floor(k), h = k === last ? roof-.43 : floor(k+1)-.38;
     face(s, f, a, b, y-(detail === 2 ? .355 : .38), y, 0, white);
     const end = r.openRight ? right : b;
     f.box(s, a, end, y-.38, y, -DEPTH, 0, pearl, 48);
-    rail(s, f, a, b, k, detail, !!r.grille);
+    rail(o, f, a, b, k, detail, !!r.grille);
+    // Both sides of the corner show past the end of the other wall.
+    if (r.openLeft) face(s, f, left, a, y, y+1.10, -.084, glass);
+    if (r.openRight) face(s, f, b, right, y, y+1.10, -.084, glass);
     if (detail === 2) {
       face(s, f, a, b, y-.38, y-.355, 0, aluminium);
-      for (const u of r.divisions ?? []) {
+      for (const bay of r.divisions ?? []) {
+        const u = left + (right-left)*bay/r.bays;
         f.box(s, u-.032, u+.032, y+.055, h-.055, -DEPTH, -.22, dark, 11);
         f.box(s, u-.011, u+.011, h-.12, h, -1.94, -.28, joint, 11);
       }
@@ -114,7 +126,7 @@ function masonry(s: Solids, f: Plane, a: number, b: number, d: number, near: boo
     for (let u=a-(j%2)*.42; u<b; k++) {
       const p = (j*3 + k*7 + (j*k)%7)%stone.length;
       const next = u + .67 + p*.105;
-      if (b-u > .025) f.box(s, Math.max(a,u), Math.min(b,next)-.012, y, y+.188, d, d+.045+.009*p, stone[p], 11);
+      if (b-u > .025) f.box(s, Math.max(a,u), Math.min(b,next)-.012, y, y+.188, d, d+.045+.009*p, stone[p], 27);
       u = next;
     }
   }
@@ -130,36 +142,44 @@ function pier(s: Solids, f: Plane, u: number, top: number, near: boolean) {
 // A glazed bay below the centre of the west stack. Keep the opening
 // leading into the ground-floor hall at the old street door.
 function hall(o: HouseOut, f: Plane, near: boolean) {
-  const s = o.solids, a = 17.05, b = 19.85, h = 29.51, d = -.19, y = 26.56;
-  const u = (a+b)/2, w = 1.75, seed = 1593;
+  const s = o.solids, a = 17.05, b = 19.85, h = 29.51, d = -.98, y = 26.56;
+  const u = (a+b)/2, w = 2.13, seed = 1593;
   face(s, f, a, b, FOOT, y, d, granite);
   if (!near) return face(s, f, a, b, y, h, d, shade);
   o.walls.pane(f.p(a,y,d), f.p(b,y,d), f.p(b,h,d), f.p(a,h,d), [0,0,b-a,h-y],
     b-a, h-y, seed, HALL.flats, PANE.hall, .45, [u-a,w,0]);
   frontRoom(o.walls, f, a, y, d, b-a, h-y, seed, HALL.flats, .45, { u,w });
   glow(o.glows, f, u, (b-a)/2, (h+y)/2, d+.05, [1,.94,.84], .55, (h-y)/2, .45, 0);
-  for (const v of [a+.04,u-w/2,u,u+w/2,b-.04]) f.box(s, v-.034, v+.034, y, h, d, -.11, aluminium, 11);
-  for (const t of [y,28.94,h-.065]) f.box(s, a, b, t, t+.065, d, -.1, joint, 56);
-  for (const v of [u-.12,u+.12]) f.box(s, v-.017, v+.017, 27.47, 28.11, -.13, -.04, pearl, 63);
+  for (const v of [a+.04,u-w/2,u,u+w/2,b-.04]) f.box(s, v-.034, v+.034, y, h, d, d+.08, aluminium, 11);
+  for (const t of [y,28.94,h-.065]) f.box(s, a, b, t, t+.065, d, d+.09, joint, 56);
+  for (const v of [u-.12,u+.12]) f.box(s, v-.017, v+.017, 27.47, 28.11, d+.06, d+.15, pearl, 63);
 }
 
 function podium(o: HouseOut, f: Plane, near: boolean) {
   const s = o.solids, soffit = FIRST-.38;
-  // The raised coping stops to each side of the surviving street door.
-  for (const [a,b] of [[.03,17.05],[19.85,36.86]]) {
-    f.box(s, a, b, FOOT, 27.1, -DEPTH, -.022, paving, b>30 ? 26 : 27);
+  // The map keeps several walking destinations along this wall.
+  // Stop the raised seat on either side of them, and return the stone
+  // at the rear of each recess. Do not put steps in the walking strip.
+  for (const [a,b,d] of [[.03,2.77,-.97],[2.77,10.23,-.022],[10.23,14.89,-.97],[14.89,17.05,-.022],
+    [19.85,23.37,-.022],[23.37,29.73,-.97],[29.73,30.81,-.022],[30.81,35.4,-.97],[35.4,36.86,-.022]]) {
+    f.box(s, a, b, FOOT, 27.1, -DEPTH, d, paving, a === .03 ? 26 : 24);
+    if (d > -.9) {
+      f.box(s, a, b, FOOT, 27.1, a === 19.85 ? -.045 : -.34, d, paving, 2);
+      if (b < 36) f.box(s, a, b, FOOT, 27.1, b === 17.05 ? -.045 : b === 30.81 ? -.34 : -.97, d, paving, 1);
+    }
     if (near) {
-      face(s, f, a, b, 26.69, 26.78, -.01, dark);
-      for (let u=a+.6; u<b-.05; u+=.6) face(s, f, u-.006, u+.006, 26.78, 27.1, -.006, joint);
+      face(s, f, a, b, 26.69, 26.78, d+.012, dark);
+      for (let u=a+.6; u<b-.05; u+=.6) face(s, f, u-.006, u+.006, 26.78, 27.1, d+.016, joint);
     }
   }
-  for (const [a,b] of [[3.21,8.14],[9.22,14.13],[15.21,16.65]]) masonry(s, f, a, b, -DEPTH, near);
-  face(s, f, 2.13, 16.65, 29.55, soffit, -DEPTH, tile);
+  for (const [a,b] of [[3.85,8.14],[9.22,14.89],[15.97,16.63]]) masonry(s, f, a, b, -DEPTH, near);
+  face(s, f, 2.13, 16.63, 29.55, soffit, -DEPTH, tile);
+  face(s, f, 2.13, 2.77, FOOT, 29.55, -DEPTH, shade);
   face(s, f, 19.85, 24.65, FOOT, soffit, -1.47, shade);
-  for (const u of [2.67,8.68,14.67]) pier(s, f, u, soffit, near);
-  for (const u of [16.86,20.04]) f.box(s, u-.21, u+.21, FOOT, soffit, -DEPTH, -.045, tile, 11);
+  for (const u of [3.31,8.68,15.43]) pier(s, f, u, soffit, near);
+  for (const u of [16.84,20.06]) f.box(s, u-.21, u+.21, FOOT, soffit, -DEPTH, -.045, tile, 11);
   hall(o, f, near);
-  face(s, f, 17.05, 19.85, 29.51, soffit, -.2, vent);
+  f.box(s, 17.05, 19.85, 29.51, soffit, -DEPTH, -.2, vent, 40);
   louvre(s, f, .03, 24.65, soffit, near);
   if (near) for (const u of [20.22,21.69,23.16,24.57]) f.box(s, u-.037, u+.037, 27.1, 29.87, -1.47, -1.39, joint, 11);
 }
@@ -180,7 +200,7 @@ function portico(s: Solids, f: Plane, near: boolean) {
   if (!near) return;
   for (let i=0; i<=5; i++) {
     const u = 25.08 + .92*i;
-    f.box(s, u-.029, u+.029, 27.1, 30.61, -1.02, -.94, joint, 11);
+    f.box(s, u-.029, u+.029, 27.1, 31.18, -1.02, -.94, joint, 11);
   }
   for (let i=1; i<8; i++) {
     const u = 30.78 + .65*i;
@@ -208,10 +228,10 @@ function returns(s: Solids, f: Plane, a: number, b: number, y: number, h: number
     const z = floor(k)+.87;
     if (z<y || z+1.4>h) continue;
     for (const u of [a+(b-a)*.29, a+(b-a)*.74]) {
-      face(s, f, u-.62, u+.62, z, z+1.21, .028, vent);
+      face(s, f, u-.62, u+.62, z, z+1.21, .011, vent);
       if (near) {
-        face(s, f, u-.56, u+.56, z+.06, z+1.15, .06, shade);
-        face(s, f, u-.019, u+.019, z, z+1.21, .086, dark);
+        face(s, f, u-.56, u+.56, z+.06, z+1.15, .023, shade);
+        face(s, f, u-.019, u+.019, z, z+1.21, .036, dark);
       }
     }
   }
@@ -221,7 +241,7 @@ function sides(o: HouseOut, f: Plane, detail: number) {
   const s = o.solids, near = detail>0;
   const west = side(f,.03,-43.08,.03,0);
   balconies(o,west,{ a:12.65, b:43.08, first:0, last:18, roof:NARUKO_TOP, bays:9,
-    openRight:true, divisions:[17.2,23.4,29.5,35.8] },detail);
+    openRight:true, divisions:[1,3,5,7] },detail);
   balconies(o,west,{ a:.38, b:12.29, first:0, last:6, roof:53, bays:4, grille:true },detail===2 ? 1 : 0);
   west.box(s,0,.38,FOOT,52.59,-DEPTH,0,white,9);
   west.box(s,12.29,12.65,FOOT,89.45,-4.43,0,white,11);
@@ -239,7 +259,7 @@ function sides(o: HouseOut, f: Plane, detail: number) {
   for (const a of [0,22.54]) rear.box(s,a,a+.38,FOOT,89.45,-DEPTH,0,white,a ? 10 : 11);
   face(s,rear,.38,22.54,FOOT,FIRST,-DEPTH,granite);
   rear.box(s,-6.78,30.49,FOOT,27.03,-DEPTH,-.045,paving,24);
-  face(s,rear,22.92,30.49,FOOT,53,0,pearl);
+  returns(s,rear,22.92,30.49,FOOT,53,near);
   face(s,rear,22.92,28.16,53,89.45,-7.65,white);
   returns(s,side(f,7.6,-43.08,7.6,-35.43),0,7.65,53,89.45,near);
   balconies(o,rear,{ a:-6.42, b:0, first:0, last:13, roof:74.3, bays:2 },near ? 1 : 0);
@@ -261,12 +281,37 @@ function sides(o: HouseOut, f: Plane, detail: number) {
   returns(s,side(f,36.74,-.42,36.74,-7.51),0,7.09,FOOT,83.91,near);
 }
 
+// Edge protection at the changes of level. A low parapet, then
+// two aluminium rails on supports set inward from the edge.
+function curb(s: Solids, f: Plane, a: number, d: number, b: number, e: number, y: number) {
+  const r = side(f,a,d,b,e), n = Math.ceil(r.L/2.2);
+  r.box(s,0,r.L,y,y+.31,-.23,-.04,white,31);
+  for (const h of [.54,.79]) r.box(s,0,r.L,y+h,y+h+.039,-.146,-.105,aluminium,63);
+  for (let k=0; k<=n; k++) {
+    const u = .05 + (r.L-.1)*k/n;
+    r.box(s,u-.024,u+.024,y+.31,y+.8,-.15,-.098,aluminium,15);
+  }
+}
+
 // Five planted terraces below the rooftop machine enclosure.
 function planting(s: Solids, f: Plane, a: number, b: number, d: number, e: number, y: number) {
   f.box(s,a,b,y,y+.17,d,e,paving,31);
   f.box(s,a+.13,b-.13,y+.17,y+.235,d+.13,e-.13,green,31);
-  const mid = (d+e)/2;
-  f.box(s,a,b,y+.235,y+.26,mid-.085,mid+.085,paving,31);
+  const across = b-a > e-d, mid = across ? (a+b)/2 : (d+e)/2;
+  if (across) f.box(s,mid-.085,mid+.085,y+.235,y+.32,d,e,paving,31);
+  else f.box(s,a,b,y+.235,y+.32,mid-.085,mid+.085,paving,31);
+  // The modular planting trays vary in cover and colour.
+  const seed = Math.round(100*a + 10*e);
+  for (let k=0; k<(b-a)*(e-d)*.74; k++) {
+    const u = a+.67 + hash(seed,k*4)*(b-a-1.34), z = d+.67 + hash(seed,k*4+1)*(e-d-1.34);
+    if (Math.abs((across ? u : z)-mid)<.57) continue;
+    const t = .15 + hash(seed,k*4+2)*.27, green = sedum[Math.floor(hash(seed,k*4+3)*sedum.length)];
+    const top = y+.30, base = y+.235;
+    s.tri(f.p(u-t,base,z+t), f.p(u+t,base,z+t), f.p(u,top,z), green);
+    s.tri(f.p(u+t,base,z+t), f.p(u+t,base,z-t), f.p(u,top,z), green);
+    s.tri(f.p(u+t,base,z-t), f.p(u-t,base,z-t), f.p(u,top,z), green);
+    s.tri(f.p(u-t,base,z-t), f.p(u-t,base,z+t), f.p(u,top,z), green);
+  }
 }
 
 function panels(s: Solids, f: Plane, a: number, d: number, y: number, n: number, m: number) {
@@ -290,7 +335,7 @@ function roofs(s: Solids, f: Plane, near: boolean) {
   cap(.03,30.52,-30.79,-28.1,89.86);
   cap(2.36,30.52,-35.43,-30.79,89.86);
   cap(7.6,30.52,-43.08,-35.43,89.86);
-  f.box(s,.03,25.02,89.45,NARUKO_TOP,-.43,0,white,29);
+  f.box(s,.03,25.02,89.45,NARUKO_TOP,-.43,0,white,31);
   f.box(s,.03,.46,89.45,NARUKO_TOP,-30.79,-.43,white,23);
   f.box(s,.46,2.36,89.45,NARUKO_TOP,-30.79,-30.43,white,29);
   f.box(s,7.6,30.52,89.45,NARUKO_TOP,-43.08,-42.65,white,31);
@@ -334,11 +379,24 @@ function roofs(s: Solids, f: Plane, near: boolean) {
     s.tube(x,z,y-.1,y+.06,.08,.08,6,beacon,true);
   }
   if (!near) return;
+  for (const [a,d,b,e,y] of [
+    [25.06,-.04,36.84,-.04,83.91],[36.84,-.32,36.84,-15.38,83.91],[36.56,-15.38,25.25,-15.38,83.91],
+    [38.52,-7.58,38.52,-30.09,80.8],[38.24,-30.09,30.61,-30.09,80.8],
+    [38.52,-30.21,38.52,-38.82,74.3],[37.26,-38.82,37.26,-43.04,74.3],[36.98,-43.04,30.56,-43.04,74.3],
+    [.07,-42.76,.07,-30.88,53],[7.55,-43.04,.07,-43.04,53],
+  ]) curb(s,f,a,d,b,e,y);
   planting(s,f,1.37,8.8,-27.69,-12.44,89.86);
   planting(s,f,9.24,28.28,-41.33,-36.6,89.86);
   planting(s,f,26.31,35.53,-12.41,-1.58,83.91);
   planting(s,f,27.38,37.23,-26.96,-17.2,80.8);
   planting(s,f,31.46,36.38,-41.65,-31.27,74.3);
+  f.box(s,13.62,19.97,90.33,93.78,-21.67,-21.56,vent,27);
+  for (let k=0; k<21; k++) {
+    const y = 90.39+k*.161;
+    face(s,f,13.62,19.97,y,y+.113,-21.54,aluminium);
+  }
+  f.box(s,22.17,23.34,89.86,92.17,-13.11,-13.04,joint,27);
+  f.box(s,23.12,23.17,90.7,91.14,-13.04,-12.95,dark,59);
   panels(s,f,4.04,-7.85,89.86,9,5);
   panels(s,f,14.1,-29.56,95.2,6,4);
   for (const d of [-17.2,-20.65]) for (const u of [21.76,23.69]) {
@@ -351,9 +409,10 @@ function roofs(s: Solids, f: Plane, near: boolean) {
 export function addNarukoFront(o: HouseOut, p: number[], near: boolean) {
   const f = new Plane(p[2],p[3],p[4],p[5],0,Math.hypot(p[2]-p[4],p[3]-p[5]));
   const s = o.solids, detail = near ? o.relief ? 2 : 1 : 0;
-  balconies(o,f,{ a:.03, b:24.65, first:0, last:18, roof:89.86, bays:8, openLeft:true, divisions:[7.72,12.96,18.57] },detail);
-  balconies(o,f,{ a:25.02, b:36.48, first:1, last:16, roof:83.91, bays:4, grille:true, divisions:[30.53] },detail);
-  f.box(s,24.65,25.02,FOOT,89.45,-DEPTH,0,white,11);
+  balconies(o,f,{ a:.03, b:24.65, first:0, last:18, roof:89.86, bays:8, openLeft:true, divisions:[2,4,6] },detail);
+  balconies(o,f,{ a:25.02, b:36.48, first:1, last:16, roof:83.91, bays:4, grille:true, divisions:[2] },detail);
+  f.box(s,24.65,25.02,FOOT,29.18,-DEPTH,-.93,white,11);
+  f.box(s,24.65,25.02,29.18,89.45,-DEPTH,0,white,43);
   f.box(s,36.48,36.86,FOOT,83.50,-.42,0,white,15);
   f.box(s,36.48,36.74,FOOT,83.50,-7.51,-.42,white,2);
   podium(o,f,near);
