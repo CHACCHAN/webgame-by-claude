@@ -2,7 +2,7 @@
 // clock everybody shares (`people.worker.ts`), moved here (`Walkers.ts`) and drawn (`PeopleView.ts`). Behind the release
 // switch `citypeople`; without their files the town has none, and nothing else changes.
 import * as THREE from 'three';
-import type { CityFiles } from '../City';
+import type { CityFiles, CityQuality } from '../City';
 import type { CityPhysics } from '../CityPhysics';
 import { MODE } from '../traffic/Traffic';
 import type { Things } from '../things/Things';
@@ -59,7 +59,7 @@ export class People {
   /** the way the eye looks */
   private readonly to = { x: 0, z: 1 };
 
-  constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, private readonly quality: { detail: number; shadows: boolean }, private readonly crossings: LevelCrossings | null = null) {
+  constructor(files: CityFiles, physics: CityPhysics, farHeight: (x: number, z: number) => number, private readonly quality: Pick<CityQuality, 'detail' | 'shadows' | 'relief'>, private readonly crossings: LevelCrossings | null = null) {
     this.group.name = 'town-people';
     const detail = Math.min(3, Math.max(0, quality.detail));
     const closed = new Closed((x, z) => physics.tileAt(x, z), (x, z) => physics.heightAt(x, z));
@@ -170,7 +170,7 @@ export class People {
     // (from now on somebody looks: whoever is told of comes in gently)
     walkers.unseen = false;
     walkers.update(now, dt, eye, camera ? this.to : undefined);
-    view.update(this.posed.length ? this.posed : walkers.shown, now, dt, camera);
+    view.update(this.posed.length ? this.posed : walkers.shown, now, dt, camera, !!this.quality.relief);
     this.stats.ms += (performance.now() - t - this.stats.ms) * 0.05;
   }
 

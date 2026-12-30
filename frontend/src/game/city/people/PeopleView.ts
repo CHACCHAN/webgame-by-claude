@@ -13,6 +13,7 @@ import { gathering, grain } from '../../render/grain';
 import { LAMP_GLINT } from '../../render/lampFieldNode';
 import { CASTER_LAYER } from '../../render/viewLayers';
 import { wetness } from '../../render/weather';
+import { onDoorstep } from '../doorSteps';
 import { Batch } from '../traffic/batch';
 import { LEVELS, SLOTS, STRIDE, WIDE, readFigures, type Figures } from './figures';
 import { Gait, repertoire, type Person, type Repertoire } from './gait';
@@ -861,7 +862,7 @@ export class PeopleView {
   }
 
   /** A frame: `now` = the clock everybody shares. */
-  update(people: readonly Person[], now: number, dt: number, camera: THREE.Camera | undefined) {
+  update(people: readonly Person[], now: number, dt: number, camera: THREE.Camera | undefined, relieved = false) {
     const { levels, casters, under, umbrellas, foils, count, reach, ends, rain, planes } = this, prev = this.frame++, farthest = (REACH[3] + OVER[3]) * reach, fades = gathering.value > 0.5;
     clock.value = now % 4096;
     if (camera) {
@@ -875,7 +876,8 @@ export class PeopleView {
     for (const p of people) {
       const there = fades ? p.there : +(p.there > 0.5);
       if (there <= 0.01 || p.far > farthest) continue;
-      const out = camera ? outside(planes, p.x, p.y + MIDDLE, p.z) : 0, seen = out < ROUND, throws = casters !== null && p.far < CASTS && there > 0.5 && out < ROUND + THROWN;
+      const y = onDoorstep(p.x, p.y, p.z, relieved);
+      const out = camera ? outside(planes, p.x, y + MIDDLE, p.z) : 0, seen = out < ROUND, throws = casters !== null && p.far < CASTS && there > 0.5 && out < ROUND + THROWN;
       if (!seen && !throws) continue;
       const far = p.far / reach, l = (p.drawn ??= new Drawn(p, this.looks, this.all)) as Drawn, r = l.record, g = l.gait;
       if (!fades && (l.beyond = far > REACH[3] + (l.beyond ? -OVER[3] : 0))) continue;
@@ -884,7 +886,7 @@ export class PeopleView {
       g.update(dt, now, rain);
       // ---- where he is, and where he was
       if (l.frame === prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]);
-      (r[0] = p.x), (r[1] = p.y), (r[2] = p.z), (r[3] = p.heading + g.turn);
+      (r[0] = p.x), (r[1] = y), (r[2] = p.z), (r[3] = p.heading + g.turn);
       const yaw = Math.max(-0.95, Math.min(0.95, p.head + g.glance - 0.6 * g.turn));
       if (l.frame !== prev) (r[16] = r[0]), (r[17] = r[1]), (r[18] = r[2]), (r[19] = r[3]), (l.yaw = yaw), (l.mix = g.mix);
       l.frame = this.frame;
