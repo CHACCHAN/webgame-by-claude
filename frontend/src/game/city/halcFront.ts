@@ -2,7 +2,7 @@
 // glazing level there. At the street the stone follows the paving.
 import { frontRoom, PANE } from './glazing';
 import { MAT as M, district, edge, name, panel } from './halcParts';
-import { HALC_DOORS, apronCuts, apronDepth, apronHeight, halcHalf, halcPavement } from './halcPlan';
+import { HALC_DOORS, HALC_PORTAL, HALC_RECESS, apronCuts, apronDepth, apronHeight, halcHalf, halcPavement } from './halcPlan';
 import type { HouseOut } from './houses';
 import { LANDING } from './lDeckPlan';
 import { paint, STUFF } from './mesh';
@@ -35,8 +35,25 @@ function openLeaves(o: HouseOut, f: Plane, a: number, b: number, u: number, w: n
   f.box(o.low, u - .123, u + .123, y + 2.246, y + 2.344, .19, .246, M.frame, 59);
 }
 
+// The parallax image writes depth at its front plane. Recess just
+// the opening so that people remain whole inside it as they fade.
+// The landing follows every break of grade across the sill.
+function vestibule(o: HouseOut, f: Plane, side: number, l: number, r: number, y: number) {
+  const s = o.solids, d = -HALC_RECESS, top = y + HALC_PORTAL.top, base = y + HALC_PORTAL.bottom;
+  for (const [x, a, b] of [[l, .04, d], [r, d, .04]]) {
+    s.quad(f.p(x, base, a), f.p(x, base, b), f.p(x, top, b), f.p(x, top, a), M.edge);
+  }
+  s.quad(f.p(l, top, d), f.p(r, top, d), f.p(r, top, .04), f.p(l, top, .04), M.smooth);
+  const cuts = apronCuts(side, l, r);
+  for (let i = 1; i < cuts.length; i++) {
+    const a = cuts[i - 1], b = cuts[i];
+    const h = apronHeight(side, a, 0), k = apronHeight(side, b, 0);
+    s.quad(f.p(a, h, 0), f.p(b, k, 0), f.p(b, k, d), f.p(a, h, d), M.sill);
+  }
+}
+
 function display(o: HouseOut, f: Plane, a: number, b: number, y: number, head: number,
-                 seed: number, centre: number | undefined, near: boolean, upper: boolean, half = 0) {
+                 seed: number, centre: number | undefined, near: boolean, upper: boolean, side: number, half = 0) {
   const s = o.solids, u = centre ?? (a + b) / 2, w = b - a, h = head - y;
   const door = centre !== undefined, open = half > 0;
   const width = door ? 2 * (half || 1.08) : 0;
@@ -45,11 +62,19 @@ function display(o: HouseOut, f: Plane, a: number, b: number, y: number, head: n
   if (near) {
     // One room, including the glazed transom. Only the clear passage
     // under the track loses its reflection (shopFront.ts).
-    const pane = (low: number, top: number, pass: boolean) => o.walls.pane(
-      f.p(a, y + low, .04), f.p(b, y + low, .04), f.p(b, y + top, .04), f.p(a, y + top, .04),
-      [0, low, w, top], w, h, seed, room, pass ? PANE.open : PANE.hall, light, [u - a, width, pass ? 1 : 0]);
-    if (open) pane(0, 2.26, true);
-    pane(open ? 2.26 : 0, h, false);
+    function pane(l: number, r: number, low: number, top: number, pass = false) {
+      const d = pass ? -HALC_RECESS : .04;
+      o.walls.pane(f.p(l, y + low, d), f.p(r, y + low, d), f.p(r, y + top, d), f.p(l, y + top, d),
+        [l - a, low, r - a, top], w, h, seed, room, pass ? PANE.open : PANE.hall, light, [u - a, width, pass ? 1 : 0]);
+    }
+    if (open) {
+      const l = u - half, r = u + half;
+      pane(a, l, 0, HALC_PORTAL.top);
+      pane(r, b, 0, HALC_PORTAL.top);
+      pane(l, r, HALC_PORTAL.bottom, HALC_PORTAL.top, true);
+      vestibule(o, f, side, l, r, y);
+    }
+    pane(a, b, open ? HALC_PORTAL.top : 0, h);
     frontRoom(o.walls, f, a, y, .04, w, h, seed, room, light, door ? { u, w: width } : undefined);
     // glow needs both the height above the pavement and the position
     // in the world. Use its own datum underneath each window.
@@ -65,7 +90,7 @@ function display(o: HouseOut, f: Plane, a: number, b: number, y: number, head: n
     const l = u - width / 2, r = u + width / 2;
     f.box(s, a, l, y - .095, y, 0, .142, M.edge, 25);
     f.box(s, r, b, y - .095, y, 0, .142, M.edge, 26);
-    panel(s, f, l, r, y - .112, y, .039, M.frame);
+    if (!open || !near) panel(s, f, l, r, y - .112, y, .039, M.frame);
   } else f.box(s, a, b, y - .095, y, 0, .142, M.edge, 24);
   if (door) {
     f.box(s, a, b, head + .21, head + .48, 0, .73, M.edge, 59);
@@ -119,16 +144,16 @@ export function shopWindows(building: Assembly, f: Plane, side: number) {
     const a = edge(k), b = edge(k + 1), u = (a + b) / 2;
     const entry = doors?.find(t => t > a && t < b);
     const centre = entry ?? (base && k === 6 ? u : undefined);
-    const y = centre ? grade(centre) + .041 : Math.max(grade(a), grade(b), grade(u)) + .61;
+    const y = centre ? grade(centre) + HALC_PORTAL.sill : Math.max(grade(a), grade(b), grade(u)) + .61;
     const seed = 341 + k + side * 17;
     // The end post folds around the corner. Give the adjacent
     // return the larger share at street level for a wider passage.
     const left = k === 0 && base ? .032 : k === 0 && side === 11 ? .17 : .29;
     const right = k === n - 1 && side === 3 ? .548 : k === n - 1 && side === 0 ? .41 : .29;
-    display(o, f, a + left, b - right, y, 42.73, seed, centre, near, false, entry ? halcHalf(side, entry) : 0);
+    display(o, f, a + left, b - right, y, 42.73, seed, centre, near, false, side, entry ? halcHalf(side, entry) : 0);
     const upper = k === 1 || k === 6;
     if (base) display(o, f, a + .29, b - .29, LANDING + (upper ? .04 : .237), 47.71,
-      seed + 156, upper ? u : undefined, near, true);
+      seed + 156, upper ? u : undefined, near, true, side);
     else {
       const count = Math.max(1, Math.round((b - a - .58) / 1.92));
       building.pane(f, a + .29, b - .29, 44.87, 47.74, count, seed + 156, .057, '#304253');

@@ -112,6 +112,13 @@ export function apronCuts(side: number, a: number, b: number) {
   return u;
 }
 
+// The worker fades arriving people inside the building. The visible
+// recess holds their last stride, bag and hands before the room image.
+export const HALC_RECESS = .96;
+// Height of the glass above the footway, and the cut through the
+// concrete and the inner reveals, relative to the bottom of the glass.
+export const HALC_PORTAL = { sill: .041, bottom: -.24, top: 2.26 };
+
 // The ten public openings use the same locations as the shop windows.
 // There is no raised apron at the six service doors on the north wall.
 // Shoppers appear just behind the threshold (atDoor in trips.ts).
@@ -134,15 +141,15 @@ function ease(t: number) {
 export function onHalcApron(x: number, y: number, z: number) {
   for (const door of openings) {
     const dx = x - door.x, dz = z - door.z;
-    if (dx * dx + dz * dz > 1.6) continue;
+    if (dx * dx + dz * dz > door.half * door.half + HALC_RECESS * HALC_RECESS) continue;
     const u = dx * door.rx + dz * door.rz, d = dz * door.rx - dx * door.rz;
-    if (Math.abs(u) >= door.half || d >= door.depth || d <= -.43) continue;
+    if (Math.abs(u) >= door.half || d >= door.depth || d <= -HALC_RECESS) continue;
     const delta = apronHeight(door.side, door.u + u, d) - y;
     if (delta <= 0 || delta >= .68) return y;
-    // Use the full depth on the inside. A visitor turning sharply
-    // through the south entrance can drop 36 cm behind the glass.
+    // Carry the paving across the whole visible part of the stride.
+    // The last 36 cm lie beyond even very faint figures.
     return y + delta * ease((door.half - Math.abs(u)) / .19) * ease((door.depth - d) / .168) *
-      ease((d + .43) / .43) * ease((.68 - delta) / .16);
+      ease((d + HALC_RECESS) / .36) * ease((.68 - delta) / .16);
   }
   return y;
 }

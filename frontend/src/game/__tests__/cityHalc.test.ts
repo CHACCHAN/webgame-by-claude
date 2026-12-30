@@ -8,7 +8,7 @@ import { FRONT } from '../city/fronts';
 import { PANE } from '../city/glazing';
 import { tileOf } from '../city/ground';
 import { SHOP } from '../city/signs';
-import { HALC_DOORS, apronHeight, halcHalf, halcPavement, isHalc } from '../city/halcPlan';
+import { HALC_DOORS, HALC_RECESS, apronHeight, halcHalf, halcPavement, isHalc } from '../city/halcPlan';
 import { edge } from '../city/halcParts';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { hasLDeck, LANDING } from '../city/lDeckPlan';
@@ -179,40 +179,48 @@ describe('station store across the west sheet boundary', () => {
     const { position, face, grid, wall } = mesh.attributes;
     const p = position.array, f = face.array, g = grid.array, w = wall.array;
     const opened = new Set<string>();
-    // A single upright pane runs from the left shop jamb to the right.
-    // A second one continues from the header with the same room UVs.
+    // The door is recessed behind the fixed glass. Its image uses
+    // the same room, UVs and brightness as the sides and transom.
     for (let i = 0; i < f.length; i += 4) {
       if (f[i] !== FRONT.pane || f[i + 3] !== PANE.open) continue;
       const j = i / 4 * 3;
       expect(f[i + 2]).toBe(SHOP.lobby);
       expect(g[i + 3]).toBe(1);
       expect(g[i + 2]).toBeGreaterThan(1.74);
-      expect(w[i]).toBe(0);
-      expect(w[i + 4]).toBe(w[i + 2]);
+      expect(w[i + 4] - w[i]).toBeCloseTo(g[i + 2], 5);
       expect(w[i + 9]).toBeCloseTo(2.26, 5);
-      expect(f[i + 19]).toBe(PANE.hall);
-      expect(g[i + 19]).toBe(0);
-      for (let k = 0; k < 3; k++) {
-        expect(f[i + 16 + k]).toBe(f[i + k]);
-        expect(g[i + 16 + k]).toBe(g[i + k]);
-        expect(p[j + 12 + k]).toBe(p[j + 9 + k]);
+      expect(w[i - 28]).toBe(w[i]);
+      expect(w[i - 16]).toBe(w[i + 4]);
+      expect(w[i + 17]).toBe(w[i + 9]);
+      for (const k of [-32, -16, 16]) {
+        expect(f[i + k + 3]).toBe(PANE.hall);
+        expect(g[i + k + 3]).toBe(0);
+        for (let t = 0; t < 3; t++) {
+          expect(f[i + k + t]).toBe(f[i + t]);
+          expect(g[i + k + t]).toBe(g[i + t]);
+        }
+        expect(w[i + k + 2]).toBe(w[i + 2]);
+        expect(w[i + k + 3]).toBe(w[i + 3]);
       }
-      for (let k = 0; k < 4; k++) expect(w[i + 16 + k]).toBe(w[i + 12 + k]);
-      const length = w[i + 2], radius = g[i + 2] / 2 - .035;
+      const length = g[i + 2], radius = length / 2 - .035;
       const dx = (p[j + 3] - p[j]) / length, dz = (p[j + 5] - p[j + 2]) / length;
-      const x = p[j] + g[i + 1] * dx, z = p[j + 2] + g[i + 1] * dz;
+      const x = (p[j] + p[j + 3]) / 2, z = (p[j + 2] + p[j + 5]) / 2;
       opened.add([x, z].map(v => v.toFixed(3)).join('/'));
+      for (const t of [j - 21, j - 12, j + 12]) {
+        const depth = (p[t + 2] - z) * dx - (p[t] - x) * dz;
+        expect(depth).toBeCloseTo(HALC_RECESS + .04, 4);
+      }
       // Reject even a triangle whose bounds enter this clear prism.
-      for (const s of [o.solids, o.low]) {
+      for (const s of [o.solids, o.low, o.walls]) {
         const points = s.pos.out, ix = s.index.out;
         for (let q = 0; q < ix.length; q += 3) {
           let a = 63;
           for (let k = 0; k < 3; k++) {
-            const v = 3 * ix[q + k], y = points[v + 1] - p[j + 1];
+            const v = 3 * ix[q + k], y = points[v + 1] - p[j + 1] + w[i + 1];
             const u = (points[v] - x) * dx + (points[v + 2] - z) * dz;
             const d = (points[v + 2] - z) * dx - (points[v] - x) * dz;
             a &= (u < -radius ? 1 : u > radius ? 2 : 0) |
-              (d < -.012 ? 4 : d > .26 ? 8 : 0) | (y < .16 ? 16 : y > 2.1 ? 32 : 0);
+              (d < .0001 ? 4 : d > HALC_RECESS + .26 ? 8 : 0) | (y < .16 ? 16 : y > 2.1 ? 32 : 0);
           }
           if (!a) throw Error('Hardware in doorway ' + [x, z, q].join('/'));
         }
@@ -222,7 +230,7 @@ describe('station store across the west sheet boundary', () => {
     const entries = new Set<string>();
     for (const side of [2, 5, 6, 11]) {
       const e = edge(plan, side);
-      for (const u of HALC_DOORS[side]!) entries.add([e.x(u, .04), e.z(u, .04)].map(v => v.toFixed(3)).join('/'));
+      for (const u of HALC_DOORS[side]!) entries.add([e.x(u, -HALC_RECESS), e.z(u, -HALC_RECESS)].map(v => v.toFixed(3)).join('/'));
     }
     expect(entries.size).toBe(10);
     expect(opened).toEqual(entries);
@@ -250,7 +258,7 @@ describe('station store across the west sheet boundary', () => {
           onDoorstep(f.x(t, d) - 1152, y, 768 + f.z(t, d), high);
         for (const offset of [-.6, 0, .6]) {
           const t = u + offset;
-          for (const d of [.051, .207, .458]) {
+          for (const d of [-.45, -.35, -.09, .051, .207, .458]) {
             const heights = roofs(mesh, f.x(t, d), f.z(t, d));
             const above = foot(t, d);
             expect(above).toBeGreaterThan(low + .14);
@@ -259,13 +267,13 @@ describe('station store across the west sheet boundary', () => {
             expect(foot(t, d, above + .07)).toBe(above + .07);
           }
           expect(foot(t, .542)).toBeCloseTo((apronHeight(side, t, .542) + low) / 2, 6);
-          for (const d of [-.44, .626, .79, 2.2, 6, 12]) expect(foot(t, d)).toBeCloseTo(low, 8);
+          for (const d of [-HALC_RECESS, .626, .79, 2.2, 6, 12]) expect(foot(t, d)).toBeCloseTo(low, 8);
           for (const y of [low - 2, LANDING, 45.2]) expect(foot(t, .095, y)).toBe(y);
         }
         const beyond = halcHalf(side, u) + .01;
         for (const dx of [-beyond, beyond]) expect(foot(u + dx, .17)).toBe(low);
         let last = low, peak = 0;
-        for (let j = -45; j <= 66; j++) {
+        for (let j = -100; j <= 66; j++) {
           const v = foot(u, j / 100);
           peak = Math.max(peak, Math.abs(v - last));
           last = v;
@@ -282,15 +290,18 @@ describe('station store across the west sheet boundary', () => {
     }
   });
 
-  it('lets the south arrival descend gradually behind the threshold', () => {
+  it('holds the south arrival level across the recessed threshold', () => {
     // halc-doors.ts 720, walker 1351128184 at 1798100325.45
     // and one frame later. The whole drop once took two frames.
     const a = onDoorstep(-1049.268895, 38.232489, 845.248054, true);
     const b = onDoorstep(-1049.258733, 38.221399, 845.223798, true);
     expect(a).toBeGreaterThan(38.232489);
     expect(b).toBeGreaterThan(38.221399);
-    expect(a - b).toBeGreaterThan(0);
-    expect(a - b).toBeLessThan(.04);
+    expect(a).toBeGreaterThan(38.58);
+    expect(Math.abs(a - b)).toBeLessThan(.0001);
+    // At 1798100406.65 a fading visitor's centre is 53.24 cm inside.
+    const c = onDoorstep(-1049.31587, 38.16511, 845.05591, true);
+    expect(c).toBeCloseTo(apronHeight(2, 1.06332, 0), 4);
   });
 
   it.each([false, true])('keeps all new sky occlusion inside the actual building, bare = %s', bare => {

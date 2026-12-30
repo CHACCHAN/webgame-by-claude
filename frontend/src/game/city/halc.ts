@@ -5,10 +5,10 @@ import { FRONT, HAS } from './fronts';
 import type { Building } from './format';
 import { foldedPosts, shopWindows } from './halcFront';
 import { MAT as M, edge, panel } from './halcParts';
-import { HALC_DOORS, halcPavement, halcPerimeter } from './halcPlan';
+import { HALC_DOORS, HALC_PORTAL, halcHalf, halcPavement, halcPerimeter } from './halcPlan';
 import { halcRoof } from './halcRoof';
 import { gallery, storeName, windows } from './halcSkin';
-import type { HouseOut, pack565 } from './houses';
+import type { Face, HouseOut, pack565 } from './houses';
 import type { Plane } from './shops';
 import { Assembly } from './tochoStone';
 
@@ -54,6 +54,28 @@ function service(o: HouseOut, f: Plane, near: boolean) {
   }
 }
 
+// Leave the ten apertures clear all the way to the vestibule. Keep
+// the whole wall's texture coordinates on both sides of each cut.
+function frontage(o: HouseOut, f: Plane, face: Face, side: number, near: boolean) {
+  const doors = near && side !== 10 && HALC_DOORS[side];
+  if (!doors) {
+    o.walls.add(f.ax, f.az, f.bx, f.bz, 35, 69.4, 69.4, 35, 0, f.L, face);
+    return;
+  }
+  const wall = (a: number, b: number, low: number, high: number) =>
+    o.walls.panel([f.p(a, low, 0), f.p(b, low, 0), f.p(b, high, 0), f.p(a, high, 0)],
+      a, low - 35, b, high - 35, f.L, 34.4, face);
+  let left = 0;
+  for (const u of doors) {
+    const y = halcPavement(side, u) + HALC_PORTAL.sill, half = halcHalf(side, u);
+    wall(left, u - half, 35, 69.4);
+    wall(u - half, u + half, 35, y + HALC_PORTAL.bottom);
+    wall(u - half, u + half, y + HALC_PORTAL.top, 69.4);
+    left = u + half;
+  }
+  wall(left, f.L, 35, 69.4);
+}
+
 export function addHalc(out: HouseOut, b: Building, p: number[], near: boolean, code: typeof pack565) {
   const a = new Assembly(out, near, code, 0, 0);
   const body = halcPerimeter(p);
@@ -61,10 +83,10 @@ export function addHalc(out: HouseOut, b: Building, p: number[], near: boolean, 
     // Continue round the two lower ledges at the north loading dock.
     const f = i === 9 || i === 10 ? edge(body, i === 9 ? 9 : 12) : edge(p, i);
     const tile = i === 0 || i === 1, clad = tile ? CLAD.mosaic : CLAD.paint;
-    out.walls.add(f.ax, f.az, f.bx, f.bz, 35, 69.4, 69.4, 35, 0, f.L,
+    frontage(out, f,
       { front: FRONT.blank, seed: 65 + i, bays: 1, storeys: 0,
         ground: 35, storey: 3, has: HAS.blank, gap: 0, clad, under: clad,
-        colour: code(tile ? '#dcd6c7' : '#e7e5df'), age: 1 });
+        colour: code(tile ? '#dcd6c7' : '#e7e5df'), age: 1 }, i, near);
     if (i >= 7 && i <= 10) {
       delivery(a, f, i);
       continue;

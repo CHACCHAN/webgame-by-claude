@@ -1,20 +1,24 @@
 // Shoes on the narrow stone adjoining HALC. Reproduce the worker
 // and the page's interpolation without local vehicles or loose props.
-// bun --smol tools/city/halc-doors.ts
+// bun --smol tools/city/halc-doors.ts [seconds] [--fade]
 import { strict as assert } from 'node:assert';
 import { buildNear } from '../../src/game/city/build';
 import type { Buffers } from '../../src/game/city/mesh';
 import { onDoorstep } from '../../src/game/city/doorSteps';
 import { edge } from '../../src/game/city/halcParts';
-import { HALC_DOORS, apronDepth, apronHeight, halcHalf, isHalc } from '../../src/game/city/halcPlan';
+import { HALC_DOORS, HALC_RECESS, apronDepth, apronHeight, halcHalf, isHalc } from '../../src/game/city/halcPlan';
 import { TICKS } from '../../src/game/city/people/told';
 import { Walkers } from '../../src/game/city/people/Walkers';
 import { initRapier } from '../../src/game/vehicle/PhysicsWorld';
 import { surveyPeople } from './people-survey';
 import { World } from './ride-world';
 
-const start = 1798099792, seconds = Number(process.argv[2] ?? 240), fps = 60;
+const args = process.argv.slice(2);
+const start = 1798099792, seconds = Number(args.find(a => a !== '--fade') ?? 240), fps = 60;
 assert(Number.isSafeInteger(seconds) && seconds > 0);
+// The regular count uses the same cut as city-look. --fade follows
+// the fainter figures down to the lower bound in PeopleView.
+const minimum = args.includes('--fade') ? .01 : .5;
 const eye = { x: -1034, y: 40, z: 853 };
 await initRapier();
 const world = new World(), physics = world.physics;
@@ -74,6 +78,8 @@ for (const hour of ['dawn', 'night', 'rain']) {
   let next = start * TICKS - 1;
   let frames = 0, parallel = 0, service = 0, lifted = 0, before = 0, after = 0;
   let tested = 0, obstacles = 0, frameGap = Infinity, frameWhere: number[] = [];
+  let insidePoints = 0, insideLow = 0, insideWall = Infinity, insideDepth = Infinity;
+  let insideWho: number[] = [];
   let raw = 0, error = 0, centre = 0, jump = 0;
   let where: number[] = [];
   let groundGap = 0, stoneGap = 0, mismatch = 0;
@@ -85,7 +91,7 @@ for (const hour of ['dawn', 'night', 'rain']) {
     people.update(now, 1 / fps, eye);
     for (const w of people.shown) {
       w.drawnAt = frame;
-      if (w.there <= .5 || w.x < -1088 || w.x > -979 || w.z < 798 || w.z > 859) continue;
+      if (w.there <= minimum || w.x < -1088 || w.x > -979 || w.z < 798 || w.z > 859) continue;
       const height = onDoorstep(w.x, w.y, w.z, true);
       assert.equal(height, onDoorstep(w.x, w.y, w.z, false));
       const changed = height !== w.y;
@@ -97,7 +103,7 @@ for (const hour of ['dawn', 'night', 'rain']) {
       for (const { f, side, centres } of sides) {
         const x = w.x + 1152 - f.bx, z = w.z - 768 - f.bz;
         const u = f.rx * x + f.rz * z, d = f.nx * x + f.nz * z;
-        if (u < 0 || u > f.L || d < -.43 || d > 2) continue;
+        if (u < 0 || u > f.L || d < -HALC_RECESS || d > 2) continue;
         const forward = w.vx * f.rx + w.vz * f.rz, across = w.vx * f.nx + w.vz * f.nz;
         if (d > .72 && Math.abs(forward) > .8 && Math.abs(across) < .4) {
           parallel++;
@@ -129,7 +135,21 @@ for (const hour of ['dawn', 'night', 'rain']) {
         }
         if (d > apronDepth(side)) continue;
         inside = true;
-        if (d < .04) continue; // behind the face of the door
+        if (d < .04) {
+          // Check the reveal back to the room as well as the outer frame.
+          const gap = Math.min(halcHalf(side, at) - Math.abs(u - at), d + HALC_RECESS) - .24;
+          if (gap < insideWall) {
+            insideWall = gap;
+            insideWho = [w.id, now, side, at, u, d, w.x, w.z].map(round);
+          }
+          insideDepth = Math.min(insideDepth, d);
+          insidePoints++;
+          const stone = threshold(w.x, w.z);
+          assert(Number.isFinite(stone));
+          mismatch = Math.max(mismatch, Math.abs(stone - apronHeight(side, u, d)));
+          insideLow = Math.max(insideLow, stone - height);
+          continue;
+        }
         ids.add(w.id);
         seen.add(side + '/' + at);
         frames++;
@@ -158,11 +178,15 @@ for (const hour of ['dawn', 'night', 'rain']) {
       assert(!changed || inside, 'Outside the opening and stone');
     }
   }
-  console.log({ hour, people: ids.size, frames, adjusted: adjusted.size, lifted, parallel, service,
+  console.log({ hour, minimum, people: ids.size, frames, adjusted: adjusted.size, lifted, parallel, service,
+    insidePoints, insideLow: round(insideLow), insideWall: round(insideWall),
+    insideDepth: round(insideDepth), insideWho,
     tested, obstacles, frameGap: round(frameGap), frameWhere,
     before, after, groundGap: round(groundGap), stoneGap: round(stoneGap), mismatch: round(mismatch), raw: round(raw), error: round(error), centre: round(centre), jump: round(jump), where });
   assert(parallel && service && frames && lifted && after < before);
   assert(tested && obstacles === 0, 'A visible shoulder reached the doorway hardware');
+  assert(insidePoints && insideWall > 0, 'A visible shoulder reached the walls of the vestibule');
+  assert(insideLow < .01, 'A foot fell below the inner threshold');
   assert(mismatch < .0001, 'Measured mesh disagrees with apron height');
   assert(jump < .05, 'Inspect frame-to-frame change of the foot');
 }
