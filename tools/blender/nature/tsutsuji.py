@@ -22,7 +22,7 @@ import nature_kit as K  # noqa: E402
 from barks import smooth  # noqa: E402
 from twigs import Twig, along, curve, srgb  # noqa: E402
 
-GREEN, LIGHT, YOUNG, BRONZE, WOOD = srgb('#3a531f'), srgb('#5b742f'), srgb('#8c9a48'), srgb('#7d6a33'), srgb('#5a4836')
+GREEN, LIGHT, YOUNG, BRONZE, WOOD = srgb('#365320'), srgb('#547231'), srgb('#849748'), srgb('#7d6a33'), srgb('#5a4836')
 
 
 def whorl(tw, rng, p, way, size, young=0.0):
