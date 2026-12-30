@@ -38,11 +38,11 @@
   },
   "sheets": {
     "door-walks": [
+      "dawn-enter",
       "dawn-oblique",
       "dawn-step",
       "dawn-side",
       "dawn-pair",
-      "dawn-away",
       "dawn-along"
     ]
   }
