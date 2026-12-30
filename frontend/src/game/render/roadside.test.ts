@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { Track } from '../track/Track';
 import { BAY } from '../track/landforms';
 import { gpuBytes } from './gpuBytes';
-import { layBridges, layRoadside, Roadside, Shape, studStations } from './roadside';
+import { FENCE, layBridges, layRoadside, Roadside, Shape, studStations } from './roadside';
 import { loadRoadsideModels, roadsidePart } from './roadsideModels';
 import { METAL } from './structureMaterials';
 
@@ -65,11 +65,11 @@ describe('mountain roadside', () => {
   });
 
   it('keeps a metric projection and outward shading normals on every triangle, including caps and bars', () => {
-    for (const id of ['guardrail', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'] as const) {
+    for (const id of ['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence', 'rockfall_fence_end'] as const) {
       const part = roadsidePart(id)!;
       expect(part?.size, id).toBeGreaterThan(0);
       for (const [name, g] of part) {
-        expect(name in METAL || name === 'reflector' || name === 'net', name).toBe(true);
+        expect(name in METAL || ['reflector', 'net', 'brace'].includes(name), name).toBe(true);
         const { position, uv, normal } = g.attributes;
         const at = (i: number) => new THREE.Vector3().fromBufferAttribute(position, i);
         const st = (i: number) => new THREE.Vector2(uv.getX(i), uv.getY(i));
@@ -83,7 +83,8 @@ describe('mountain roadside', () => {
           face.normalize();
           for (const i of [a, b, c]) minDot = Math.min(minDot, face.dot(new THREE.Vector3().fromBufferAttribute(normal, i)));
         }
-        expect(minProjection, id + '/' + name).toBeGreaterThanOrEqual(1 / Math.sqrt(3) - 1e-5);
+        // (a rail's painted steel gets coordinates of its own along the road: `SPAN`)
+        if (!(name === 'galvanised' && id.startsWith('guardrail'))) expect(minProjection, id + '/' + name).toBeGreaterThanOrEqual(1 / Math.sqrt(3) - 1e-5);
         expect(minDot, id + '/' + name).toBeGreaterThan(0);
       }
     }
@@ -104,20 +105,94 @@ describe('mountain roadside', () => {
   });
 
   it('mates both ends of every span to the terminal and keeps its fasteners behind the barrier', () => {
-    const edge = (id: 'guardrail' | 'guardrail_end', z: number) => {
+    const edge = (id: 'guardrail' | 'guardrail_dent' | 'guardrail_end', z: number) => {
       const p = roadsidePart(id)!.get('galvanised')!.attributes.position;
       return Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i))
         .filter((v) => Math.abs(v.z - z) < 0.0005).map((v) => v.setZ(0));
     };
     const end = edge('guardrail_end', 0);
     expect(end.length).toBeGreaterThan(10);
-    for (const z of [0, 4]) {
-      const span = edge('guardrail', z);
-      for (const v of end) expect(span.some((u) => u.distanceTo(v) < 0.0005)).toBe(true);
+    for (const id of ['guardrail', 'guardrail_dent'] as const) {
+      for (const z of [0, 4]) {
+        const span = edge(id, z);
+        for (const v of end) expect(span.some((u) => u.distanceTo(v) < 0.0005)).toBe(true);
+      }
+      for (const g of roadsidePart(id)!.values()) {
+        g.computeBoundingBox();
+        expect(g.boundingBox!.min.x + 0.13).toBeGreaterThan(0);
+      }
     }
-    for (const g of roadsidePart('guardrail')!.values()) {
-      g.computeBoundingBox();
-      expect(g.boundingBox!.min.x + 0.13).toBeGreaterThan(0);
+  });
+
+  it('is the standard rail Gr-C-4E: beam, post and joint where the drawing has them', () => {
+    const p = roadsidePart('guardrail')!.get('galvanised')!.attributes.position;
+    const all = Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i));
+    const between = (axis: 'x' | 'y' | 'z', of: THREE.Vector3[]) => [Math.min(...of.map((v) => v[axis])), Math.max(...of.map((v) => v[axis]))];
+    // the beam a metre from the post: 350 high round 600, 50 deep
+    const beam = all.filter((v) => Math.abs(v.z - 1) < 0.001), [low, high] = between('y', beam), [front, back] = between('x', beam);
+    expect(low).toBeCloseTo(0.425, 2), expect(high).toBeCloseTo(0.775, 2), expect(back - front).toBeCloseTo(0.05, 2);
+    // the post in the middle of the length: 114.3 across, its face 83 behind the beam's, its cap under the beam's upper edge
+    const post = all.filter((v) => Math.abs(v.z - 2) < 0.06 && v.x > front + 0.08), [left, right] = between('z', post);
+    expect(right - left).toBeCloseTo(0.1143, 2), expect(between('x', post)[0] - front).toBeCloseTo(0.083, 2);
+    expect(between('y', post)[1]).toBeCloseTo(0.716, 2);
+  });
+
+  it('is the maker\'s rockfall fence RF-7: rolled posts let into the wall, a spacer half way, the ropes where the game draws them', () => {
+    const all = (id: 'rockfall_fence' | 'rockfall_fence_end', name: string) => {
+      const p = roadsidePart(id)!.get(name)!.attributes.position;
+      return Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p, i));
+    };
+    const box = (points: THREE.Vector3[]) => new THREE.Box3().setFromPoints(points);
+    const size = new THREE.Vector3(), near = (want: number[], b: THREE.Box3) => b.getSize(size).toArray().forEach((v, i) => expect(v).toBeCloseTo(want[i], 2));
+    // H-200 x 100, its flange to the road, 2 m over the wall; H-175 x 175 at the end
+    const post = box(all('rockfall_fence', 'brown').filter((v) => Math.abs(v.z - 1.5) < 0.2)), last = box(all('rockfall_fence_end', 'brown').filter((v) => Math.abs(v.z - 1.5) < 0.09 && Math.abs(v.x) < 0.0876));
+    near([0.2, 2.3, 0.1], post), near([0.175, 2.3, 0.175], last);
+    expect(post.max.y).toBeCloseTo(2, 3), expect(last.max.y).toBeCloseTo(2, 3);
+    // the flat bars are cut in the middle by the joint of two bays: 65 wide together, just before the ropes, 40 mm past the first and the last
+    for (const [id, z] of [['rockfall_fence', 0], ['rockfall_fence', 3], ['rockfall_fence_end', 0]] as const) {
+      const bar = box(all(id, 'brown').filter((v) => Math.abs(v.z - z) < 0.05));
+      expect(bar.max.z - bar.min.z).toBeCloseTo(0.0325, 3), expect(bar.max.x).toBeCloseTo(FENCE.behind - FENCE.thick / 2, 3);
+      expect(bar.min.y).toBeCloseTo(FENCE.first - 0.04, 3), expect(bar.max.y).toBeCloseTo(FENCE.first + (FENCE.ropes - 1) * FENCE.pitch + 0.04, 3);
+    }
+    // seven fittings at the end, each about its rope
+    const bare = all('rockfall_fence_end', 'bare');
+    for (let k = 0; k < FENCE.ropes; k++) {
+      const at = box(bare.filter((v) => v.z > 1 && v.z < 1.2 && Math.abs(v.y - FENCE.first - k * FENCE.pitch) < 0.1));
+      expect((at.min.y + at.max.y) / 2).toBeCloseTo(FENCE.first + k * FENCE.pitch, 2);
+    }
+    expect(roadsidePart('rockfall_fence')!.get('net')!.boundingBox ?? box(all('rockfall_fence', 'net'))).toMatchObject({ min: { x: expect.closeTo(FENCE.net, 3) } });
+  });
+
+  it('stretches a fence\'s ropes from end post to end post, never further than its bays allow, over one kind of wall into the next', () => {
+    const rs = stretch();
+    layRoadside(rs, { left: { valley: new Uint8Array(rs.track.count) }, right: { valley: new Uint8Array(rs.track.count).fill(1) } });
+    const ropes = rs.ropes.filter((r) => r.radius === FENCE.thick / 2 && r.points.length % 2 && r.points.length > 6), half = FENCE.bay / 2;
+    expect(ropes.length).toBeGreaterThan(0), expect(ropes.length % FENCE.ropes).toBe(0);
+    for (const { points, facing } of ropes) {
+      expect(facing!.dot(rs.track.getRight(70))).toBeGreaterThan(0.99);
+      for (let i = 1; i < points.length; i++) expect(Math.hypot(points[i].x - points[i - 1].x, points[i].z - points[i - 1].z)).toBeCloseTo(half, 1);
+    }
+  });
+
+  it('laps the beams in the direction of the traffic on both sides of the road, one post every four metres', () => {
+    const rs = stretch();
+    const valley = new Uint8Array(rs.track.count).fill(1);
+    layRoadside(rs, { left: { valley }, right: { valley } });
+    const steel = new THREE.Mesh(rs.steel(60).near.geometry()!, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+    const depth = (s: number, side: number, h: number, from = -0.2) =>
+      new THREE.Raycaster(rs.at(s, side, from, h), rs.track.getRight(Math.round(s)).multiplyScalar(side), 0, 0.5).intersectObject(steel)[0]?.distance;
+    for (const side of [-1, 1]) {
+      const stands = (s: number) => depth(s, side, 0.3) !== undefined;
+      let first = 40;
+      while (!stands(first)) first += 0.03;
+      const posts = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => first + 0.04 + 4 * k);
+      for (const s of posts) expect([s - 0.12, s, s + 0.12, s + 2].map(stands)).toEqual([false, true, false, false]);
+      // over the joint two sheets lie one on the other: what comes along the road goes from the upper sheet down to the lower one
+      const way = side < 0 ? 1 : -1;
+      for (const at of posts) {
+        const before = depth(at + way * 0.06, side, 0.7)!, after = depth(at + way * 0.21, side, 0.7)!;
+        expect(after - before).toBeGreaterThan(0.0015), expect(after - before).toBeLessThan(0.005);
+      }
     }
   });
 
@@ -245,14 +320,17 @@ describe('mountain roadside', () => {
         expect(pbr.getX(a)).toBeCloseTo(METAL.galvanised[3], 4);
         expect(hit.uv!.x).toBeCloseTo(s, 3);
         const heights = new THREE.Vector3(tint.getW(a), tint.getW(b), tint.getW(c));
-        expect(heights.dot(hit.barycoord!)).toBeCloseTo(h, 2);
+        // (each post stands up to 12 mm higher or lower than drawn: the weathering goes with the beam, not with the road)
+        expect(Math.abs(heights.dot(hit.barycoord!) - h)).toBeLessThan(0.013);
       }
     }
     update(rs.track.pointAt(70));
     expect(steel.filter((m) => m.visible).map((m) => m.name)).toEqual(['roadside-steel-0']);
     update(new THREE.Vector3(0, 0, 1000));
     expect(steel.filter((m) => m.visible).map((m) => m.name)).toEqual(['roadside-steel-far-0']);
-    expect(gpuBytes(group)).toBeLessThan(2_300_000);
+    // (a length of the rail as the standard drawing has it, six bolts a joint: 850 vertices, 20 kB more than the one before it;
+    // a bay of the fence with its spacer and its nuts 3 kB more)
+    expect(gpuBytes(group)).toBeLessThan(2_900_000);
   });
 });
 

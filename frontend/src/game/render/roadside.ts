@@ -9,11 +9,12 @@ import type { TerrainData } from '../track/terrain';
 import { SHOULDER, type classifySides } from '../track/roadGeometry';
 import { clamp, lerp, smoothstep } from '../util/math';
 import { roadsidePart, type RoadsideId, type RoadsidePart } from './roadsideModels';
-import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, tapeMaterial, METAL, SPAN } from './structureMaterials';
+import { concreteMaterial, lensMaterial, metalMaterial, netMaterial, tapeMaterial, METAL, SCUFFED, SPAN } from './structureMaterials';
 import { rootingPoint } from './vegetationPlanting';
 import { lumps, rough, slopeWorks, type SlopeWork, type WorkedSlope } from './slopeWorks';
 import { CAST, FACE, weatheredConcrete } from './weatheredConcrete';
 import type { VergeStrip } from './nearGrass';
+import { cableMesh, wireMaterial, type Cable } from './wireMaterial';
 
 /**
  * What is built along the mountain road, for the layered look (quality medium and up; the low setting keeps
@@ -67,10 +68,25 @@ class Stream {
     if (this.width > 3) this.data[this.length++] = w;
   }
 
+  /** room for `n` vertices more, to be written at once: the numbers and where they begin */
+  take(n: number) {
+    const from = this.length, need = from + n * this.width;
+    if (need > this.data.length) {
+      const next = new this.Type(Math.max(2 * this.data.length, need));
+      next.set(this.data);
+      this.data = next;
+    }
+    this.length = need;
+    return [this.data, from] as const;
+  }
+
   finish() {
     return new THREE.BufferAttribute(this.data.slice(0, this.length), this.width, this.Type !== Float32Array);
   }
 }
+
+/** a metal (`METAL`) as the vertices hold it: colour in 8 bits, metalness and roughness in 16 */
+const packed = (c: readonly number[]) => c.map((v, i) => Math.round(v * (i < 3 ? 255 : 65535)));
 
 /** triangles gathered for one mesh: position, normal, uv (metres), and for the steel what each vertex is made of */
 export class Shape {
@@ -78,6 +94,9 @@ export class Shape {
   private readonly nor = new Stream(3);
   private readonly uv = new Stream(2);
   readonly idx: number[] = [];
+  /** the triangles that came many at once (`triangles`), before those of `idx` */
+  private many = new Uint32Array(0);
+  private used = 0;
   private readonly tint: Stream | null;
   private readonly pbr: Stream | null;
   private readonly lensAt: Stream | null;
@@ -87,6 +106,7 @@ export class Shape {
   below = 0;
   part: number = CAST.channel;
   private paint: readonly number[] = METAL.galvanised;
+  private packed = packed(METAL.galvanised);
   private readonly lensNow = [0, 0, 0, 0.1, 0.1];
   private lensAxis: THREE.Vector3 | null = null;
 
@@ -113,6 +133,7 @@ export class Shape {
   /** what the next vertices are made of: a name of `METAL`, or a colour */
   use(what: string | readonly [r: number, g: number, b: number] | readonly [r: number, g: number, b: number, metalness: number, roughness: number]) {
     this.paint = typeof what === 'string' ? (METAL[what] ?? METAL.galvanised) : [...what, 0, 0.5];
+    if (this.pbr) this.packed = packed(this.paint);
     return this;
   }
 
@@ -131,14 +152,41 @@ export class Shape {
     this.wear?.push(this.below, this.part);
     if (this.pbr) {
       // Both attributes occupy four bytes each, including the height in the spray zone (the first metre).
-      const c = this.paint;
-      this.tint!.push(Math.round(c[0] * 255), Math.round(c[1] * 255), Math.round(c[2] * 255), Math.round(clamp(height, 0, 1) * 255));
-      this.pbr.push(Math.round(c[3] * 65535), Math.round(c[4] * 65535));
+      const c = this.packed;
+      this.tint!.push(c[0], c[1], c[2], Math.round(clamp(height, 0, 1) * 255));
+      this.pbr.push(c[3], c[4]);
     } else this.tint?.push(this.paint[0], this.paint[1], this.paint[2]);
     const l = this.lensNow;
     this.lensAt?.push(l[0], l[1], l[2]);
     this.lensSize?.push(l[3], l[4]);
     return this.count - 1;
+  }
+
+  /** many vertices of one steel at once (each on its own costs four times as much): positions, normals, uv; the height is the positions' own `y` */
+  steel(pos: Float32Array, nor: Float32Array, uv: Float32Array, y: ArrayLike<number>, rough: Float32Array | null) {
+    const n = pos.length / 3, c = this.packed, [P, p] = this.pos.take(n), [N, q] = this.nor.take(n), [U, u] = this.uv.take(n), [T, t] = this.tint!.take(n), [R, r] = this.pbr!.take(n);
+    P.set(pos, p), N.set(nor, q), U.set(uv, u);
+    for (let v = 0; v < n; v++) {
+      const i = t + 4 * v, j = r + 2 * v;
+      T[i] = c[0], T[i + 1] = c[1], T[i + 2] = c[2], T[i + 3] = Math.round(clamp(y[3 * v + 1], 0, 1) * 255);
+      R[j] = c[3], R[j + 1] = rough ? Math.round(rough[v] * 65535) : c[4];
+    }
+  }
+
+  get metal() {
+    return !!this.pbr;
+  }
+
+  /** the triangles of vertices written with `steel`, which begin at `first`; `flip`: their other side is the front */
+  triangles(ix: ArrayLike<number>, first: number, flip: boolean) {
+    const n = ix.length, b = flip ? 2 : 1, c = 3 - b;
+    if (this.many.length < this.used + n) {
+      const next = new Uint32Array(Math.max(2 * this.many.length, this.used + n));
+      next.set(this.many);
+      this.many = next;
+    }
+    for (let t = 0, o = this.used; t < n; t += 3, o += 3) this.many[o] = first + ix[t], this.many[o + 1] = first + ix[t + b], this.many[o + 2] = first + ix[t + c];
+    this.used += n;
   }
 
   /** a flat quad a → b → c → d, counter-clockwise seen from its front; uv in metres from (u0, v0) */
@@ -161,7 +209,7 @@ export class Shape {
   }
 
   geometry() {
-    if (!this.idx.length) return null;
+    if (!this.idx.length && !this.used) return null;
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', this.pos.finish());
     g.setAttribute('normal', this.nor.finish());
@@ -171,10 +219,30 @@ export class Shape {
     if (this.wear) g.setAttribute('wear', this.wear.finish());
     if (this.lensAt) g.setAttribute('lensAt', this.lensAt.finish());
     if (this.lensSize) g.setAttribute('lensSize', this.lensSize.finish());
-    g.setIndex(this.idx);
+    if (this.used) {
+      const all = new (this.count > 65535 ? Uint32Array : Uint16Array)(this.used + this.idx.length);
+      all.set(this.many.subarray(0, this.used)), all.set(this.idx, this.used);
+      g.setIndex(new THREE.BufferAttribute(all, 1));
+    } else g.setIndex(this.idx);
     return g;
   }
 }
+
+/** the places along the road a module's vertices stand at (its z, each once), and which of them each vertex has */
+function stations(geo: THREE.BufferGeometry): { zs: number[]; of: Uint16Array } {
+  let known = STATIONS.get(geo);
+  if (!known) {
+    const pos = geo.getAttribute('position'), zs: number[] = [], at = new Map<number, number>();
+    const of = Uint16Array.from({ length: pos.count }, (_, v) => {
+      const z = pos.getZ(v);
+      if (!at.has(z)) at.set(z, zs.push(z) - 1);
+      return at.get(z)!;
+    });
+    STATIONS.set(geo, (known = { zs, of }));
+  }
+  return known;
+}
+const STATIONS = new WeakMap<THREE.BufferGeometry, { zs: number[]; of: Uint16Array }>();
 
 /** the ground beside the road (verge, the fill behind a wall): drawn with the terrain's material */
 class GroundShape {
@@ -257,6 +325,8 @@ export class Roadside {
   readonly block: Shape;
   readonly shotcrete: Shape;
   readonly net = new Shape();
+  /** wire ropes, thinner than a pixel from some way off: ribbons that take the share of a pixel they cover (`wireMaterial.ts`) */
+  readonly ropes: Cable[] = [];
   readonly reflector = new Shape('lens');
   /** reflecting tape on the rails of a hairpin (`railArrow`) */
   readonly tape = new Shape('tint');
@@ -377,35 +447,49 @@ export class Roadside {
   /**
    * A module (render/roadsideModels.ts) stood on the road: its z runs along the road from s0 (`dz` −1: backwards, the
    * module mirrored), its x outwards from the line `base` metres beyond the barrier, its y up from `lift` above the
-   * road. `sink` says which shape takes the triangles of a material (null: left out). `span`: it is a span of the
-   * guardrail, which says in its uv where the bolts are (`SPAN`).
+   * road. `sink` says which shape takes the triangles of a material (null: left out). `rail`: it is a length of the guardrail or its end,
+   * which says in its uv where the bolts are (`SPAN`); `scuff`: how far the paint is off it, at z.
    */
-  bake(part: RoadsidePart, sink: (material: string) => Shape | null, s0: number, side: number, dz: 1 | -1, base: number | ((s: number) => number), lift: number | ((s: number) => number) = 0, span = false) {
+  bake(part: Iterable<readonly [string, THREE.BufferGeometry]>, sink: (material: string) => Shape | null, s0: number, side: number, dz: 1 | -1, base: number | ((s: number) => number), lift: number | ((s: number) => number) = 0, rail?: 'length' | 'end', scuff?: (z: number) => number) {
+    const code = (dz > 0 ? SPAN.on : SPAN.back) + (rail === 'end' ? SPAN.end : 0), rough = METAL.galvanised[4];
     const tr = this.track;
-    const p = this.p, n = new THREE.Vector3();
+    const p = this.p, q = this.q, n = new THREE.Vector3();
     for (const [name, geo] of part) {
       const shape = sink(name);
       if (!shape) continue;
       if (name in METAL) shape.use(name);
-      const pos = geo.getAttribute('position'), nor = geo.getAttribute('normal'), uv = geo.getAttribute('uv');
-      const first = shape.count;
-      for (let v = 0; v < pos.count; v++) {
-        const s = s0 + dz * pos.getZ(v);
-        this.at(s, side, (typeof base === 'function' ? base(s) : base) + pos.getX(v), (typeof lift === 'function' ? lift(s) : lift) + pos.getY(v), p);
+      const beam = rail && name === 'galvanised';
+      const pos = geo.getAttribute('position').array, nor = geo.getAttribute('normal').array, uv = geo.getAttribute('uv').array;
+      const first = shape.count, { zs, of } = stations(geo);
+      // Many vertices, few places along the road: what the road is like there is worked out once for each.
+      const there = zs.map((z) => {
+        const s = s0 + dz * z;
+        this.track.pointAt(s, 0, p);
+        this.track.pointAt(s, side, q).sub(p);
         const o = clamp(Math.round(s), 0, tr.count - 1) * 3;
-        const nx = nor.getX(v) * side, ny = nor.getY(v), nz = nor.getZ(v) * dz;
+        return {
+          s, x: p.x, y: p.y, z: p.z, ax: q.x, ay: q.y, az: q.z, o,
+          out: tr.widthAt(s) / 2 + SHOULDER + (typeof base === 'function' ? base(s) : base), up: typeof lift === 'function' ? lift(s) : lift,
+          code: code + clamp(z, 0, 4), rough: beam && scuff ? rough + SCUFFED * scuff(z) : 0,
+        };
+      });
+      const count = of.length, P = new Float32Array(3 * count), N = new Float32Array(3 * count), U = new Float32Array(2 * count);
+      const R = beam && scuff ? new Float32Array(count) : null;
+      for (let v = 0; v < count; v++) {
+        const h = there[of[v]], i = 3 * v, j = 2 * v, out = h.out + pos[i], o = h.o;
+        P[i] = h.x + out * h.ax, P[i + 1] = h.y + out * h.ay + h.up + pos[i + 1], P[i + 2] = h.z + out * h.az;
+        const nx = nor[i] * side, ny = nor[i + 1], nz = nor[i + 2] * dz;
         // The post is plumb even on a banked descent. Inverse transpose of (right, world up, forward).
         const up = (ny - tr.right[o + 1] * nx - tr.fwd[o + 1] * nz) / tr.up[o + 1];
-        n.set(tr.right[o] * nx + tr.up[o] * up + tr.fwd[o] * nz, ny, tr.right[o + 2] * nx + tr.up[o + 2] * up + tr.fwd[o + 2] * nz).normalize();
-        shape.vertex(p, n, s0 + dz * uv.getX(v), span && name === 'galvanised' ? SPAN + clamp(pos.getZ(v), 0, 4) : uv.getY(v), pos.getY(v));
+        const x = tr.right[o] * nx + tr.up[o] * up + tr.fwd[o] * nz, z = tr.right[o + 2] * nx + tr.up[o + 2] * up + tr.fwd[o + 2] * nz, l = Math.sqrt(x * x + ny * ny + z * z) || 1;
+        N[i] = x / l, N[i + 1] = ny / l, N[i + 2] = z / l;
+        U[j] = beam ? h.s : s0 + dz * uv[j], U[j + 1] = beam ? h.code : uv[j + 1];
+        if (R) R[v] = h.rough;
       }
+      if (shape.metal) shape.steel(P, N, U, pos, R);
+      else for (let i = 0; i < count; i++) shape.vertex(p.fromArray(P, 3 * i), n.fromArray(N, 3 * i), U[2 * i], U[2 * i + 1], pos[3 * i + 1]);
       // (right, up, forward) is a left-handed frame: a module keeps its winding on the left side, forwards
-      const flip = side * dz > 0;
-      const ix = geo.index!.array;
-      for (let t = 0; t + 2 < ix.length; t += 3) {
-        if (flip) shape.idx.push(first + ix[t], first + ix[t + 2], first + ix[t + 1]);
-        else shape.idx.push(first + ix[t], first + ix[t + 1], first + ix[t + 2]);
-      }
+      shape.triangles(geo.index!.array, first, side * dz > 0);
     }
   }
 
@@ -469,7 +553,14 @@ export class Roadside {
     add(this.block, old ? weatheredConcrete('block') : concreteMaterial('block'), 'roadside-block');
     add(this.shotcrete, old ? weatheredConcrete('shotcrete') : concreteMaterial('shotcrete'), 'roadside-shotcrete');
     add(this.ground, this.opts.ground, 'roadside-verge');
-    add(this.net, netMaterial(old), 'roadside-net');
+    add(this.net, netMaterial(), 'roadside-net');
+    if (this.ropes.length) {
+      // (after the net, which they stand before)
+      const ropes = cableMesh(this.ropes, wireMaterial({ steel: ROPE }));
+      ropes.name = 'roadside-ropes';
+      ropes.receiveShadow = true;
+      group.add(ropes);
+    }
     add(this.reflector, lensMaterial(), 'roadside-reflector');
     add(this.tape, tapeMaterial(), 'roadside-tape');
     const metal = metalMaterial();
@@ -512,6 +603,13 @@ function steelUpdate(lods: SteelSection[], reach: number) {
 // Run the inner lip down flush with the asphalt. Raising it left a 6 mm slot into the drain.
 const GUTTER: Profile = [[0, 0], [0.14, 0.006], [0.14, -0.3], [0.64, -0.3], [0.64, 0.012], [0.78, 0.012]];
 const GUTTER_TO_WALL: Profile = [[0.78, 0.012], [1.04, 0.02]];
+/** a zinc-coated wire rope after some years in the weather */
+const ROPE = [0.3, 0.315, 0.315, 0.35, 0.5] as const;
+/**
+ * The rockfall fence (m), type RF-7 of Tokyo Rope's catalogue: 2 m high, a post every 3 m, seven ropes of 18 mm behind the middle posts and
+ * through the end posts, and the 4 mm wires the net hangs on. The posts, spacers and the net are models (tools/blender/roadside/roadside_kit.py).
+ */
+export const FENCE = { bay: 3, most: 16, ropes: 7, first: 0.1, pitch: 0.3, behind: 0.109, thick: 0.018, net: 0.121, wires: [0.02, 1.97] } as const;
 /** where a wall's face starts, and how far it leans back per metre of height (1 : 0.3) */
 const WALL_FOOT = 0.95, BATTER = 0.3;
 /** tufts of grass in a square metre of a cutting's face, at the places where they stand thickest (`sowFaces`, `nearGrass.ts`) */
@@ -646,8 +744,12 @@ export function clearRoadbed(track: Track, grid: TerrainData['near'], geo: THREE
   };
 }
 
-// the guardrail's post line (the beam's face stands 0.11 m in front of it: just behind the barrier line)
+// the guardrail's line (the beam's crests stand 0.11 m in front of it, just behind the barrier line, the posts' middle 0.03 m behind it)
 const RAIL = 0.13;
+/** how far the module that ends a guardrail reaches past the last full length: half a length to its post, half a metre of end plate */
+const RAIL_END = 2.5;
+/** how far the paint is off a dented length at z: `guardrail_dent.py` has its dent there */
+const scraped = (z: number) => Math.max(0, 1 - ((z - 3.02) / 0.8) ** 2);
 const AMBER = [1, 0.42, 0.04] as const, WHITE = [0.9, 0.9, 0.84] as const;
 
 export function townEntrance(track: Track, side: number, s: number) {
@@ -709,19 +811,50 @@ export function lampFootings(shape: Shape, track: Track, sides: Sides, bases: re
   }
 }
 
-/** the face of a guardrail's folded beam (`tools/blender/roadside/guardrail.py`), between its two edges: m from the rail's line, m over the road */
-const FOLD: Profile = [[-0.084, 0.45], [-0.109, 0.479], [-0.11, 0.525], [-0.074, 0.574], [-0.072, 0.6], [-0.074, 0.626], [-0.11, 0.675], [-0.109, 0.721], [-0.084, 0.75]];
+/** The face of a guardrail's folded beam (`tools/blender/roadside/roadside_kit.py`), from edge to edge: m from the rail's line, m over the road. */
+const FOLD: Profile = [[-0.068, 0.425], [-0.106, 0.458], [-0.11, 0.467], [-0.11, 0.521], [-0.106, 0.53], [-0.067, 0.564], [-0.062, 0.573],
+  [-0.062, 0.627], [-0.067, 0.636], [-0.106, 0.67], [-0.11, 0.679], [-0.11, 0.733], [-0.106, 0.742], [-0.068, 0.775]];
 const TAPE = { red: [0.42, 0.018, 0.015], yellow: [0.72, 0.42, 0.02] } as const;
 
-/** An arrow of reflecting tape (red, yellow, red) stuck over the folds of a rail, pointing on along the road. */
-function railArrow(rs: Roadside, s: number, side: number, fade: number) {
-  const reach = 0.13, half = 0.15, wide = 0.075;
-  const at = (k: number, along: number) => rs.at(s + along + reach * (1 - Math.abs(FOLD[k][1] - 0.6) / half), side, RAIL + FOLD[k][0] - 0.008, FOLD[k][1]);
-  const inside = rs.at(s, side, RAIL + 0.3, 0.6);
+/** how a rail hangs: metres outwards and up from where the plan has it, at a place along the road */
+interface Hang {
+  out: (s: number) => number;
+  up: (s: number) => number;
+  /** 0 to 1, the luck of the k-th length: the lower, the sooner somebody has run into it */
+  luck: (k: number) => number;
+}
+
+/**
+ * No rail stands as it was drawn. Every post has been driven in, pushed and set right on its own: up to 18 mm outwards (never towards the
+ * traffic) and 12 mm up or down from its neighbours, and the beams run straight from one to the next. `first`: where a post stands.
+ */
+function settled(first: number, side: number): Hang {
+  const own = (k: number, a: number) => {
+    const x = Math.sin((Math.round(first) + 4 * k) * 12.9898 + side * 4.7 + a) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const between = (a: number, of: (r: number) => number) => (s: number) => {
+    const k = Math.floor((s - first) / 4);
+    return lerp(of(own(k, a)), of(own(k + 1, a)), (s - first) / 4 - k);
+  };
+  return { out: between(0, (r) => 0.018 * r), up: between(1.7, (r) => 0.024 * (r - 0.5)), luck: (k) => own(k, 3.1) };
+}
+
+/** An arrow of reflecting tape (red, yellow, red) stuck over the folds of the rail's length that begins at `s`, pointing on along the road. */
+function railArrow(rs: Roadside, s: number, side: number, fade: number, hang: Hang) {
+  // (all in the first metre of the length: there the beam is straight, and in a hairpin a centimetre nearer than the road's own line)
+  const begins = 0.65, reach = 0.13, half = 0.145, wide = 0.075;
+  // (on the two waves and the valley between them, not on the slopes that run out to the edges)
+  const face = FOLD.slice(1, -1), { out, up } = hang;
+  const at = (k: number, along: number) => {
+    const [a, b] = [s, s + 1].map((q) => rs.at(q, side, RAIL + out(q) + face[k][0] - 0.008, up(q) + face[k][1]));
+    return a.lerp(b, begins + along + reach * (1 - Math.abs(face[k][1] - 0.6) / half));
+  };
+  const inside = rs.at(s + begins, side, RAIL + 0.3, 0.6);
   (['red', 'yellow', 'red'] as const).forEach((name, i) => {
     const [r, g, b] = TAPE[name], from = (i - 2) * wide, to = from + wide;
     rs.tape.use([r * fade, g * fade, b * fade]);
-    for (let k = 1; k < FOLD.length; k++) rs.tape.quadFrom(inside, at(k - 1, from), at(k - 1, to), at(k, to), at(k, from));
+    for (let k = 1; k < face.length; k++) rs.tape.quadFrom(inside, at(k - 1, from), at(k - 1, to), at(k, to), at(k, from));
   });
 }
 
@@ -745,7 +878,7 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
   const bridge = new Uint8Array(n), shed = new Uint8Array(n);
   for (const [a, b] of track.zoneRanges('bridge')) for (let i = a; i <= b; i++) bridge[i] = 1;
   for (const [a, b] of track.zoneRanges('rockshed')) for (let i = a + 20; i <= b - 10; i++) shed[i] = 1;
-  const parts = Object.fromEntries((['guardrail', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence'] as RoadsideId[]).map((id) => [id, roadsidePart(id)])) as Record<RoadsideId, RoadsidePart | null>;
+  const parts = Object.fromEntries((['guardrail', 'guardrail_dent', 'guardrail_end', 'delineator', 'gutter_grate', 'rockfall_fence', 'rockfall_fence_end'] as RoadsideId[]).map((id) => [id, roadsidePart(id)])) as Record<RoadsideId, RoadsidePart | null>;
   const r = new THREE.Vector3(), t = new THREE.Vector3();
   // Keep the nominal stations except where a foundation occupies the strip.
   // A distance marker and a reflector can share a station on the left, so
@@ -785,27 +918,35 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
   // -------------------------------------------------------------- valley side
   // the rails outside a hairpin carry arrows of tape, one to a beam (ガードレール用の矢羽根): some have faded, a few have come off
   const arrows = rs.opts.detail >= WEATHERED ? findCorners(track, 40).filter((c) => c.kind === 'hairpin') : [];
+  // one length in fifty bears the mark of a car, outside a tight bend one in eight
+  const struck = (s: number, side: number) => 0.02 + Math.min(0.1, 4 * Math.max(0, track.curvature[Math.round(s) + 2] * side));
   const guardrail = (a: number, b: number, side: number) => {
-    const spans = Math.floor((b - a - 2) / 4);
-    if (spans < 1) return;
-    const s0 = a + (b - a - spans * 4) / 2;
-    rs.barriers.run(s0, s0 + spans * 4, 0.61, (s) => rs.face(s, side, RAIL - 0.09, 0.425, 0.775));
+    const spans = Math.floor((b - a - 2 * RAIL_END - 0.2) / 4);
+    if (spans < 0) return;
+    const s0 = (a + b) / 2 - spans * 2, s1 = s0 + spans * 4;
+    const hang = settled(s0 + 2, side), out = (s: number) => RAIL + hang.out(s);
+    rs.barriers.run(s0 - RAIL_END, s1 + RAIL_END, 0.61, (s) => rs.face(s, side, RAIL - 0.09, 0.425, 0.775));
+    // The beams are lapped in the traffic's direction, so that no edge looks at what comes: on the right that is the other way.
+    const way = side < 0 ? 1 : -1;
+    // the stand-in for the distance (and for a model that did not load): the beam's face and a flat post
+    const plain = (far: Shape, from: number, to: number, post: number) => {
+      far.use('galvanised');
+      const beam = (s: number): Profile => [0, 2, 3, 6, 7, 10, 11, 13].map((k) => [out(s) + FOLD[k][0], hang.up(s) + FOLD[k][1]]);
+      rs.sweep(far, [from, to], side, (r) => beam(r ? to : from));
+      rs.box(far, post - 0.057, post + 0.057, side, out(post) - 0.027, out(post) + 0.087, -0.2, 0.71 + hang.up(post), 'fse');
+    };
     for (let k = 0; k < spans; k++) {
       const s = s0 + k * 4;
       const steel = rs.steel(s);
-      if (parts.guardrail) rs.bake(parts.guardrail, steelSink(s), s, side, 1, RAIL, 0, true);
-      // the stand-in for the distance (and for a model that did not load): the beam's face and a flat post
-      const far = parts.guardrail ? steel.far : steel.near;
-      far.use('galvanised');
-      const beam: Profile = [[RAIL - 0.06, 0.425], [RAIL - 0.11, 0.49], [RAIL - 0.07, 0.6], [RAIL - 0.11, 0.71], [RAIL - 0.06, 0.775]];
-      rs.sweep(far, [s, s + 4], side, beam);
-      rs.box(far, s + 1.94, s + 2.06, side, RAIL, RAIL + 0.11, -0.2, 0.76, 'fse');
+      const arrow = arrows.some((c) => c.dir === side && s >= c.start - 6 && s + 4 <= c.end + 10), dent = !arrow && hang.luck(k) < struck(s, side) ? parts.guardrail_dent : null;
+      if (parts.guardrail) rs.bake(dent ?? parts.guardrail, steelSink(s), way > 0 ? s : s + 4, side, way, out, hang.up, 'length', dent ? scraped : undefined);
+      plain(parts.guardrail ? steel.far : steel.near, s, s + 4, s + 2);
       const luck = (Math.floor(s) * 0.6180339887) % 1;
-      if (luck > 0.07 && arrows.some((c) => c.dir === side && s >= c.start - 6 && s + 4 <= c.end + 10)) railArrow(rs, s + 1.05, side, 0.62 + 0.38 * luck);
+      if (luck > 0.07 && arrow) railArrow(rs, s, side, 0.62 + 0.38 * luck, hang);
     }
-    if (parts.guardrail_end) {
-      rs.bake(parts.guardrail_end, steelSink(s0), s0, side, -1, RAIL);
-      rs.bake(parts.guardrail_end, steelSink(s0 + spans * 4), s0 + spans * 4, side, 1, RAIL);
+    for (const [s, dz] of [[s0, -1], [s1, 1]] as const) {
+      if (parts.guardrail_end) rs.bake(parts.guardrail_end, steelSink(s), s, side, dz, out, hang.up, 'end');
+      plain(parts.guardrail_end ? rs.steel(s).far : rs.steel(s).near, Math.min(s, s + dz * RAIL_END), Math.max(s, s + dz * RAIL_END), s + dz * 2);
     }
   };
 
@@ -983,18 +1124,41 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
     }
     rs.cast.part = CAST.channel;
     // a rockfall fence on the coping of the high stretches
-    for (const slope of works) for (const [a2, b2] of slope.fence ? stretches(slope.from, slope.to, (i) => hAt(i) >= 3.3) : []) {
-      const bays = Math.floor((b2 - a2) / 3);
+    const fenced: { from: number; to: number; dice: number }[] = [];
+    for (const { from, to, dice, fence } of works) {
+      const last = fenced[fenced.length - 1];
+      if (fence && last?.to === from) last.to = to;
+      else if (fence) fenced.push({ from, to, dice });
+    }
+    for (const slope of fenced) for (const [a2, b2] of stretches(slope.from, slope.to, (i) => hAt(i) >= 3.3)) {
+      const bays = Math.floor((b2 - a2 - 0.4) / FENCE.bay);
       if (bays < 3) continue;
-      const s0 = a2 + (b2 - a2 - bays * 3) / 2;
-      for (let k = 0; k < bays; k++) {
-        const s = s0 + k * 3;
-        const base = (x: number) => topOut(x) + 0.13, lift = (x: number) => hAt(x) + 0.16;
-        if (parts.rockfall_fence) rs.bake(parts.rockfall_fence, steelSink(s), s, side, 1, base, lift);
-        const far = parts.rockfall_fence ? rs.steel(s).far : rs.steel(s).near;
-        const o = base(s + 1.5), h = lift(s + 1.5);
-        rs.box(far.use('rust'), s + 1.42, s + 1.58, side, o - 0.07, o + 0.07, h, h + 2, 'fse');
+      const s0 = (a2 + b2 - bays * FENCE.bay) / 2, half = FENCE.bay / 2;
+      const base = (x: number) => topOut(x) + 0.13, lift = (x: number) => hAt(x) + 0.16;
+      // one fence is painted, the next as it left the zinc bath
+      const paint = (slope.dice * 7) % 1 < 0.5 ? 'brown' : 'zinc';
+      const painted = (part: RoadsidePart | null) => part && [...part].map(([name, geo]) => [name === 'brown' || name === 'brace' ? paint : name, geo] as const);
+      const bay = painted(parts.rockfall_fence), end = painted(parts.rockfall_fence_end);
+      // (where one length of rope ends and the next begins, the post is braced on one side only)
+      const plain = end?.filter((_, i) => [...parts.rockfall_fence_end!.keys()][i] !== 'brace');
+      // the ropes are stretched over fifty metres at most, from one end post to the next
+      const parted = Math.ceil(bays / FENCE.most), ends = new Set(Array.from({ length: parted + 1 }, (_, k) => Math.round((k * bays) / parted)));
+      for (let k = 0; k <= bays; k++) {
+        const s = s0 + k * FENCE.bay, last = ends.has(k), part = last ? end : bay;
+        if (part) for (const way of last ? [-1, 1] as const : [1] as const) {
+          if (last && k === (way < 0 ? bays : 0)) continue;
+          rs.bake(way < 0 && k > 0 && plain ? plain : part, steelSink(s), s - way * half, side, way, base, lift);
+        }
+        const o = base(s), h = lift(s), w = last ? 0.0875 : 0.05, d = last ? 0.0875 : 0.1;
+        rs.box((part ? rs.steel(s).far : rs.steel(s).near).use(paint), s - w, s + w, side, o - d, o + d, h, h + 2, 'fse');
       }
+      const facing = rs.at(s0, side, 0, 0).sub(rs.at(s0, side, 1, 0));
+      const line = (out: number, y: number) => Array.from({ length: 2 * bays + 1 }, (_, j) => {
+        const s = s0 + j * half;
+        return rs.at(s, side, base(s) + (ends.has(j / 2) ? 0 : out), lift(s) + y);
+      });
+      for (let k = 0; k < FENCE.ropes; k++) rs.ropes.push({ points: line(FENCE.behind, FENCE.first + k * FENCE.pitch), radius: FENCE.thick / 2, facing });
+      for (const y of FENCE.wires) rs.ropes.push({ points: line(FENCE.net, y), radius: 0.002, facing });
     }
   };
 
@@ -1067,17 +1231,9 @@ export function layRoadside(rs: Roadside, sides: Sides, bases: readonly LampBase
       rs.net.idx.push(a0, a0 + 1, c0, a0 + 1, c0 + 1, c0);
     }
     // its ropes: upright ones every fourth metre, level ones every other row
-    const rope = (p: THREE.Vector3, q: THREE.Vector3, s: number, w: THREE.Vector3) => {
-      const steel = rs.steel(s).near.use('rope'), side = w.clone().multiplyScalar(0.011), out = face.clone().multiplyScalar(0.02);
-      const at = (e: THREE.Vector3, k: number) => e.clone().addScaledVector(side, k).add(out);
-      steel.quadFrom(p.clone().addScaledVector(face, -0.5), at(p, -1), at(q, -1), at(q, 1), at(p, 1), s, 0);
-    };
-    const way = track.getFwd(from).clone(), upwards = new THREE.Vector3(0, 1, 0);
-    for (let r = 0; r < stations.length; r++) for (let k = 0; k < high; k++) {
-      const i = r * wide + k;
-      if (r % 2 === 0) rope(net[i], net[i + 1], stations[r], way);
-      if (r > 0 && k % 2 === 0) rope(net[i - wide], net[i], stations[r], upwards);
-    }
+    const rope = (points: THREE.Vector3[]) => rs.ropes.push({ points: points.map((p) => p.clone().addScaledVector(face, 0.02)), radius: FENCE.thick / 2, facing: face, tone: 0.5 });
+    for (let r = 0; r < stations.length; r += 2) rope(net.slice(r * wide, (r + 1) * wide));
+    for (let k = 0; k < high; k += 2) rope(stations.map((_, r) => net[r * wide + k]));
   };
 
   // On a cutting the coarse terrain can rise through the gutter. Place the basin a few metres either way
