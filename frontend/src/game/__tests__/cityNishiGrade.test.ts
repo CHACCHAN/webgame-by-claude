@@ -14,7 +14,7 @@ const ids = [7, 10];
 const decks = (s: Sheet) => ids.map(id => tile(s).floors.find(f => f.id === id)!);
 
 describe.runIf(existsSync(pack + '/index.json'))('西新宿JCT across the Route 4 expansion joint', () => {
-  it('fits only the two decks, two boxes and one lamp, guarded on each sheet', () => {
+  it('fits only the surveyed decks, their joints, two boxes and one lamp', () => {
     for (const j of [3, 4]) {
       const s = sheet(j), old = sheet(j);
       fitNishiGrade(s);
@@ -31,7 +31,11 @@ describe.runIf(existsSync(pack + '/index.json'))('西新宿JCT across the Route 
         expect(f.y.every((y, k) => (y === NONE) === (before[i].y[k] === NONE))).toBe(true);
         tile(s).floors[tile(s).floors.indexOf(f)] = before[i];
       }
-      if (j === 4) for (const i of [15, 16, 35]) tile(s).parts[i] = tile(old).parts[i];
+      if (j === 4) {
+        const q = tile(s).floors.findIndex(f => f.id === 8);
+        tile(s).floors[q] = tile(old).floors[q];
+        for (const i of [15, 16, 28, 31, 35]) tile(s).parts[i] = tile(old).parts[i];
+      }
       expect(Buffer.from(encodeSheet(s)).equals(encodeSheet(old))).toBe(true);
 
       const other = sheet(j);
@@ -39,6 +43,92 @@ describe.runIf(existsSync(pack + '/index.json'))('西新宿JCT across the Route 
       const revised = Buffer.from(encodeSheet(other));
       fitNishiGrade(other);
       expect(revised.equals(encodeSheet(other))).toBe(true);
+    }
+  });
+
+  it('joins the rising ramp to the same line on the common deck', () => {
+    const source = sheet(4);
+    const [old] = decks(source), upper = tile(source).floors.find(f => f.id === 8)!;
+    const s = withStations(sheet(4)), a = decks(s)[0], b = tile(s).floors.find(f => f.id === 8)!;
+    expect(a.borders[6].pts).toEqual(upper.borders[2].pts);
+    expect(a.borders[6].y).toEqual(b.borders[2].y);
+    expect(a.borders[7].pts.slice(0,2)).toEqual(b.borders[2].pts.slice(-2));
+    for (const edge of [a.borders[8],a.borders[9]]) expect(edge.pts.slice(0,2)).toEqual(b.borders[2].pts.slice(0,2));
+    expect(b.y.slice(0,SIDE_POINTS)).toEqual(upper.y.slice(0,SIDE_POINTS));
+    expect(b.y.every((y,i) => (y === NONE) === (upper.y[i] === NONE))).toBe(true);
+
+    const other = sheet(4), changed = tile(other).floors.find(f => f.id === 8)!;
+    changed.borders[2].pts[0]++;
+    const before = changed.y.slice();
+    fitNishiGrade(other);
+    expect(decks(other)[0].borders[6]).toEqual(old.borders[6]);
+    expect(changed.y).toEqual(before);
+    expect(decks(other)[0].borders[2]).toEqual(a.borders[2]); // independent outbound repair
+  });
+
+  it('carries the wheels through the rising deck joint and keeps the other road below it', () => {
+    const s = withStations(sheet(4)), corner: [number,number] = [-2176,2048];
+    const near = storeys(tile(s),corner,0), far = storeys(tile(s),corner,0,{ fine:14, coarse:30, flat:true });
+    for (const { floor, g } of [...near,...far]) if (floor.id === 7 || floor.id === 8) expect(g.lost).toBe(0);
+    const pair = near.filter(q => q.floor.id === 7 || q.floor.id === 8);
+    const h = (u: number, d: number) => {
+      const x = 39.30+.7555*u+.6552*d, z = 10.97-.6552*u+.7555*d;
+      let y = -Infinity;
+      for (const f of pair) y = Math.max(y, floorAt(f.cells,x,z) ?? -Infinity);
+      if (!Number.isFinite(y)) throw Error('Missing wheel support at '+[u,d]);
+      return y;
+    };
+    let rise = 0, pitch = 0;
+    for (let i=-72; i<=72; i++) {
+      const d = i*.05;
+      for (let j=-180; j<=164; j++) {
+        const u = j*.05, y = h(u,d);
+        rise = Math.max(rise, Math.abs(h(u+.05,d)-y));
+        pitch = Math.max(pitch, Math.abs(h(u+1,d)-y));
+      }
+    }
+    expect(rise).toBeLessThan(.006);
+    expect(pitch).toBeLessThan(.08);
+
+    // Keep the through lane on the same side of the fork: test a
+    // 1.36 m strip around its left wheel and both tracks further right.
+    let step = 0, grade = 0;
+    for (const centre of [6.25,8.60,9.55]) {
+      for (let k=-17; k<=17; k++) {
+        const at = (s: number) => h(s,centre + k*.04 + .052*s);
+        for (let j=-480; j<=400; j++) {
+          const u = j*.05;
+          step = Math.max(step, Math.abs(at(u+.05)-at(u)));
+          grade = Math.max(grade, Math.abs(at(u+1)-at(u)));
+        }
+      }
+    }
+    expect(step).toBeLessThan(.008);
+    expect(grade).toBeLessThan(.075);
+  });
+
+  it('leaves room for the deck above the eight box girders', () => {
+    const t = tile(withStations(sheet(4))), near = storeys(t,[-2176,2048],0);
+    for (const index of [11,12,17,18,20,21,22,23]) {
+      const deck = near.find(f => f.floor.id === (index < 20 ? 7 : 8))!;
+      const part = t.parts[index], { x,z,y,nx,nz } = line(part.pts);
+      const width = part.p[1]/20;
+      let gap = Infinity, checks = 0;
+      for (let i=1; i<x.length; i++) {
+        const n = Math.ceil(Math.hypot(x[i]-x[i-1],z[i]-z[i-1])/.1);
+        for (let j=0; j<=n; j++) {
+          const at = (v: number[]) => v[i-1] + j/n*(v[i]-v[i-1]);
+          for (let k=-10; k<=10; k++) {
+            const d = width*k/10;
+            const road = floorAt(deck.cells,at(x)+d*at(nx),at(z)+d*at(nz));
+            if (road === null) continue;
+            gap = Math.min(gap,road-at(y));
+            checks++;
+          }
+        }
+      }
+      expect(checks).toBeGreaterThan(300);
+      expect(gap).toBeGreaterThan(.13);
     }
   });
 

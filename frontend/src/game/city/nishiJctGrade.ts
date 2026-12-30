@@ -49,6 +49,70 @@ function adjust(s: number, d: number, y: number, id: number) {
   return Math.round(h + mix * (main - h));
 }
 
+// West of the split, the rising ramp begins at an expansion joint.
+// The surveyed cross-line is level at 57.80 m. Its two ends differed
+// by 1 cm and 41 cm between decks. Follow the longer line right across.
+// Wheel heights extend one 50 cm cell past each deck. Fit a short
+// level crown 17 cm lower so both sets of samples meet there and the
+// through lanes do not have to drop 15 cm in the next metre.
+function inboundJoint(tile: Tile, lower: Floor) {
+  const ramp = tile.floors.find(f => f.id === 8 && f.t === FLOOR.viaduct);
+  if (!ramp) return;
+  const a = lower.borders, b = ramp.borders;
+  const join = tile.parts[28], exit = tile.parts[31];
+  if (a.length !== 10 || b.length !== 4 || a[6].left !== KIND.void || a[6].right !== KIND.road ||
+      b[2].left !== KIND.road || b[2].right !== KIND.void ||
+      a[6].pts.join() !== '3635,757,4197,1405' || b[2].pts.join() !== '3636,758,4224,1436' ||
+      a[6].y?.join() !== '5780,5780,5780,5780' || b[2].y?.join() !== a[6].y.join() ||
+      a[7].pts.join() !== '4197,1405,4289,1374,4334,1337' ||
+      a[8].pts.slice(0,2).join() !== '3635,757' || a[9].pts.slice(0,2).join() !== '3635,757' ||
+      b[0].pts.slice(-2).join() !== '3636,758' || b[1].pts.slice(-2).join() !== '4224,1436' ||
+      join?.t !== PART.joint || join.p[0] !== 7 || join.pts.join() !== '3622,742,5780,3930,1097,5780,4238,1452,5758' ||
+      exit?.t !== PART.joint || exit.p[0] !== 8 || exit.pts.join() !== '3622,742,5780,4238,1452,5780') return;
+
+  a[6].pts = b[2].pts.slice();
+  a[7].pts.splice(0,2,4224,1436);
+  for (const edge of [a[8],a[9]]) edge.pts.splice(0,2,3636,758);
+
+  const level = 5763;
+  a[6].y!.fill(level);
+  b[2].y!.fill(level);
+  for (const part of [join,exit]) {
+    for (let i = 2; i < part.pts.length; i += 3) part.pts[i] = level;
+  }
+
+  // The centre of the expansion joint is (39.30, 10.97). s is in the
+  // direction of the climb, v to its right. Heights in cm, runs in m.
+  for (const f of [lower,ramp]) {
+    for (let i = 0; i < f.y.length; i++) {
+      const y = f.y[i];
+      if (y === NONE) continue;
+      const x = i % SIDE_POINTS * LATTICE - 39.30;
+      const z = Math.floor(i / SIDE_POINTS) * LATTICE - 10.97;
+      const s = .7555*x - .6552*z, v = .6552*x + .7555*z;
+      const edge = smooth(-10.97,-8.7,z);
+      if (f === ramp) {
+        const share = smooth(14,5,s)*smooth(-5,-1,s)*smooth(6,4,v)*smooth(-6,-4.8,v)*edge;
+        if (!share) continue;
+        const goal = level + Math.max(0,s-2.8)*6.1;
+        f.y[i] = Math.round(y + (goal-y)*share);
+      } else {
+        // The same slab also carries the two through lanes. Follow
+        // their own bearing back down towards the parallel box girders.
+        const d = v - .052*s;
+        if (s > 3 && d < 2.9) continue;
+        const share = smooth(-21,-9,s)*smooth(22,12,s)*smooth(13.5,10.5,d)*smooth(-6,-4.3,v)*edge;
+        if (!share) continue;
+        const outer = 1 - (1-smooth(3.15,6.2,v))*(1-smooth(.8,5,s));
+        const road = 5734 - .85*Math.max(-s-4,0) - 3.8*Math.max(s-1,0) - 7.85*(d-6.2);
+        const climb = level + Math.min(0,s+2.8)*2.4;
+        const goal = climb + (road-climb)*outer;
+        f.y[i] = Math.round(y + (goal-y)*share);
+      }
+    }
+  }
+}
+
 // Floor 7 between the two climbing lanes. The old circular return
 // misses the straight back of the raised triangle by up to four metres.
 // Keep its abutments at both ends. All coordinates are tile-local cm.
@@ -85,6 +149,8 @@ export function fitNishiGrade(s: Sheet) {
   const ramp = tile?.floors.find(f => f.id === 7 && f.t === FLOOR.viaduct);
   const main = tile?.floors.find(f => f.id === 10 && f.t === FLOOR.viaduct);
   if (!tile || !ramp || !main || !sameSurvey(tile, ramp, main, north)) return;
+
+  if (!north) inboundJoint(tile, ramp);
 
   // Distances along the ramp and to its right, in metres. The row
   // at z = 2048 belongs to both sheets. Leave air and other decks alone.
