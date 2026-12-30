@@ -77,8 +77,11 @@ function opening(s: Side, u: number, y: number, w: number, h: number, face?: Fac
       const v = row * face.storey;
       walls.panel([p, q, r, t], 0, v + 0.67, w, v + face.storey - 0.25, w, face.storey * 12, face);
     } else solids.quad(p, q, r, t, shaft);
-    solids.tri(p, f.p(u, lo, 0), q, shade);
-    solids.tri(t, r, f.p(u, hi, 0), cap);
+    // (sills and lintels are smaller than a pixel where the far level begins)
+    if (s.near) {
+      solids.tri(p, f.p(u, lo, 0), q, shade);
+      solids.tri(t, r, f.p(u, hi, 0), cap);
+    }
   } else {
     // The openings for ventilation follow the crease behind the windows.
     // Keep their centre just in front of the continuous skin.

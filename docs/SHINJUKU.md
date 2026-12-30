@@ -117,7 +117,8 @@ is drawn, `update` per frame), `physics` (what is driven on). Round the player (
 - **near tiles** (128 m; 340 m round at ultra): everything. `CityStream` asks the workers (`city.worker.ts` →
   `buildNear`) and wraps what comes back in five meshes, one material each: walls, solids, street furniture, small
   furniture (`little`, only within 110 m), ground;
-- **far sheets** (512 m; to 1250 m): bare bodies on a coarse ground (`buildFar`), without the tiles that stand near;
+- **far sheets** (512 m; to 1250 m): bare bodies on a coarse ground (`buildFar`), without the tiles that stand near. The landmark
+  towers keep their main relief there (the lattice of the Cocoon, the folds of the Center building): the heaviest sheet, -3_1, is about 6 MB;
 - beyond them the **skyline** (`far.ts`): a box per building, a coarse ground.
 
 A tile's meshes are made in a worker, DOM-free, from the sheet alone, the same on every machine (`hash`, `Dice`: no

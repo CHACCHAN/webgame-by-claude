@@ -267,7 +267,7 @@ function lift(o: HouseOut, f: Plane) {
   for (const right of [false, true]) {
     const x = (u: number) => right ? f.L - u : u;
     const a = Math.min(x(0), x(.62)), b = Math.max(x(0), x(.62));
-    f.box(o.solids, a, b, 37.45, 69.88, -.22, .72, stone);
+    f.box(o.solids, a, b, 37.43, 69.88, 0, .72, stone);
     f.box(lamps(o), a + .02, b - .02, 37.45, 69.88, .71, .76, cyan, 8);
     f.box(o.solids, a + .26, b - .26, 37.45, 69.88, .71, .83, blue);
     const c = [f.p(x(0), 69.86, .72), f.p(x(.62), 69.86, .72), f.p(x(1.49), 72.82, .72), f.p(x(.66), 72.82, .72)];
@@ -401,7 +401,7 @@ function exchange(o: HouseOut, planes: Plane[]) {
   for (const p of [west, east]) poster(o, p, 'O', 1, .08, p.L - .08, 67.39, 78.86, .32, .95, true);
   poster(o, back, 'L', 1, .32, back.L - .32, 68.87, 77.38, .34, .68);
   for (const p of [side, f]) {
-    glazing(o, p, .12, p.L - .12, 37.23, 65.86, .59, p === f ? 7 : 8, 8, '#63767e');
+    glazing(o, p, .12, p.L - .12, 37.25, 65.86, .59, p === f ? 7 : 8, 8, '#63767e');
     // A band of silver below each window wraps around the chamfer.
     for (let i = 0; i <= 8; i++) {
       const y = 37.4 + 3.537 * i;

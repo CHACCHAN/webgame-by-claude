@@ -70,7 +70,7 @@ function offices(out: HouseOut,f: Plane,near: boolean,east: boolean,seed: number
   }
   if (!east) return;
   // The end cheeks return to the short sides, closing the 40 cm reveal.
-  for (const u of [0,L]) f.box(s,u===0 ? 0 : L-.14,u===0 ? .14 : L,BASE,RIM,d,0,fins,11);
+  for (const u of [0,L]) f.box(s,u===0 ? -.02 : L-.14,u===0 ? .14 : L+.02,BASE,RIM,d,0,fins,11);
   for (let i=0; i<14; i++) {
     const a = 4.647 + 7.2*i - S;
     f.box(s,a-.686,a+.686,FIRST,TIP,d,.431,deep,63);
@@ -100,7 +100,7 @@ function hall(s: Solids,f: Plane,near: boolean,east: boolean) {
       const y = 44.63+j*.314;
       f.box(s,0,L,y,y+.145,d,d+.58,blade,56);
     }
-    for (const u of [0,L]) f.box(s,u===0 ? 0 : L-.14,u===0 ? .14 : L,FIRST,BASE,d,0,fins,11);
+    for (const u of [0,L]) f.box(s,u===0 ? -.02 : L-.14,u===0 ? .14 : L+.02,FIRST,BASE,d,0,fins,11);
     f.box(s,0,L,FIRST,FIRST+.34,d,0,cladding,56);
   } else {
     plate(s,f,0,L,44.61,BASE,.027,blue);

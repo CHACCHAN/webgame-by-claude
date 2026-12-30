@@ -195,7 +195,7 @@ export function showroom(out: HouseOut, north: Plane, corner: Plane, west: Plane
     panel(s,f,0,b,-1.22,5.38,.026,PEARL);
     f.box(s,0,b,5.38,5.91,.022,.314,BRONZE);
     if(near) {
-      f.box(s,0,b,5.362,5.451,.041,.36,BLACK);
+      f.box(s,0,b,5.34,5.451,.041,.36,BLACK);
       f.box(s,0,b,5.88,5.956,.041,.36,ALU);
       for(let j=0;j<b;j+=1.263) panel(s,f,j,Math.min(b,j+.045),5.48,5.866,.329,STEEL);
     }
