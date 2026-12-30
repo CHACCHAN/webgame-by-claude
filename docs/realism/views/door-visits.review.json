@@ -35,11 +35,11 @@
   },
   "sheets": {
     "door-visits": [
-      "dawn-shops",
       "dawn-pair",
+      "dawn-side",
       "dawn-window",
       "night-step",
-      "night-side",
+      "night-uphill",
       "dawn-along"
     ]
   }
