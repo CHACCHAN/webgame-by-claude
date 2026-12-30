@@ -89,6 +89,50 @@ describe.each([false, true])('signals at Yotsuya, fine=%s', (fine) => {
     }
   });
 
+  it('ties the zero-reach head to its pole above and below the lens centres', () => {
+    const { triangles } = make(fine, false, 0, 138 * Math.PI / 128);
+    for (const h of [5.55, 5.79]) {
+      const rails = triangles.filter((q) => q.every(([, y]) => Math.abs(y - h) < .03) &&
+        q.some(([x, , z]) => x < .06 && Math.hypot(x, z) < .07) &&
+        q.some(([x]) => x > 1.11));
+      expect(rails.length).toBeGreaterThanOrEqual(8);
+      // Front of the rail runs into the back of the case (z=5 mm).
+      expect(rails.some((q) => q.every(([, , z]) => z > .005 && z < .04))).toBe(true);
+    }
+  });
+
+  it.each([false, true])('keeps a clear cone below each lit centre, walking=%s', (walk) => {
+    // Project from a 100 mm square in the centre up to 45° to either
+    // side and down to 60° (45° for pedestrians). Include the corner
+    // rays: tan(pitch) / cos(yaw). Clip against all five planes so
+    // a facet passing outside a corner does not hide the square.
+    const { triangles } = make(fine, walk, walk ? 0 : 5);
+    const face = walk ? .2 : .112, slope = walk ? Math.SQRT2 : Math.sqrt(6);
+    const front = triangles.filter((q) => q.some(([, , z]) => z > face + .00002));
+    expect(front.length).toBeGreaterThan(0);
+    for (const [u, h] of walk ? [[0, 2.99], [0, 2.62]] : [[4.29, 5.67], [4.65, 5.67], [5.01, 5.67]]) {
+      const distances = [
+        ([, , z]: number[]) => z - face,
+        ([x, , z]: number[]) => .05 + z - face - (x - u),
+        ([x, , z]: number[]) => .05 + z - face + (x - u),
+        ([, y]: number[]) => .05 - (y - h),
+        ([, y, z]: number[]) => .05 + slope * (z - face) + (y - h),
+      ];
+      const inWay = front.filter((q) => {
+        for (const d of distances) {
+          q = q.flatMap((a, i) => {
+            const b = q[(i + 1) % q.length], x = d(a), y = d(b), inside = x >= 0 ? [a] : [];
+            if ((x >= 0) !== (y >= 0)) inside.push(a.slice(0, 3).map((v, j) => v + (b[j] - v) * (x / (x - y))));
+            return inside;
+          });
+          if (!q.length) return false;
+        }
+        return true;
+      });
+      expect(inWay).toHaveLength(0);
+    }
+  });
+
   it.each([false, true])('preserves the poles, lamp centres and controller, walking=%s', (walk) => {
     const { vertices, posts } = make(fine, walk, walk ? 0 : 5);
     expect(posts).toEqual([120.82, 5.13, walk ? .07 : .12, walk ? 3 : 6]);
