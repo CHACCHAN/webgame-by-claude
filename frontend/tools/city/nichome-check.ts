@@ -26,10 +26,11 @@ const doors = Object.entries(NICHOME).map(([name, d]) => ({ name, ...d, f: side(
   begin: name === 'rear' ? .9 : .8, end: name === 'main' ? 1 : name === 'side' ? 1.92 : 2.75,
 }));
 
+const turn = '14653b#1→14657/15101#2';
 await checkLandmark({
   gx, gz, sh, walls, doors, i: -1, j: 2, tiles: [1, 2, 5, 6], starts: 13, radius: 61,
-  turn: 10952, streets: [14653, 14657], views: 'nichome',
-  cameras: [['entry', 10952, 0], ['start', 10952, .25], ['curve', 10952, .5], ['end', 10952, .75]],
+  turn, streets: [14653, 14657], views: 'nichome',
+  cameras: [['entry', turn, 0], ['start', turn, .25], ['curve', turn, .5], ['end', turn, .75]],
   reach: { chamfer: [.68, .84], narrow: [0, .56], office: [.18, 0, 0, 0, 0, 0, .41] },
   checkTiles(tiles) {
     // The lamp housing and the mast stand higher than their collider.

@@ -19,9 +19,10 @@ const doors = Object.entries(YOTSUYA).map(([name, d]) => ({ name, ...d, f: sides
   begin: .8, end: name === 'east' ? 1.8 : 2.12,
 }));
 
+const turn = '15518#2→15503/15497#1';
 await checkLandmark({
   gx, gz, sh, doors, i: 0, j: 2, tiles: [10, 11, 14, 15], starts: 26, radius: 71,
-  turn: 11620, streets: [15518, 15503], views: 'yotsuya',
+  turn, streets: [15518, 15503], views: 'yotsuya',
   walls: [{ kind: 'centre', sides }], reach: { centre: sides.map(() => .12) },
   checkTiles(_, ground) {
     // Sample the actual ruled surface at no more than 11 cm spacing.
@@ -40,8 +41,8 @@ await checkLandmark({
     ok(low > .005 && high < .4);
   },
   cameras: [
-    ['approach', 4279, 0.33], ['signal', 11620, 0], ['divide', 11620, 0.5],
-    ['slip', 11620, 1], ['tunnel', 4274, 0.33], ['northbound', 4261, 0],
-    ['fromWest', 4251, 0.67], ['right', 11577, 0.5], ['kerb', 4255, 0.33],
+    ['approach', '15518#0', 0.33], ['signal', turn, 0], ['divide', turn, 0.5],
+    ['slip', turn, 1], ['tunnel', '15503/15497#1', 0.33], ['northbound', '15495#0', 0],
+    ['fromWest', '15476b#1', 0.67], ['right', '15476b#1→15479b#0', 0.5], ['kerb', '15479b#0', 0.33],
   ],
 });

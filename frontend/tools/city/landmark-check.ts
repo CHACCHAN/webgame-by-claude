@@ -29,6 +29,7 @@ import { weave } from '../../src/game/city/traffic/paths';
 import { railways } from '../../src/game/city/traffic/rails';
 import { routes } from '../../src/game/city/traffic/timetable';
 import { Marks, Tracks } from '../../src/game/city/traffic/tracks';
+import { surveyPath } from './survey-path';
 import { RELEASED } from '../../src/game/release';
 import { Track } from '../../src/game/track/Track';
 import { GROUP_CAR, GROUP_GROUND, GROUP_WALL, RAPIER, groups, initRapier } from '../../src/game/vehicle/PhysicsWorld';
@@ -57,11 +58,11 @@ interface Scene {
     begin: number; end: number;
   }[];
   starts: number;
-  turn: number;
+  turn: string;
   streets: [number, number];
   radius: number;
   views: string;
-  cameras: [string, number, number][];
+  cameras: [string, string, number][];
   checkTiles?: (tiles: Near[], ground: (x: number, z: number) => number) => void;
 }
 
@@ -69,7 +70,7 @@ const round = (v: number) => Math.round(v * 1000) / 1000;
 export const survey = (i: number, j: number) => withParks(withStations(decodeSheet(read(i + '_' + j))), parks);
 
 export async function checkLandmark(scene: Scene) {
-  const { gx, gz, sh, walls, doors, turn } = scene;
+  const { gx, gz, sh, walls, doors } = scene;
   const si = scene.i, sj = scene.j;
   function margin(x: number, z: number) {
     // The outlines can be concave, so use parity to find the inside.
@@ -108,10 +109,27 @@ export async function checkLandmark(scene: Scene) {
     }
     const tracks = new Tracks(web, network, marks);
     const streets = (e: number) => web.runs[web.runOf[e]].pieces.map((p) => p.street);
+    const place = surveyPath(web);
+    const targets = new Set([scene.turn, ...scene.cameras.map((c) => c[1])]);
+    const paths = new Map<string, number>();
+    for (let e = 0; e < web.n; e++) {
+      const key = place(e);
+      if (!targets.has(key)) continue;
+      ok(!paths.has(key), 'ambiguous path ' + key);
+      paths.set(key, e);
+    }
+    const resolve = (key: string) => {
+      const e = paths.get(key);
+      ok(e !== undefined, 'missing path ' + key);
+      return e;
+    };
+    const turn = resolve(scene.turn);
+    ok(turn >= web.lanes);
     ok(streets(web.from[turn]).includes(scene.streets[0]) && streets(web.to[turn]).includes(scene.streets[1]));
     const views: [string, number[], number[]][] = JSON.parse(readFileSync('../docs/realism/views/' + scene.views + '.json', 'utf8'));
     let origin = 0, aim = 0;
-    for (const [name, edge, t] of scene.cameras) {
+    for (const [name, key, t] of scene.cameras) {
+      const edge = resolve(key);
       const [, a, b] = views.find(([key]) => key === name)!;
       const [x, z, dx, dz] = tracks.pose(edge, web.length[edge] * t, 0, [0, 0, 0, 1]);
       origin = Math.max(origin, Math.hypot(x - a[0], z - a[2]));
