@@ -2,18 +2,16 @@
 // from tile -3_1/11, with elevations above sea level. The ground walker
 // uses the same lines as the vehicle stops. Keep those pure arithmetic.
 import type { Tile } from './format';
+import { halcOutline } from './halcPlan';
 import { isLTower, L_TOWER } from './lTowerPlan';
 import type { V3 } from './mesh';
 
-const HALC = [17045, 8439, 16406, 8827, 16262, 8901, 10154, 7738, 9626, 7492, 9065, 7090,
-  8426, 6506, 6717, 4763, 6924, 3898, 10165, 4515, 10384, 3335, 16265, 4506];
 const EDGE = [5680, 8776, 5720, 8758, 5889, 11579, 5845, 11540];
 
 export function hasLDeck(x: number, z: number, tile: Tile) {
   if (x !== -1152 || z !== 768) return false;
   const hall = tile.buildings[14], tower = tile.buildings[16];
-  return !!hall && !!tower && hall.base === 362 && hall.height === 341 && hall.storeys === 8 &&
-    hall.ring.length === HALC.length && HALC.every((v, i) => hall.ring[i] === v) &&
+  return !!hall && !!tower && halcOutline(hall) &&
     isLTower(tower) && tower.roofs[14].ring.length === EDGE.length &&
     EDGE.every((v, i) => tower.roofs[14].ring[i] === v);
 }

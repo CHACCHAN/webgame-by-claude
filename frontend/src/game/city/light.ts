@@ -10,6 +10,8 @@ import { GLOW } from './shops';
 import { isOpenRoof } from './roofPlan';
 import { COCOON, cocoonTops, isCocoon } from './cocoonShape';
 import { LAMP } from './street';
+import { halcTops, isHalc } from './halcPlan';
+import { hasHalcWalk } from './lDeckFrontPlan';
 import { kitaRoof, kitaTower } from './kitaPlan';
 import { CANOPY, isLTower, L_TOWER, lTowerCanopy } from './lTowerPlan';
 import { isNomura, nomuraTops } from './nomuraPlan';
@@ -52,6 +54,14 @@ export function rasterOf(sheet: Sheet, bare = false): Float32Array {
   for (const [k, t] of sheet.tiles.entries()) {
     if (!t) continue;
     const ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE;
+    // The building belongs to -3_1. Its eastern 42 m would have no
+    // roof in this grid, even for a light directly under the tower.
+    const east = sheet.i === -2 && sheet.j === 1 && k === 8 && hasHalcWalk(-1024, 768, t);
+    if (east || (sheet.i === -3 && sheet.j === 1 && k === 11 && t.buildings.some(isHalc))) {
+      halcTops((ring, height) => fill(ring, FINE, N, N, (i, j) => {
+        r![j * N + i] = Math.max(r![j * N + i], height);
+      }, 1, east ? -TILE : ox, oz), east);
+    }
     const corner = sheet.i === -3 && sheet.j === 1 && k === 9 ? [sheet.i * SHEET + ox, sheet.j * SHEET + oz] as const : undefined;
     for (const b of t.buildings) {
       if (b.build === 3 || (bare && isOpenRoof(b))) continue;

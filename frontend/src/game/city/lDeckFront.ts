@@ -7,7 +7,7 @@ import { EAST_FEET, EAST_WALK, NEXT, SIDE, SIDE_FEET, SIDE_WALK, SOUTH, capAt, h
 import { addSteps } from './lDeckSteps';
 import type { Solids, V3 } from './mesh';
 
-function paving(s: Solids, span: Panel, near: boolean) {
+function paving(s: Solids, span: Panel, near: boolean, store: boolean) {
   const [a, b, c, d] = span;
   level(s, span, .54, F.stone, F.slab, F.base, near ? 44 : 60);
   if (near) {
@@ -26,10 +26,10 @@ function paving(s: Solids, span: Panel, near: boolean) {
       rail(s, l, r, -.69, -.534, .16, F.post);
     }
   }
-  for (const [u, v] of [[a, b], [d, c]]) {
+  for (const [u, v, guard] of [[a, b, !store], [d, c, true]] as const) {
     rail(s, u, v, -.47, -.38, .115, F.edge);
     if (near) rail(s, u, v, -.155, -.107, .109, F.joint);
-    fence(s, u, v, near);
+    if (guard) fence(s, u, v, near);
   }
   const line = (side: number) => rail(s, between(a, d, side), between(b, c, side), -.96, -.532, .42, F.wall);
   line(.28);
@@ -53,7 +53,9 @@ export function addHalcWalk(out: HouseOut, near: boolean, east: boolean) {
   for (let i = 1; i < walk.length; i++) {
     if (east && i === 3) continue;
     const [a, d] = walk[i - 1], [b, c] = walk[i];
-    paving(s, [a, b, c, d], near);
+    const f = east ? NEXT : SIDE;
+    const store = Math.abs(f.v(a)) < 1e-5 && Math.abs(f.v(b)) < 1e-5;
+    paving(s, [a, b, c, d], near, store);
   }
   columns(s, near, east);
   if (east) {

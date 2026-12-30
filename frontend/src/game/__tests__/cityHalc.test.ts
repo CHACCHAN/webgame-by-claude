@@ -1,0 +1,164 @@
+import { readFileSync, readdirSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it } from 'vitest';
+import { buildNear } from '../city/build';
+import { decodeSheet, KIND, SHEET, TILE, type Building } from '../city/format';
+import { tileOf } from '../city/ground';
+import { HALC_DOORS, halcPavement, isHalc } from '../city/halcPlan';
+import { edge } from '../city/halcParts';
+import { addBuilding, Walls, type HouseOut } from '../city/houses';
+import { hasLDeck, LANDING } from '../city/lDeckPlan';
+import { FINE, rasterOf } from '../city/light';
+import { Solids, type Buffers } from '../city/mesh';
+import { withStations } from '../city/stations';
+
+const root = 'public/city/shinjuku/';
+const unpack = (file: string) => decodeSheet(gunzipSync(readFileSync(root + file)));
+const west = () => withStations(unpack('-3_1.bin')), east = () => withStations(unpack('-2_1.bin'));
+const before = () => {
+  const s = west();
+  s.tiles[11]!.buildings[14].roofs[3].ring[0]++;
+  return s;
+};
+const sheet = west(), { tile, h } = tileOf(sheet, 11), store = tile!.buildings[14];
+const plan = store.ring.map(v => v / 100);
+const ordinary = before().tiles[11]!.buildings[14];
+function build(b: Building, near: boolean) {
+  const out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(),
+    stops: [], names: new Map(), glows: [], corner: [-1152, 768] };
+  addBuilding(out, b, h, .3, near ? { kind: () => KIND.lot, y: (x, z) => h.at(x * 100, z * 100) / 100 } : null);
+  return out;
+}
+
+// Count upward intersections at actual emitted roof and sill locations.
+function roofs(mesh: Buffers, x: number, z: number) {
+  const p = mesh.attributes.position.array, ix = mesh.index;
+  const levels: number[] = [];
+  for (let j = 0; j < ix.length; j += 3) {
+    const a = 3 * ix[j], b = 3 * ix[j + 1], c = 3 * ix[j + 2];
+    const u = x - p[a], v = z - p[a + 2], dx = p[b] - p[a], dz = p[b + 2] - p[a + 2];
+    const ex = p[c] - p[a], ez = p[c + 2] - p[a + 2], ny = dz * ex - dx * ez;
+    if (ny < .000001) continue;
+    const s = (v * ex - u * ez) / ny, t = (u * dz - v * dx) / ny;
+    if (s >= 0 && t >= 0 && s + t <= 1)
+      levels.push(p[a + 1] + s * (p[b + 1] - p[a + 1]) + t * (p[c + 1] - p[a + 1]));
+  }
+  return levels;
+}
+
+function inside(x: number, z: number) {
+  let odd = false;
+  for (let i = 0; i < plan.length; i += 2) {
+    const j = (i + 2) % plan.length;
+    if ((plan[i + 1] <= z) === (plan[j + 1] <= z)) continue;
+    if (plan[i] + (z - plan[i + 1]) * (plan[j] - plan[i]) / (plan[j + 1] - plan[i + 1]) > x) odd = !odd;
+  }
+  return odd;
+}
+
+describe('station store across the west sheet boundary', () => {
+  it('requires the correct shop and all three raised towers', () => {
+    const hits: string[] = [];
+    for (const file of readdirSync(root)) if (/^-?\d+_-?\d+\.bin$/.test(file))
+      unpack(file).tiles.forEach((t, k) => t?.buildings.forEach((b, i) => {
+        if (isHalc(b)) hits.push(file + '/' + k + '/' + i);
+      }));
+    expect(hits).toEqual(['-3_1.bin/11/14']);
+    expect(isHalc(ordinary)).toBe(false);
+    expect(hasLDeck(-1152, 768, before().tiles[11]!)).toBe(true);
+    for (const k of [3, 9, 33]) {
+      const changed = structuredClone(store);
+      changed.roofs[k].ring[2]++;
+      expect(isHalc(changed)).toBe(false);
+    }
+  });
+
+  it('reserves the same draws and never changes the collision walls or street props', () => {
+    const old = build(ordinary, true), next = build(store, true);
+    expect(next.stops).toEqual(old.stops);
+    // The twelve walls and the outer edge of the fire stair.
+    expect(next.stops).toHaveLength(13 * 6);
+    expect(next.names).toEqual(old.names);
+    const a = buildNear(sheet, 11, () => .4)!, b = buildNear(before(), 11, () => .4)!;
+    const bytes = (p: ArrayBufferView) => Buffer.from(p.buffer, p.byteOffset, p.byteLength);
+    for (const key of ['posts', 'feet', 'kinds', 'raise', 'stops', 'things', 'lamps', 'gates', 'loose'] as const)
+      expect(bytes(a[key]!).equals(bytes(b[key]!)), key).toBe(true);
+    expect(bytes(a.ground.attributes.position.array).equals(bytes(b.ground.attributes.position.array))).toBe(true);
+    expect(bytes(a.ground.index).equals(bytes(b.ground.index))).toBe(true);
+  });
+
+  it.each([false, true])('measures the roof levels and slits, near = %s', near => {
+    const b = build(store, near), s = b.solids.buffers();
+    for (const [x, z, h] of [[114, 75, 87.7], [108, 47, 69.4], [139, 44, 80.9], [131, 40, 87],
+      [115, 36, 56.5], [115, 38, 59.2]]) {
+      expect(roofs(s, x, z).some(y => Math.abs(y - h) < .0001), [x,z,h].join('/')).toBe(true);
+    }
+    const f = edge(plan, 2), p = b.walls.pos.out;
+    const centres: number[] = [];
+    for (let i = 0; i < p.length; i += 12) {
+      const v = (p[i] - f.bx) * f.nx + (p[i + 2] - f.bz) * f.nz;
+      if (Math.abs(v - .029) > .0001 || Math.abs(p[i + 1] - 59.19) > .0001) continue;
+      const u = ((p[i] + p[i + 3]) / 2 - f.bx) * f.rx + ((p[i + 2] + p[i + 5]) / 2 - f.bz) * f.rz;
+      centres.push(u);
+    }
+    expect(centres).toHaveLength(27);
+    centres.forEach((x, k) => expect(x).toBeCloseTo(1.149 + 2.254 * k, 4));
+    if (near) expect(b.low.count).toBeGreaterThan(0);
+    else expect(b.low.count + b.glows.length).toBe(0);
+  });
+
+  it('keeps entrances at the measured pavement and one storey above it', () => {
+    const o = build(store, true), rooms = o.walls.fronts, mesh = o.solids.buffers();
+    expect(rooms).toHaveLength(30 * 12);
+    expect(o.glows).toHaveLength(30 * 15);
+    let upper = 0, doors = 0;
+    for (let i = 0; i < rooms.length; i += 12) if (rooms[i + 11] > 0 && rooms[i + 1] > 44) {
+      expect(rooms[i + 1]).toBeCloseTo(LANDING + .04, 5);
+      upper++;
+    }
+    for (const [side, list] of Object.entries(HALC_DOORS)) {
+      const f = edge(plan, +side);
+      for (const u of list!) {
+        const y = halcPavement(+side, u);
+        if (+side === 10) {
+          expect(roofs(mesh, f.x(u, .22), f.z(u, .22)).some(h => Math.abs(h - y - .021) < .001)).toBe(true);
+        } else {
+          let found = false;
+          for (let i = 0; i < rooms.length; i += 12) {
+            if (rooms[i + 11] < 1.72 || Math.abs(rooms[i + 1] - y - .041) > .001) continue;
+            const a = rooms[i] + rooms[i + 3] * rooms[i + 10], b = rooms[i + 2] + rooms[i + 4] * rooms[i + 10];
+            if (Math.hypot(a - f.x(u, .04), b - f.z(u, .04)) < .001) found = true;
+          }
+          expect(found, side + '/' + u).toBe(true);
+        }
+        doors++;
+      }
+    }
+    expect([doors, upper]).toEqual([16, 2]);
+  });
+
+  it.each([false, true])('keeps all new sky occlusion inside the actual building, bare = %s', bare => {
+    for (const e of [true, false]) {
+      const original = e ? east() : before();
+      if (e) original.tiles[8]!.props.find(p => p.x === 738 && p.z === 9347)!.a++;
+      const old = rasterOf(original, bare), now = rasterOf(e ? east() : sheet, bare);
+      let changed = 0;
+      for (let i = 0; i < old.length; i++) {
+        if (now[i] === old[i]) continue;
+        const x = (i % (SHEET / FINE) + .5) * FINE + (e ? 1 : -3) * TILE;
+        const z = (Math.floor(i / (SHEET / FINE)) + .5) * FINE - 2 * TILE;
+        expect(inside(x, z)).toBe(true);
+        expect(now[i]).toBeGreaterThan(old[i]);
+        expect(roofsAt(x, z)).toBeCloseTo(now[i], 4);
+        changed++;
+      }
+      expect(changed).toBe(e ? 425 : 1);
+    }
+  });
+});
+
+const solid = build(store, false).solids.buffers();
+function roofsAt(x: number, z: number) {
+  const tops = roofs(solid, x, z);
+  return Math.max(...tops.filter(y => [56.5, 59.2, 69.4, 80.9, 87].some(h => Math.abs(h - y) < .0001)));
+}
