@@ -98,6 +98,23 @@ WebGL 2 最高画質では朝の 5 視点を確認。カメラと時計、区画
 どちらの描画方式も記録された描画エラーと交通エラーは 0 件。WebGL 2 に限り `outsideRenderPass` のドライバーの性能警告が各 4 件。
 低・中・高画質の撮影と雨天は今回の比較に含めていない。
 
+## 青い矢羽根の寄り
+
+[自転車の矢羽根と横断帯](../visuals/city/naruko-arrows.jpg)は左が白帯だけを合わせた `136306ac`、右が矢羽根を移した `782de2e4`。
+上から西の停止線、西へ出る車線、東へ出る車線。最初の朝の撮影では西から来るワゴン車が矢羽根を隠した。
+そこで 3 枚すべての周りが空く時計 1798101148 を選び、各 2 方向から接写した。
+WebGPU 最高の朝の 6 組で時計、カメラ、区画数、人数、台数が同じだった。矢羽根を画角内に収め、信号の柱で隠れない車道からの 3 組を載せた。
+この接写は塗装の比較用で、個々の車の ID は指定していない。
+
+透明な縁まで含め、移設した長方形の角と辺から各塗装、車道外の三角形までの最短距離を平面上で測った。
+単位は m。間隔は隣の矢羽根の中心まで。
+
+| 場所 | 間隔 | 横断帯 | その他の白線 | 車道の外 |
+|---|---:|---:|---:|---:|
+| 西から入る側 | 8.35 | 1.32 | 0.15 | 0.60 |
+| 西へ出る側 | 8.10 | 0.43 | 0.12 | 3.09 |
+| 東へ出る側 | 9.60 | 0.39 | 0.17 | 0.78 |
+
 ## 検査手順
 
 [共用ゲート](../../AGENTS.md)を通し、モデル用またはフロントエンド用のコンテナの `frontend` から実行する。
@@ -133,4 +150,12 @@ export QUALITY=ultra W=1280 H=720
 TOD=dawn,night node tools/city-look.cjs "$R/$SIDE" | tee "$R/$SIDE.log"
 TOD=dawn QUERY='?webgl=1' ONLY=approach,west,queue,south,median node tools/city-look.cjs "$R/gl-$SIDE" | tee "$R/gl-$SIDE.log"
 node tools/city/entrance-review.cjs "$R" --sheets --set=../docs/realism/views/naruko-crossings.review.json
+```
+
+[矢羽根の 6 視点](views/naruko-arrows.json)は別の出力先 `A` を用意し、旧版を `136306ac` に切り替えて同様に撮影する。
+
+```sh
+export VIEWS=@../docs/realism/views/naruko-arrows.json
+TOD=dawn node tools/city-look.cjs "$A/$SIDE" | tee "$A/$SIDE.log"
+node tools/city/entrance-review.cjs "$A" --sheets --set=../docs/realism/views/naruko-arrows.review.json
 ```
