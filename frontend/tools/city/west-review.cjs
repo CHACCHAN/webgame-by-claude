@@ -1,4 +1,4 @@
-// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden | --l-tower | --l-deck | --l-stairs | --halc | --halc-north] [--views] [--webgl] [--sheets]
+// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden | --l-tower | --l-deck | --l-stairs | --halc | --halc-north | --halc-cycles] [--views] [--webgl] [--sheets]
 // For --halc, add --walk for the medium footway views and --detail for the high doorway views.
 // For --halc-north, --detail checks the six additional high-quality frames.
 // Logs live beside review/{before,after,gl2,ref}. Only the game goes on the sheets.
@@ -24,6 +24,7 @@ const west = {
   ],
 };
 const { views, base, title: heading, stem, folder, names, sheets: plates, checkExtra, detail, pageName = stem, supplement = 'rain' } =
+  process.argv.includes('--halc-cycles') ? require('./halc-cycle-review.cjs') :
   process.argv.includes('--halc-north') ? require('./halc-north-review.cjs') :
   process.argv.includes('--halc') ? require('./halc-review.cjs') :
   process.argv.includes('--l-stairs') ? require('./l-stairs-review.cjs') :
