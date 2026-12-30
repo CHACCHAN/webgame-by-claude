@@ -193,7 +193,7 @@ function west(o: HouseOut, sides: Plane[], near: boolean) {
     for (const u of [7.99, 8.17]) face(s, corner, u - .034, u + .034, top, 11.48, rail, .076);
   }
   face(s, hall, 0, hall.L, footing, 2.19, grey);
-  reveal(s, hall, 0, hall.L, 2.19, roof, -2.48, stone);
+  reveal(s, hall, 0, hall.L, 2.19, roof - .02, -2.48, stone);
   door(o, hall, YOTSUYA.westSide, 0, 2.69, 5.29, near, true, true);
   door(o, hall, YOTSUYA.west, 2.69, 6.84, 5.29, near, true, true);
   face(s, hall, 6.84, hall.L, 2.19, 5.29, stone, -2.48);
@@ -407,8 +407,8 @@ export const RAMP = Array.from({ length: 8 }, (_, i) => {
 // its far jamb. Its public edge remains a vehicle stop.
 function garage(o: HouseOut, f: Plane, near: boolean) {
   const s = o.solids, a = 6.09, b = 10.38, y = RAMP[0].y, h = 3.57, n = RAMP.length - 1, d = RAMP[n].d;
-  door(o, f, YOTSUYA.stair, 4.12, a, h, near);
-  door(o, f, YOTSUYA.garage, b, 12.54, h, near);
+  door(o, f, YOTSUYA.stair, 4.12, a, h - .02, near);
+  door(o, f, YOTSUYA.garage, b, 12.54, h - .02, near);
   face(s, f, 12.54, f.L, footing, h, stone);
   face(s, f, a, b, footing, y, grey);
   // Leave the first section straight so the bend clears the two
@@ -429,7 +429,7 @@ function garage(o: HouseOut, f: Plane, near: boolean) {
   s.quad(p(a, y, n), p(b, y, n), p(b, h, n), p(a, h, n), coal);
   f.box(s, 4.12, f.L, h, h + .17, d, 0, grey, 43);
   face(s, f, 4.12, f.L, h, 6.23, grey, d);
-  reveal(s, f, 4.12, f.L, h + .17, 6.23, d, grey);
+  reveal(s, f, 4.12, f.L, h + .17, 6.21, d, grey);
   if (!near) return;
   for (let i = 0; i < 14; i++) {
     const z = .68 + i * .195;
@@ -456,7 +456,7 @@ function marker(o: HouseOut, f: Plane, near: boolean) {
   const s = o.solids, d = -1.58;
   face(s, f, 0, 4.12, footing, 1.03, stone);
   face(s, f, 0, 4.12, 1.03, 6.23, grey, d);
-  reveal(s, f, 0, 4.12, 1.03, 6.23, d, grey);
+  reveal(s, f, 0, 4.12, 1.03, 6.19, d, grey);
   if (!near) return;
   for (const u of [.45, 3.59]) bar(s, f.p(u, 1.03, -.87), f.p(u, 6.23, -.87), .16, .16, 8, truss);
   f.box(s, .44, 3.91, 1.03, 2.87, -1.37, -1.21, panel);
@@ -488,7 +488,7 @@ function stairBase(o: HouseOut, f: Plane, near: boolean) {
   face(s, f, 0, f.L, footing, .94, stone);
   face(s, f, 0, l, .94, 6.23, truss);
   face(s, f, r, f.L, .94, 6.23, truss);
-  reveal(s, f, l, r, .94, 6.23, -1.35, stone);
+  reveal(s, f, l, r, .94, 6.17, -1.35, stone);
   face(s, f, l, r, .94, 6.23, truss, -1.35);
   if (!near) return;
   for (const u of [.32, 2.31, 4.25]) bar(s, f.p(u, .94, -.64), f.p(u, 6.23, -.64), .16, .16, 8, truss);

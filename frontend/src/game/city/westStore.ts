@@ -57,7 +57,7 @@ function wall(s: Solids, f: Plane, side: 'north' | 'west' | 'corner', near: bool
         panel(s,f,x0,x1,a,b,.132,tint[Math.floor(hash(163+i,36+j,bays)*tint.length)]);
         // Deep returns at the left end, then a single column of vents.
         if (dark) {
-          f.box(s,x-.05,x+.05,a-.02,b+.854,.089,.862,BLACK,11);
+          f.box(s,x-.05,x+.05,a-.02,b+.854,.242,.862,BLACK,11);
           f.box(s,x,x+w,b,b+.779,.093,.844,GREY);
         } else if (north && i===4) {
           for(let k=1;k<4;k++) {

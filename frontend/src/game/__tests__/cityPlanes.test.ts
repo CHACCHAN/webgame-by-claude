@@ -211,4 +211,44 @@ describe.skipIf(!existsSync(`${PACK}/index.json`))('two things of the town never
       expect(area, 'tile ' + k + ' ' + marks.join(', ')).toBeLessThan(0.001);
     }
   });
+
+  // Each of these stood two looks in one plane where a player sees it (12-31): the corners of the Grand Tower, soffits at Yotsuya and over
+  // 靖国通り, the returns of the Keio Plaza, the edges of the Marue and West stores, the fire museum's canopy. `at` = a box round the place, m in the tile;
+  // `only` = one look against all others (behind the tower's cheeks its floors and glass end in one plane, where nobody sees them).
+  it.each([
+    ['Grand Tower, north corner', -4, 0, 14, [54, 34, 27, 55, 212, 28], '38,52,64'],
+    ['Grand Tower, south corner', -4, 0, 14, [15.5, 34, 122, 16.5, 212, 122.6], '38,52,64'],
+    ['Yotsuya, west entrance', 0, 2, 11, [-11, 44.8, 88, -4, 45.2, 102]],
+    ['Yotsuya, east soffits', 0, 2, 11, [60, 36, 99, 76, 39.1, 109]],
+    ['Yasukuni, exchange', -2, 1, 6, [10, 37, 38, 26, 37.4, 61]],
+    ['Yasukuni, pilaster', -2, 1, 5, [70, 38, 34, 71, 69, 35.4]],
+    ['Keio Plaza, south end', -3, 2, 1, [-22, 45, 107, -14, 198, 111]],
+    ['Marue, west edge', -2, 1, 15, [79, 37, 79, 80, 74.5, 80.5]],
+    ['Marue, east edge', -2, 1, 15, [140, 42, 113, 141, 74.5, 114]],
+    ['West store, fins', -2, 2, 0, [44, 43, -26, 58, 71.5, -14]],
+    ['Fire museum, canopy', 1, 2, 11, [-16, 39.5, 37, 15, 39.8, 43]],
+  ] as [string, number, number, number, number[], string?][])('shows one look at a time: %s', (_, i, j, k, at, only?: string) => {
+    const tile = buildNear(withStations(decodeSheet(gunzipSync(readFileSync(`${PACK}/${i}_${j}.bin`)))), k, () => 0.3)!;
+    const inside = (f: Face) => [0, 1, 2].every((a) => Math.max(f.v[a], f.v[a + 3], f.v[a + 6]) > at[a] && Math.min(f.v[a], f.v[a + 3], f.v[a + 6]) < at[a + 3]);
+    // By colour, as the lettering above: faces of one paint may join.
+    const looks = new Map<string, Face[]>();
+    const sort = (mesh: Buffers, name: string) => {
+      const q = mesh.attributes[name].array, seen = new Set<string>(), of = (o: number) => name + [0, 1, 2, 3].map((c) => q[o + c]);
+      for (let c = 0; c < mesh.index.length; c += 3) seen.add(of(4 * mesh.index[c]));
+      for (const id of seen) looks.set(id, faces(mesh, name, (_q, o) => of(o) === id).filter(inside));
+    };
+    sort(tile.solids, 'look');
+    looks.set('walls', faces(tile.walls).filter(inside));
+    const seen: Face[] = [];
+    let area = 0, count = 0;
+    for (const [id, group] of looks) {
+      if (!only) area += shared(group, seen, 0.003);
+      else if (id.startsWith(`look${only}`)) area += shared(group, [...looks].flatMap(([other, f]) => (other === id ? [] : f)), 0.003);
+      seen.push(...group);
+      count += group.length;
+    }
+    expect(count).toBeGreaterThan(10);
+    // (2.3 m² of the tower: the ends of the lobby's mullions, 20 mm behind the cheeks)
+    expect(area).toBeLessThan(only ? 2.5 : 0.3);
+  });
 });

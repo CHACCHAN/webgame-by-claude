@@ -510,11 +510,11 @@ export function shelter(o: StreetOut, { x, y, z, a }: Placed, seed: number) {
   for (const r of [-1.5, 0.4]) box(low, r, -0.62, 0, 0.42, 0.05, 0.26, dark), box(low, r, -0.62, 0.4, 0.42, 0.06, 0.32, dark, 63);
   for (const r of [-0.95, -0.15]) pipe(low, [at(r, 0.45, -0.5), at(r, 0.64, -0.52), at(r, 0.64, -0.72), at(r, 0.45, -0.74)], 0.014, 5, INOX);
   // the poster in its lit case, across the pavement, read from both ways along it
-  const e = at(2.13, 0, -0.24), poster = POSTERS[seed % POSTERS.length];
+  const e = at(2.13, 0, -0.24), poster = POSTERS[(seed >>> 0) % POSTERS.length];
   rounded(out, e[0], e[2], y + 0.12, y + 2.06, 1.26, 0.15, s, c, 0.03, dark), out.box(e[0], e[2], y, y + 0.12, 1.1, 0.1, s, c, dark);
   for (const k of [-1, 1]) {
     const v = (f: number, h: number): V3 => at(2.13 + 0.079 * k, h, -0.24 + f * k);
-    o.faces.board(v(0.585, 0.24), v(-0.585, 0.24), v(-0.585, 1.94), v(0.585, 1.94), signUv('Q', k > 0 ? poster : POSTERS[(seed + 2) % POSTERS.length]), 0.62, { make: MAKE.box, box: CASE.dark, seed: seed + k, wear: 0.15 });
+    o.faces.board(v(0.585, 0.24), v(-0.585, 0.24), v(-0.585, 1.94), v(0.585, 1.94), signUv('Q', k > 0 ? poster : POSTERS[((seed >>> 0) + 2) % POSTERS.length]), 0.62, { make: MAKE.box, box: CASE.dark, seed: seed + k, wear: 0.15 });
   }
   for (const r of [-2.1, 0, 2.1]) o.posts.push(at(r, 0, -0.92)[0], at(r, 0, -0.92)[2], 0.12, 2.4);
 }

@@ -98,7 +98,7 @@ export function hall(a: Assembly, f: Plane, height: number, key: number, face?: 
     if (span < 4) continue;
     f.box(s, x, x + .52, 35.2, ceil - .16, 0, .24, K.cast);
     if (a.near) {
-      f.box(s, x, x + .55, 35.2, ground + .21, .05, .27, K.joint);
+      f.box(s, x - .02, x + .54, 35.2, ground + .21, .05, .27, K.joint);
       f.box(s, x + .56, x + span, ceil - .38, ceil - .17, 0, .72, K.frame);
       f.box(s, x + .56, x + span, ground - .18, ground + .06, 0, .21, K.flank);
     }

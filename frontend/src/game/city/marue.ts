@@ -202,8 +202,8 @@ function addStore(o: HouseOut, f: Plane, near: boolean) {
   f.box(s, 0, w, 39.42, 39.55, -.22, .398, alloy, 59);
   // Narrow pale reveals on the sides facing the much lower bank
   // and the lane at the far end of the building.
-  s.quad(f.p(0, 5.05, -.06), f.p(0, 5.05, .272), f.p(0, 39.42, .272), f.p(0, 39.42, -.06), stone);
-  s.quad(f.p(w, -1.2, .272), f.p(w, -1.2, -.06), f.p(w, 39.42, -.06), f.p(w, 39.42, .272), stone);
+  s.quad(f.p(0, 5.05, 0), f.p(0, 5.05, .272), f.p(0, 39.42, .272), f.p(0, 39.42, 0), stone);
+  s.quad(f.p(w, -1.2, .272), f.p(w, -1.2, 0), f.p(w, 39.42, 0), f.p(w, 39.42, .272), stone);
   for (const y of [17.1, 21.75, 26.49, 30.97]) opening(o, f, 5.56, y, 1.21, 1.285, .495, blue, near);
   for (let i = 0; i < 9; i++) opening(o, f, 18.45 + 2.263 * i, 35.84, 1.06, 1.238, .476, blue, near);
   for (let i = 0; i < 4; i++) opening(o, f, 62.89 + 1.187 * i, 37.03, .832, 2.125, .46, blue, near);

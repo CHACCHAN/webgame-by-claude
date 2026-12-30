@@ -51,8 +51,8 @@ export function mainEnd(a: Assembly, f: Plane, north: boolean) {
   slab(a.out, f, l, r, 35.2, 45, K.cast, north ? 0 : .04);
   slab(a.out, f, l, r, 45, 203.2, K.shade, d);
   f.box(a.out.solids, l, r, 201.76, 203.28, d - .09, d + 1.58, K.china, 63);
-  for (let j = 0; j < 42; j++) landing(a, f, l, r, 61.38 + 3.3 * j, d);
-  for (let j = 0; j < 4; j++) landing(a, f, l, r, 45.23 + 4.04 * j, d);
+  for (let j = 0; j < 42; j++) landing(a, f, l + .02, r - .02, 61.38 + 3.3 * j, d);
+  for (let j = 0; j < 4; j++) landing(a, f, l + .02, r - .02, 45.23 + 4.04 * j, d);
 }
 
 /** Three groups of small openings high in the blank end. */

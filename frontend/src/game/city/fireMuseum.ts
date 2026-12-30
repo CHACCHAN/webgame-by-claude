@@ -239,7 +239,7 @@ function ground(o: HouseOut, f: Plane, wall: number, near: boolean) {
         face(s, f, a, b, -1.2, .85, jamb);
         glazed(o, f, a, b, .85, 5.38, near, 4, 3, 1.24);
       }
-      f.box(s, a, b, 5.38, 5.5, -.43, .12, trim, 59);
+      f.box(s, a, b, 5.36, 5.5, -.43, .12, trim, 59);
       if (near) {
         const u = (a + start) / 2;
         f.box(s, u - .265, u + .265, 5.31, 5.48, .024, .191, trim, 59);
