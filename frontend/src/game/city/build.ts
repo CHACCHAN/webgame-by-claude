@@ -31,6 +31,7 @@ import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
 import { straightened } from './kerbLines';
 import { bankShrubs, parkShrubs } from './bankGreen';
+import { doorBeds } from './doorBeds';
 import { plantFootprints, type PlantGround } from './plantFootprints';
 import { moundsOf, tellSeams, tellYards } from './mounds';
 import { nearness } from './nearness';
@@ -269,7 +270,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   const occupied = planted || near ? plantFootprints(tile.buildings, sheet, k, survey && []) : undefined;
   const mound = near && moundsOf(sheet, k);
-  if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, spots);
+  const frontsOfBeds = doorBeds(corner, spots, relieved);
+  if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, frontsOfBeds);
   tellSeams(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, g.kind.length);
   if (planted) {
     // (a park's way is no yard: beside it stand shrubs, on it none)
@@ -279,10 +281,10 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     const plantedKind = surveyed.borders === told.borders ? walked :
       (x: number, z: number) => inEastMouth(x / 100, z / 100) ? KIND.island : walked(x, z);
     const kind = lanes?.railSide ? pavedBank(!!lanes.above, plantedKind) : plantedKind;
-    const place = { h, houses: tile.buildings, occupied, survey, kindAt: kind, y: over, corner, spots, posts: street.posts, mound };
+    const place = { h, houses: tile.buildings, occupied, survey, kindAt: kind, y: over, corner, spots: frontsOfBeds, posts: street.posts, mound };
     bankShrubs(place, things), parkShrubs(place, things);
   }
-  if (near) weeds({ houses: tile.buildings, occupied, survey, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low), atRoots({ kindAt, y: over, corner }, trees, street.low);
+  if (near) weeds({ houses: tile.buildings, occupied, survey, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots: frontsOfBeds }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low), atRoots({ kindAt, y: over, corner }, trees, street.low);
   // The marker belongs to the paving. Keep the numbering of posts
   // used for vegetation, then reserve both footprints for loose props.
   const markers = oiwakePosts(corner[0], corner[1], tile);

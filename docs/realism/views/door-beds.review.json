@@ -1,0 +1,52 @@
+{
+  "title": "新宿　坂道の店先と保守扉",
+  "before": "1723a29e",
+  "quality": "ultra",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "door-beds.json",
+  "names": {
+    "service": [
+      "保守扉の足元"
+    ],
+    "slope": [
+      "坂の店先"
+    ],
+    "step": [
+      "保守扉の踏み段"
+    ],
+    "access": [
+      "北側の歩道から"
+    ],
+    "tiles": [
+      "扉前の舗装"
+    ],
+    "shop": [
+      "店の入口"
+    ],
+    "front": [
+      "南側の歩道から"
+    ],
+    "shutter": [
+      "シャッターの前"
+    ],
+    "approach": [
+      "斜面から並びを見る"
+    ],
+    "strip": [
+      "植え込みと歩道の境"
+    ]
+  },
+  "sheets": {
+    "door-beds": [
+      "dawn-service",
+      "dawn-step",
+      "dawn-slope",
+      "dawn-shop",
+      "night-front",
+      "night-service"
+    ]
+  }
+}
