@@ -62,8 +62,11 @@ WebGPUは改修前の `e59cd71f`（ゲーム部分は `556950f5` から変更な
 |---|---:|---:|---:|---:|
 | WebGPU 改修前 | 18 | 155.1 | 117.8 | 66/99 |
 | WebGPU 改修後 | 21 | 154.5 | 105.4 | 0/99 |
+| WebGL 2 改修後 | 21 | 122.9 | 90.2 | 0/99 |
 
 WebGPUで同じ18枚に絞ると、改修後の歩行者灯の差は最小117.5。黄、赤、歩行者の青の追加3枚は順に161.8、238.7、105.4。夜30 mの青は緑と青の成分がどちらも明るくなり、赤との小さい方の差は16.4。全26組で遠景タイル数と人・車・灯数は揃った。近景タイル数が1多い組が14あり、描画回数と三角形数も揃わないため、画面全体の差を灯器だけの描画負荷とみなすことはできない。
+
+WebGL 2は同じ最高画質でも軽い形を選び、庇の輪郭は9分割。1 m前後から寄ると角が分かる。改修後の全29枚で時刻とカメラ行列、人・車・灯数はWebGPUと一致。17枚で近景タイルが1多かった。ドライバーの `outsideRenderPass queueSerial` の性能警告を4回記録した。タイル・交通のエラーや記録したフレームの欠落はなかった。
 
 底面の検査は朝の `floor` でかつての隙間の3か所に各33点。空色を「青が170より大きく、赤より30を超えて大きい」とした。改修前も背板に隠れる最初の33点には空が見えなかった。
 
@@ -84,4 +87,4 @@ unset TOD
 node tools/city/entrance-review.cjs "$R" --set=../docs/realism/views/signal-heads.review.json --sheets
 ```
 
-`models` で `python3 -I tools/city/signal-image.py "$R/before"`、改修後は `python3 -I tools/city/signal-image.py --extra "$R/after"`。
+`models` で `python3 -I tools/city/signal-image.py "$R/before"`、改修後は `python3 -I tools/city/signal-image.py --extra "$R/after"`。WebGL 2は同じく `--extra` を付けて `"$R/gl"` を使う。
