@@ -198,7 +198,8 @@ export function halcRoof(o: HouseOut, b: Building, p: number[], near: boolean) {
     lid(s, q, h, M.roof);
     for (let i = 0; i < q.length / 2; i++) {
       const f = edge(q, i);
-      if (k === 12 && (i === 0 || i === 1) || k === 14 && (i === 1 || i === 2)) continue;
+      // The long street wall on the lower ledge has its own apertures.
+      if (k === 12 && (i === 0 || i === 1 || i === 3) || k === 14 && (i === 1 || i === 2)) continue;
       const start = k === 14 && i === 0 ? 56.5 : low;
       panel(s, f, 0, f.L, start, h, 0, M.wall);
       if (h > 70 && f.L > 2 && near) {

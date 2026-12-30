@@ -2,14 +2,19 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildNear } from '../city/build';
-import { decodeSheet, KIND, SHEET, TILE, type Building } from '../city/format';
+import { decodeSheet, KIND, SHEET, TILE, type Building, type CityIndex } from '../city/format';
 import { onDoorstep } from '../city/doorSteps';
 import { FRONT } from '../city/fronts';
 import { PANE } from '../city/glazing';
 import { tileOf } from '../city/ground';
 import { partsOf } from '../city/rooms/fronts';
-import { SHOP } from '../city/signs';
+import { boardsOf, SHOP } from '../city/signs';
+import { lifeOf } from '../city/towns';
+import { landmarksOf } from '../city/landmarks';
 import { HALC_DOORS, HALC_RECESS, apronHeight, halcHalf, halcPavement, isHalc } from '../city/halcPlan';
+import { NORTH_BACK, NORTH_ENTRIES } from '../city/halcService';
+import { halcStands } from '../city/halcStands';
+import { AT, KINDS, PUT, type ThingName } from '../city/things/kinds';
 import { edge } from '../city/halcParts';
 import { addBuilding, Walls, type HouseOut } from '../city/houses';
 import { hasLDeck, LANDING } from '../city/lDeckPlan';
@@ -78,7 +83,7 @@ describe('station store across the west sheet boundary', () => {
     }
   });
 
-  it('reserves the same draws and never changes the collision walls or street props', () => {
+  it('preserves the draws, original flights and street stops', () => {
     const old = build(ordinary, true), next = build(store, true);
     expect(next.stops).toEqual(old.stops);
     // The twelve walls and the outer edge of the fire stair.
@@ -98,18 +103,105 @@ describe('station store across the west sheet boundary', () => {
       return hits;
     };
     for (const key of ['solids', 'low'] as const) {
-      const actual = stair(next[key]);
+      const expected = stair(old[key]), actual = stair(next[key]);
       // Three sides and a foot per outer leg below the cut.
-      if (key === 'solids') expect(actual).toHaveLength(2 * (3 * 2 + 4) * 3);
-      else expect(actual.length).toBeGreaterThan(900);
-      expect(actual).toEqual(stair(old[key]));
+      if (key === 'solids') expect(expected).toHaveLength(2 * (3 * 2 + 4) * 3);
+      else expect(expected.length).toBeGreaterThan(900);
+      // The added landing shares the end of the bottom and upper
+      // flights. Every original vertex must still occur in order.
+      let n = 0;
+      for (let i = 0; i < actual.length; i += 3) {
+        if (actual[i] === expected[n] && actual[i + 1] === expected[n + 1] && actual[i + 2] === expected[n + 2]) n += 3;
+        else {
+          const along = ((actual[i] - x) * (u - x) + (actual[i + 2] - z) * (v - z)) / Math.hypot(u - x, v - z);
+          expect(along).toBeGreaterThan(3.79);
+        }
+      }
+      expect(n).toBe(expected.length);
     }
     const a = buildNear(sheet, 11, () => .4)!, b = buildNear(before(), 11, () => .4)!;
     const bytes = (p: ArrayBufferView) => Buffer.from(p.buffer, p.byteOffset, p.byteLength);
-    for (const key of ['posts', 'feet', 'kinds', 'raise', 'stops', 'things', 'lamps', 'gates', 'loose'] as const)
+    for (const key of ['posts', 'feet', 'kinds', 'raise', 'stops', 'things', 'lamps', 'gates'] as const)
       expect(bytes(a[key]!).equals(bytes(b[key]!)), key).toBe(true);
+    // At uniform activity .4 another fitting occupies a destination.
+    // The attempted group must be rolled back in its entirety.
+    expect(bytes(a.loose!).equals(bytes(b.loose!))).toBe(true);
     expect(bytes(a.ground.attributes.position.array).equals(bytes(b.ground.attributes.position.array))).toBe(true);
     expect(bytes(a.ground.index).equals(bytes(b.ground.index))).toBe(true);
+  });
+
+  it('keeps all the original loose records except the checked shop positions', () => {
+    const move = halcStands([-1152, 768], tile!)!;
+    expect(halcStands([-1024, 768], tile!)).toBeUndefined();
+    expect(halcStands([-1152, 768], before().tiles[11]!)).toBeUndefined();
+    const index = JSON.parse(readFileSync(root + 'index.json', 'utf8')) as CityIndex;
+    const towns = index.towns.map(t => lifeOf(t.name));
+    const boards = { ...boardsOf(index), marks: landmarksOf(root) };
+    const draw = (s: typeof sheet) => buildNear(s, 11, t => towns[t] ?? .3, undefined, boards, true, true, true)!.loose!;
+    const a = draw(sheet), b = draw(before());
+    expect(a.length).toBe(b.length);
+    let changed = 0;
+    for (let i = 0; i < a.length; i += PUT) {
+      const name = KINDS[b[i + AT.kind]].id as ThingName, to = move.move(name, b[i + AT.x], b[i + AT.z]);
+      if (!to) {
+        if (!b.subarray(i, i + PUT).every((p, k) => p === a[i + k])) throw Error('Unrelated prop ' + name);
+        continue;
+      }
+      expect(a[i + AT.x]).toBeCloseTo(to.x, 4);
+      expect(a[i + AT.z]).toBeCloseTo(to.z, 4);
+      expect(a[i + AT.turn]).toBeCloseTo(to.turn ?? b[i + AT.turn], 5);
+      if (to.support) expect(a[i + AT.y]).toBeGreaterThan(to.support + a[i + AT.lift] - .0001);
+      for (const k of [AT.kind, AT.look, AT.when, AT.share, AT.scale, AT.lift]) expect(a[i + k]).toBe(b[i + k]);
+      changed++;
+    }
+    expect(changed).toBe(25);
+  });
+
+  it('keeps the ten alleyside doorways open to the rear panels', () => {
+    const f = edge(plan, 10), o = build(store, true), s = o.solids.buffers();
+    let clear = 0;
+    for (const [u, half, datum = u] of NORTH_ENTRIES) {
+      const base = halcPavement(10, datum), extent = half - .038;
+      let rear = false;
+      for (const m of [o.solids, o.low, o.walls]) {
+        const p = m.pos.out, ix = m.index.out;
+        for (let n = 0; n < ix.length; n += 3) {
+          let mask = 63;
+          for (let k = 0; k < 3; k++) {
+            const i = 3 * ix[n + k], x = p[i] - f.bx, z = p[i + 2] - f.bz;
+            const t = x * f.rx + z * f.rz - u, v = x * f.nx + z * f.nz, y = p[i + 1] - base;
+            if (Math.abs(t) < half + .01 && Math.abs(v + NORTH_BACK) < .001) rear = true;
+            mask &= (t < -extent ? 1 : t > extent ? 2 : 0) |
+              (v < -.944 ? 4 : v > .259 ? 8 : 0) | (y < .14 ? 16 : y > 2.26 ? 32 : 0);
+          }
+          if (!mask) throw Error('Obstacle in service entry ' + [u, n].join('/'));
+        }
+      }
+      expect(rear).toBe(true);
+      expect(roofs(s, f.x(u, -.42), f.z(u, -.42)).some(y => Math.abs(y - base + .024) < .001)).toBe(true);
+      clear++;
+    }
+    expect(clear).toBe(10);
+  });
+
+  it('returns the displayed foot to the upper pavement at the curved west sill', () => {
+    const f = edge(plan, 5);
+    const y = 38.1635, u = 3.82714, d = .58491;
+    const foot = (u: number, d: number, h = y) => onDoorstep(f.x(u, d) - 1152, h, f.z(u, d) + 768);
+    expect(foot(u, d)).toBeCloseTo(38.26905, 4);
+    // The release has already started at the lip. It remains within
+    // two centimetres of the surface until this stone ends.
+    expect(Math.abs(foot(u, .626) - apronHeight(5, u, .626))).toBeLessThan(.02);
+    for (const t of [3.21, 3.62, u, 4.11, 4.38]) {
+      let prev = foot(t, .45);
+      for (let i = 46; i <= 73; i++) {
+        const cur = foot(t, i / 100);
+        expect(Math.abs(cur - prev)).toBeLessThan(.022);
+        prev = cur;
+      }
+      for (const e of [.72, .74, 1, 3]) expect(foot(t, e)).toBeCloseTo(y, 7);
+      for (const h of [37.64, 38.59, 44.49]) expect(foot(t, .65, h)).toBe(h);
+    }
   });
 
   it.each([false, true])('measures the roof levels and slits, near = %s', near => {

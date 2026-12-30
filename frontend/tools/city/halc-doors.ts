@@ -83,6 +83,8 @@ for (const hour of ['dawn', 'night', 'rain']) {
   let raw = 0, error = 0, centre = 0, jump = 0;
   let where: number[] = [];
   let groundGap = 0, stoneGap = 0, mismatch = 0;
+  let joined = 0, outside = 0, climb = 0, above = 0;
+  let beside: number[] = [];
   const ids = new Set<number>(), adjusted = new Set<number>();
   const last = new Map<number, { frame: number; height: number; changed: boolean }>();
   for (let frame = 0; frame < seconds * fps; frame++) {
@@ -124,6 +126,25 @@ for (const hour of ['dawn', 'night', 'rain']) {
             }
             if (gap < 0) obstacles++;
             tested++;
+          }
+        }
+        // The original pavement rises to the edge of the stone here.
+        // A stride leaving the shop can cross the jamb diagonally onto
+        // this triangle. Validate both surfaces over the entire join.
+        if (side === 5 && u > 3.19 && u < 4.4 && d > .21 && d < .72) {
+          inside = true;
+          const ground = terrain[0](w.x, w.z);
+          const stone = threshold(w.x, w.z);
+          assert(Number.isFinite(ground));
+          const h = Math.max(ground, stone);
+          if (changed) {
+            joined++;
+            if (!Number.isFinite(stone)) outside++;
+            above = Math.max(above, height - h);
+          }
+          if (h - height > climb) {
+            climb = h - height;
+            beside = [w.id, now, u, d, w.y, height, h].map(round);
           }
         }
         const at = centres.find(t => Math.abs(u - t) < halcHalf(side, t));
@@ -182,6 +203,7 @@ for (const hour of ['dawn', 'night', 'rain']) {
     insidePoints, insideLow: round(insideLow), insideWall: round(insideWall),
     insideDepth: round(insideDepth), insideWho,
     tested, obstacles, frameGap: round(frameGap), frameWhere,
+    joined, outside, climb: round(climb), above: round(above), beside,
     before, after, groundGap: round(groundGap), stoneGap: round(stoneGap), mismatch: round(mismatch), raw: round(raw), error: round(error), centre: round(centre), jump: round(jump), where });
   assert(parallel && service && frames && lifted && after < before);
   assert(tested && obstacles === 0, 'A visible shoulder reached the doorway hardware');

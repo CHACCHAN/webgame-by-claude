@@ -34,6 +34,7 @@ import { redLamps } from './redlamps';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
 import { addLDeck } from './lDeck';
+import { halcStands } from './halcStands';
 import { addHalcWalk } from './lDeckFront';
 import { byStair, hasHalcWalk } from './lDeckFrontPlan';
 import { hasLDeck } from './lDeckPlan';
@@ -343,7 +344,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const display = displayLot(corner[0], corner[1], told);
   if (display) addGyoenDisplay(street, display, over, out.stops, things), put(over);
   const looseTile = noses === tile.borders ? tile : { ...tile, borders: noses };
-  const loose = spots && strew(spots, { tile: looseTile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
+  const loose = spots && strew(spots, { tile: looseTile, seed, m, layer, stops: out.stops, posts: street.posts, alive,
+    rearrange: halcStands(corner, tile), open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
   fitIron(iron, street.posts, feet, out.stops);
   let low = Infinity, high = -Infinity;
   out.well?.(ground.buffers);
