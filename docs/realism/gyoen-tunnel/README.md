@@ -60,8 +60,12 @@
 
 本番ビルドをAPI無効のプレビューで開き、GPU環境の `frontend` から `tools/city-look.cjs` を使う。幅1280、高さ720、品質medium、`CLOCK=1798099792`。本編の視点は `VIEWS=@../docs/realism/views/gyoen-tunnel.json` と `TOD=night,dawn`。補足は `VIEWS=@../docs/realism/views/gyoen-tunnel-extra.json` と `TOD=dawn`。雨は本編で `TOD=rain` と `ONLY=speed,limit,leftLane,entrance,gap,eastRoad,front`。出力ディレクトリごとにログを `capture.log` にまとめる。
 
+WebGL 2では `QUERY=?webgl=1`。夜24枚を同じ順番で撮影し、朝は雨と同じ7枚に本編の `drivers`、補足の `wing,hedges,tablet` を加える。最後に雨7枚。この順で計42枚を一回の起動で撮影するには、本編と補足の配列をこの順につなぎ、それぞれの視点に `tod` で時刻を指定する。
+
 `models` 環境の `frontend` から `python3 -I tools/city/gyoen-tunnel-image.py <改修後の出力ディレクトリ>`。以前の版は `--report` で測定だけできる。画像ハッシュと街路の読み込みも検査する。
 
 - 夜明けの `gap` で空が透けた範囲を調べた。RGB全てが218超の画素は路面5,523、柱の側面2,844からそれぞれ0になった。明るさだけでは穴の有無を断定できないため、三角形と物理の検査を兼ねた。
 - `wing` の石積みの一部では、途中の版 `92c641a4` で緑の画素521、補正後は0。草を動かさずに壁の手前の面で隠した。
 - 黄線は継ぎ目までの平面上の線と推定勾配から約10 cm間隔の59点を画面に投影。各点の周り5×5画素を調べ、朝5・夜1・雨1の7枚すべてで59点に黄が見つかった。度数は見え方を比べるための目安で、塗装幅や位置の誤差を示す値ではない。
+- WebGL 2の42枚でも同じ3領域の画素数は0、黄線は7枚で各59点を確認した。WebGPUとの42組で時刻、画角、視点、カメラの行列、人と車の数が一致。実写の9点を実機の投影と比べたとき、当初の推定からのずれは両方式で0.003 px以内。
+- 近景タイル数は夜2組・朝4組で最大2枚の差。夜の `ramp` と `entrance` ではWebGPUが14枚166灯、WebGL 2が16枚197灯。雨7組は区画・三角形数・灯数とも同じ。WebGL 2は性能警告 `queueSerial` 4行。街路やページのエラーは両方式でなかった。
