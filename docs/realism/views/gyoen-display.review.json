@@ -1,0 +1,35 @@
+{
+  "title": "新宿御苑トンネル東口　上りの案内板と下りの表示器",
+  "before": "3a40135a",
+  "views": "gyoen-display.json",
+  "quality": "ultra",
+  "names": {
+    "far": ["トンネルを出た直後の左車線"],
+    "reveal": ["右車線から案内板に近づく"],
+    "mouth": ["上り2車線の出口"],
+    "exit": ["右側から西麻布の案内へ"],
+    "lanes": ["上りの分岐に進む"],
+    "over": ["右車線から案内板をくぐる"],
+    "behind": ["案内板から四谷四丁目へ"],
+    "cross": ["新宿四丁目方向へ交差点を渡る"],
+    "curve": ["外苑西通りから右折"],
+    "slope": ["下り左車線で坑口に向かう","n-tokyo-9"],
+    "approach": ["下り右車線の規制標識"],
+    "ramps": ["表示板の手前"],
+    "screen": ["下りの表示板に近づく"],
+    "road": ["中央分離帯の脇"],
+    "under": ["表示器の下を過ぎて","t-front"],
+    "station": ["新宿通り側の見通し","n-tokyo-13"],
+    "guide": ["上りの行先表示と進路の矢印","p-taxi-45"],
+    "boards": ["上り3枚の行先と矢印"],
+    "notice": ["左の表示器と腕の付け根","n-tokyo-9"],
+    "bikes": ["中央分離帯の丸標識","n-tokyo-11"],
+    "align": ["入口から見た配置の照合","n-tokyo-9"],
+    "back": ["上り車線の門型の支柱","n-tokyo-11"],
+    "top": ["2区画の境目を上空から"]
+  },
+  "sheets": {
+    "gyoen-guide": ["dawn-far","dawn-guide","dawn-exit","night-reveal"],
+    "gyoen-display": ["dawn-align","dawn-notice","dawn-bikes","night-ramps"]
+  }
+}
