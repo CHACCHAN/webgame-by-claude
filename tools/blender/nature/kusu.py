@@ -72,7 +72,7 @@ def cloud(p, d, length, H):
 
 RECIPE = {
     'trunk': dict(height=6.4, vary=0.07, radius=0.225, segs=11, sides=12, rep=3.3, taper=0.42, tip=0.045, flare=0.0, way=timber.bole(0.07, 0.07, 0.1, 1.5)),
-    'wood': dict(levels=(0,), roots=(5, 8), root=0.17, ground=0.0, flare=0.24, oval=0.08, flutes=0.06, eyes=(2, 4), eye=0.07, stubs=(0, 2), dead=0.2, scars=(1.6, 3.4), step=0.42, step1=1.2),
+    'wood': dict(levels=(0,), roots=(5, 8), root=0.17, ground=0.0, flare=0.24, oval=0.08, flutes=0.06, eyes=(2, 4), eye=0.07, healed=True, stubs=(0, 2), dead=0.2, scars=(1.6, 3.4), step=0.42, step1=1.2),
     'levels': [
         # heavy limbs, the lower ones out and up, the last ones carrying the top
         dict(n=11, span=(0.5, 0.985), angle=lambda f, r: 64 - 44 * f + r.n(4), length=lambda f, p, r: (4.3 + 0.2 * f) * r.u(0.94, 1.08),
@@ -92,10 +92,10 @@ RECIPE = {
     'canopy': dict(cell=0.22, soft=0.36, fill=0.5), 'inner_dark': 0.15, 'volume_normal': 0.75,
 }
 
-BARK = footed(furrowed('#3a3027', '#6d5f4f', '#877a67'), moss=0.35)
+BARK = footed(furrowed('#463b30', '#6b5e50', '#84786a'), moss=0.35)
 
 SPECIES = dict(id='kusu', seed=91, variants=3, recipe=RECIPE, twigs={'twig0': twig(17, 0.6, 0.17, 0.026), 'twig1': twig(11, 0.56, 0.15, 0.028)}, twig_ao=0.06, alpha_gain=1.25,
-               bark_height=BARK[0], bark_colour=BARK[1], bark_relief=1.7, veil=0.008, impostor=(192, 256))
+               bark_height=BARK[0], bark_colour=BARK[1], bark_relief=1.3, veil=0.008, impostor=(192, 256))
 
 if __name__ == '__main__':
     K.run(SPECIES)

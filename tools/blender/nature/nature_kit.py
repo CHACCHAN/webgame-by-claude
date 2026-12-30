@@ -901,7 +901,7 @@ class Tree:
             for _ in range(int(round(rng.u(*w['eyes'])))):
                 s = low + (high - low) * rng.u() ** 1.3
                 e = min(w['eye'] * rng.u(0.6, 1.3), 0.55 * float(np.interp(s, st.s, st.r)))
-                st.eye(g, BARK_V, s, rng.u(0, 2 * math.pi), e)
+                st.eye(g, BARK_V, s, rng.u(0, 2 * math.pi), e, healed=w.get('healed', False))
             for _ in range(int(round(rng.u(*w.get('burls', (0, 0)))))):
                 st.knots.append((rng.u(low * 0.5, high), rng.u(0, 2 * math.pi), w['burl'] * rng.u(0.6, 1.4), rng.u(0.2, 0.42)))
             st.skin(g, BARK_V, st.rings(w.get('step', 0.45)), w['sides'] if 'sides' in w else 20 if thick > 0.15 else 12 if thick > 0.075 else 10 if thick > 0.05 else 8, aside=aside, ao=mottled(rng))

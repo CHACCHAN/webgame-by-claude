@@ -10,7 +10,7 @@ recipe['wood']:
   levels   the levels drawn as stems (0 = the trunk, 1 = its first branches: a coppice has its stems there)
   oval     how far a section is from round (0.08: one way 8 % wider, the other 8 % narrower); it turns slowly on the way up
   flutes   depth of the long hollows along a stem, as a share of its radius (hornbeams have them)
-  eyes     how many scars of old limbs on a stem, and `eye` their half width (m)
+  eyes     how many scars of old limbs on a stem, and `eye` their half width (m); `healed`: closed over, as on trees that are looked after
   stubs    how many broken stubs and thin dead boughs
   burls    how many flat swellings where a tree has grown over its wounds (a plane cut back every winter), `burl` their size (m)
   roots    of the trunk: how many run out, `ground` the height in the model where the soil is (a tree is planted that deep)
@@ -202,13 +202,15 @@ class Stem:
             t = self._at(np.array([rings[-1]]), self.t)[0]
             fan(geo, m, t, u[-1, 0], band, shade[-1, 0] * 0.8, aside)
 
-    def eye(self, geo, band, s, a, w, high=1.0, aside=ASIDE):
+    def eye(self, geo, band, s, a, w, high=1.0, aside=ASIDE, healed=False):
         """
         the scar of a limb the tree let go of: a lens with a raised rim, its brows drawn down at both ends, sunk and dark in the middle.
-        `w`: half its width (m)
+        `w`: half its width (m). `healed`: the bark has closed over it (a limb a gardener took off): a low boss in a ring, no hole
         """
         around = 10
         rho, lift, dark = (0.0, 0.34, 0.62, 0.82, 1.06), (0.1, 0.2, 0.95, 0.55, 0.0), (0.3, 0.36, 0.8, 0.9, 0.82)
+        if healed:
+            lift, dark = (0.8, 0.62, 0.95, 0.5, 0.0), (0.8, 0.66, 0.86, 0.94, 0.94)
         h = 0.17 * w * high
         r = float(np.interp(s, self.s, self.r))
         ring = 2 * math.pi * np.arange(around) / around
