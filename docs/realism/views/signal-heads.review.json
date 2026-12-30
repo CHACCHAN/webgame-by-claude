@@ -1,0 +1,35 @@
+{
+  "title": "四谷四丁目の信号機",
+  "before": "e59cd71f",
+  "views": "signal-heads.json",
+  "quality": "ultra",
+  "names": {
+    "visor": ["車両灯の庇と縁"],
+    "close": ["車両灯を横から 1.3 m"],
+    "arm": ["上下の腕の先端"],
+    "floor": ["車両灯の底面と金具"],
+    "three": ["車両灯 3 m"],
+    "five": ["車両灯 5 m"],
+    "eight": ["車両灯 8 m"],
+    "fifteen": ["車両灯 15 m"],
+    "thirty": ["車両灯 30 m"],
+    "short": ["張り出しのない柱の背面"],
+    "walk": ["歩行者灯 1.8 m"],
+    "cross": ["歩行者灯 6 m"],
+    "far": ["歩行者灯 13 m"]
+  },
+  "sheets": {
+    "signal-heads": [
+      "dawn-visor",
+      "dawn-floor",
+      "dawn-arm",
+      "dawn-walk"
+    ],
+    "signal-heads-distance": [
+      "dawn-five",
+      "dawn-fifteen",
+      "dawn-thirty",
+      "night-cross"
+    ]
+  }
+}
