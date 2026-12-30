@@ -72,6 +72,37 @@
 歩行は 5 地点、朝夜各 6 回の延べ 22,317 人分で、識別番号と歩行データが一致した。
 この検査では街路の補正を切り替える。舗装の新旧を切り替えて比較したのは上の近景の検査。
 
+## 坂を歩く人と舗装の見え方
+
+[朝と夜の組写真](../visuals/city/door-apron.jpg)は左が `b013d756`、右が `2cefef5a`。
+[店を出る人](door-visits.md)の歩行経路と時刻、車の配車は同じ。
+正面の `shutter` では、左右のシャッターの境から側溝まで広がっていた土と草がタイルになる。
+`kerb` は車道の端、`garden` は坂の上に残した低木の端を確認するための視点。
+
+- `pair` と `side` は店を出て上り始める 7208812 と 7208813。
+- `along` は立ち寄らずにシャッターの前を通り過ぎる 271535440。時刻 1798099910.5 秒、地面の高さは 34.423 m。
+- `uphill` は低い側の店の前から歩道へ移る 7197236。
+
+WebGPU 最高の朝夜各 8 組で、指定した延べ 12 人の位置と速度、画面内の位置が新旧で一致した。
+WebGL 2 最高と WebGPU 低も朝の 4 組でカメラと対象の人を照合した。朝の `along` は全方式で同じ 271535440 が通る。
+写真の 6 組はすべて WebGPU 最高。16 組の比較画面を幅 1366 と 390 で確認した。
+
+比較には近景と遠景の区画数、カメラ、人と車の数がそろった組を使った。朝の `shutter` と `kerb` は新しい舗装で近景が 1 区画多く、同じ設定で再度撮っても同様だったので写真には含めなかった。
+表は初回のうち条件に合う組の合計と、ブラウザ起動から終了までのカード全体の使用量の最大値。
+最高は 1280 × 720、低は内部 960 × 540。近景の枚数が同じでも転送の終わった区画は変わる。
+描画命令と三角形の差にはその分が含まれ、速度や所要メモリの比較には使えない。
+
+| 方式と画質 | 採用した組 | 描画命令の合計 | 三角形の合計 | VRAM 最大 MiB |
+|---|---:|---:|---:|---:|
+| WebGPU 最高 | 14 | 3,886 → 3,935 | 47,812,998 → 48,146,485 | 3160 → 3169 |
+| WebGL 2 最高 | 2 | 631 → 688 | 6,296,327 → 6,888,440 | 2655 → 2651 |
+| WebGPU 低 | 4 | 332 → 332 | 3,876,970 → 3,877,106 | 909 → 880 |
+
+WebGPU 低の 4 組は個々の描画命令数が同じで、各 34 三角形の増加が地面の追加分と一致する。
+WebGL 2 は `garden` と `along` で近景数が 1 区画違い、表には残る 2 組を示した。
+各視点のエラーは 0。WebGL 2 のドライバーは新旧とも `outsideRenderPass` の性能警告を 4 件ずつ出している。
+昼夜の中間や雨天の舗装、他の機種は未撮影。
+
 ## 検査手順
 
 [共用ゲートとコンテナ](../../AGENTS.md)を使い `frontend` から実行する。
@@ -92,4 +123,19 @@ bun --smol tools/city/door-visits.ts 300
 bun --smol tools/city/traffic-clear.ts --streets=11974,11975,12336,12337 --step=.3
 bun --smol tools/city/naruko-fit.ts --people
 bun --smol tools/city/naruko-fit.ts
+```
+
+### 写真の再現
+
+[坂の 8 視点](views/door-apron.json)には店を出る 2 人と通りを歩く 1 人、上ってくる 1 人の時刻を記録した。
+各ビルドを確認用プレビューで開く。`URL` はそのアドレスとし、`SIDE=before` と `SIDE=after` で新旧を撮影する。
+比較元にもこの版のスクリプトと視点を使う。最後の行は両方の写真がそろってから実行する。
+
+```sh
+export CLOCK=1798099792 QUALITY=ultra VIEWS=@../docs/realism/views/door-apron.json
+export W=1280 H=720 TOD=dawn,night
+node tools/city-look.cjs "$R/$SIDE" | tee "$R/$SIDE.log"
+TOD=dawn QUERY='?webgl=1' ONLY=shutter,garden,kerb,along node tools/city-look.cjs "$R/gl-$SIDE" | tee "$R/gl-$SIDE.log"
+TOD=dawn QUALITY=low ONLY=shutter,garden,kerb,along node tools/city-look.cjs "$R/low-$SIDE" | tee "$R/low-$SIDE.log"
+node tools/city/entrance-review.cjs "$R" --sheets --set=../docs/realism/views/door-apron.review.json
 ```

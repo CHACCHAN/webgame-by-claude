@@ -37,8 +37,8 @@
   "sheets": {
     "door-apron": [
       "dawn-front",
-      "dawn-shutter",
-      "dawn-kerb",
+      "night-shutter",
+      "dawn-garden",
       "night-garden",
       "dawn-along",
       "night-side"
