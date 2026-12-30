@@ -1,6 +1,6 @@
 // The people of both approaches, as their page interpolates them. No cars
 // or loose-prop avoidance. --watch lists fixed times for city-look.cjs.
-//   bun --smol tools/city/door-walks.ts [--watch] [--actors=7208812,7208813]
+//   bun --smol tools/city/door-walks.ts [--watch] [--actors=7208812,7208813] [--seconds=300]
 import { strict as assert } from 'node:assert';
 import { doorBeds } from '../../src/game/city/doorBeds';
 import { onDoorstep } from '../../src/game/city/doorSteps';
@@ -10,9 +10,11 @@ import { initRapier } from '../../src/game/vehicle/PhysicsWorld';
 import { surveyPeople } from './people-survey';
 import { World } from './ride-world';
 
+const seconds = Number(process.argv.find(a => a.startsWith('--seconds='))?.slice(10) ?? 300);
+assert(Number.isSafeInteger(seconds) && seconds >= 300, 'Use a whole number of seconds covering at least the first 300');
 await initRapier();
 const scene = new World(), physics = scene.physics, { cast } = surveyPeople();
-const start = 1798099792, seconds = 300, fps = 10, watch = process.argv.includes('--watch');
+const start = 1798099792, fps = 10, watch = process.argv.includes('--watch');
 const actors = process.argv.find(a => a.startsWith('--actors='))?.slice(9).split(',').map(Number);
 const rounded = (x: number) => +x.toFixed(3);
 for (const back of [true, false]) {

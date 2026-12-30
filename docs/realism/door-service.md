@@ -50,7 +50,7 @@ WebGPU の最高画質で使う部品に鋼板の扉があり、ここでは段�
 WebGL 2 最高、1280 × 720。[6 視点](views/door-service.json)を朝と夜に撮った。
 上段に足を置く人、斜めから見た靴、段に上がる前の人を追い、2 人延べ 6 回の歩行位置と速度が一致した。
 ここで照合した位置は段の補正を加える前の歩行データ。補正後の接地は写真と上記の補間で確認した。
-左右で同じ場所にあった 3 株がなくなり、扉の引手とガラリが見える。
+以前は足元を隠していた 3 株がなくなり、扉の引手とガラリが見える。
 壁際の土と草は扉の脇に残る。
 
 比較画面は幅 1366 と 390 で 12 組を検査した。
@@ -59,6 +59,29 @@ WebGL 2 最高、1280 × 720。[6 視点](views/door-service.json)を朝と夜�
 2 秒刻みで見た VRAM 使用量の最大は旧 2679 MiB、新 2683 MiB。
 画面内の三角形数は旧 4161 万、新 4120 万の延べ数で、1 枚ごとに約 −57 万〜 +38 万のばらつきがあった。
 ここから速度差や扉の費用を推定せず、形状の増減には上の区画別の数を使った。
+
+WebGPU は [画質間で共通の時刻と 4 視点](views/door-service-levels.json)を別に用意した。
+[歩行者の表示割合](../../frontend/src/game/city/people/People.ts)は低 20%、中 50%、高 80%、最高 100%。
+WebGL 2 で追った 1081024464 は最高にしか現れず、低と中の最初の撮影がそこで止まった。
+そこで、低でも表示される人のうち、二段目に足を置く時刻を朝の 2,400 秒間から探した。
+1081024488 が 1798100284.4 秒、1081024489 が 1798100285.1 秒。
+両者とも 35.671 m から 35.78 m に上がる。
+
+低から最高まで朝の各 4 組で、時刻、カメラ、車両数、歩行者数と近景・遠景の区画数が一致した。
+`enter` は前の人の靴が上段に着くところを確認。
+`oblique` は後の人を追うが、手前を通る人に隠れることがあるため、記録した位置と速度の比較にだけ使った。
+時刻を合わせても手足の振りは一致しない。最高では前の人の蹴り足が段の右端より少し外まで動く。
+同じ画質の新旧で 2 人の位置と速度が一致し、描画と街の検証エラーは 0 だった。
+
+| WebGPU 朝 4 視点 | 内部解像度 | 描画命令の合計 | 三角形の合計 | VRAM 最大 MiB |
+|---|---:|---:|---:|---:|
+| 低 | 960 × 540 | 383 → 383 | 5,119,670 → 5,120,406 | 880 → 880 |
+| 中 | 1280 × 720 | 649 → 649 | 7,197,954 → 7,199,426 | 1270 → 1270 |
+| 高 | 1280 × 720 | 920 → 904 | 9,713,379 → 9,664,767 | 1971 → 1970 |
+| 最高 | 1280 × 720 | 1422 → 1405 | 19,699,765 → 19,483,567 | 3171 → 3160 |
+
+いずれも画面全体の記録。高の 4 枚の三角形の差は各 −11,416〜−14,364 で、扉と植え込みの差 −428 より大きい。
+扉の形状を変えていない最高も、`enter` の差は 0、`step` は +222,494。撮影時の描画数にはこの場所以外の差も含まれ、速度の変化は求められない。
 
 ## 検査の再現
 
@@ -72,6 +95,7 @@ bun --smol tools/city/door-service.ts "$R/door-service-old.json"
 bun run test --maxWorkers=1 cityNarukoDoors cityDoorThresholds cityDoorBeds cityNarukoRoads cityPlantFootprints cityTsunohazuPassage cityOmeRoutes src/game/city/people
 bun run typecheck
 bun --smol tools/city/door-walks.ts --watch --actors=1081024464,1081024472
+bun --smol tools/city/door-walks.ts --watch --seconds=600 --actors=1081024488,1081024489
 ```
 
 ### 撮影の再現
@@ -85,4 +109,14 @@ export CLOCK=1798099792 QUALITY=ultra VIEWS=@../docs/realism/views/door-service.
 export W=1280 H=720 TOD=dawn,night QUERY='?webgl=1'
 node tools/city-look.cjs "$R/$SIDE" | tee "$R/$SIDE.log"
 node tools/city/entrance-review.cjs "$R" --sheets --set=../docs/realism/views/door-service.review.json
+```
+
+WebGPU は 4 視点を朝に撮影する。上で設定した基本の時刻と画面の大きさを引き継ぐ。
+
+```sh
+unset QUERY
+export TOD=dawn VIEWS=@../docs/realism/views/door-service-levels.json
+for q in low medium high ultra; do
+  QUALITY="$q" node tools/city-look.cjs "$R/$q-$SIDE" | tee "$R/$q-$SIDE.log"
+done
 ```
