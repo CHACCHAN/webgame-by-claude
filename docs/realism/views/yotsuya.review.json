@@ -1,0 +1,34 @@
+{
+  "title": "新宿御苑トンネルの分岐と四谷区民センター",
+  "before": "9a969af6",
+  "views": "yotsuya.json",
+  "names": {
+    "approach": ["外苑西通りの手前から二つの行先を見る","e-road1"],
+    "signal": ["新宿御苑トンネル方面の信号手前","e-town-141"],
+    "divide": ["交差点で左右の道が分かれる","e-town-141"],
+    "slip": ["トンネルの入口と右手の避難階段","e-arch1"],
+    "tunnel": ["トンネルへ下りながら南面を見る","e-arch1"],
+    "northbound": ["新宿三丁目に向かってセンターを左に見る","e-lib"],
+    "fromWest": ["新宿御苑前駅から四谷へ向かう"],
+    "right": ["新宿通りで南へ右折する","e-navi0"],
+    "kerb": ["右折後に見る西側の入口","e-navi3"],
+    "fork": ["東の分岐から見た東端の階段と南側の大きな窓","e-town-141"],
+    "west": ["北西角の交差点から見上げる西の回廊","e-navi0"],
+    "north": ["新宿通りから見上げる東階段と大ホールの裏側","e-navi6","e-sky22"],
+    "blade": ["東端の外階段と夜の照明","e-lib"],
+    "garage": ["階段の下の車庫と石碑","e-navi11","e-navi8"],
+    "lobby": ["新宿通り側の玄関","e-navi6"],
+    "street": ["新宿通り側の窓と柱の間隔","e-sky22"],
+    "corner": ["西角の舗道から西玄関へ","e-navi9"],
+    "entrance": ["西玄関とその奥の広場","e-arch3","e-navi9"],
+    "gallery": ["吹き抜けの上の白い渡り廊下と外階段","e-navi3"],
+    "back": ["南側の大窓とホール外壁の水平線","e-arch8"],
+    "atrium": ["東の階段と大窓を斜めに見る","e-arch1"],
+    "above": ["三角形の敷地を東側から見下ろす"]
+  },
+  "sheets": {
+    "yotsuya": ["dawn-signal","dawn-divide","dawn-slip","night-divide"],
+    "yotsuya-front": ["dawn-fork","dawn-west","dawn-street","night-blade"],
+    "yotsuya-detail": ["dawn-entrance","night-garage","dawn-back","night-atrium"]
+  }
+}

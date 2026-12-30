@@ -5,6 +5,7 @@ import { ok } from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { decodeSheet } from '../../src/game/city/format';
+import { photoPose } from './landmark-camera';
 
 const sh = decodeSheet(gunzipSync(readFileSync('public/city/shinjuku/-1_2.bin')));
 
@@ -35,81 +36,7 @@ function calibrate(label: string, w: number, h: number, marks: number[][], seed:
       Y: b.base / 10 + height, u, v };
   });
 
-  const eye = 37.7, rad = Math.PI / 180;
-  function project({ X, Z, Y }: typeof controls[number], [x, z, yaw, pitch, f]: number[]) {
-    const a = yaw * rad, b = pitch * rad, d = Math.sin(a) * (X - x) + Math.cos(a) * (Z - z);
-    const s = f / (d * Math.cos(b) + (Y - eye) * Math.sin(b));
-    return [w / 2 + s * (Math.sin(a) * (Z - z) - Math.cos(a) * (X - x)),
-      h / 2 - s * ((Y - eye) * Math.cos(b) - d * Math.sin(b))];
-  }
-
-  function rms(camera: number[], marks = controls) {
-    return Math.sqrt(marks.reduce((sum, p) => {
-      const [u, v] = project(p, camera);
-      return sum + (u - p.u) ** 2 + (v - p.v) ** 2;
-    }, 0) / marks.length);
-  }
-
-  // Fit metres, yaw, pitch and the focal length together.
-  function fit(marks = controls) {
-    const scale = [2, 2, 2, 2, 30];
-    const loss = (p: number[]) => rms(p, marks);
-    const simplex = [seed, ...scale.map((_, i) => seed.map((v, j) => i === j ? v + scale[i] : v))];
-    for (let k = 0; k < 480; k++) {
-      simplex.sort((a, b) => loss(a) - loss(b));
-      const centre = seed.map((_, j) => simplex.slice(0, 5).reduce((sum, v) => sum + v[j] / 5, 0));
-      const step = (gain: number) => centre.map((x, i) => x + gain * (x - simplex[5][i]));
-      const p = step(1), l = loss(p);
-      if (l < loss(simplex[0])) {
-        const q = step(2);
-        simplex[5] = loss(q) < l ? q : p;
-      } else if (l < loss(simplex[4])) simplex[5] = p;
-      else {
-        const q = step(l < loss(simplex[5]) ? .5 : -.5);
-        if (loss(q) < loss(simplex[5])) simplex[5] = q;
-        else for (let i = 1; i <= 5; i++) simplex[i] = simplex[i].map((v, j) => .5 * (v + simplex[0][j]));
-      }
-    }
-    return simplex[0];
-  }
-
-  const camera = fit();
-  const [x, z, yaw, pitch, f] = camera;
-  const positions = controls.map((p) => project(p, camera).map(Math.round));
-  const other = controls.map((_, i) => fit(controls.filter((_, j) => j !== i)));
-  const drift = Math.max(...other.map(([u, v]) => Math.hypot(x - u, z - v)));
-  const fov = Math.atan(w * 9 / (32 * f)) * 360 / Math.PI;
-  const aim = [x + 60 * Math.sin(rad * yaw), eye + 60 * Math.tan(rad * pitch), z + 60 * Math.cos(rad * yaw)];
-  console.log({ label, camera, rms: rms(camera), positions, drift, fov, aim });
-
-  const view = views.find((v: unknown[]) => v[0] === label);
-  ok(Math.abs(fov - view[3].fov) < .001);
-  for (const [i, value] of [x, eye, z, ...aim].entries()) ok(Math.abs(value - +view[i < 3 ? 1 : 2][i % 3]) < .001);
-  ok(rms(camera) < .019 * w && drift < 5.2);
-
-  // If a browser capture is given, reproject into the source image
-  // with its actual world matrix. A 16:9 crop changes the vertical
-  // bounds but keeps the optical centre and horizontal span.
-  for (const log of process.argv.slice(2)) {
-    const rows = readFileSync(log, 'utf8').trim().split('\n');
-    for (const hour of ['dawn', 'night']) {
-      const row = rows.find((line) => line.startsWith(hour + ' ' + label + ' '));
-      ok(row, log + ' missing ' + label);
-      const q: { view: number[]; size: number[]; fov: number } = JSON.parse(row.slice(row.indexOf('{')));
-      const m = q.view, focal = w * q.size[1] / q.size[0] / (2 * Math.tan(q.fov * rad / 2));
-      let sum = 0, shifted = 0;
-      for (const p of controls) {
-        const dot = (i: number) => (p.X - m[12]) * m[i] + (p.Y - m[13]) * m[i + 1] + (p.Z - m[14]) * m[i + 2];
-        const size = focal / -dot(8), u = w / 2 + dot(0) * size, v = h / 2 - dot(4) * size;
-        const [fitX, fitY] = project(p, camera);
-        shifted = Math.max(shifted, Math.hypot(fitX - u, fitY - v));
-        sum += (u - p.u) ** 2 + (v - p.v) ** 2;
-      }
-      const residual = Math.sqrt(sum / controls.length);
-      console.log({ log, hour, label, residual, shifted });
-      ok(Math.abs(residual - rms(camera)) < .02 && shifted < .12);
-    }
-  }
+  photoPose(label, w, h, controls, seed, 37.7, views, 5.2);
 }
 
 calibrate('front', 700, 467, corner, [-292, 1103, 32, 21, 470]);

@@ -10,6 +10,7 @@ import { oiwakePosts } from '../southeastLot';
 import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
 import { gyoenIsland, islandRail } from '../gyoenIslandLot';
 import { nichome, NICHOME } from '../nichomeLot';
+import { yotsuya, yotsuyaDoor } from '../yotsuyaLot';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
@@ -505,8 +506,10 @@ export class Ground {
   /** Where the cut-out doorway actually stands on a modelled front. */
   threshold(k: number, x: number, z: number) {
     const h = this.house[k], b = this.houses[h];
-    if (b.town !== 49) return;
-    const kind = nichome([this.x0 + this.corner[2 * h], this.z0 + this.corner[2 * h + 1]], b);
+    if (b.town !== 49 && b.town !== 32) return;
+    const ox = this.corner[2 * h], oz = this.corner[2 * h + 1], corner = [this.x0 + ox, this.z0 + oz];
+    if (yotsuya(corner, b)) return yotsuyaDoor(this.wall[k], x, z, ox, oz);
+    const kind = nichome(corner, b);
     if (!kind) return;
     const i = 5 * k, bx = this.body[i + 2], bz = this.body[i + 3];
     const dx = this.body[i] - bx, dz = this.body[i + 1] - bz, length = far(dx, dz);
