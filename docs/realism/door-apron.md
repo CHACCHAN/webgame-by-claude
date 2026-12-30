@@ -34,6 +34,12 @@
 車道 1,020 点には載っていない。坂の上に残した低木 2 株と、道路の側溝から出る 10 株の草はそのまま。
 土の判定を場所ごとに直しており、別の坂や遠景の斜面の表現は変わらない。
 
+最初に重ねた面では、植え込みの脇まで来ると同じタイルの途中で明暗が分かれた。
+通常、白線などを載せるときは縁石に近い三角形の法線を使う。
+元の地面は頂点ごとに傾きが変わるため、両者の法線ベクトルの差は長さで最大 0.308 だった。
+そこで、タイルの表面を切り出した位置で元の地面の頂点法線を補間するようにした。
+両端と戸枠沿いの 5 断面および上のタイル全点で、差は 0.0001 未満。
+
 [近景の比較ツール](../../frontend/tools/city/door-apron.ts)で両シート各 16 区画を 4 条件で組んだ。
 `-4_0/14` の地面にだけ、いずれも三角形 34 枚、頂点 82 個を加えた。
 地面の先頭の頂点と末尾の当たり判定用の三角形、路面と床の高さ、壁と柱の当たり、
@@ -81,7 +87,7 @@ bun run typecheck
 bun run test --maxWorkers=1 cityDoorApron cityDoorThresholds cityDoorBeds cityNarukoRoads cityKerbDrops cityPlantFootprints cityNarukoDoors cityOmeRoutes cityTsunohazuPassage src/game/city/people
 bun --smol tools/city/drive.ts r34,hayate --streets=11974,11975,12336,12337 --kmh=30 --parks
 bun --smol tools/city/people-ground.ts -14_3 -14_4
-bun --smol tools/city/door-walks.ts --watch --actors=7208812,7208813,7197236
+bun --smol tools/city/door-walks.ts --watch --actors=7208812,7208813,7197236,271535440
 bun --smol tools/city/door-visits.ts 300
 bun --smol tools/city/traffic-clear.ts --streets=11974,11975,12336,12337 --step=.3
 bun --smol tools/city/naruko-fit.ts --people

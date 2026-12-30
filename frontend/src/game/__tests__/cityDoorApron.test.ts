@@ -25,7 +25,7 @@ function surfaces(n: NearTile) {
     i, u: along(p[3*i], p[3*i+2]), d: out(p[3*i], p[3*i+2]), y: p[3*i+1],
     nx: normal[3*i], ny: normal[3*i+1], nz: normal[3*i+2], shade: a[4*i+2],
   });
-  type Hit = { kind: number; mark: number; ground: boolean; paved: boolean; y: number; steep: boolean; angle: number; look: number };
+  type Hit = { kind: number; mark: number; ground: boolean; paved: boolean; y: number; normal: number[]; steep: boolean; angle: number; look: number };
   const faces: ((u: number, d: number) => Hit | undefined)[] = [];
   for (let q = 0; q < index.length; q += 3) {
     const r = point(index[q]), s = point(index[q+1]), t = point(index[q+2]);
@@ -51,7 +51,7 @@ function surfaces(n: NearTile) {
       // streetFloor's slope test before the texture term.
       const told = Math.min(1, mix('shade') / (255 * YARD_LEVEL) - 1);
       const grass = BANK.grass + Math.max(0, told)*(BANK.mound-BANK.grass) + Math.min(0, told)*(BANK.grass-BANK.door);
-      return { kind, mark, ground, paved, y: mix('y'), steep: ny < grass, angle: uv[2*r.i], look: uv[2*r.i+1] };
+      return { kind, mark, ground, paved, y: mix('y'), normal: [mix('nx'), mix('ny'), mix('nz')], steep: ny < grass, angle: uv[2*r.i], look: uv[2*r.i+1] };
     });
   }
   return (u: number, d: number) => {
@@ -69,6 +69,17 @@ it.each(['low', 'medium', 'high', 'ultra'])('keeps the tiled slope to both shutt
       if (u > 33 && u < 45 && d >= 0 && d < 4.3) plants.push([kind, u, d]);
     })!;
   const at = surfaces(n);
+  // At the clipped ends the tiles on the steeper bit have to catch
+  // light like the same slabs underneath, including beside the hedge.
+  let tilt = 0;
+  for (const u of [33.21, 37.24, 40.03, 42.81, 43.30]) {
+    for (let d = .05; d < 4.25; d += .05) {
+      const { top, base } = at(u,d);
+      if (!top.paved) continue;
+      tilt = Math.max(tilt, Math.hypot(...top.normal.map((v,i) => v - base.normal[i])));
+    }
+  }
+  expect(tilt).toBeLessThan(.0001);
   for (const [first,last,nTiles,nBanks] of [[37.2418,40.0261,4300,1398],[40.0261,42.8104,4312,2462]]) {
     let steep = 0, paving = 0, road = 0, misplaced = 0;
     for (let u = first+.025; u < last; u += .05) for (let d = .025; d < 4.3; d += .05) {
@@ -80,7 +91,8 @@ it.each(['low', 'medium', 'high', 'ultra'])('keeps the tiled slope to both shutt
         paving++;
         if (base.steep) steep++;
         if (!top.paved || top.angle !== base.angle || top.look !== base.look ||
-            Math.abs(top.y-base.y-.0035) > .00005) misplaced++;
+            Math.abs(top.y-base.y-.0035) > .00005 ||
+            Math.hypot(...top.normal.map((v,i) => v - base.normal[i])) > .0001) misplaced++;
       }
     }
     if (detail) expect(steep).toBe(nBanks);
