@@ -53,6 +53,8 @@ export const FIRE_DOORS = {
 export type FireDoor = { wall: number; u: number; width: number; sill: number; depth: number };
 export const MUSEUM: FireDoor = { wall: 0, u: 3.79, width: 1.48, sill: .396, depth: 1.36 };
 
+export const PUMP_FLOOR = { lip: .332, flat: .468, run: 3.7, depth: 9.62 } as const;
+
 // The public pavement falls away sharply from the south to the east.
 // For each doorway, list the breaks in the paving slope along the
 // outer edge, height there and height inside by the glass. Match the
@@ -77,7 +79,7 @@ export function landing(door: FireDoor | undefined, a: number, b: number) {
     case FIRE_DOORS.yard:
       return [[a, .21, .217], [15.2, .212, .217], [b, .199, .217]];
     default:
-      return [[a, .205, .267], [b, .208, .245]];
+      return [[a, .205, PUMP_FLOOR.lip], [b, .208, PUMP_FLOOR.lip]];
   }
 }
 

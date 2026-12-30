@@ -1,6 +1,6 @@
 // bun tools/city/fire-museum-check.ts [seconds=120]
 import { ok } from 'node:assert/strict';
-import { FIRE_DOORS, MUSEUM, fireMuseum, landing, type FireDoor } from '../../src/game/city/fireMuseumLot';
+import { FIRE_DOORS, MUSEUM, PUMP_FLOOR, fireMuseum, landing, type FireDoor } from '../../src/game/city/fireMuseumLot';
 import { Plane } from '../../src/game/city/shops';
 import { checkLandmark, survey } from './landmark-check';
 
@@ -48,6 +48,16 @@ await checkLandmark({
     }
     console.log({ aprons: samples, min, max, lip });
     ok(min > .002 && lip < .04 && max < .14);
+    const { lip: start, flat, run, depth } = PUMP_FLOOR, wall = sides[10];
+    let clearance = Infinity, tested = 0;
+    for (let i = 0; i <= 99; i++) for (let j = 0; j <= 155; j++) {
+      const u = 6.43 + 4.95 * i / 99, length = 1.9 + (depth - 1.9) * j / 155;
+      const tooled = wall.zero + start + (flat - start) * Math.min(1, (length - 1.9) / (run - 1.9));
+      clearance = Math.min(clearance, tooled - ground(wall.x(u, -length), wall.z(u, -length)));
+      tested++;
+    }
+    console.log({ underPump: tested, clearance });
+    ok(clearance > .003 && Number.isFinite(clearance));
   },
   cameras: [
     ['shinjuku', '15520/15528/15529#0', 0.72],

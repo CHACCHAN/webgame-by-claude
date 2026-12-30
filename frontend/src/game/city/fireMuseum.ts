@@ -10,6 +10,7 @@ import { bar } from './shapes';
 import { Plane, glow } from './shops';
 import { HALL } from './signs';
 import { FIRE_DOORS as DOORS, MUSEUM, landing, type FireDoor } from './fireMuseumLot';
+import { openBay } from './fireMuseumEngine';
 import { museumName } from './fireMuseumName';
 import { addExhibit, addTruss } from './fireMuseumDisplay';
 
@@ -21,7 +22,7 @@ const trim = paint('#494c4e', STUFF.metal), bronze = paint('#4d4940', STUFF.meta
 const slot = paint('#232729', STUFF.metal), black = paint('#15191b', STUFF.concrete);
 const glass = paint('#2e3c49', STUFF.glass);
 const gold = paint('#bc8d47', STUFF.metal), lens = paint('#f4ebcf', STUFF.tube);
-const red = paint('#982e24', STUFF.paint), deck = paint('#8d8e88', STUFF.membrane);
+const deck = paint('#8d8e88', STUFF.membrane);
 
 function edge(p: number[], k: number, zero: number) {
   const j = (2 * k + 2) % p.length;
@@ -177,23 +178,28 @@ function museum(o: HouseOut, f: Plane, near: boolean) {
   }
 }
 
-// The equipment bays face Gaien-higashi-dori. Close their roller
-// shutters behind the threshold line, with a door in the outer two.
-// A gap in the dark band leaves the inspection lights visible.
+// The equipment bays face Gaien-higashi-dori. The public approaches
+// are in the two outer doors. The roller at the middle bay is raised.
 function bay(o: HouseOut, f: Plane, a: number, b: number, door: FireDoor | undefined, near: boolean) {
-  const s = o.solids, d = -1.9, y = door?.sill ?? .21, top = 4.93;
+  const s = o.solids, d = -1.9, top = 4.93;
   face(s, f, a, b, top, 5.5, trim);
   apron(s, f, door, a, b, top, d);
+  if (near) {
+    f.box(o.street?.tall ?? s, a + .8, b - .8, top - .064, top - .01, -.86, -.76, lens, 43);
+    f.box(s, a, b, 4.89, 4.98, -.5, .108, slot, 59);
+  }
+  if (!door) return openBay(o, f, a, b, near);
+  const y = door.sill;
   if (!near) return face(s, f, a, b, y, top, slot, d);
   const lower = y + 2.46;
-  for (const [p, q] of door ? [[a, door.u - 1.04], [door.u + 1.04, b]] : [[a, b]]) {
+  for (const [p, q] of [[a, door.u - 1.04], [door.u + 1.04, b]]) {
     face(s, f, p, q, y, lower, trim, d);
     for (let row = 1; row < 19; row++) {
       const t = y + row * .13;
       face(s, f, p, q, t - .014, t, steel, d + .02);
     }
   }
-  if (door) entry(o, f, door, door.u - 1.04, door.u + 1.04, lower, true, true);
+  entry(o, f, door, door.u - 1.04, door.u + 1.04, lower, true, true);
   face(s, f, a, b, lower, lower + .58, glass, d);
   face(s, f, a, b, lower + .58, top, trim, d);
   for (let i = 0; i <= 5; i++) {
@@ -204,10 +210,18 @@ function bay(o: HouseOut, f: Plane, a: number, b: number, door: FireDoor | undef
     const h = lower + .58 + i * .131;
     face(s, f, a, b, h - .018, h, steel, d + .02);
   }
-  f.box(o.street?.tall ?? s, a + .8, b - .8, top - .064, top - .01, -.86, -.76, lens, 43);
   for (const j of [a + .035, b - .035]) f.box(s, j - .035, j + .035, y, top, d + .1, d + .24, bronze);
-  f.box(s, a, b, 4.89, 4.98, -.5, .108, slot, 59);
-  f.box(s, a - .28, a - .105, 4.46, 4.7, 0, .119, red, 59);
+}
+
+// Short red covers with a curved face and metal end plates. They are
+// dark in the reference. No signal index or flashing light is added.
+function bayLens(s: Solids, f: Plane, u: number) {
+  const t = 4.631, red = paint('#932326', STUFF.glass);
+  f.box(s, u - .191, u + .191, t - .117, t + .117, .062, .083, trim);
+  for (const x of [u - .173, u + .173]) f.box(s, x - .015, x + .015, t - .094, t + .094, .08, .113, steel);
+  const point = (w: number, j: number) => f.p(u + w, t - .087 * Math.cos(Math.PI * j / 7), .081 + .037 * Math.sin(Math.PI * j / 7));
+  for (let i = 0; i < 7; i++) s.quad(point(-.159, i), point(.159, i), point(.159, i + 1), point(-.159, i + 1), red);
+  face(s, f, u - .07, u + .07, 4.84, 4.98, sill, .074);
 }
 
 function ground(o: HouseOut, f: Plane, wall: number, near: boolean) {
@@ -255,6 +269,7 @@ function ground(o: HouseOut, f: Plane, wall: number, near: boolean) {
       start = b;
     }
     pier(s, f, start, f.L, near);
+    if (near) for (const u of [.342, 6.015, 11.797, 17.51]) bayLens(s, f, u);
     f.box(s, 0, f.L, 5.19, 5.51, -.08, .156, steel, 59);
     face(s, f, 0, f.L, 5.26, 5.33, trim, .17);
   } else if (wall === 15) {
@@ -315,6 +330,14 @@ function engineRoof(o: HouseOut, f: Plane) {
   for (const u of [12.51, 14.31, 16.11]) f.box(s, u - .14, u + .14, 5.5, 10.83, -.54, .21, steel, 59);
   clad(s, f, 0, f.L, 9.23, 11, true);
   f.box(s, 0, f.L, 10.78, 11.02, -.37, .114, trim, 59);
+  // Slim painted frame for the poles, behind the top of the big
+  // opening. The three outer uprights sit directly above the bays.
+  for (const u of [9.17, 12.64, 16.16]) f.box(s, u - .074, u + .074, 11, 13.13, -.46, -.29, trim, 31);
+  f.box(s, 9.1, 16.24, 12.978, 13.147, -.48, -.25, trim, 63);
+  for (const u of [10.49, 12.63, 14.73]) {
+    s.tube(f.x(u, -.72), f.z(u, -.72), f.zero + 11, f.zero + 13.28, .053, .038, 8, steel);
+    f.box(s, u - .055, u + .055, 13.06, 13.125, -.724, -.406, trim);
+  }
   // A planted strip set back from the edge.
   f.box(s, .63, 10.82, 10.95, 11.3, -1.72, -.52, jamb, 31);
   f.box(s, .73, 10.72, 11.28, 11.8, -1.62, -.63, paint('#48552b', STUFF.leaf), 31);

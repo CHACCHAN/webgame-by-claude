@@ -83,7 +83,7 @@ describe('Yotsuya fire station, museum and rooftop exhibit', () => {
         }
       }
       expect(small).toBeGreaterThan(1e-13);
-      expect(triangles).toBeLessThan(near ? 24000 : 1400);
+      expect(triangles).toBeLessThan(near ? 26000 : 1400);
     }
   });
 
@@ -114,6 +114,43 @@ describe('Yotsuya fire station, museum and rooftop exhibit', () => {
         expect(roof(6.7, 4.28)).toBeGreaterThan(46.55);
       } finally {
         for (const mesh of meshes) mesh.geometry.dispose();
+        mat.dispose();
+      }
+    }
+  });
+
+  it('opens only the central shutter and keeps its pump on the level part of the slab', () => {
+    const f = side(10), mid = (6.43 + 11.38) / 2;
+    for (const near of [false, true]) for (const plain of [false, true]) {
+      const build = model(near, plain);
+      const mat = new THREE.MeshBasicMaterial();
+      const mesh = new THREE.Mesh(geometryOf(build.solids.buffers(), new THREE.Vector3()), mat);
+      const point = (u: number, h: number, v: number) => new THREE.Vector3(...f.p(mid + u, h, -v));
+      const distance = (a: THREE.Vector3, b: THREE.Vector3) =>
+        new THREE.Raycaster(a, b.clone().sub(a).normalize()).intersectObject(mesh)[0]?.distance ?? Infinity;
+      try {
+        const hit = (u: number, h: number) => distance(point(u, h, -1), point(u, h, 12)) - 1;
+        // Raised shutter, full-depth return, front grille and glass.
+        expect(hit(1.79, 2)).toBeCloseTo(9.62, 3);
+        expect(hit(.393, 2.211)).toBeGreaterThan(2.78);
+        expect(hit(.393, 2.211)).toBeLessThan(2.97);
+        expect(hit(0, 1.351)).toBeGreaterThan(2.63);
+        expect(hit(0, 1.351)).toBeLessThan(2.79);
+        for (const u of [1.8, 12.82]) expect(hit(u - mid, 1.57)).toBeCloseTo(1.9, 3);
+        for (const [v, h] of [[1.9, .332], [2.8, .4], [3.7, .468], [9.37, .468]]) {
+          const y = 1 - distance(point(1.74, 1, v), point(1.74, -1, v));
+          expect(y).toBeCloseTo(h, 3);
+        }
+        if (!near) continue;
+        for (const d of [3.866, 7.338]) for (const side of [-1, 1]) {
+          const spoke = point(1.72 * side, .862, d);
+          expect(distance(spoke, point(0, .862, d))).toBeCloseTo(1.72 - 1.104, 3);
+          const floor = point(1.063 * side, .468, d);
+          expect(distance(floor.clone().setY(floor.y - .05), floor)).toBeLessThan(.057);
+        }
+        expect(hit(6.015 - mid, 4.631)).toBeCloseTo(-.117, 3);
+      } finally {
+        mesh.geometry.dispose();
         mat.dispose();
       }
     }
