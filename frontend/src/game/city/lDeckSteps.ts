@@ -9,8 +9,8 @@ function flight(s: Solids, stair: Steps, near: boolean, index: number, lo: numbe
   const [start, foot] = stair.flights[index - 1], [end, head, count] = stair.flights[index];
   const enclosed = end <= stair.solid;
   const bottom = (h: number) => enclosed ? 37.38 : h - .37;
-  const front = (t: number, l: number, h: number) => {
-    s.quad(p(t, lo, l), p(t, hi, l), p(t, hi, h), p(t, lo, h), F.slab);
+  const front = (t: number, l: number, h: number, finish = F.slab) => {
+    s.quad(p(t, lo, l), p(t, hi, l), p(t, hi, h), p(t, lo, h), finish);
   };
   if (index === 1) front(start, bottom(foot), foot);
   if (end === stair.solid) {
@@ -23,8 +23,15 @@ function flight(s: Solids, stair: Steps, near: boolean, index: number, lo: numbe
     const u = start + i * (end - start) / n, v = start + (i + 1) * (end - start) / n;
     const low = foot + i * (head - foot) / n, top = foot + (i + 1) * (head - foot) / n;
     const lip = near ? top : low;
-    if (count && near) front(u, low, top);
-    s.quad(p(u, hi, lip), p(v, hi, top), p(v, lo, top), p(u, lo, lip), F.stone);
+    // Split both faces at the anti-slip nosing. A flush strip can be
+    // seen from below and above without overlapping the paving.
+    const edge = count && near ? u + .052 : u;
+    if (count && near) {
+      front(u, low, top - .024);
+      front(u, top - .024, top, F.dark);
+      s.quad(p(u, hi, top), p(edge, hi, top), p(edge, lo, top), p(u, lo, top), F.dark);
+    }
+    s.quad(p(edge, hi, lip), p(v, hi, top), p(v, lo, top), p(edge, lo, lip), F.stone);
     s.quad(p(v, lo, bottom(top)), p(u, lo, bottom(low)), p(u, lo, lip), p(v, lo, top), F.slab);
     s.quad(p(u, hi, bottom(low)), p(v, hi, bottom(top)), p(v, hi, top), p(u, hi, lip), F.slab);
   }

@@ -132,6 +132,30 @@ describe('the L Tower public crossing', () => {
     for (const u of [31.98, 32.52, 33.02]) expect(gap(u, 5.38, 41.81)).toBeLessThan(.00001);
   });
 
+  it('keeps each nosing and tread flush, with just one walking surface', () => {
+    const west = section(model(true).mesh), eastSide = section(model(true, true).mesh);
+    let checked = 0;
+    for (const s of [WEST, NORTH, SOUTH]) {
+      const hits = s === SOUTH ? eastSide : west;
+      for (let i = 1; i < s.flights.length; i++) {
+        const [u, a] = s.flights[i - 1], [v, b, n] = s.flights[i];
+        for (let k = 0; k < n; k++) {
+          const rise = a + (b - a) * (k + 1) / n, foot = u + (v - u) * k / n;
+          // One point in the 52 mm band and one in the stone. Offset
+          // sideways to miss the diagonal shared by their triangles.
+          for (const t of [.018, .136]) {
+            const [x, , z] = s.line.p(foot + t, -.73, rise);
+            const y = hits(x, z).filter(l => Math.abs(rise - l) < .1);
+            expect(y).toHaveLength(1);
+            expect(y[0]).toBeCloseTo(rise, 4);
+          }
+          checked++;
+        }
+      }
+    }
+    expect(checked).toBe(40 + 41 + 38);
+  });
+
   it.each([false, true])('matches every 50 cm section, keeping the underside open, near = %s', near => {
     const { mesh, stops } = model(near), y = section(mesh);
     expect(stops.length > 0).toBe(near);

@@ -227,3 +227,28 @@ WebGL 2には新旧各4件の `outsideRenderPass queueSerial` のドライバー
 中心で `lDeckAt(x, z) || halcAt(x, z)` を測った。
 橋面または屋根の高さが返る地点で、その1.2 m下に届く物体は0。
 柱の腕の張り出しや標識の板にはこの検査を適用していない。
+
+## 歩道橋の段鼻と南階段の実機検査
+
+`16f63c2f` と `89263055` の比較では、[南階段の12視点](views/l-stairs.json)から
+朝12景、夜5景を確認した。朝、開放階段を見上げたときに蹴上げと踏み面の
+明るさが近く、踊り場までの段が読みにくかった。そこで歩道橋の近景で、
+滑り止めの材を段鼻から奥へ52 mm、下へ24 mm回した。材質と寸法は推定。
+石と滑り止めを同じ高さで分割し、二重になる面を作らない。
+西40段、北41段、南38段の全119段で、段鼻から18 mmと136 mmの2地点に
+それぞれ歩ける高さの上向きの面が1枚だけあることを
+`cityLDeck.test.ts` で確認した。近景のみ476三角形増。遠景と地上の判定は同じ。
+[歩行時の肩の余裕と実配車](halc-ground.md#南階段の修正後)は統合後の枝で再計測した。
+
+比較の手順。旧版は新しい版の `views/l-stairs.json` を手元の `$P` に置き、
+各版のプレビューを切り替えて同じ `$P` に出力する。
+西と北は[上り口と上段](views/l-stair-ends.json)の4点を変更後だけで確認する。
+
+```sh
+export CLOCK=1798099792 QUALITY=medium W=1280 H=720 TOD=night,dawn
+VIEWS="@$P/l-stairs.json" node tools/city-look.cjs "$P/review/ks-before" > "$P/ks-before-views.log" 2>&1
+export VIEWS="$(node -p 'JSON.stringify([...require("../docs/realism/views/l-stairs.json"), ...require("../docs/realism/views/l-stair-ends.json")])')"
+node tools/city-look.cjs "$P/review/ks-after" > "$P/ks-after-views.log" 2>&1
+QUERY='?webgl=1' node tools/city-look.cjs "$P/review/ks-gl2" > "$P/ks-gl2-views.log" 2>&1
+node tools/city/west-review.cjs "$P" --l-stairs --webgl --sheets
+```
