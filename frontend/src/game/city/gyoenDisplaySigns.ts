@@ -37,6 +37,10 @@ const strokes: Record<string, number[][]> = {
     [34, 43, 84, 43], [59, 60, 59, 92, 47, 92], [40, 69, 23, 86], [74, 69, 93, 87]],
   付: [[32, 4, 22, 28, 5, 51], [21, 32, 21, 96], [36, 31, 96, 31],
     [78, 5, 78, 92, 62, 92], [43, 44, 57, 67]],
+  通: [[8, 9, 20, 23], [4, 42, 20, 42, 20, 75], [20, 74, 6, 92], [15, 79, 31, 91, 97, 91], [40, 8, 86, 8, 64, 22],
+    [40, 78, 40, 28, 88, 28, 88, 76], [40, 44, 88, 44], [40, 60, 88, 60], [63, 28, 63, 78]],
+  行: [[33, 5, 8, 29], [37, 27, 5, 62], [24, 46, 24, 95], [49, 14, 93, 14], [43, 40, 97, 40], [75, 40, 75, 92, 59, 92]],
+  止: [[51, 6, 51, 88], [51, 42, 90, 42], [21, 34, 21, 88], [4, 90, 96, 90]],
 };
 const letters: Record<string, number[][]> = {
   ...latin,
@@ -167,56 +171,78 @@ function noEntry(g: Solids, x: number, z: number, height: number, r: number, i: 
   const b = roadPanel(g, x, z, height, f, s);
   const { p, rect, stroke, box } = b;
   const at = (a: number, h: number, d = .055) => p(a * r, h * r, d);
-  const line = (a: number, h: number, c: number, v: number, w = .082) =>
+  const line = (a: number, h: number, c: number, v: number, w: number) =>
     stroke(a * r, h * r, c * r, v * r, r * w, .056, blue);
   for (const k of [-.48, .48]) {
     box(0, r * k, -.043, r * 1.38, .037, .043, zinc);
     box(0, r * k, -.081, .081, .06, .067, iron);
   }
+  // The places of all parts are read off the ministry's drawings (道路標識一覧, 307, 309 and 331), in shares of the plate's half width.
+  // The bar never crosses the figure: it stops short of it on both sides.
+  const cut = (a: number, h: number, c: number, v: number, w: number) => stroke(a * r, h * r, c * r, v * r, w * r, .036, red);
   if (i < 2) {
     const n = g.sides(32);
     bar(g, p(0, 0, -.025), p(0, 0, .025), r, r, 32, zinc);
     disc(g, ...p(0, 0, -.025), -f, -s, r, n, zinc);
-    disc(g, ...p(0, 0, .025), f, s, r, n, red);
-    disc(g, ...p(0, 0, .03), f, s, r * .819, n, white);
-    for (const u of [-.425, .425]) {
-      disc(g, ...at(u, -.244, .036), f, s, r * .239, g.sides(14), blue);
-      disc(g, ...at(u, -.244, .041), f, s, r * (i ? .169 : .106), g.sides(14), white);
-    }
-    line(.423, -.255, .238, .27);
-    line(.276, .257, .067, .257);
+    disc(g, ...p(0, 0, .025), f, s, r, n, white);
+    disc(g, ...p(0, 0, .03), f, s, r * .931, n, red);
+    disc(g, ...p(0, 0, .035), f, s, r * .662, n, white);
+    const wheel = (u: number, h: number, big: number, hole: number) => {
+      disc(g, ...at(u, h, .046), f, s, r * big, g.sides(16), blue);
+      disc(g, ...at(u, h, .051), f, s, r * hole, g.sides(16), white);
+    };
     if (!i) {
-      // Rider and pillion, engine, mudguard.
-      line(-.588, .056, -.151, .056, .14);
-      line(-.303, -.092, .214, -.122, .21);
-      line(-.236, .051, -.108, .341, .18);
-      line(-.144, .302, .127, .212, .1);
-      disc(g, ...at(-.07, .521), f, s, r * .136, 12, blue);
-      g.tri(at(-.181, -.085), at(.175, -.091), at(.284, .132), blue);
+      cut(-.56, .54, -.21, .216, .19);
+      cut(.44, -.405, .56, -.516, .19);
+      wheel(-.366, -.255, .152, .1);
+      wheel(.324, -.255, .152, .1);
+      line(-.434, -.035, -.17, -.06, .08);
+      line(-.4, -.225, .06, -.225, .11);
+      line(-.3, -.12, .1, -.12, .15);
+      line(-.16, -.02, .2, -.02, .11);
+      line(.186, .03, .324, -.255, .04);
+      line(.125, .062, .215, .062, .035);
+      disc(g, ...at(.297, .02), f, s, r * .036, 8, blue);
+      // The rider: back, thigh, arm, helmet.
+      line(-.05, .245, -.15, -.02, .15);
+      line(-.02, .2, .1, .072, .06);
+      line(-.1, -.03, -.03, -.18, .08);
+      disc(g, ...at(-.042, .33), f, s, r * .066, 12, blue);
     } else {
-      line(-.423, -.252, -.218, .101);
-      line(-.423, -.252, -.022, -.252);
-      line(-.022, -.252, .251, .124);
-      line(-.022, -.252, -.264, .243);
-      line(-.213, .119, .25, .119);
-      line(-.366, .247, -.165, .247);
+      cut(-.56, .52, -.355, .33, .19);
+      cut(.47, -.43, .57, -.523, .19);
+      wheel(-.38, -.083, .234, .192);
+      wheel(.38, -.083, .234, .192);
+      line(-.17, .28, -.034, -.09, .045);
+      line(-.38, -.083, -.034, -.09, .045);
+      line(-.38, -.083, -.14, .2, .045);
+      line(-.14, .22, .23, .22, .045);
+      line(-.034, -.09, .24, .17, .045);
+      line(.186, .31, .39, -.1, .045);
+      line(.035, .4, .186, .4, .035);
+      line(.17, .4, .2, .3, .035);
+      line(-.29, .29, -.1, .29, .05);
     }
   } else {
     box(0, 0, 0, 2 * r, 2 * r, .05, zinc);
-    rect(-r, -r, r, r, .029, red);
-    rect(-r * .825, -r * .825, r * .825, r * .825, .034, white);
-    disc(g, ...at(.114, .527), f, s, r * .136, 12, blue);
-    line(.062, .35, -.054, -.09, .167);
-    line(.048, .282, -.326, .09);
-    line(-.299, .123, -.424, -.129);
-    line(.047, .262, .269, .048);
-    line(.257, .058, .493, .058);
-    line(-.035, -.055, .325, -.606, .134);
-    line(-.035, -.055, -.432, -.567, .134);
+    rect(-r, -r, r, r, .027, white);
+    rect(-r * .951, -r * .951, r * .951, r * .951, .031, red);
+    rect(-r * .684, -r * .684, r * .684, r * .684, .035, white);
+    cut(-.69, .69, -.265, .265, .142);
+    cut(.285, -.285, .69, -.69, .142);
+    // Hat, back, arms, legs and shoes.
+    disc(g, ...at(-.03, .535), f, s, r * .066, 12, blue);
+    line(-.127, .568, .062, .568, .035);
+    line(-.02, .47, .022, .05, .19);
+    line(-.07, .36, -.235, .155, .075);
+    line(.07, .4, .2, .25, .08);
+    line(.2, .27, .195, .1, .07);
+    line(.005, .07, -.18, -.32, .11);
+    line(-.26, -.305, -.13, -.33, .05);
+    line(.03, .07, .2, -.31, .11);
+    line(.13, -.335, .25, -.28, .05);
+    kanji(b, '通行止', -.235 * r, -.52 * r, .724 * r, .227 * r, blue, .056);
   }
-  // All three (307, 309, 331) are crossed out from the upper left to the lower right.
-  const k = r * (i < 2 ? .633 : .824);
-  stroke(-k, k, k, -k, .144 * r, .063, red);
   if (!i) {
     box(0, -r * 1.37, 0, r * 1.82, r * .62, .045, zinc);
     box(0, -r * 1.37, -.056, r * .48, .057, .078, iron);
