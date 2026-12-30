@@ -39,6 +39,25 @@ def lamps(q, image, pedestrian):
         yield tuple(round(v, 1) for v in ImageStat.Stat(image, mask).mean)
 
 
+def gaps(directory, q):
+    # Sample the former 15 mm slit in three places. Even in the old
+    # case a backing plate can hide the sky at this angle.
+    angle = 70 * math.pi / 128
+    c, s = math.cos(angle), math.sin(angle)
+    hits = []
+    with Image.open(directory / 'dawn-floor.jpg') as image:
+        for start in (-.195, .165, .52):
+            count = 0
+            for k in range(11):
+                for f in (-.018, -.015, -.012):
+                    u = start + .003 * k
+                    x, y = project(q, (504.2485 + c * u + s * f, 38.574, 1408.5139 - s * u + c * f))
+                    r, g, b = image.getpixel((int(x), int(y)))
+                    count += b > 170 and b - r > 30
+            hits.append(count)
+    return hits
+
+
 def check(directory, extra):
     vehicle = {'close', 'three', 'five', 'eight', 'fifteen', 'thirty'}
     walkway = {'walk', 'cross', 'far'}
@@ -47,11 +66,17 @@ def check(directory, extra):
     if extra:
         lights.update({'dawn-amber': (1798099846, False, 1), 'dawn-red': (1798099863, False, 2),
                        'dawn-go': (1798099863, True, 0)})
+    sky = None
     for row in (directory / 'capture.log').read_text().splitlines():
         if not row.startswith(('night ', 'dawn ')):
             continue
         time, name, data = row.split(' ', 2)
         key = f'{time}-{name}'
+        if key == 'dawn-floor':
+            q = json.loads(data)
+            assert sha256((directory / (key + '.jpg')).read_bytes()).hexdigest() == q['sha256']
+            sky = sum(gaps(directory, q))
+            print(directory.name, 'sky', sky, 'of 99')
         if key not in lights:
             continue
         clock, walking, active = lights.pop(key)
@@ -66,7 +91,9 @@ def check(directory, extra):
         hue = min(g, b) - r if active == 0 else r - max(g, b) if walking or active == 2 else min(r, g) - b
         contrast = max(r, g, b) - max(max(light) for i, light in enumerate(rgb) if i != active)
         print(directory.name, key, 'hue', round(hue, 1), 'contrast', round(contrast, 1), rgb)
+        assert hue > 0 and contrast > 40, key
     assert not lights, sorted(lights)
+    assert sky is not None and (not extra or not sky)
 
 
 if __name__ == '__main__':
