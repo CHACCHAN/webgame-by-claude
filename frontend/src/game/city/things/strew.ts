@@ -311,7 +311,7 @@ class Strewer {
   /** the boards by the doors: which, x, z */
   private readonly said: number[] = [];
   private readonly out: number[] = [];
-  private changes?: { clear: Rect[]; moves: { name: Name; index: number; to: Target }[] };
+  private changes?: { clear: Rect[]; moves: { name: Name; index: number; to: Target; rack?: Ask }[] };
   /** the heights under what is being set down */
   private readonly high: number[] = [];
   private readonly ground: Ground;
@@ -398,9 +398,11 @@ class Strewer {
     const { clear, moves } = this.changes!, a = this.out, before = a.length;
     this.changes = undefined;
     for (const r of clear) r.when = 0;
-    for (const { name, index: i, to } of moves) {
+    for (const { name, index: i, to, rack } of moves) {
       const n = this.put(name, to.x, to.z, to.turn ?? a[i + AT.turn], this.dice(to.x, to.z), {
-        look: a[i + AT.look], scale: a[i + AT.scale], share: a[i + AT.share],
+        // Keep the wheel clearance of an angled rack. The full size
+        // still has to clear the kerb, posts and reserved paths.
+        ...rack, look: a[i + AT.look], scale: a[i + AT.scale], share: a[i + AT.share],
         lift: a[i + AT.lift], when: a[i + AT.when],
       });
       if (n < 0) { a.length = before; return; }
@@ -460,7 +462,7 @@ class Strewer {
       const to = this.a.rearrange!.move(name, x, z);
       if (to) {
         if (!up) this.changes.clear.push(r);
-        this.changes.moves.push({ name, index: this.out.length, to });
+        this.changes.moves.push({ name, index: this.out.length, to, rack: q.tight ? q : undefined });
       }
     }
     this.out.push(kind, look, x, foot + up, z, turn, pitch, roll, when, share, scale, up);

@@ -1,7 +1,6 @@
-// Translate only the loose props belonging to the two replaced faces
-// after every lottery. Distances are in the respective wall's frame,
-// measured at the centre of the prop. Never depend on its draw number.
-import type { Tile } from './format';
+// Set out the shop stands and the racks behind HALC after every draw.
+// Match a prop by its kind and measured position, never by draw number.
+import { KIND, type Tile } from './format';
 import { edge } from './halcParts';
 import { apronHeight, isHalc } from './halcPlan';
 import type { Plane } from './shops';
@@ -34,7 +33,47 @@ function slope(f: Plane, u: number, d: number) {
   return { y, dx: along * f.rx + out * f.nx, dz: along * f.rz + out * f.nz };
 }
 
+// Three rows of wheels along the same kerb on sheet -2_1.
+// Old and new centres in metres from x=0 along the kerb. Keep the
+// breaks at the tactile paving. Leave 99 cm between two child seats
+// and 77 cm between two smaller bicycles.
+const PARKING: readonly [number, number][] = [
+  [34.443, 34.89], [33.763, 34.12], [32.991, 33.35], [32.201, 32.5],
+  [31.454, 31.65], [30.789, 30.8], [30.076, 29.81], [29.299, 28.96],
+  [26.081, 26.76], [24.779, 25.91], [24.146, 24.92], [23.349, 24.07],
+  [22.56, 23.3], [21.865, 22.45], [21.185, 21.6], [20.451, 20.83],
+  [19.794, 20.06], [18.461, 19.14], [17.728, 18.29], [16.954, 17.52],
+  [16.242, 16.75], [15.502, 15.9], [14.727, 14.91], [14.06, 14.06],
+  [13.307, 13.29], [12.615, 12.52],
+  [8.63, 8.95], [7.972, 8.09], [7.279, 7.23], [6.502, 6.37],
+  [5.805, 5.51],
+];
+
+function cycleRank(tile: Tile): Rearrange | undefined {
+  if (!tile.borders.some(({ left, right, pts }) =>
+    ((left === KIND.road && right === KIND.pavement) || (right === KIND.road && left === KIND.pavement)) &&
+    pts[0] === 0 && pts[1] === 3505 && pts[2] === 3909 && pts[3] === 4262)) return;
+  const len = Math.hypot(39.09, 7.57), tx = 39.09 / len, tz = 7.57 / len;
+  return {
+    replaced: () => false,
+    move(name, x, z) {
+      if (name !== 'mama' && name !== 'bicycle') return;
+      const u = x * tx + (z - 35.05) * tz, d = (z - 35.05) * tx - x * tz;
+      if (Math.min(Math.abs(d - .65), Math.abs(d - .87)) > .001) return;
+      for (const [from, along] of PARKING) {
+        if (Math.abs(from - u) > .001) continue;
+        // Reverse the lean of the line at the corner. Face a child
+        // seat the other way to clear the neighbouring handlebars.
+        let turn = Math.atan2(tx, tz) + (from > 29 ? Math.PI - .475 : .475);
+        if (name === 'mama') turn += Math.PI;
+        return { x: along * tx - .68 * tz, z: 35.05 + along * tz + .68 * tx, turn };
+      }
+    },
+  };
+}
+
 export function halcStands([x, z]: [number, number], tile: Tile): Rearrange | undefined {
+  if (x === -1024 && z === 768) return cycleRank(tile);
   if (x !== -1152 || z !== 768) return;
   const b = tile.buildings[14];
   if (!b || !isHalc(b)) return;
@@ -47,6 +86,9 @@ export function halcStands([x, z]: [number, number], tile: Tile): Rearrange | un
     move(name, x, z) {
       for (const f of [west, north]) {
         const dx = x - f.bx, dz = z - f.bz, d = dx * f.nx + dz * f.nz;
+        // Separate two bicycles in the shorter west rank.
+        if (f === north && name === 'bicycle' && Math.abs(d - 2.298) < .002 &&
+          Math.abs(dx * f.rx + dz * f.rz - 51.513) < .002) return { x: f.x(51.4, d), z: f.z(51.4, d) };
         if (d < .21 || d > .56) continue;
         const u = dx * f.rx + dz * f.rz;
         for (const [kind, along, deep, to, out, square] of f === west ? WEST : NORTH) {

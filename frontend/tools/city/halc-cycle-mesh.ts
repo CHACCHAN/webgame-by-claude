@@ -73,7 +73,7 @@ export function outlines(parts: PartMesh[], objects: Things) {
       b.min.x > x + radius || b.max.x < x - radius || b.min.z > z + radius || b.max.z < z - radius ||
       b.min.y > hi || b.max.y < lo;
     return {
-      at,
+      at, faces,
       visit(each: (point: Point) => void) {
         for (let n = 0; n < faces.length; n += stride) for (let j = 0; j < 9; j += 3)
           each(v.fromArray(faces, n + j));
@@ -100,4 +100,39 @@ export function outlines(parts: PartMesh[], objects: Things) {
     if (!body) cache.set(i, body = build(i));
     return body;
   };
+}
+
+// Look for a non-coplanar crossing of the surfaces of two bicycles.
+// Sweep in world x, then intersect the overlapping triangle edges.
+export function crosses(a: Float64Array, b: Float64Array) {
+  const stride = 15, line = new THREE.Ray(), hit = new THREE.Vector3();
+  const ta = new THREE.Triangle(), tb = new THREE.Triangle();
+  const read = (m: Float64Array, i: number, t: THREE.Triangle) =>
+    t.set(t.a.fromArray(m, i), t.b.fromArray(m, i + 3), t.c.fromArray(m, i + 6));
+  function edge(u: THREE.Vector3, v: THREE.Vector3, t: THREE.Triangle) {
+    line.origin.copy(u);
+    const l = line.direction.subVectors(v, u).length();
+    if (l < 1e-9) return false;
+    line.direction.divideScalar(l);
+    return Boolean(line.intersectTriangle(t.a, t.b, t.c, false, hit) && hit.distanceTo(u) <= l);
+  }
+  function through(t: THREE.Triangle, s: THREE.Triangle) {
+    return edge(t.a, t.b, s) || edge(t.b, t.c, s) || edge(t.c, t.a, s);
+  }
+  const order = (m: Float64Array) => Array.from({ length: m.length / stride }, (_, i) => i * stride)
+    .sort((i, j) => m[i + 9] - m[j + 9]);
+  const sorted = order(b);
+  let start = 0;
+  for (const i of order(a)) {
+    while (start < sorted.length && b[sorted[start] + 12] < a[i + 9]) start++;
+    for (let k = start; k < sorted.length; k++) {
+      const j = sorted[k];
+      if (b[j + 9] > a[i + 12]) break;
+      if (b[j + 12] < a[i + 9] || b[j + 10] > a[i + 13] || b[j + 13] < a[i + 10] ||
+          b[j + 11] > a[i + 14] || b[j + 14] < a[i + 11]) continue;
+      read(a, i, ta);
+      read(b, j, tb);
+      if (through(ta, tb) || through(tb, ta)) return hit;
+    }
+  }
 }

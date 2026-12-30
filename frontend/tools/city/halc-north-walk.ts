@@ -1,4 +1,4 @@
-// bun --smol tools/city/halc-north-walk.ts [seconds] [--start=1798099792] [--fps=20] [--before] [--entry=33.6] [--street] [--trace=ID] [--hour=night] [--slide]
+// bun --smol tools/city/halc-north-walk.ts [seconds] [--start=1798099792] [--fps=20] [--before] [--entry=33.6] [--street] [--trace=ID] [--hour=night] [--slide] [--profile] [--neighbours] [--no-rank]
 // Follow both regions together. The local avoidance pass sees the actual
 // GLB records, including parking exclusions. No moving vehicles or player.
 // Measure shoulders against the closed collision volumes used by Things.
@@ -18,7 +18,7 @@ import { tileOf } from '../../src/game/city/ground';
 import { addBuilding, Walls, type HouseOut } from '../../src/game/city/houses';
 import { Solids } from '../../src/game/city/mesh';
 import { rowsOf } from './halc-cycle-paving';
-import { outlines } from './halc-cycle-mesh';
+import { crosses, outlines } from './halc-cycle-mesh';
 import { northProfile } from './halc-north-shell';
 import { landmarksOf } from '../../src/game/city/landmarks';
 import { Closed } from '../../src/game/city/people/closed';
@@ -157,6 +157,21 @@ for (const hour of ['night', 'dawn', 'rain']) {
     return { side, f, props };
   });
 
+  if (args.includes('--neighbours')) {
+    const cycles = sides[1].props.filter(p => p.name === 'bicycle' || p.name === 'mama');
+    let tested = 0, count = 0;
+    for (const a of cycles) for (const b of cycles) {
+      if (a.i >= b.i || Math.abs(a.u - b.u) > 2.2) continue;
+      tested++;
+      const p = crosses(body(a.i).faces, body(b.i).faces);
+      if (p) {
+        console.log(hour, 'intersect', round(a.u), round(b.u), p.toArray().map(round));
+        count++;
+      }
+    }
+    console.log(hour, 'neighbours', cycles.length, tested, count);
+  }
+
   const visitors = new Set<number>(), last = new Map<number, { u: number; d: number; frame: number }>();
   const peers: { u: number; d: number }[] = [];
   let pairs = 0, close = 0, crowd = 0, road = 0, feet = 0, steps = 0, jumps = 0, top = 0, sideways = 0, distance = 0;
@@ -184,7 +199,35 @@ for (const hour of ['night', 'dawn', 'rain']) {
   });
   people.share = 1;
   people.unseen = true;
-  people.round.standing = standingOf(things);
+  const visible = standingOf(things);
+  const f = sides[1].f;
+  const local = (x: number, z: number) => {
+    const dx = x + 1152 - f.bx, dz = z - 768 - f.bz;
+    return { u: f.rx * dx + f.rz * dz, d: f.nx * dx + f.nz * dz };
+  };
+  people.round.standing = args.includes('--no-rank') ? (x, z, out) => {
+    visible(x, z, out);
+    for (let i = out.length - 6; i >= 0; i -= 6) {
+      const { u, d } = local(out[i], out[i + 1]);
+      if (u >= 0 && u <= f.L && d >= 1.23 && d <= 2.9) out.splice(i, 6);
+    }
+  } : visible;
+  const bins = new Map<string, number>();
+  if (args.includes('--profile')) {
+    const aside = people.round.aside.bind(people.round);
+    const here = { x: 0, z: 0, heading: 0 };
+    people.round.aside = way => {
+      const by = aside(way);
+      if (!way(0, here)) return by;
+      const { u, d } = local(here.x, here.z);
+      const h = Math.sin(here.heading) * f.rx + Math.cos(here.heading) * f.rz;
+      if (u >= 1 && u < f.L && d > 0 && d <= 3.3 && Math.abs(h) > .7) {
+        const key = [Math.floor(u / 10), Math.sign(h), Math.round(d * 10), Math.round((d - by * h) * 10)].join(' ');
+        bins.set(key, (bins.get(key) ?? 0) + 1);
+      }
+      return by;
+    };
+  }
   let next = start * TICKS - 1;
   let jamb = Infinity, tried = 0, tested = 0, who: number[] = [];
   const visits = new Set<string>();
@@ -263,6 +306,7 @@ for (const hour of ['night', 'dawn', 'rain']) {
       }
     }
   }
+  for (const [key, count] of bins) console.log('bin', hour, key, count);
   if (street) {
     console.log(hour, 'pedestrians', visitors.size, feet, 'pairs', pairs, close, crowd, 'road', road, 'steps', steps, 'over3', jumps,
       'speed', round(top), round(distance / steps), 'lateral', round(sideways / steps));
