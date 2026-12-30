@@ -57,19 +57,20 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 07:15 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 07:45 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
 - **`opus/v310` d7ebdad2（ツリー `opus-perf`）= `main` へ入れる版**。8 候補＋Astra の新宿 4 本＋点検の直し。型 0 件、全テスト 2,807 件、`gpu-errors` 0 件、実 GPU の e2e 31 件（1 つ前の 6538797f）、負荷は `main` と同じ。
   読むだけの点検は 6 観点とも終わり、合流を止めるものは 0 件（「あとで」の指摘は `opus/city-next` で直した）。
-- **`opus/v310-roach` 02344b78（ツリー `opus-trainfiles`）= 上＋Astra のゴキブリ**。型 0 件、2,807 件合格、`gpu-errors` WebGPU 3 回 0 件（WebGL 2 と全コースの絵は実行中）。返事が「はい」ならこちらを `main` へ。
-- **`opus/city-next` 3e8e744d（ツリー `opus-city`）= その次の版**。中身: 西新宿 JCT の門型の案内、看板と缶の実在名、店名 10 区画、グランドタワーの細い金属の筋、ツツジの枠、電車の系列の共通ファイル（`opus/train-files` を合流）。
-  実行中: 全テスト、電車 11 形式の塗装の確認（WebGPU と WebGL 2）、`shader-branches`。レジスタと波の数は前と同じ。
+- **`opus/v310-roach` d889af46 = 上＋Astra のゴキブリ**。型 0 件、2,807 件合格、`gpu-errors` WebGPU 3 回と WebGL 2 で 0 件、5 コース × 夜明け・夜の絵も確認済み。返事が「はい」ならこちらを `main` へ。
+- **`opus/city-next` eceb2aa1（ツリー `opus-city`）= その次の版**。中身: 西新宿 JCT の門型の案内、看板と缶の実在名、店名 10 区画、グランドタワーの細い金属の筋、ツツジの枠、電車の系列の共通ファイル。型 0 件、2,823 件合格、電車 11 形式の全塗装を両方式で確認済み。実 GPU の e2e と読み込み時間の比較はまだ。
+  **いま直しているもの（未コミット、同じツリー）**: 角を切った敷地で道の上へ張り出していた傾いた屋根（新しい `city/roofCut.ts`、`houses.ts` の `cutGable`、`relief/roofs.ts`。約 15,900 軒）、百貨店の飾り窓の前の室外機、低い高架の天井に出ていた赤い桁の帯（`bridges.ts` の `comesOut`）。新旧の写真を撮影中。
 - **`opus/city-machine`（ツリー `opus-small`）**: 街の自販機を峠の新しい自販機の寸法と絵で作り直す。サブエージェントが作業中（`furniture.ts` の `machine()`、`signs.ts`、`pictures.ts`、`tools/blender/city/`）。見本はオーナーへ、それまで合流しない。
 - **車輪（サブエージェント 2 本、どちらも `opus/v310` から。Astra の担当だが、止まっている間に Opus が進める）**: `opus/wheels`（ツリー `opus-roadside`、S15 と R34、注文 `s15-wheel` `r34-wheel`）、`opus/truck-wheel`（ツリー `opus-trains`、注文 `cybertruck-wheel-and-rear-corner`）。
   高速と新宿の車の焼き直し（`traffic-models` `traffic-wrap`）は合流のときに 1 回。見本はオーナーへ。
-- **コースの動画 5 本**を `d7ebdad2` のビルドで撮影中（朧峠・霧降湖・天狼は済み、残り高速・エドワーズ。git の外、`opus-perf` の `.devcontainer/data/review/films/`）。3.10.0 で使う。
+- **交通のタクシー 2 台**（サブエージェント、枝 `opus/traffic-taxis`、ツリー `opus-trainfiles`、`opus/v310-roach` から）: 注文 `taxi-tall` と `cab-older-taxi`。見本はオーナーへ、それまで合流しない。
+- **コースの動画 5 本**を `d7ebdad2` のビルドで撮影中（朧峠・霧降湖・天狼は済み、高速も済み、残りエドワーズ。git の外、`opus-perf` の `.devcontainer/data/review/films/`）。3.10.0 で使う。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
 - **次の一手**: 走っている確認を受け取る → 街の自販機と車輪の見本をオーナーへ → 注文書（`docs/orders/`）の残りから次を始める。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。`roach` と `f15-cockpit` のツリーは消さない。
 - **返事のあと**: `main` へ（リポジトリは履歴込みで約 320 MB 増える。1 つにまとめると約 204 MB）→ 版 3.10.0（`frontend/package.json`、`Chart.yaml`、`docs/README.md`）→ 動画を入れ、小さい写真 18 枚と新宿の絵を撮り直す → 片付け。
