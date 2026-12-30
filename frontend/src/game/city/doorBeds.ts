@@ -14,16 +14,15 @@ function apron(ax: number, az: number, bx: number, bz: number, zero: number, a: 
   return { f, u0: a - extra, u1: b + extra, o0: 0, o: 7 };
 }
 
-// -3_0/8 #12. The double steel door and its step are part of relief.
-// On lower settings there's a bare wall here. Keep its bed then.
+// -3_0/8 #12. Both the model and its plain version have two steps.
 const back = apron(8.57, 94.42, 17.43, 63.17, 36, 2.279, 4.039);
 // -4_1/2 #10 as seen from -4_0/14 (128 m north). The phone shop
 // and both leaves of the shutter open onto the same tiled slope.
 const shops = apron(113.73, 117.02, 96.75, 156.70, 32.4, 31.3932, 42.8104);
 
 /** Only planting and the soil mask. Leave the real Spots for strew. */
-export function doorBeds([x,z]: readonly [number, number], fronts: Fronts | undefined, relieved: boolean): Fronts | undefined {
-  const strip = x === -1792 && z === 384 ? shops : relieved && x === -1536 && z === 256 ? back : undefined;
+export function doorBeds([x,z]: readonly [number, number], fronts: Fronts | undefined): Fronts | undefined {
+  const strip = x === -1792 && z === 384 ? shops : x === -1536 && z === 256 ? back : undefined;
   if (!strip) return fronts;
   return { shops: fronts?.shops ?? [], kept: [...(fronts?.kept ?? []), strip] };
 }

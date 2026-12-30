@@ -862,7 +862,7 @@ export class PeopleView {
   }
 
   /** A frame: `now` = the clock everybody shares. */
-  update(people: readonly Person[], now: number, dt: number, camera: THREE.Camera | undefined, relieved = false) {
+  update(people: readonly Person[], now: number, dt: number, camera: THREE.Camera | undefined) {
     const { levels, casters, under, umbrellas, foils, count, reach, ends, rain, planes } = this, prev = this.frame++, farthest = (REACH[3] + OVER[3]) * reach, fades = gathering.value > 0.5;
     clock.value = now % 4096;
     if (camera) {
@@ -876,7 +876,7 @@ export class PeopleView {
     for (const p of people) {
       const there = fades ? p.there : +(p.there > 0.5);
       if (there <= 0.01 || p.far > farthest) continue;
-      const y = onDoorstep(p.x, p.y, p.z, relieved);
+      const y = onDoorstep(p.x, p.y, p.z);
       const out = camera ? outside(planes, p.x, y + MIDDLE, p.z) : 0, seen = out < ROUND, throws = casters !== null && p.far < CASTS && there > 0.5 && out < ROUND + THROWN;
       if (!seen && !throws) continue;
       const far = p.far / reach, l = (p.drawn ??= new Drawn(p, this.looks, this.all)) as Drawn, r = l.record, g = l.gait;

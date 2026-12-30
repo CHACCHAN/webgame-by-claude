@@ -20,11 +20,45 @@ function stair(out: Landing, f: Plane, steps: Flight, a = steps.a, b = steps.b, 
   return steps.treads[0][1];
 }
 
+function backWall(corner: Landing['corner'], f: Plane) {
+  return corner?.[0] === -1536 && corner[1] === 256 && f.zero === 36 &&
+    close(f.ax, 8.57) && close(f.az, 94.42) && close(f.bx, 17.43) && close(f.bz, 63.17);
+}
+
+/** -3_0/8 #12. In the absence of parts, keep the two steel leaves
+ * at the same sill as relieve() and the same size as shaft() in
+ * tools/blender/city/relief.py. The fine strips go into the close mesh. */
+export function plainService(out: Landing & Pick<FrontOut,'low'>, f: Plane) {
+  if (!backWall(out.corner, f)) return;
+  const { solids, low } = out, a = service.a + .02, b = service.b - .02;
+  const y = stair(out, f, service, service.a, service.b, paint('#a9a59b', STUFF.concrete));
+  const steel = '#a9aaa2', frame = paint(steel, STUFF.paint, .86), panel = paint(steel, STUFF.paint);
+  const dark = paint('#313637', STUFF.paint), plate = paint('#d2d1c6', STUFF.paint);
+  for (const x of [a, b - .06]) f.box(solids, x, x+.06, y, y+2.12, 0, .055, frame);
+  f.box(solids, a+.06, b-.06, y+2.06, y+2.12, 0, .056, frame);
+  // The dark rebate runs right behind the panels. A narrow strip of
+  // frame between them and a distinct key plate on each leaf.
+  f.box(solids, a+.06, b-.06, y, y+2.06, 0, .016, frame, 8);
+  for (const c of [a+.46, b-.46]) {
+    f.box(solids, c-.37, c+.37, y+.018, y+2.02, .016, .021, dark, 8);
+    f.box(solids, c-.3575, c+.3575, y+.03, y+2.009, .016, .029, panel);
+    for (const v of [.275, 1.764]) {
+      f.box(solids, c-.221, c+.221, y+v-.087, y+v+.087, .029, .033, dark, 8);
+      for (let k = -3; k <= 3; k++) {
+        const h = y + v + k*.023;
+        f.box(low, c-.213, c+.213, h-.006, h+.006, .033, .038, frame, 8);
+      }
+    }
+    f.box(low, c+.247, c+.315, y+1, y+1.10, .029, .035, plate, 8);
+    f.box(low, c+.262, c+.30, y+1.02, y+1.08, .035, .04, dark, 8);
+    f.box(low, c-.187, c-.017, y+1.40, y+1.436, .029, .033, plate, 8);
+    for (const h of [.254,1.784]) f.box(low, c-.367, c-.347, y+h-.05, y+h+.05, .021, .04, plate, 11);
+  }
+}
+
 export function serviceStep(out: Landing, f: Plane, a: number, b: number, ground: number, concrete: Paint) {
   const { corner, solids } = out;
-  if (corner?.[0] === -1536 && corner[1] === 256 && f.zero === 36 &&
-      close(f.ax, 8.57) && close(f.az, 94.42) && close(f.bx, 17.43) && close(f.bz, 63.17) &&
-      close(a, service.a) && close(b, service.b)) {
+  if (backWall(corner, f) && close(a, service.a) && close(b, service.b)) {
     // At the back right the pavement is 35.75 m. At the front left
     // it is 35.42. Give the two leaves a level sill and a second step.
     return stair(out, f, service, a, b, concrete);
