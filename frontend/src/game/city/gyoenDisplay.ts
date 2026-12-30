@@ -3,7 +3,8 @@
 // two inside legs out of the running lanes. Heights are absolute.
 import { PROP, TREE } from './format';
 import { roadPanel } from './gyoenDisplayGlyphs';
-import { type DisplayLot } from './gyoenDisplayLot';
+import type { DisplayLot } from './gyoenDisplayLot';
+import { guideSigns, restrictions } from './gyoenDisplaySigns';
 import { hash, outer, paint, STUFF, type V3 } from './mesh';
 import { STREET_TREES } from './planting';
 import { bar, disc } from './shapes';
@@ -175,10 +176,12 @@ function plantedBase(o: StreetOut, bank: NonNullable<DisplayLot['bank']>, y: Hei
 
 export function addGyoenDisplay(o: StreetOut, lot: DisplayLot, y: Height, stops: number[], things: number[]) {
   pillars(o, lot, y);
+  restrictions(o, lot);
   if (lot.bank) {
     plantedBase(o, lot.bank, y, stops, things);
     display(o, lot);
   } else {
+    guideSigns(o.tall);
     girder(o, lot, false);
     girder(o, lot, true);
   }
