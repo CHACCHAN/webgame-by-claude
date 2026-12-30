@@ -187,8 +187,17 @@ describe('四谷区民センター and the eastern tunnel fork', () => {
       const next = region(j), skip = vi.spyOn(lots, 'yotsuya').mockReturnValue(false);
       try {
         const old = region(j);
-        expect(next.doors.filter((door) => door.threshold)).toHaveLength(j === 0 ? 15 : 11);
-        expect(next.doors.map(({ threshold: _, ...door }) => door)).toStrictEqual(old.doors);
+        // The central region contains both the civic centre and the
+        // museum. Ignore only the thresholds added by this building.
+        let added = 0;
+        const unchanged = next.doors.map((door, k) => {
+          if (!door.threshold || old.doors[k]?.threshold) return door;
+          const { threshold: _, ...entry } = door;
+          added++;
+          return entry;
+        });
+        expect(added).toBe(j === 0 ? 15 : 11);
+        expect(unchanged).toStrictEqual(old.doors);
         expect(next.stands).toStrictEqual(old.stands);
       } finally {
         skip.mockRestore();

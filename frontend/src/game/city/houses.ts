@@ -68,6 +68,8 @@ import { addNichome } from './nichome';
 import { nichome } from './nichomeLot';
 import { addYotsuya } from './yotsuya';
 import { yotsuya } from './yotsuyaLot';
+import { addFireMuseum } from './fireMuseum';
+import { fireMuseum } from './fireMuseumLot';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
 import { guardWest } from './guardWest';
@@ -535,11 +537,11 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   const southwest = marueLot(out.corner, b), southeast = southeastFaces(out.corner, b);
   const westStation = isWestStation(out.corner, b);
   const westStore = isWestStore(out.corner, b);
-  const cafe = nichome(out.corner, b), civic = yotsuya(out.corner, b);
+  const cafe = nichome(out.corner, b), civic = yotsuya(out.corner, b), museum = fireMuseum(out.corner, b);
   const tower = out.corner?.[0] === -2048 && out.corner[1] === 384 && isNarukoFront(b);
   const frontTower = out.corner?.[0] === -1920 && out.corner[1] === 384 && isFrontTower(b);
   const grand = grandLot(out.corner,b);
-  const tailored = tower || frontTower || grand || cafe || civic ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
+  const tailored = tower || frontTower || grand || cafe || civic || museum ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -580,13 +582,14 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);
-  if (tower || frontTower || grand || cafe || civic) {
+  if (tower || frontTower || grand || cafe || civic || museum) {
     // Keep the survey's contacts and the next shop's name and street
     // furniture in their original order. Model the complete envelopes.
     if (tower) addNarukoFront(out, P, near !== null);
     else if (frontTower) addFrontTower(out, near !== null);
     else if (grand) addGrandTower(out, grand, P, near !== null);
     else if (cafe) addNichome(out, cafe, P, zero, near !== null);
+    else if (museum) addFireMuseum(out, b, P, near !== null);
     else addYotsuya(out, P, zero, near !== null);
     if (near) {
       for (const f of planes) out.stops.push(f.ax, f.az, f.bx, f.bz, foot, top);
@@ -596,6 +599,7 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
       // The north plant room still has its three clear servicing bays.
       if (grand === 'tower' && out.spots) for (const u of groundUnits(b,l,planes[10],b.walls[10],shops[10]))
         out.spots.keep(planes[10],u-.6,u+.6,.7);
+      if (museum) for (const i of [0, 1, 10, 11, 12, 13, 14, 15, 16]) out.spots?.keep(planes[i], 0, planes[i].L, 1.25);
       out.spots?.houses.push({ b, l, planes, shops, plan: null });
     }
     return;
