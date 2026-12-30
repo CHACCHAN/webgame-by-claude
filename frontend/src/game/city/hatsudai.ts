@@ -1,5 +1,5 @@
 // Survey offsets where a frontage road and a ramp share a boundary in
-// plan. Decimetres. Keep all the nodes, turns and lane counts intact.
+// plan. Decimetres. Keep the original ends and directions.
 import type { Roads, Street } from './format';
 
 function same(s: Street | undefined, a: number, b: number, fwd: number, l: number, r: number, ma: number, mb: number, line: number[]): s is Street {
@@ -41,30 +41,47 @@ export function fitHatsudai(roads: Roads) {
     north.r = 20;
   }
 
-  // From the closed Yamate mouth to the westbound fork. The survey
-  // measured a different shoulder on each successive deck. Two equal
-  // lane spacings also let a vehicle take both short joints straight.
-  const mouth = roads.streets[17913], ramp = roads.streets[17794], fork = roads.streets[16918];
-  if (same(mouth, 13437, 13350, 2, 30, 33, 0, 0, [
+  // Both approaches to the westbound lanes of the Nishi-shinjuku JCT.
+  // Match the entire fork first. Its two mouths are far apart and the
+  // network must not change just one of them when we replace the survey.
+  const streets = roads.streets, mouth = streets[17913];
+  if (!same(mouth, 13437, 13350, 2, 30, 33, 0, 0, [
     -20020, 25106, -20006, 25027, -19990, 24948, -19974, 24887, -19956, 24826,
     -19938, 24766, -19901, 24642, -19863, 24519, -19786, 24283, -19711, 24046,
-  ]) && ramp && fork && [mouth, ramp, fork].every(s =>
-    s.cls === 7 && s.link && s.oneway && s.fwd === 2 && !s.back && !s.ma && !s.mb &&
-    !s.holds.length && !s.turn.length && s.limit === 60) &&
-    ramp.a === mouth.b && ramp.b === 12686 && ramp.l === 43 && ramp.r === 30 && ramp.level === 1 &&
-    ramp.line.length === 72 && ramp.line.slice(0, 4).join() === '-19711,24046,-19645,23817' &&
-    ramp.line.slice(-4).join() === '-19363,20097,-19380,20059' &&
-    ramp.y.length === 102 && ramp.y[0] === 3476 && ramp.y[101] === 5626 &&
-    fork.a === ramp.b && fork.b === 12681 && fork.l === 46 && fork.r === 27 && fork.level === 3 &&
-    fork.line.length === 60 && fork.line.slice(0, 4).join() === '-19380,20059,-19398,20026' &&
-    fork.line.slice(-4).join() === '-20109,19927,-20170,19971' &&
-    fork.y.length === 26 && fork.y[0] === ramp.y[101] && fork.y[25] === 5747) {
-    // The opening is 5.8 m from the original node. Allow room for
-    // the tail of the longest vehicle to clear the shutter and jambs.
-    mouth.ma = 130;
-    for (const s of [mouth, ramp, fork]) {
-      s.l = 34;
-      s.r = 29;
-    }
+  ]) || !link(mouth, 60)) return;
+
+  const climb = streets[17794], fromSouth = streets[16918], rise = streets[15697], fromNorth = streets[16915], join = streets[16914];
+  if (!ramp(climb, 13350, 12686, 43, 30, 1, 60, 72, '-19711,24046,-19645,23817', '-19363,20097,-19380,20059', 102, 3476, 5626) ||
+      !ramp(fromSouth, 12686, 12681, 46, 27, 3, 60, 60, '-19380,20059,-19398,20026', '-20109,19927,-20170,19971', 26, 5626, 5747) ||
+      !ramp(rise, 11736, 11737, 40, 23, 2, 60, 44, '-22633,15328,-22367,15737', '-19895,19225,-19878,19267', 121, 4930, 5726) ||
+      !ramp(fromNorth, 11737, 12681, 36, 35, 3, 30, 48, '-19878,19267,-19865,19304', '-20144,19952,-20170,19971', 22, 5726, 5747) ||
+      !ramp(join, 12681, 12682, 40, 33, 4, 40, 8, '-20170,19971,-20495,20216', '-20815,20468,-21138,20717', 32, 5747, 5655)) return;
+
+  // A single stripe of traffic on each slip, with striped shoulders.
+  // Both lanes remain open on the shared deck. The left one receives
+  // the southern approach. Leave room at each start for a whole bus.
+  mouth.ma = rise.ma = 130;
+  for (const s of [mouth, climb, fromSouth, rise, fromNorth]) {
+    s.fwd = 1;
+    s.l = 34;
+    s.r = 19;
   }
+  rise.r = fromSouth.r = 17;
+  fromNorth.r = 21;
+  // Blend the lanes into the shared carriageway from the nose.
+  fromSouth.mb = fromNorth.mb = 280;
+  join.l = 36;
+  join.r = 37;
+}
+
+function link(s: Street, limit: number) {
+  return s.cls === 7 && s.link && s.oneway && s.fwd === 2 && !s.back && !s.ma && !s.mb &&
+    !s.holds.length && !s.turn.length && s.limit === limit;
+}
+
+function ramp(s: Street | undefined, a: number, b: number, left: number, right: number, level: number, limit: number,
+              count: number, start: string, end: string, heights: number, from: number, to: number) {
+  return !!s && link(s, limit) && s.a === a && s.b === b && s.l === left && s.r === right && s.level === level &&
+    s.line.length === count && s.line.slice(0, 4).join() === start && s.line.slice(-4).join() === end &&
+    s.y.length === heights && s.y[0] === from && s.y[heights - 1] === to;
 }

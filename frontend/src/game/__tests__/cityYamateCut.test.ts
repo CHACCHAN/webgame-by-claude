@@ -149,36 +149,40 @@ describe.runIf(existsSync(pack + '/index.json'))('the two levels below Yamate-do
     }
   });
 
-  it('carries both bus wheel lines on their own ramp and off the closed end', () => {
-    expect(cut.lanes).toBe(2);
+  it('keeps the bus on the one uphill lane, centred between the retaining wall and the median', () => {
+    expect(cut.lanes).toBe(1);
     expect(cut.pieces[0].skip).toBe(13);
-    let cross = 0, change = 0, gap = Infinity;
-    for (const lane of [0, 1]) {
-      let prev: number | undefined;
-      for (let i = 0; i <= 256; i++) {
-        const [x, z, dx, dz] = at(cut.first + lane, i / 4);
-        const wheel = (w: number) => city.surface(x - dz * w, z + dx * w, 40)!;
-        const left = wheel(-1.075), right = wheel(1.075);
-        if (left == null || right == null) throw Error('unsupported ramp');
-        cross = Math.max(cross, Math.abs(left - right));
-        if (prev !== undefined) change = Math.max(change, Math.abs(left - prev));
-        prev = left;
-        const [a, b] = at(cut.first + 1 - lane, i / 4);
-        gap = Math.min(gap, Math.hypot(a - x, b - z));
+    let cross = 0, change = 0, gap = Infinity, prev: number | undefined;
+    for (let i = 0; i <= 256; i++) {
+      const [x, z, dx, dz] = at(cut.first, i / 4);
+      const wheel = (w: number) => city.surface(x - dz * w, z + dx * w, 40)!;
+      const left = wheel(-1.075), right = wheel(1.075);
+      if (left == null || right == null) throw Error('unsupported ramp');
+      cross = Math.max(cross, Math.abs(left - right));
+      if (prev !== undefined) change = Math.max(change, Math.abs(left - prev));
+      prev = left;
+      // Distance from the middle of the lane to either side at body height.
+      const t = data.stops;
+      for (let j = 0; j < t.length; j += 6) {
+        if (t[j + 4] > left + .6 || t[j + 5] < left + .6) continue;
+        const u = t[j] - 2048 - x, v = t[j + 1] + 2432 - z;
+        const a = t[j + 2] - t[j], b = t[j + 3] - t[j + 1];
+        const f = Math.max(0, Math.min(1, -(u * a + v * b) / (a * a + b * b || 1)));
+        gap = Math.min(gap, Math.hypot(u + a * f, v + b * f));
       }
     }
     expect(cross).toBeLessThan(.08);
     expect(change).toBeLessThan(.05);
-    expect(gap).toBeGreaterThan(2.72);
+    expect(gap).toBeGreaterThan(2.2);
+    expect(gap).toBeLessThan(3);
   });
 
-  it('keeps the six-centimetre joints straight and clears the high cell by the left wheel', () => {
-    for (const lane of [0, 1]) {
-      const [x, z, dx, dz] = at(cut.first + lane, cut.length);
-      const [a, b, ex, ez] = at(ramp.first + lane, 0);
-      expect(Math.hypot(x - a, z - b)).toBeLessThan(.06);
-      expect(dx * ex + dz * ez).toBeGreaterThan(.995);
-    }
+  it('keeps the short joint straight and clears the high cell by the left wheel', () => {
+    const [u, v, dx, dz] = at(cut.first, cut.length);
+    const [a, b, ex, ez] = at(ramp.first, 0);
+    expect(ramp.lanes).toBe(1);
+    expect(Math.hypot(u - a, v - b)).toBeLessThan(.06);
+    expect(dx * ex + dz * ez).toBeGreaterThan(.995);
     // The city bus sees a 65 cm step when this area of the open
     // ground mistakenly borrows the adjacent surface street.
     const x = -1973.007, z = 2401.49;

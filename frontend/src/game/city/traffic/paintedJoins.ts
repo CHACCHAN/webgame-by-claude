@@ -91,28 +91,16 @@ export class PaintedJoins {
   }
 }
 
-// The ramp runs between two parapets. The ground network cannot pick
-// up the lines on the deck, which drift west through the bend. Each
-// row gives distance from the surveyed start and the two lane centres
-// in metres to its right. Both ends meet the unshifted deck joints.
-const cut = [[0, -1.46, 1.35], [74, -1.46, 1.35], [110, -1.575, 1.175]];
-const bend = [
-  [0, -1.575, 1.175], [40, -1.55, 1.11], [130, -1.63, 1.2], [211, -2.21, .95],
-  [326, -2.17, .95], [360, -2.12, .76], [405, -1.575, 1.175],
-];
-
+// The lines on the other side of the median are close enough for
+// Marks to borrow them. Keep the single uphill lane in its own cut,
+// easing onto the centre of the rising deck over the last 36 m.
 export function alignYamate(run: Run, step: number, offsets: Float64Array[]) {
-  if (run.lanes !== 2 || run.pieces.length !== 1) return;
   const p = run.pieces[0];
-  if (p.back || Math.abs(run.o0[0] + 1.575) > .001 || Math.abs(run.o0[1] - 1.175) > .001) return;
-  const spans = p.street === 17913 && p.skip === 13 && run.a === 13437 && run.b === 13350 ? cut :
-    p.street === 17794 && !p.skip && run.a === 13350 && run.b === 12686 ? bend : null;
-  if (!spans) return;
-  for (let i = 0, j = 1; i < offsets[0].length; i++) {
-    const d = i * step + p.skip;
-    while (j < spans.length - 1 && d > spans[j][0]) j++;
-    const a = spans[j - 1], b = spans[j], f = Math.min(1, (d - a[0]) / (b[0] - a[0]));
-    const w = f * f * (3 - 2 * f);
-    for (let k = 0; k < 2; k++) offsets[k][i] = a[k + 1] * (1 - w) + b[k + 1] * w;
+  if (run.lanes !== 1 || run.pieces.length !== 1 || p.back || p.street !== 17913 ||
+      p.skip !== 13 || run.a !== 13437 || run.b !== 13350 || Math.abs(run.o0[0] + .2) > .001) return;
+  const row = offsets[0];
+  for (let i = 0; i < row.length; i++) {
+    const end = Math.max(0, Math.min(1, (run.length - i * step) / 36));
+    row[i] = run.o0[0] + .14 * end * end * (3 - 2 * end);
   }
 }

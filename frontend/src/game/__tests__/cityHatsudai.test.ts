@@ -9,25 +9,28 @@ import { fitHatsudai } from '../city/hatsudai';
 import { withStations } from '../city/stations';
 import { closeYamateRamp } from '../city/yamateRamp';
 import { CLOSED, NIGHT } from '../city/traffic/fleet';
-import { weave } from '../city/traffic/paths';
+import { SLOTS, weave } from '../city/traffic/paths';
 import { Marks, Tracks } from '../city/traffic/tracks';
 
 const pack = 'public/city/shinjuku';
 const read = (name: string) => gunzipSync(readFileSync(pack + '/' + name + '.bin'));
 
 describe.runIf(existsSync(pack + '/index.json'))('surface streets beside the ramps at Hatsudai', () => {
-  it('changes nine stretches only, preserving the ends and the number of lanes', () => {
+  it('changes only six ground streets and the two approaches to the westbound carriageway', () => {
     const bytes = read('roads'), original = readRoadSurvey(bytes), live = decodeRoads(bytes);
     fitEastRoads(original);
     const current = encodeRoads(live);
     fitHatsudai(live);
     expect(Buffer.from(current).equals(encodeRoads(live))).toBe(true);
-    for (const i of [17484, 17485, 17499, 17792, 17793, 17523, 17913, 17794, 16918]) {
+    for (const i of [17484, 17485, 17499, 17792, 17793, 17523, 17913, 17794, 16918, 15697, 16915, 16914]) {
       const a = original.streets[i], b = live.streets[i];
       expect(b.r).not.toBe(a.r);
       expect(b.line.slice(0, 2)).toEqual(a.line.slice(0, 2));
       expect(b.line.slice(-2)).toEqual(a.line.slice(-2));
-      expect({ ...b, l: a.l, r: a.r, ma: a.ma, line: a.line }).toEqual(a);
+      const slip = [17913, 17794, 16918, 15697, 16915].includes(i);
+      expect(b.fwd).toBe(slip ? 1 : a.fwd);
+      expect(b.mb).toBe(i === 16918 || i === 16915 ? 280 : a.mb);
+      expect({ ...b, l: a.l, r: a.r, ma: a.ma, mb: a.mb, fwd: a.fwd, line: a.line }).toEqual(a);
       live.streets[i] = a;
     }
     expect(Buffer.from(encodeRoads(original)).equals(encodeRoads(live))).toBe(true);
@@ -43,6 +46,40 @@ describe.runIf(existsSync(pack + '/index.json'))('surface streets beside the ram
     const original = encodeRoads(roads);
     fitHatsudai(roads);
     expect(Buffer.from(original).equals(encodeRoads(roads))).toBe(true);
+  });
+
+  it('feeds the two westbound lanes from opposite shoulders without crossing the scheduled paths', () => {
+    const roads = decodeRoads(read('roads')), web = weave(roads, { closed: CLOSED, nights: NIGHT });
+    const run = (street: number) => web.runs.find(r => r.pieces.some(p => p.street === street))!;
+    const receiver = run(16914);
+    expect(receiver.lanes).toBe(2);
+    const both = [16918, 16915].map((street, slot) => {
+      const approach = run(street), m = web.moveAt[approach.id];
+      expect(approach.lanes).toBe(1);
+      expect(web.moveAt[approach.id + 1]).toBe(m + 1);
+      expect(web.moves.to[m]).toBe(receiver.id);
+      const e = web.moves.way[SLOTS * m];
+      expect(web.from[e]).toBe(approach.first);
+      expect(web.to[e]).toBe(receiver.first + slot);
+      expect(web.length[e]).toBeGreaterThan(25);
+      return e;
+    });
+    for (const e of both) {
+      const other = web.cross.way.subarray(web.crossAt[e], web.crossAt[e + 1]);
+      expect([...other].some(i => both.includes(i))).toBe(false);
+    }
+    expect(run(15697).pieces[0].skip).toBe(13);
+  });
+
+  it('never recalibrates just one arm of a changed motorway fork', () => {
+    for (const street of [15697, 16915, 16918, 16914, 17794, 17913]) {
+      const roads = readRoadSurvey(read('roads'));
+      roads.streets[street].line[1]++;
+      const arms = [15697, 16915, 16918, 16914, 17794, 17913].map(i => roads.streets[i]);
+      const snapshot = structuredClone(arms);
+      fitHatsudai(roads);
+      expect(arms).toEqual(snapshot);
+    }
   });
 
   it('fits the foot of deck 7 once, and only on its surveyed pair of tiles', () => {
