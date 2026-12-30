@@ -90,6 +90,25 @@ def survey(points):
     for title, left, right, south, north in [('drive', -24, -21.6, 11, 34.4), ('east walk', 26, 30, 2, 62),
                                               ('west ramp', -22, -18, 65, 75)]:
         bounds(title, m, n, y, (m > left) & (m < right) & (n > south) & (n < north) & (cls == 2))
+    # Look for continuous low objects in the east forecourt. Count a
+    # bin only if it also contains at least ten surveyed ground returns.
+    # These are not classified plant points. A step, railing or wall
+    # in the same height band counts too.
+    east = (m >= 26.5) & (m < 34.5) & (n >= 3) & (n < 55)
+    em, en, ey, ec = (a[east] for a in (m, n, y, cls))
+    for a, b in [(3, 21), (21, 55)]:
+        samples = []
+        for i in range(a, b, 2):
+            for j in range(27, 35):
+                cell = (en >= i) & (en < i+2) & (abs(em-j) < .5)
+                ground = ey[cell & (ec == 2)]
+                if len(ground) < 10:
+                    continue
+                high = ey[cell] - np.median(ground)
+                samples.append([len(ground), np.count_nonzero((high > .28) & (high < 1.25))])
+        print('east walk by 1 x 2 m cell', a, b, 'cells', len(samples),
+              'ground / low returns', np.sum(samples, axis=0),
+              'cells with at least five low returns', sum(v >= 5 for _, v in samples))
     for height in [211.62, 213.92, 216.13, 218.43, 220.08, 222, 224.5]:
         bounds(f'roof {height}', m, n, y, abs(y - height) < .08)
     bounds('mast', m, n, y, y > 228)

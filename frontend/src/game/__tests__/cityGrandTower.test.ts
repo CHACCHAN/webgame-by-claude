@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
 import { Ray, Vector3 } from 'three';
 import { citySheet } from '../../../tools/city/plant-survey';
+import { doorBeds } from '../city/doorBeds';
+import { entered } from '../city/mounds';
 import { KIND } from '../city/format';
 import { tileOf } from '../city/ground';
 import { addBuilding, type HouseOut, Walls } from '../city/houses';
@@ -28,6 +30,32 @@ function draw(k: 13|14,detail: 'far'|'near'|'full') {
   return { stops:out.stops, solids:out.solids.buffers(), walls:out.walls.buffers(),
     fronts:out.walls.fronts, relief:out.relief?.finish().relief };
 }
+
+it('leaves the visitor paths, east pavement and its turn to the plaza open on this lot only',()=>{
+  const corner = origin(14), other = doorBeds(corner,undefined,[drive]);
+  expect(doorBeds(origin(13),undefined,[tower])).toBeUndefined();
+  expect(other?.kept).toHaveLength(1); // phone shop across the sheet boundary
+  const spots = doorBeds(corner,undefined,[tower])!;
+  const L = Math.hypot(38.42,-93.61), rx = 38.42/L, rz = -93.61/L;
+  const east = (u: number,d: number): [number,number] => [15.77+u*rx-d*rz,121.63+u*rz+d*rx];
+  const clear = entered(spots,false,7,.55), paving = entered(spots);
+  // Pairs along the same opening can have different visitor targets.
+  for (const [u,sine] of [[1.198,.027],[2.725,.027],[11.748,.023],[13.251,.023],[19.843,.011],
+    [24.338,.011],[26.844,.011],[32.351,.011],[35.844,.011],[44.532,-.013],[49.112,-.173],
+    [58.807,-.377],[63.624,-.377]]) {
+    for (const t of [0,2.5,5.5]) {
+      const p = east(u+t*sine,t*Math.sqrt(1-sine*sine));
+      expect(clear(...p)).toBe(true);
+      expect(paving(...p)).toBe(true);
+    }
+  }
+  for (const p of [east(7,3),east(16,3),east(21,3),east(36,4),east(47,5),east(56,7),east(62,9)]) {
+    expect(clear(...p)).toBe(true);
+    expect(entered(other,false,7,.55)(...p)).toBe(false);
+  }
+  // Keep the strips of planting against the spandrels and across the road.
+  for (const p of [east(7,.55),east(29,.55),east(42,.55),east(40,9),east(61,12)]) expect(clear(...p)).toBe(false);
+});
 
 it('recognises only the tower and the two-stage canopy, with their mapped corners and roof levels',()=>{
   const all = sheet.tiles.flatMap((t,k)=>t?.buildings.map(b=>grandLot(origin(k),b)) ?? []);

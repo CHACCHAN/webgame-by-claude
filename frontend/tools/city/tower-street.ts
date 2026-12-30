@@ -49,8 +49,11 @@ export function towerMesh(tiles: number[]) {
   }
 }
 
-export function checkStreet(tiles: number[], oldPath: string, newPath: string) {
-  type Bundle = { name: string; k: number; quality: string; view: string };
+type Place = { name: string; k: number; quality: string };
+type Garden = { props: string; paving: string };
+type Verified = Place & { before: Garden; after: Garden };
+export function checkStreet(tiles: number[], oldPath: string, newPath: string, gardens: Verified[] = []) {
+  type Bundle = Place & Garden & { view: string };
   const read = (file: string): Bundle[] => JSON.parse(readFileSync(file,'utf8'));
   const before = read(oldPath), after = read(newPath);
   assert.equal(before.length,128);
@@ -58,6 +61,14 @@ export function checkStreet(tiles: number[], oldPath: string, newPath: string) {
   const changes = [];
   for (const [i,{ view, ...old }] of before.entries()) {
     const { view: look, ...now } = after[i];
+    const garden = gardens.find(q=>q.name===old.name && q.k===old.k && q.quality===old.quality);
+    if (garden) {
+      // Only accept the specific before/after arrays that the entrance
+      // test compared point by point. Every other field stays the same.
+      assert.deepEqual({props:old.props,paving:old.paving},garden.before);
+      assert.deepEqual({props:now.props,paving:now.paving},garden.after);
+      Object.assign(now,garden.before);
+    }
     assert.deepEqual(now,old);
     if (now.name==='-4_0' && tiles.includes(now.k)) {
       assert.notEqual(view,look);
@@ -65,7 +76,7 @@ export function checkStreet(tiles: number[], oldPath: string, newPath: string) {
     } else assert.equal(view,look);
   }
   assert.deepEqual(changes, ['low','medium','high','ultra'].flatMap(q => tiles.map(k=>[k,q])));
-  console.log('unchanged physics, props, ground',after.length,'view changed -4_0',changes);
+  console.log(gardens.length ? 'unchanged physics, checked entrance beds' : 'unchanged physics, props, ground',after.length,'view changed -4_0',changes);
 }
 
 // Distance from a centre to the surveyed outline. For traffic subtract

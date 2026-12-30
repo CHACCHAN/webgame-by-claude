@@ -72,15 +72,16 @@ python3 -I tools/city/grand_tower.py /path/to/09LD1627.zip
 
 ```sh
 # 各版の frontend から。A は手元の比較用ディレクトリ。
-# 旧版にも検査用の grand-tower.ts と tower-street.ts を同じ場所に置く。
+# 旧版にも検査用の grand-tower.ts、grand-apron.ts、tower-street.ts を同じ場所に置く。
 bun --smol tools/city/grand-tower.ts --doors
 bun --smol tools/city/grand-tower.ts --mesh
+bun --smol tools/city/grand-tower.ts --beds > "$A/beds-old.json"
 bun --smol tools/city/door-apron.ts > "$A/before.json"
 bun --smol tools/city/grand-tower.ts > "$A/visits-old.json"
 
 # 新版
 bun --smol tools/city/door-apron.ts > "$A/after.json"
-bun --smol tools/city/grand-tower.ts "$A/visits-old.json" "$A/before.json" "$A/after.json"
+bun --smol tools/city/grand-tower.ts "$A/visits-old.json" "$A/before.json" "$A/after.json" "$A/beds-old.json"
 ```
 
 ## 2 棟の造形と人の出入り
@@ -91,7 +92,7 @@ bun --smol tools/city/grand-tower.ts "$A/visits-old.json" "$A/before.json" "$A/a
   n = 34～54 の点群で m が −17.2 付近まで広がることと基準階平面図から昇降機部分と判断した。
 - 西は 2 段の高さの庇と車寄せ。写真の庇下の照明、銀色の縁、暗色の壁とガラスを組み合わせた。
   実在のビル名のロゴは入れていない。ゲームでは車寄せの輪郭に車の当たりがある。
-  正面はその内側に 1.32 m 下げ、通りから車を載り入れる道路は追加していない。
+  正面はその内側に 1.32 m 下げ、通りから車を乗り入れる道路は追加していない。
   実物のガラスや石の色、仕上げと細部の寸法、照明、庇の下の扉の位置は写真からの推定。
 - ゲームの訪問点 23 点を 16 か所の入口に合わせた。南東角の 2 か所は内側でガラスが折れ曲がる。
   訪問者の位置、道、接触、街の高さは維持。ガラスを 1.09 m 奥へ入れた。
@@ -101,3 +102,27 @@ bun --smol tools/city/grand-tower.ts "$A/visits-old.json" "$A/before.json" "$A/a
 - [専用試験](../../frontend/src/game/__tests__/cityGrandTower.test.ts) で、両棟の外周、柱位置、階、標高、赤い灯りを検査する。
   また出入口、庇、塔の複数の高さで、内側の定点を囲む外壁が四方で閉じることを、外向き三角形と水平面の交線から調べた。
   提示した位置以外の継ぎ目や、歩行モデルの腕振りまで調べ尽くしたわけではない。
+
+## 東側の植え込みと歩道
+
+旧版で坂の低木が連続し、東側 13 か所の訪問先へ歩く人や建物沿いを通る人が葉の中に入っていた。
+[東京都の区部点群を加工した集計](../../frontend/tools/city/grand_tower.py)でも、壁に沿った長い植え込みには見えない。
+m = 26.5～34.5 を 1 m × 2 m に区切り、地面の点が 10 個以上ある枠でその標高中位値より
+0.28～1.25 m 上にある点を数えた。n = 21～55 で 130 枠中 4 枠、n = 3～21 で 32 枠中 3 枠に
+5 個以上あった。点の少ない範囲や、段・柵などと植物の区別はこの方法では分からない。
+
+この棟があるときだけ、扉への進行方向と、歩道から北へ抜ける曲がりに合わせて
+低木と土の範囲を狭めた。通行人の進路から半径 24 cm と、各株の樹冠の水平半径
+（0.58 m × 高さ倍率 × 太さ倍率）で重なりを判定した。
+調べたのは m = 24～35、n = −2～66 かつ建物から 10 m 未満の人で、10 Hz の同じ 180 秒。
+進行方向は訪問先を起点として手前 0.5 m から奥 7 m までの帯でも検査した。
+
+| 画質 | 帯にかかる株 | 人と重なる時点数（人ごと） | 減った低木 | 土から舗装に変わった頂点 |
+| --- | ---: | ---: | ---: | ---: |
+| 低 | 65 → 0 | 1,432 → 0 | 178 | 0 |
+| 中 | 61 → 0 | 1,417 → 0 | 155 | 0 |
+| 高・最高 | 71 → 0 | 1,725 → 0 | 185 | 82 |
+
+各画質とも旧版では 15 人が重なった。[検査](../../frontend/tools/city/grand-apron.ts)では
+変化した低木の根元と土の頂点がこの歩道と出入口の中に収まることを確認し、旧版の低木と
+土の値を戻して 32 区画 × 4 画質の比較を行った。地面の位置、当たり、街路灯、他の小物は同一。

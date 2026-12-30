@@ -309,7 +309,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
   const occupied = planted || near ? plantFootprints(tile.buildings, sheet, k, survey && []) : undefined;
   const mound = near && moundsOf(sheet, k);
-  const frontsOfBeds = doorBeds(corner, spots);
+  const frontsOfBeds = doorBeds(corner, spots, tile.buildings);
   if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, frontsOfBeds);
   tellSeams(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, g.kind.length);
   if (planted) {

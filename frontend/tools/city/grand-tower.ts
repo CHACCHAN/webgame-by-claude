@@ -1,8 +1,9 @@
 // Naruko-sakashita. Use these tools with both versions of the same city pack.
 //   bun --smol tools/city/grand-tower.ts --mesh
 //   bun --smol tools/city/grand-tower.ts --doors
+//   bun --smol tools/city/grand-tower.ts --beds > beds.json
 //   bun --smol tools/city/grand-tower.ts > old.json
-//   bun --smol tools/city/grand-tower.ts old.json tiles-before.json tiles-after.json
+//   bun --smol tools/city/grand-tower.ts old.json tiles-before.json tiles-after.json beds.json
 // The two tile lists are the outputs of door-apron.ts.
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -12,6 +13,7 @@ import { tileOf } from '../../src/game/city/ground';
 import { addBuilding, type HouseOut, Walls } from '../../src/game/city/houses';
 import { Solids } from '../../src/game/city/mesh';
 import { surveyPeople } from './people-survey';
+import { bedChanges, oldBeds } from './grand-apron';
 import { citySheet } from './plant-survey';
 import { checkStreet, towerMesh, towerStreet } from './tower-street';
 
@@ -39,6 +41,10 @@ function doorsOf(cast: ReturnType<typeof surveyPeople>['cast']) {
   return gates;
 }
 
+if (process.argv[2] === '--beds') {
+  console.log(JSON.stringify(oldBeds()));
+  process.exit(0);
+}
 if (process.argv[2] === '--mesh') {
   towerMesh([13,14]);
   process.exit(0);
@@ -84,10 +90,18 @@ function test(x: number, y: number, z: number, label: string) {
   if (process.argv[2]) assert.fail(`${label} hits a wall at ${local(x,z)}, y=${y}`);
   return true;
 }
+const walks: {id:number;x:number;z:number}[] = [];
 const { visits, physics, cast } = await towerStreet({
   eye: [-1781,30,460], x: [-1812,-1778,-1740], z: [393,433,482],
   houses: [[13,5],[14,6]],
   clearance(id,x,y,z,gap) {
+    if (gap<10) {
+      const [m,n] = local(x,z);
+      if (m>24 && m<35 && n>-2 && n<66) {
+        walks.push({ id,x,z });
+        if (process.env.WALKS) console.error('walk',id,...[m,n,y,gap].map(v=>v.toFixed(4)));
+      }
+    }
     if (gap > .62) return;
     people.add(id);
     walking++;
@@ -103,6 +117,9 @@ for (const p of doorsOf(cast)) for (const d of [-.4,-.2,0,.2,.4]) {
 }
 assert(walking>0);
 console.error('visitors',people.size,'overlaps',stopped,'/',walking,'at doors',closed,'/',tested);
-if (process.argv[3]) checkStreet([13,14],process.argv[3],process.argv[4]);
+if (process.argv[3]) {
+  const gardens = process.argv[5] ? bedChanges(process.argv[5],doorsOf(cast),walks) : [];
+  checkStreet([13,14],process.argv[3],process.argv[4],gardens);
+}
 if (process.argv[2]) assert.deepEqual(visits,JSON.parse(readFileSync(process.argv[2],'utf8')));
 console.log(JSON.stringify(visits));
