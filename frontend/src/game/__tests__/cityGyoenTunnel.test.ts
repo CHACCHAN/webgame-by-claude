@@ -29,8 +29,8 @@ function seams(g: Buffers, start: number, shift: number) {
   for (let i = start; i < g.index.length; i += 3) {
     if (kind[g.index[i] * 4] !== KIND.road) continue;
     const pts = [vertex(g.index[i]), vertex(g.index[i + 1]), vertex(g.index[i + 2])];
-    if (pts.every(([x]) => x > 46) || pts.every(([x]) => x < 40) ||
-      pts.every(([, z]) => z > 16) || pts.every(([, z]) => z < 6)) continue;
+    if (pts.every(([x]) => x > 59) || pts.every(([x]) => x < 40) ||
+      pts.every(([, z]) => z > 16) || pts.every(([, z]) => z < 5)) continue;
     const [[a, b, h], [c, d, j], [e, z, k]] = pts;
     const det = (c - a) * (z - b) - (d - b) * (e - a);
     if (Math.abs(det) < 1e-9) continue;
@@ -50,21 +50,43 @@ function seams(g: Buffers, start: number, shift: number) {
   }
   // A 5 cm grid over the lanes, from before the slit to inside the
   // tunnel. Do not count the earth several metres above the asphalt.
-  let holes = 0, high = 0;
-  for (let i = 0; i <= 138; i++) for (let j = 0; j <= 75; j++) {
-    const u = -9 + i * .05, v = -.45 + j * .05;
+  function surface(u: number, v: number) {
     const x = f.x - f.dz * u + f.dx * v, z = f.z + f.dx * u + f.dz * v;
-    let y: number | undefined;
     for (const [a, b, h, c, d, l, e, w, m, det] of tri) {
       const s = ((x - a) * (w - b) - (z - b) * (e - a)) / det;
       const t = ((z - b) * (c - a) - (x - a) * (d - b)) / det;
       if (s < -1e-6 || t < -1e-6 || s + t > 1.000001) continue;
-      y = h + s * (l - h) + t * (m - h);
-      break;
+      return h + s * (l - h) + t * (m - h);
     }
+  }
+  let holes = 0, high = 0;
+  for (let i = 0; i <= 138; i++) for (let j = 0; j <= 75; j++) {
+    const y = surface(-9 + i * .05, -.45 + j * .05);
     if (y === undefined) holes++;
     else if (Math.abs(y - 33.23) > .13) high++;
   }
+  // Additional samples of the gutter and the lanes on the approach.
+  // The lattice put a 26 cm hollow across both lanes around x = 50 m.
+  let greatest = 0;
+  for (let i = 0; i < 13; i++) {
+    let last = 0;
+    for (let j = 0; j <= 230; j++) {
+      const v = -1 - j * .05;
+      const y = surface(-9.25 - .042 * v + .1 * i, v);
+      if (y === undefined) holes++;
+      else {
+        if (y < 33.19 || y > 33.32) high++;
+        if (last) greatest = Math.max(greatest, Math.abs(y - last));
+        last = y;
+      }
+    }
+  }
+  for (const u of [-7.5, -6.5, -5.5, -4.5, -3.5, -2.5]) {
+    const y = surface(u, -5.6);
+    expect(y).toBeGreaterThan(33.21);
+    expect(y).toBeLessThan(33.32);
+  }
+  expect(greatest).toBeLessThan(.006);
   expect({ holes, high }).toEqual({ holes: 0, high: 0 });
 }
 
@@ -168,7 +190,7 @@ describe('the twin mouth at Yotsuya', () => {
     const g = out.solids.buffers(), small = out.low.buffers();
     expect((g.index.length + small.index.length) / 3).toBeLessThan(far ? 400 : 4000);
     expect(small.index.length === 0).toBe(far);
-    expect(out.stops.length / 6).toBe(far ? 0 : 14);
+    expect(out.stops.length / 6).toBe(far ? 0 : 19);
     const up = faces(g, 'up'), left = faces(g, 'left'), right = faces(g, 'right'), front = faces(g, 'front');
     let holes = 0;
     for (let i = 0; i <= 146; i++) for (let k = 0; k < 51; k++) {

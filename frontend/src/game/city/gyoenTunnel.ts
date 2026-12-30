@@ -11,7 +11,7 @@ interface PortalOut {
   stops: number[];
 }
 
-const stone = paint('#b4a08c', STUFF.concrete), side = paint('#928372', STUFF.concrete);
+const stone = paint('#b7a48f', STUFF.block), side = paint('#928372', STUFF.concrete);
 const shadow = paint('#645750', STUFF.concrete), lining = paint('#877e74', STUFF.tile);
 const finish = paint('#cbb9a3', STUFF.concrete), iron = paint('#5b635e', STUFF.metal);
 const zinc = paint('#a6a9aa', STUFF.galv), mesh = paint('#5c7264', STUFF.net);
@@ -37,7 +37,7 @@ export function addGyoenTunnel(o: PortalOut, f: Front, far: boolean) {
   // A quarter round in the cast concrete, with the same narrow
   // vertical ridges going right around it as on the centre pier.
   const end = 10.88, crown = 7.96, radius = 1.08, spring = 5.39;
-  const rows = far ? 4 : 8;
+  const rows = far ? 4 : 6;
   function profile(i: number, stand = 0) {
     const a = Math.min(i / rows, 1) * Math.PI / 2, s = Math.sin(a), c = Math.cos(a);
     return { v: .15 - (radius + stand) * s, h: i <= rows ? spring + radius - (radius + stand) * c : crown - stand * 5, s, c };
@@ -72,7 +72,10 @@ export function addGyoenTunnel(o: PortalOut, f: Front, far: boolean) {
   }
   soffit(-end, -1.86, 2.73, 4.14, 5.29);
   soffit(-1.86, 1.86, 2.73, 5.29, 4.85);
-  soffit(1.86, end, 1.65, 4.85, 4.85);
+  // Step down before the existing ceiling, so the two surfaces
+  // are never a few millimetres apart over the outgoing lanes.
+  main.quad(at(1.86, 1.22, 4.85), at(end, 1.22, 4.85), at(end, .15, spring), at(1.86, .15, spring), shadow);
+  block(main, 1.86, end, 1.22, 1.68, 4.85, spring, shadow, 0b100100);
   block(main, -10.86, -9.6, -.34, 3.45, -.01, spring + .18, side, 0b001111);
   block(main, 9.6, 10.86, -.59, 2.15, -.5, spring + .38, side, 0b001111);
   block(main, 9.29, 9.63, -.59, .05, -.5, spring + .38, side, 0b001110);
@@ -98,7 +101,7 @@ export function addGyoenTunnel(o: PortalOut, f: Front, far: boolean) {
   // The retaining wall already has stops at the step at the base,
   // and where the right shoulder of the lower road meets the bank.
   barrier(-10.86, -.34, -9.6, -.34, -.01, 3.99);
-  barrier(-9.6, -.34, -9.6, 2.46, -.01, 3.99);
+  barrier(-9.6, -.34, -9.36, -.48, -.01, 3.99);
   barrier(9.29, -.59, 10.86, -.59, -.5, 3.5);
   barrier(9.29, -.59, 9.29, .05, -.5, 3.5);
   barrier(9.29, .05, 9.6, .05, -.5, 3.5);
@@ -107,6 +110,55 @@ export function addGyoenTunnel(o: PortalOut, f: Front, far: boolean) {
   for (const dir of [-1, 1]) {
     barrier(dir * 1.51, nose, dir * 1.9, .15, -.5, 3.5);
     barrier(dir * 1.9, .15, dir * 1.9, dir < 0 ? 2.60 : 1.48, -.5, 3.5);
+  }
+
+
+  // Wing wall along the left side. The kerb stops short of the
+  // bank, but this wall continues into the bore to cover the seam
+  // between the cut, the stepped ground and the ceiling.
+  const length = 12.73, edge = (s: number) => -9.36 + .028 * s;
+  const wing = (s: number, r: number, h: number) => at(edge(s) + r, .28 - s, h);
+  const cap = (s: number) => 1.47 + .035 * s;
+  const facing = paint('#988f84', STUFF.block), tile = paint('#4a4442', STUFF.block);
+  const skin = (out: Solids, a: number, b: number, r: number, h: number, k: number, p: Paint) =>
+    out.quad(wing(b, r, cap(b) + h), wing(a, r, cap(a) + h), wing(a, r, cap(a) + k), wing(b, r, cap(b) + k), p);
+  block(main, -9.67, -9.36, -.48, 2.64, -.04, 4.92, lining, 0b011111);
+  block(main, -9.65, -9.41, -.34, 2.56, 4.88, spring + .18, side);
+  skin(main, 0, length, 0, -1.9, 0, facing);
+  skin(main, length, 0, -.36, -1.9, 0, side);
+  main.quad(wing(0, -.36, cap(0)), wing(length, -.36, cap(length)), wing(length, 0, cap(length)), wing(0, 0, cap(0)), stone);
+  main.quad(wing(length, -.36, 0), wing(length, 0, 0), wing(length, 0, cap(length)), wing(length, -.36, cap(length)), facing);
+  // Taller stone courses retain the inclined earth behind the wire.
+  main.quad(wing(5.7, -.25, cap(5.7)), wing(0, -.25, cap(0)), wing(0, -.25, 3.87), wing(5.7, -.25, 3.09), tile);
+  main.quad(wing(0, -.36, cap(0)), wing(5.7, -.36, cap(5.7)), wing(5.7, -.36, 3.09), wing(0, -.36, 3.87), tile);
+  main.quad(wing(0, -.36, 3.87), wing(5.7, -.36, 3.09), wing(5.7, -.25, 3.09), wing(0, -.25, 3.87), side);
+  main.quad(wing(5.7, -.36, cap(5.7)), wing(5.7, -.25, cap(5.7)), wing(5.7, -.25, 3.09), wing(5.7, -.36, 3.09), side);
+  barrier(edge(0), .28, edge(length), .28 - length, -.05, 2.48);
+  barrier(edge(length) - .36, .28 - length, edge(0) - .36, .28, -.05, 2.48);
+  barrier(edge(length), .28 - length, edge(length) - .36, .28 - length, -.05, 2.48);
+  barrier(-9.36, .28, -9.36, 2.64, -.05, 3.99);
+  barrier(-9.36, 2.64, -9.6, 2.64, -.05, 3.99);
+
+  if (!far) {
+    const wire = paint('#4c5556', STUFF.net);
+    skin(low, 0, length, -.11, .02, .96, wire);
+    skin(low, length, 0, -.11, .02, .96, wire);
+    for (let i = 0; i <= 8; i++) {
+      const s = .09 + i * (length - .18) / 8, u = edge(s) - .11;
+      block(low, u - .036, u + .036, .25 - s, .31 - s, cap(s) - .02, cap(s) + 1, iron);
+    }
+    for (const h of [.01, .95]) {
+      skin(low, 0, length, -.08, h, h + .046, iron);
+      skin(low, length, 0, -.14, h, h + .046, iron);
+      const a = cap(0) + h + .046, b = cap(length) + h + .046;
+      low.quad(wing(0, -.14, a), wing(length, -.14, b), wing(length, -.08, b), wing(0, -.08, a), zinc);
+    }
+    skin(low, 0, length, .008, -.07, .002, finish);
+    for (let h = -.1; h > -1.1; h -= .095) skin(low, 0, length, .005, h, h + .012, shadow);
+    const label = paint('#ece3cf', STUFF.paint);
+    block(low, edge(4.7) - .26, edge(4.7) - .18, -4.63, -4.2, 2.53, 3.24, iron, 0b111111);
+    block(low, edge(4.7) - .19, edge(4.7) - .168, -4.59, -4.24, 2.56, 3.2, label, 1);
+    block(low, edge(length) - .25, edge(length) - .1, -12.48, -12.44, cap(length) - .6, cap(length) - .13, label, 0b011011);
   }
 
   // The guard rail follows the incoming lanes, not the normal to

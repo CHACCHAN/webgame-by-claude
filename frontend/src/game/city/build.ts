@@ -43,7 +43,7 @@ import { addGyoenGate } from './gyoen';
 import { gyoenRuns } from './gyoenLot';
 import { gyoenIsland } from './gyoenIslandLot';
 import { layIsland, railIsland } from './gyoenIsland';
-import { gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
+import { GYOEN_GRADE_POINTS, gradeGyoenMouth, gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
 import { lightFacts, type LightFacts } from './transport';
 import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
@@ -143,6 +143,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
+  if (survey !== told) gradeGyoenMouth(m);
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
   const g = groundMesh(m, h, false, corner, paint, near?.roads ? looksBy(near.roads, corner[0], corner[1]) : undefined), { kinds, raise } = rasterOf(m, h), trodden = tread(kinds, RASTER, STEPS, tile);
@@ -413,7 +414,9 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     if (!told) continue;
     const tile = joinGyoenCut(sheet, k, told);
     const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
-    const m = triangulate(tile, h, AFAR), out: HouseOut = { corner, walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
+    const options = tile === told ? AFAR : { ...AFAR, points: GYOEN_GRADE_POINTS };
+    const m = triangulate(tile, h, options), out: HouseOut = { corner, walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
+    if (tile !== told) gradeGyoenMouth(m);
     for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
     const floors = storeys(tile, [0, 0], 0, AFAR);
     const kinds = floors.length ? rasterOf(m, h).kinds : null, cell = (v: number) => Math.min(RASTER - 1, Math.max(0, Math.floor((v * RASTER) / TILE)));

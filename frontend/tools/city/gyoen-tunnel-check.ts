@@ -7,13 +7,16 @@ import { gunzipSync } from 'node:zlib';
 import { CityPhysics } from '../../src/game/city/CityPhysics';
 import type { CityStream, Near } from '../../src/game/city/CityStream';
 import { buildNear } from '../../src/game/city/build';
-import { decodeRoads, decodeSheet, type CityIndex, type Sheet } from '../../src/game/city/format';
+import { decodeRoads, decodeSheet, KIND, PROP, TREE, type CityIndex, type Sheet } from '../../src/game/city/format';
+import { joinGyoenCut } from '../../src/game/city/gyoenTunnelLot';
 import { landmarksOf } from '../../src/game/city/landmarks';
 import { decodeParks, withParks } from '../../src/game/city/parks';
+import { Closed } from '../../src/game/city/people/closed';
 import crosswalks from '../../src/game/city/people/crosswalks.json';
 import { Places } from '../../src/game/city/people/places';
 import { Cast } from '../../src/game/city/people/schedule';
 import { FIELDS, TICKS } from '../../src/game/city/people/told';
+import { THING } from '../../src/game/city/planting';
 import { SHINJUKU } from '../../src/game/city/shinjuku';
 import { boardsOf } from '../../src/game/city/signs';
 import { withStations } from '../../src/game/city/stations';
@@ -56,7 +59,6 @@ for (let i = si - 1; i <= si + 2; i++) for (let j = sj - 1; j <= sj + 1; j++) {
 }
 const tracks = new Tracks(web, network, marks);
 
-
 const round = (v: number) => Math.round(v * 1000) / 1000;
 const views: [string, number[], number[]][] = JSON.parse(readFileSync('../docs/realism/views/gyoen-tunnel.json', 'utf8'));
 const cameras = [
@@ -98,6 +100,11 @@ function margin(x: number, z: number) {
   return d;
 }
 const close: number[][] = [];
+const kerb = joinGyoenCut(sh, 15, sh.tiles[15]!).borders.find((b) =>
+  b.left === KIND.road && b.right === KIND.tiled && b.pts[0] === 4940 && b.pts[1] === 1341)!;
+const curb = Array.from({ length: 8 }, (_, i) =>
+  kerb.pts.slice(i * 2, i * 2 + 4).map((v, j) => v / 100 + (j % 2 ? 1408 : 384)));
+
 await initRapier();
 for (const finer of [false, true]) {
   const physics = new CityPhysics(new Track(SHINJUKU), { land: () => sh.y } as unknown as CityStream);
@@ -129,6 +136,48 @@ for (const finer of [false, true]) {
     const cast = (x: number, y: number, z: number, dx: number, dy: number, dz: number, length: number, mask: number) =>
       physics.world.castRay(new RAPIER.Ray({ x, y, z }, { x: dx, y: dy, z: dz }),
         length, true, undefined, groups(GROUP_CAR, mask))?.timeOfImpact ?? Infinity;
+    const closed = new Closed((x, z) => physics.tileAt(x, z), (x, z) => physics.tileAt(x, z) ? physics.heightAt(x, z) : null);
+    // Left edge of the road and the walk behind the wire. Look at
+    // the summit as well as the approach, where the old gutter
+    // rose over 40 cm in less than a metre.
+    let shoulder = 0, rise = 0, open = 0, blocked = 0;
+    for (let i = 0; i <= 12; i++) {
+      let last = 0;
+      for (let j = 0; j <= 230; j++) {
+        const s = 1 + j * .05;
+        const [x, z] = pos(-9.4 + .042 * s + .15 + .1 * i, -s);
+        const y = Y + 1.2 - cast(x, Y + 1.2, z, 0, -1, 0, 2, GROUP_GROUND);
+        ok(y > Y + .23 && y < Y + .67, 'kerb ' + [x, z, y]);
+        if (last) rise = Math.max(rise, Math.abs(y - last));
+        last = y;
+        shoulder++;
+      }
+    }
+    for (let j = 0; j < 140; j++) {
+      const s = 5 + j * .05;
+      const [x, z] = pos(-10.65, -s);
+      if (!closed.at(x, z) && margin(x, z) > .6) open++;
+      const [a, b] = pos(-9.36 + .028 * (s + .28), -s);
+      if (closed.at(a, b)) blocked++;
+    }
+    console.log({ finer, shoulder, riseMM: round(rise * 1000), open, blocked });
+    ok(rise < .006 && open === 140 && blocked === 140);
+    // An oblique view suggested the shrubs might be suspended
+    // above the northern bank. Check their origins on its mesh.
+    const bank = physics.tileAt(X, Z - 10)!;
+    let shrubs = 0, high = -Infinity, low = Infinity;
+    for (let i = 0; i < bank.data.things.length; i += THING) {
+      const q = bank.data.things;
+      if (q[i] !== PROP.tree || (q[i + 5] >> 3) !== TREE.shrub) continue;
+      const x = bank.x + q[i + 1], z = bank.z + q[i + 3], [u, v] = local(x, z);
+      if (u < 5 || u > 28 || v < -17 || v > 16) continue;
+      const y = Y + 8 - cast(x, Y + 8, z, 0, -1, 0, 10, GROUP_GROUND);
+      high = Math.max(high, q[i + 2] - y);
+      low = Math.min(low, q[i + 2] - y);
+      shrubs++;
+    }
+    console.log({ shrubs, high: round(high), low: round(low) });
+    ok(shrubs > 0 && high <= .01 && low > -.4);
     let hits = 0, missed = 0, error = 0, step = 0, delta = 0, samples = 0;
     for (const [a, b, c, d] of walls) {
       const L = Math.hypot(c - a, d - b), nx = (d - b) / L, nz = (a - c) / L;
@@ -156,12 +205,11 @@ for (const finer of [false, true]) {
       }
     }
     console.log({ finer, samples, missed, hits, errorMM: round(error * 1000), step: round(step), delta: round(delta), loose: round(loose), posts: round(posts) });
-    ok(hits === 42 && error < .001 && missed === 0 && step < .02 && delta < .04 && loose > .5 && posts > .5);
+    ok(hits === 57 && error < .001 && missed === 0 && step < .02 && delta < .04 && loose > .5 && posts > .5);
   } finally {
     physics.dispose();
   }
 }
-
 
 // Each 4 cm (or less), project the body onto its axes and the
 // wall's normal. Include a direct run as well as three distances
@@ -170,7 +218,8 @@ const approach = tracks as Tracks & { entry?: (e: number, by: number) => number 
 ok(approach.entry, 'The traffic corrections for 15497 → 15834 are required for the lane sweep.');
 for (const turn of [11612, 11613, 11278, 11279]) {
   const prev = web.from[turn], next = web.to[turn], offset = web.aside[turn], start = approach.entry(turn, offset);
-  const gaps = FLEET.map(() => Infinity);
+  const gaps = FLEET.map(() => Infinity), wallsAndKerb = close.concat(curb);
+  let gutter = Infinity;
   let samples = 0;
   for (const e of [prev, turn, next]) {
     const span = Math.min(36, web.length[e]), n = Math.max(1, Math.ceil(span / .04));
@@ -182,7 +231,8 @@ for (const turn of [11612, 11613, 11278, 11279]) {
         const [x, z, ax, az] = tracks.pose(e, d, side, [0, 0, 0, 1]);
         const m = Math.hypot(1, slope), fx = (ax - az * slope) / m, fz = (az + ax * slope) / m;
         samples++;
-        for (const [a, b, c, f] of close) {
+        for (let j = 0; j < wallsAndKerb.length; j++) {
+          const [a, b, c, f] = wallsAndKerb[j];
           const len = Math.hypot(c - a, f - b), rx = (c - a) / len, rz = (f - b) / len;
           const u = x - (a + c) / 2, v = z - (b + f) / 2;
           const cos = Math.abs(rx * fx + rz * fz), sin = Math.abs(-rz * fx + rx * fz);
@@ -191,15 +241,17 @@ for (const turn of [11612, 11613, 11278, 11279]) {
           const along = Math.abs(-u * rz + v * rx);
           for (let k = 0; k < FLEET.length; k++) {
             const l = FLEET[k].length / 2, w = FLEET[k].width / 2;
-            gaps[k] = Math.min(gaps[k], Math.max(fore - l, flank - w, along - l * sin - w * cos));
+            const gap = Math.max(fore - l, flank - w, along - l * sin - w * cos);
+            if (j < close.length) gaps[k] = Math.min(gaps[k], gap);
+            else gutter = Math.min(gutter, gap);
           }
         }
       }
     }
   }
   const gap = (id: string) => round(gaps[FLEET.findIndex((k) => k.id === id)]);
-  console.log({ turn, samples, walls: close.length, vehicles: gaps.length, min: round(Math.min(...gaps)), bus: gap('bus'), truck: gap('truck') });
-  ok(gaps.every((v) => Number.isFinite(v) && v > .25));
+  console.log({ turn, samples, walls: close.length, vehicles: gaps.length, gutter: round(gutter), min: round(Math.min(...gaps)), bus: gap('bus'), truck: gap('truck') });
+  ok(gutter > .25 && gaps.every((v) => Number.isFinite(v) && v > .25));
 }
 
 const sheets = new Map<string, Sheet | null>();
