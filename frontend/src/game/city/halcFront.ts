@@ -1,13 +1,14 @@
 // The second row of windows opens onto the long landing. Keep the
 // glazing level there. At the street the stone follows the paving.
 import { frontRoom, PANE } from './glazing';
-import { MAT as M, name, panel } from './halcParts';
+import { MAT as M, district, name, panel } from './halcParts';
 import { HALC_DOORS, halcPavement } from './halcPlan';
 import type { HouseOut } from './houses';
 import { LANDING } from './lDeckPlan';
 import { paint, STUFF } from './mesh';
 import { Plane, glow } from './shops';
 import { SHOP } from './signs';
+import type { Assembly } from './tochoStone';
 
 const DARK = paint('#324451', STUFF.glass);
 const ROOM = [SHOP.clothes, SHOP.flowers, SHOP.salon, SHOP.books, SHOP.electronics];
@@ -51,8 +52,8 @@ function display(o: HouseOut, f: Plane, a: number, b: number, y: number, head: n
   }
 }
 
-export function shopWindows(o: HouseOut, f: Plane, side: number, near: boolean) {
-  const s = o.solids, doors = HALC_DOORS[side];
+export function shopWindows(building: Assembly, f: Plane, side: number) {
+  const { out: o, near } = building, s = o.solids, doors = HALC_DOORS[side];
   const n = side === 11 ? 6 : side === 6 ? 4 : Math.max(1, Math.round(f.L / 7.6));
   const edge = (k: number) => k === n ? f.L : side === 11 ? [0, 6.44, 10.44, 16.5, 23.5, 29.55][k]
     : side === 6 ? [0, 4.45, 10.55, 16.55][k] : f.L * k / n;
@@ -67,8 +68,23 @@ export function shopWindows(o: HouseOut, f: Plane, side: number, near: boolean) 
     const upper = k === 1 || k === 6;
     if (base) display(o, f, a + .29, b - .29, LANDING + (upper ? .04 : .237), 47.71,
       seed + 156, upper ? u : undefined, near, true);
-    else panel(s, f, a + .29, b - .29, 44.87, 47.74, .057, DARK);
+    else {
+      const count = Math.max(1, Math.round((b - a - .58) / 1.92));
+      building.pane(f, a + .29, b - .29, 44.87, 47.74, count, seed + 156, .057, '#304253');
+      if (near) {
+        for (let i = 1; i < count; i++) {
+          const x = a + .29 + (b - a - .58) * i / count;
+          f.box(s, x - .038, x + .038, 44.87, 47.74, .043, .131, M.frame, 11);
+        }
+        for (const y of [44.87, 47.24, 47.74]) f.box(s, a + .29, b - .29, y - .038, y + .038, .043, .147, M.frame, 56);
+      }
+    }
     if (!near) continue;
+    if (centre !== undefined && !base && (side === 5 || k === 2 || k === 5)) {
+      const w = Math.min(1.714, (b - a) / 2 - .39);
+      f.box(s, u - w, u + w, 43.52, 44.19, .11, .211, M.navy, 59);
+      district(o.street?.tall ?? s, f, u, 43.63, 1.97, .451, .241, M.paper);
+    }
     for (const l of [a, b - .29]) {
       f.box(s, l, l + .29, grade(l) - 2.3, 43.89, .008, .182, M.sill, 27);
       f.box(s, l, l + .29, 44.85, 48.18, 0, .206, M.wall, 27);

@@ -189,6 +189,35 @@ describe('the L Tower public crossing', () => {
     }
   });
 
+  it('keeps the same level and top area across the patterned paving', () => {
+    for (const eastSide of [true, false]) {
+      const areas = [true, false].map(near => {
+        const { mesh: { attributes, index } } = model(near, eastSide);
+        const p = attributes.position.array;
+        let area = 0, faces = 0;
+        for (let i = 0; i < index.length; i += 3) {
+          const a = 3 * index[i], b = 3 * index[i + 1], c = 3 * index[i + 2];
+          if (![a, b, c].every(j => Math.abs(p[j + 1] - LANDING) < .0001)) continue;
+          const ny = (p[b + 2] - p[a + 2]) * (p[c] - p[a]) - (p[b] - p[a]) * (p[c + 2] - p[a + 2]);
+          if (ny <= 0) continue;
+          // The last tread reaches this datum only on the near mesh.
+          // At distance the stair is one sloping surface per flight.
+          const stair = eastSide ? SOUTH : NORTH;
+          if ([a, b, c].every(j => {
+            const pt: V3 = [p[j], p[j + 1], p[j + 2]];
+            return Math.abs(stair.line.v(pt)) < stair.half + .0001 &&
+              stair.line.u(pt) >= stair.flights.at(-2)![0] && stair.line.u(pt) <= stair.flights.at(-1)![0] + .0001;
+          })) continue;
+          area += ny / 2;
+          faces++;
+        }
+        if (near) expect(faces).toBeGreaterThan(1400);
+        return area;
+      });
+      expect(areas[0]).toBeCloseTo(areas[1], 2);
+    }
+  });
+
   it.each([false, true])('bridges the old 1.63 m setback up to the store, near = %s', near => {
     for (const eastSide of [false, true]) {
       const sectionAt = section(model(near, eastSide).mesh);

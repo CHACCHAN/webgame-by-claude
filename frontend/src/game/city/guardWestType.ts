@@ -22,7 +22,7 @@ const GLYPHS: Record<string, number[][]> = {
   F: [[2,9, 2,1.2, 8.2,1.2], [2.4,5, 7,5]],
 };
 
-export function letters(s: Solids, f: Plane, name: string, left: number, right: number, low: number, high: number, d: number, c: Paint, alphabet = GLYPHS, width?: number) {
+export function letters(s: Pick<Solids, 'tri' | 'quad'>, f: Plane, name: string, left: number, right: number, low: number, high: number, d: number, c: Paint, alphabet = GLYPHS, width?: number) {
   const w = (right - left) / name.length / 10, h = (high - low) / 10;
   for (let k = 0; k < name.length; k++) {
     const letter = name[k], r = width ?? (letter === '堂' ? 0.49 : letter === '色' ? 0.56 : 0.75);

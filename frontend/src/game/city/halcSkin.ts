@@ -1,9 +1,8 @@
 // The tall slits share one cadence across the three facets of the
 // bend. Where a pane crosses an arris, turn it with the wall.
-import { MAT as M, name, panel } from './halcParts';
+import { MAT as M, MIYO, district, name, panel } from './halcParts';
 import type { HouseOut } from './houses';
 import { letters } from './guardWestType';
-import { SIGNS } from './omoideSigns';
 import { paint, STUFF } from './mesh';
 import { bar } from './shapes';
 import { Plane } from './shops';
@@ -67,7 +66,7 @@ export function windows(a: Assembly, f: Plane, side: number) {
   if (a.near) for (const y of [51.12, 54.07, 57.16, 68.73]) panel(s, f, 0, f.L, y, y + .025, .044, M.sill);
 }
 
-function banners(o: HouseOut, f: Plane, near: boolean, x: number, width: number, short: boolean) {
+function banners(o: HouseOut, f: Plane, near: boolean, x: number, width: number, short: boolean, east = false) {
   const s = o.solids, ink = o.street?.tall ?? s;
   const left = x - .056, count = short ? 5 : 4, right = x + width * count + .056;
   const top = 69.88, low = short ? 60.53 : 51.93;
@@ -83,21 +82,23 @@ function banners(o: HouseOut, f: Plane, near: boolean, x: number, width: number,
       // the window rails. The pictures come from the city's own sheet.
       panel(s, f, l, r, low, top, .332, M.wall);
       panel(ink, f, l, r, low, low + .83, .361, M.navy);
-      letters(ink, f, i < 3 ? '7F' : '4F', u - .531, u + .531, low + .05, low + .78, .392, M.paper);
+      letters(ink, f, i < 2 ? '7F' : i === 2 ? '2F' : '4F', u - .531, u + .531, low + .05, low + .78, .392, M.paper);
       f.board(o.walls, 'V', [12, 1, 9, 7, 8][i], l, r, low + .83, top, .376, .39,
         { make: MAKE.vinyl, box: CASE.white, seed: 671 + i, wear: .05 });
     } else {
       const red = i === 1, blue = i === 2;
       panel(ink, f, l, r, low, top, .347, red ? M.red : blue ? BLUE : M.paper);
       const tone = red || blue ? M.paper : i === 0 ? M.ink : GREEN;
-      const word = i === 0 ? 'MIYO' : red ? 'ヒカリ堂' : blue ? '新宿西口' : '7F';
+      const word = i === 0 ? 'MIYO' : red ? 'ヒカリ堂' : blue ? '新宿西口' : east ? '4F7F' : '7F2F';
       for (let j = 0; j < word.length; j++) {
         const h = top - 1.22 - j * 3.1;
         letters(ink, f, word[j], l + .07, r - .07, h - 2.91, h, .398, tone,
-          i === 0 || blue ? SIGNS : undefined, red ? undefined : .694);
+          i === 0 || blue ? MIYO : undefined, red ? undefined : blue ? .518 : .694);
+        if (j === 1 && i === 3) panel(ink, f, l + .14, r - .14, h - 3.049, h - 2.971, .39, tone);
       }
       panel(ink, f, l + .09, r - .09, low + 2.54, low + 2.62, .388, tone);
-      if (near) name(ink, f, u, low + .76, width * .86, 1.01, .395, blue || i === 3, tone);
+      if (near && east) district(ink, f, u, low + .76, width * .86, .718, .395, tone);
+      else if (near) name(ink, f, u, low + .76, width * .86, 1.01, .395, blue || i === 3, tone);
     }
     if (!near) continue;
     // Lamp arm and conical reflector. All of these are part of the
@@ -150,15 +151,15 @@ export function gallery(o: HouseOut, f: Plane, side: number, near: boolean) {
     banners(o, f, near, 7.41, 2.266, true);
     banners(o, f, near, 51.38, 2.389, false);
   }
-  if (side === 11) banners(o, f, near, 1.34, 2.148, false);
+  if (side === 11) banners(o, f, near, 1.34, 2.148, false, true);
   if (side === 0 || side === 3) {
     if (side === 0) {
       for (const y of [60.82, 64.13]) f.box(s, 1.1, f.L - 1.1, y, y + .097, 0, .17, M.frame, 59);
-      name(ink, f, f.L / 2, 60.38, 5.55, 4.87, .295, false, BLUE);
-      name(ink, f, f.L / 2, 65.83, 3.64, 1.32, .21, false, M.edge);
+      name(ink, f, f.L / 2, 60.38, 5.55, 4.87, .355, false, BLUE, near ? .356 : 0);
+      district(ink, f, f.L / 2, 65.83, 4.71, 1.245, .173, M.frame, near ? .175 : 0);
     }
     const h = side === 3 ? 54.51 : 51.88;
-    name(ink, f, f.L / 2, h, 4.62, 1.97, .146, false, M.ink);
-    name(ink, f, f.L / 2, h + 2.15, 5.19, 1.14, .153, true);
+    name(ink, f, f.L / 2, h, 4.62, 1.97, .146, false, BLUE, near ? .15 : 0);
+    name(ink, f, f.L / 2, h + 2.15, 5.19, 1.14, .153, true, M.red, near ? .16 : 0);
   }
 }

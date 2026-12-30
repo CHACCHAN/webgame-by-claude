@@ -24,6 +24,8 @@ export interface HomeOut {
   /** seen from everywhere near, and from close by only */
   solids: Solids;
   low: Solids;
+  /** A replacement skin can retain the outside stair and its stop. */
+  escape?: Pick<HomeOut, 'solids' | 'low'>;
   stops: number[];
   glows: number[];
   /** where loose things may stand before it (`things/`): there the pots are among them */
@@ -529,6 +531,7 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
   }
   if (stairs) {
     // stairs for a fire: two half flights to a storey, open to the air
+    const { low, solids } = out.escape ?? out;
     const c = d.pick([GREY, IVORY, paint('#5d6f66', STUFF.paint), paint('#7a4a38', STUFF.paint)]), end = d.chance(0.5), a = stairsFrom(l, f, face, H, end), e = a + 2.5, g = floor(a, 1);
     const rows = storeysUnder(l, H);
     for (let row = 1; row < rows; row++) {

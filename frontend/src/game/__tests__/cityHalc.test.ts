@@ -79,6 +79,26 @@ describe('station store across the west sheet boundary', () => {
     // The twelve walls and the outer edge of the fire stair.
     expect(next.stops).toHaveLength(13 * 6);
     expect(next.names).toEqual(old.names);
+    // Keep the stair treads and steel legs outside the wall, aligned
+    // to the stop belonging to this particular level of the pavement.
+    const [x, z, u, v] = next.stops.slice(-6);
+    const stair = (mesh: Solids) => {
+      const p = mesh.pos.out, hits: number[] = [];
+      for (let i = 0; i < p.length; i += 3) {
+        const dx = p[i] - x, dz = p[i + 2] - z;
+        const along = (dx * (u - x) + dz * (v - z)) / Math.hypot(u - x, v - z);
+        if (along < -.06 || along > 3.86 || p[i + 1] > 50) continue;
+        if (Math.hypot(dx, dz) ** 2 - along ** 2 < 1.65) hits.push(p[i], p[i + 1], p[i + 2]);
+      }
+      return hits;
+    };
+    for (const key of ['solids', 'low'] as const) {
+      const actual = stair(next[key]);
+      // Three sides and a foot per outer leg below the cut.
+      if (key === 'solids') expect(actual).toHaveLength(2 * (3 * 2 + 4) * 3);
+      else expect(actual.length).toBeGreaterThan(900);
+      expect(actual).toEqual(stair(old[key]));
+    }
     const a = buildNear(sheet, 11, () => .4)!, b = buildNear(before(), 11, () => .4)!;
     const bytes = (p: ArrayBufferView) => Buffer.from(p.buffer, p.byteOffset, p.byteLength);
     for (const key of ['posts', 'feet', 'kinds', 'raise', 'stops', 'things', 'lamps', 'gates', 'loose'] as const)
@@ -105,6 +125,19 @@ describe('station store across the west sheet boundary', () => {
     centres.forEach((x, k) => expect(x).toBeCloseTo(1.149 + 2.254 * k, 4));
     if (near) expect(b.low.count).toBeGreaterThan(0);
     else expect(b.low.count + b.glows.length).toBe(0);
+  });
+
+  it('keeps the sloped wire net permeable above the roof', () => {
+    const f = edge(plan, 2), mesh = build(store, true).solids.buffers();
+    let blocked = 0;
+    for (let i = 0; i < 29; i++) for (let j = 0; j < 31; j++) {
+      const p = f.p(26.58 + .987 * i, 0, -7.47 - .773 * j);
+      const h = roofs(mesh, p[0], p[2]);
+      expect(h.some(y => Math.abs(y - 69.4) < .0001)).toBe(true);
+      if (h.some(y => y > 73)) blocked++;
+    }
+    expect(blocked).toBeGreaterThan(180);
+    expect(blocked).toBeLessThan(590);
   });
 
   it('keeps entrances at the measured pavement and one storey above it', () => {

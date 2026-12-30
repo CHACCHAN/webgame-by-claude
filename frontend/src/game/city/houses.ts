@@ -14,7 +14,7 @@ import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, pa
 import { relieve, ageOf } from './relief/relieve';
 import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
-import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
+import { buried, dress, homely, machineAt, planHome, vending, type HomeOut, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
 import { addHalc } from './halc';
 import { isHalc } from './halcPlan';
@@ -437,8 +437,8 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       // Retain the mapped stops and the names and street slots drawn
       // by this shop. Only replace the proxy walls, signs and rooms.
       const main: FrontOut = out;
-      const old: HouseOut & FrontOut = { ...reserve(out), fronts: main.fronts, taken: out.taken,
-        stops: out.stops, roof: out.roof };
+      const old: HouseOut & FrontOut & HomeOut = { ...reserve(out), fronts: main.fronts, taken: out.taken,
+        stops: out.stops, roof: out.roof, escape: out };
       house(old, b, P, h, life, near);
       main.fronts = old.fronts;
     }

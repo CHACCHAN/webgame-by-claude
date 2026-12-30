@@ -1,5 +1,7 @@
 // A deep, windowless band under the slits, two layers of shop
 // windows, and the long tower on the south roof. See halc.md.
+import { CLAD } from './cladding';
+import { FRONT, HAS } from './fronts';
 import type { Building } from './format';
 import { shopWindows } from './halcFront';
 import { MAT as M, edge, panel } from './halcParts';
@@ -58,13 +60,17 @@ export function addHalc(out: HouseOut, b: Building, p: number[], near: boolean, 
   for (let i = 0; i < b.walls.length; i++) {
     // Continue round the two lower ledges at the north loading dock.
     const f = i === 9 || i === 10 ? edge(body, i === 9 ? 9 : 12) : edge(p, i);
-    panel(out.solids, f, 0, f.L, 35, 69.4, 0, i === 0 || i === 1 ? M.tile : M.wall);
+    const tile = i === 0 || i === 1, clad = tile ? CLAD.mosaic : CLAD.paint;
+    out.walls.add(f.ax, f.az, f.bx, f.bz, 35, 69.4, 69.4, 35, 0, f.L,
+      { front: FRONT.blank, seed: 65 + i, bays: 1, storeys: 0,
+        ground: 35, storey: 3, has: HAS.blank, gap: 0, clad, under: clad,
+        colour: code(tile ? '#dcd6c7' : '#e7e5df'), age: 1 });
     if (i >= 7 && i <= 10) {
       delivery(a, f, i);
       continue;
     }
     if (i === 1) continue;
-    shopWindows(out, f, i, near);
+    shopWindows(a, f, i);
     if (i !== 0) windows(a, f, i);
     if (i >= 2 && i <= 4) storeName(out, f, i, near);
     gallery(out, f, i, near);
