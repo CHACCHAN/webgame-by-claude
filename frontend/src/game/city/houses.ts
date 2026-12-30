@@ -55,6 +55,8 @@ import { addCornerStore, isCornerStore } from './oiwake';
 import { addCentre } from './gyoen';
 import { gyoenCentre } from './gyoenLot';
 import { addGyoenCrossing, gyoenCrossing } from './gyoenCrossing';
+import { addNarukoFront } from './narukoFront';
+import { isNarukoFront } from './narukoFrontPlan';
 import { addNichome } from './nichome';
 import { nichome } from './nichomeLot';
 import { addYotsuya } from './yotsuya';
@@ -514,7 +516,8 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
   const westStation = isWestStation(out.corner, b);
   const westStore = isWestStore(out.corner, b);
   const cafe = nichome(out.corner, b), civic = yotsuya(out.corner, b);
-  const tailored = cafe || civic ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
+  const tower = out.corner?.[0] === -2048 && out.corner[1] === 384 && isNarukoFront(b);
+  const tailored = tower || cafe || civic ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
@@ -555,10 +558,11 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);
-  if (cafe || civic) {
+  if (tower || cafe || civic) {
     // Keep the survey's contacts and the next shop's name and street
     // furniture in their original order. Model the complete envelopes.
-    if (cafe) addNichome(out, cafe, P, zero, near !== null);
+    if (tower) addNarukoFront(out, P, near !== null);
+    else if (cafe) addNichome(out, cafe, P, zero, near !== null);
     else addYotsuya(out, P, zero, near !== null);
     if (near) {
       for (const f of planes) out.stops.push(f.ax, f.az, f.bx, f.bz, foot, top);
