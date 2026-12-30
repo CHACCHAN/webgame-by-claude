@@ -204,7 +204,8 @@ profiles and a bus turning into and out of the crossing.
 
 Each incoming lane has a blue direction plate (`omePlates.ts`). The [eastern fork](https://awazo.com/ja/article/crosswalk_on_the_other_side_of.html)
 and the [west approach](https://townphoto.net/tokyo/shinjuku3.html) give the layouts. The western right turns are
-labelled 新宿駅 東口 in the game after their destination. The small lettering on those two plates is uncertain.
+labelled 新宿駅 東口 in the game after their destination. The small lettering on those two plates is uncertain. The eastern plates read
+"Shinjuku STN" and "Omekaido" in the photograph: keep them so, though the guide signs spell those names after `romaji.json`.
 The drawing uses two adjacent cells per design, 193–202 in the bottom row of `boards`, followed by the existing
 subway plate at 203. Keep these cells free when updating the crossings. The arrow and name of each plate are
 checked from the road against both tiles' meshes. One bracket is longer to clear the broad foot of a catenary mast.

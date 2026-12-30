@@ -223,8 +223,9 @@ function canopy(out: HouseOut,f: Plane,y: number,depth: number,near: boolean,mai
     for (const end of [a,b]) f.box(s,end-.043,end+.043,h,t,z,front-.08,c,55);
   }
   // What the downlights throw on the ground: one lamp for every few of them, or the drive lies black under a lit ceiling.
+  // (just outside the mapped wall: from within it the house itself would stand in their light)
   for (let n = main ? 4 : 7, i=0; i<n; i++)
-    out.street?.lamps.push(...f.p((i+.5)*f.L/n,low-.05,main ? -.6 : .2),.95,main ? .08 : .05,main ? 4.1 : 4.4);
+    out.street?.lamps.push(...f.p((i+.5)*f.L/n,low-.05,.2),.95,main ? .08 : .05,main ? 4.1 : 4.4);
   if (!near) return;
   const q = out.low;
   for (let i=0; i<6; i++) {
