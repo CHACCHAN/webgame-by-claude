@@ -20,9 +20,13 @@ const back = apron(8.57, 94.42, 17.43, 63.17, 36, 2.279, 4.039);
 // and both leaves of the shutter open onto the same tiled slope.
 const shops = apron(113.73, 117.02, 96.75, 156.70, 32.4, 31.3932, 42.8104);
 
+export function slopeShops([x,z]: readonly [number, number]) {
+  return x === -1792 && z === 384 ? shops : undefined;
+}
+
 /** Only planting and the soil mask. Leave the real Spots for strew. */
-export function doorBeds([x,z]: readonly [number, number], fronts: Fronts | undefined): Fronts | undefined {
-  const strip = x === -1792 && z === 384 ? shops : x === -1536 && z === 256 ? back : undefined;
+export function doorBeds(corner: readonly [number, number], fronts: Fronts | undefined): Fronts | undefined {
+  const strip = slopeShops(corner) ?? (corner[0] === -1536 && corner[1] === 256 ? back : undefined);
   if (!strip) return fronts;
   return { shops: fronts?.shops ?? [], kept: [...(fronts?.kept ?? []), strip] };
 }

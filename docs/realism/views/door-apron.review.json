@@ -1,0 +1,47 @@
+{
+  "title": "西新宿八丁目　シャッター前の坂の舗装",
+  "before": "b013d756",
+  "quality": "ultra",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "door-apron.json",
+  "sameActors": true,
+  "names": {
+    "front": [
+      "通りから見た二つの店舗"
+    ],
+    "shutter": [
+      "シャッターの下端と舗装"
+    ],
+    "kerb": [
+      "側溝の草と歩道"
+    ],
+    "garden": [
+      "坂の上の植え込み"
+    ],
+    "pair": [
+      "店を出る二人"
+    ],
+    "side": [
+      "坂を上る二人"
+    ],
+    "along": [
+      "店を通り過ぎる人"
+    ],
+    "uphill": [
+      "歩道への合流"
+    ]
+  },
+  "sheets": {
+    "door-apron": [
+      "dawn-front",
+      "night-shutter",
+      "dawn-garden",
+      "night-garden",
+      "dawn-along",
+      "night-side"
+    ]
+  }
+}
