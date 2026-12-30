@@ -22,7 +22,7 @@ import nature_kit as K  # noqa: E402
 from barks import smooth  # noqa: E402
 from twigs import Twig, along, curve, srgb  # noqa: E402
 
-GREEN, LIGHT, YOUNG, BRONZE, WOOD = srgb('#33521f'), srgb('#527230'), srgb('#84994a'), srgb('#7d6a33'), srgb('#5a4836')
+GREEN, LIGHT, YOUNG, BRONZE, WOOD = srgb('#3a531f'), srgb('#5b742f'), srgb('#8c9a48'), srgb('#7d6a33'), srgb('#5a4836')
 
 
 def whorl(tw, rng, p, way, size, young=0.0):
@@ -70,7 +70,7 @@ def tuft(young):
 
 
 # ------------------------------------------------------------------------------------------------ the shears' cut (m)
-TOP, OUT, FOOT, EDGE = 0.665, 0.55, 0.06, 0.055
+TOP, OUT, FOOT, EDGE = 0.665, 0.62, 0.05, 0.05
 
 
 class Cut:
@@ -85,7 +85,7 @@ class Cut:
     def out(self, az, y):
         r = OUT * (1 + 0.025 * np.sin(2 * az + self.a[2]) + 0.02 * np.sin(5 * az + self.a[3]))
         # (cut upright, a little in at the foot, where the shade has thinned the leaves)
-        return r * (0.9 + 0.1 * np.clip(y / 0.4, 0, 1) ** 0.7)
+        return r * (0.94 + 0.06 * np.clip(y / 0.3, 0, 1) ** 0.7)
 
     def under(self, P):
         """how deep points lie under the top and behind the side (m)"""
@@ -117,7 +117,7 @@ def laid(rng, trunk):
 
     level = lambda a: np.array([math.cos(a), 0, math.sin(a)])
     # the top: half of the tufts lie in it, the others stand and end at the cut
-    n = 116
+    n = 140
     for i in range(n):
         a, r = i * gold + rng.n(0.1), (OUT - 0.03) * math.sqrt((i + 0.5) / n)
         x, z, turn = r * math.cos(a), r * math.sin(a), rng.u(0, 2 * math.pi)
@@ -127,7 +127,7 @@ def laid(rng, trunk):
         at = np.array([x, cut.top(x, z) - rng.u(0.0, 0.014) - (0.012 if lies else 0), z])
         put(at, axis, K.UP + 0.25 * rng.vec(), 0.2 * rng.u(0.85, 1.15), 'twig1' if rng.u() < 0.7 else 'twig0', i % 3 == 0, hold=0.6 if lies else 0.95)
     # the edge
-    n = 42
+    n = 47
     for i in range(n):
         a = 2 * math.pi * (i + rng.u(0.1, 0.9)) / n
         o, w = level(a), level(a + math.pi / 2)
@@ -136,7 +136,7 @@ def laid(rng, trunk):
         axis = (K.UP - 0.2 * o) * math.cos(turn) + w * math.sin(turn) + 0.2 * o
         put(o * r + K.UP * (cut.top(r * o[0], r * o[2]) - 0.03 - rng.u(0, 0.02)), axis, o + K.UP + 0.3 * rng.vec(), 0.19 * rng.u(0.85, 1.15), 'twig1' if i % 2 else 'twig0', i % 3 == 0, hold=0.72)
     # the side
-    n = 246
+    n = 268
     for i in range(n):
         a, h = i * gold + rng.n(0.06), (i * 0.754877666 + rng.u(0, 0.04)) % 1
         # (thinner towards the foot)
@@ -146,7 +146,7 @@ def laid(rng, trunk):
         axis = K.UP * math.cos(turn) + w * math.sin(turn) + o * rng.u(0.05, 0.5)
         put(o * (cut.out(a, y) - rng.u(0.004, 0.034)) + K.UP * y, axis, o + 0.35 * rng.vec(), 0.2 * rng.u(0.8, 1.15), 'twig0' if rng.u() < 0.8 else 'twig1', i % 3 == 0, hold=0.62)
     # behind them, in the dark
-    n = 64
+    n = 92
     for i in range(n):
         a, y = i * gold, 0.1 + 0.5 * ((i * 0.754877666) % 1)
         o, w, turn = level(a), level(a + math.pi / 2), rng.u(0, 2 * math.pi)
@@ -171,11 +171,11 @@ def light(trunk, P):
     deep = np.maximum(np.minimum(top, side), 0)
     high = np.clip(P[:, 1] / TOP, 0, 1)
     # (the side sees half the sky and less of it the lower it lies: the road and the next bush stand there)
-    sky = t + (1 - t) * (0.3 + 0.38 * high ** 1.3) * (1 + 0.22 * cut.wave(P))
-    ao = sky * (0.24 + 0.76 * np.exp(-deep / 0.055))
+    sky = t + (1 - t) * (0.52 + 0.34 * high ** 1.3) * (1 + 0.16 * cut.wave(P))
+    ao = sky * (0.3 + 0.7 * np.exp(-deep / 0.06))
     n = K.UP * t[:, None] + o * (1 - t[:, None])
     # (a row is one body: its bushes' sides do not turn from light to dark one by one)
-    n = n + 0.45 * K.UP * (1 - t[:, None])
+    n = n + 0.85 * K.UP * (1 - t[:, None])
     return np.clip(ao, 0, 1), n / np.linalg.norm(n, axis=1, keepdims=True)
 
 
@@ -197,7 +197,7 @@ RECIPE = {
     'light': light,
     'twig_r': 0.0062,
     'clump1': 0, 'clump2': 0, 'lod1_twigs': 0, 'lod2_every': 1, 'lod2_grow': 1.0, 'lod2_up': 0.5, 'clump_sway': 0.15,
-    'volume_normal': 0.8,
+    'volume_normal': 0.62,
 }
 
 BARK = smooth('#6a5a48', '#463a2f', '#857b69')
