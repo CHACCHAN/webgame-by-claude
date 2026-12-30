@@ -9,7 +9,7 @@ import { gameHolder } from '../GameCanvas';
 import { noteInput } from '../inputDevice';
 import { sfx } from '../sfx';
 import { closePanel } from './link';
-import { MAP_CREDIT, MAP_NOTE, TownMap, WayLine } from './mapPaint';
+import { CLOUD_CREDIT, MAP_CREDIT, MAP_NOTE, TownMap, WayLine } from './mapPaint';
 import { drawSeat, growth, seatColours, token } from './marks';
 import { people } from './people';
 import { metres } from './units';
@@ -443,7 +443,7 @@ export function BigMap({ touch }: { touch: boolean }) {
       </div>
       <div className="bm-foot" data-over>
         <div className="bm-scale" ref={bar} />
-        <p className="map-credit">{MAP_NOTE}<br />{MAP_CREDIT}</p>
+        <p className="map-credit">{MAP_NOTE}<br />{MAP_CREDIT}<br />{CLOUD_CREDIT}</p>
         <div className="bm-keys">
           <span><kbd className="k-key">↑↓←→</kbd><kbd className="k-pad pad wide">左スティック</kbd>動かす</span>
           <span><kbd className="k-key">Q E</kbd><kbd className="k-pad pad wide">LT RT</kbd>縮尺</span>

@@ -16,10 +16,12 @@ streams, how it is built and drawn on the player's machine, and what a new part 
 | Outlines, heights, storeys, uses, roofs, the roads' surfaces, bridges | PLATEAU 3D都市モデル 新宿区 2025年度 (CityGML), and the buildings and roads of the squares around it (渋谷区, 中野区, 豊島区, 文京区, 千代田区, 港区 …, by the public catalogue `api.plateauview.mlit.go.jp/datacatalog/citygml/m:<squares>`) | PDL 1.0 (compatible with CC BY 4.0) | name the source and that it was processed; never as if the ministry had made it |
 | Streets, lanes, directions, signals, crossings, rails, parks, names | OpenStreetMap | ODbL 1.0 | "© OpenStreetMap contributors"; the data derived from it (the files under `public/city/`) stays under the ODbL |
 | Heights of the ground | 国土地理院 標高タイル (DEM5A / DEM5B) | 国土地理院コンテンツ利用規約 | name the source and that it was processed |
+| Measures of single buildings, bridges, kerbs, lane lines and signs (since 12-28, `docs/realism/`) | 東京都デジタルツイン実現プロジェクト 区部点群データ 2024年度 ([catalogue](https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024)) | CC BY 4.0 | the source, the licence, and that it was processed |
 
-The game shows this in the free mode (map screen) and in About:
+The game shows this in the free mode (loading screen, map screen, every photograph) and in About:
 
 > 出典：国土交通省 PLATEAU（https://www.mlit.go.jp/plateau/）・国土地理院 標高タイルを加工して作成 ／ © OpenStreetMap contributors
+> 東京都デジタルツイン実現プロジェクト 区部点群データ（2024年度、CC BY 4.0）を加工して作成
 
 Only numbers are taken: outlines, heights, kinds, places. **None of the survey's models or textures reach the game**;
 every wall, window, shop, sign, pole and road marking is made by our own generator, every shop's name is invented.

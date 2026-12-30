@@ -439,6 +439,7 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | Buildings, road surfaces, bridges | 国土交通省 PLATEAU 3D都市モデル 新宿区 (2025年度), and 33 squares of the wards around it by the public catalogue (`api.plateauview.mlit.go.jp`) | PDL 1.0 (公共データ利用規約) | source and "加工して作成": the free mode's map, the About screen |
 | Streets, lanes, signals, crossings, rails, names | OpenStreetMap contributors | ODbL 1.0 | "© OpenStreetMap contributors" in the same places; **the files under `public/city/` are a database derived from it and stay under the ODbL** |
 | Heights of the ground | 国土地理院 標高タイル (DEM5A, DEM5B) | 国土地理院コンテンツ利用規約 | source and "加工して作成", same places |
+| Measures of single buildings, bridges, kerbs, lines and signs (in the code, not in the files here; each place's record: `docs/realism/`) | 東京都デジタルツイン実現プロジェクト 区部点群データ (2024年度) | CC BY 4.0 | source, licence and "加工して作成": the same places and every photograph of the town (`CLOUD_CREDIT`) |
 
 The [planting boundaries](../frontend/src/game/city/plantEdges.json) are a small extract of this same city
 database under ODbL 1.0. [plant-edges.ts](../frontend/tools/city/plant-edges.ts) selects PLATEAU building

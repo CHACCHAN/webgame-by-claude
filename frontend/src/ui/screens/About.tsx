@@ -13,7 +13,7 @@ import { versionLabel } from '../../version';
 import { sfx } from '../sfx';
 import { Count, FocusFrame, Hint, ScreenHead } from '../kit';
 import { DeskSection } from './AboutDesk';
-import { MAP_CREDIT } from '../roam/mapPaint';
+import { CLOUD_CREDIT, MAP_CREDIT } from '../roam/mapPaint';
 import { gpuName } from './aboutFacts';
 import { asset } from '../../files';
 
@@ -304,7 +304,7 @@ function CreditsSection() {
         <div>
           <dt><small>MAP DATA</small>新宿の街</dt>
           <dd>
-            {MAP_CREDIT}。フリーモードの街は、建物を <Out href="https://www.mlit.go.jp/plateau/">PLATEAU</Out>、土地の高さを標高タイル、道路と施設を <Out href="https://www.openstreetmap.org/copyright">OpenStreetMap</Out>（ODbL）のデータから作っています。看板の店名は架空です。
+            {MAP_CREDIT}。{CLOUD_CREDIT}。フリーモードの街は、建物を <Out href="https://www.mlit.go.jp/plateau/">PLATEAU</Out>、土地の高さを標高タイル、道路と施設を <Out href="https://www.openstreetmap.org/copyright">OpenStreetMap</Out>（ODbL）のデータから作り、建物・高架・標識などの寸法を<Out href="https://www.geospatial.jp/ckan/dataset/tokyopc-23ku-2024">東京都の区部点群データ</Out>（<Out href="https://creativecommons.org/licenses/by/4.0/deed.ja">CC BY 4.0</Out>）で測って合わせています。看板の店名は架空です。
           </dd>
         </div>
         <div>
