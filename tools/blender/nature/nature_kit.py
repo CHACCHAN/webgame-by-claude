@@ -22,7 +22,8 @@ Fields a species may leave out (the forest's trees do; the street trees need the
   recipe: `canopy` (light and shade by the crown's own leaf masses), `clump_pick` / `clump_mirror` / `clump_trim` (the
   bough sprites), `clump_mass` (a heap of leaves in place of a bough's picture: every broadleaf), `lod2_branch_r` / `lod2_up` (the far level), `limb_bark` (the limbs' bark to the scale of their
   thickness), a level's `knob` (limbs cut back every winter);
-  recipe['leaf']: `clear` (no leaves below this height), `lone` (no leaves that hang free of the crown), `afloat` (nor
+  recipe: `light` (a clipped shrub's own light and way out at a point of it, instead of the crown's masses);
+  recipe['leaf']: `laid` (the cards laid by the species itself, on no twig of the skeleton), `clear` (no leaves below this height), `lone` (no leaves that hang free of the crown), `afloat` (nor
   any that look so from the street), `way` / `shears` / `tip_angle` (a clipped shrub);
   species: `veil` (keeps the bark's relief through the compression of the normal map).
 """
@@ -399,6 +400,9 @@ def _spawn(spec, rng, parent, H):
 def foliage(spec, rng, trunk):
     """the twig cards (sites) on the branches of the recipe's leaf level"""
     lf = spec['leaf']
+    if 'laid' in lf:
+        trunk.sites = lf['laid'](rng, trunk)
+        return
     for br in trunk.walk():
         tip_only = br.level in lf.get('tips', [])
         if br.level != lf['level'] and not tip_only:
@@ -806,6 +810,9 @@ class Tree:
             inside = np.clip((P[:, 1] - self.y0 + 0.2) / 1.0, 0, 1)
             ao, ao_b = dark + (1 - dark) * light, (0.15 + 0.85 * light) * (1 - 0.3 * inside)
             ao *= 1 - self.spec.get('ground_ao', 0.0) * (1 - hrel) ** 2
+        own = self.spec['light'](self.trunk, np.concatenate(geo.S)) if 'light' in self.spec else None
+        if own:
+            ao = ao_b = own[0]
         C[:, 0] = np.where(leaf, C[:, 0] * ao, C[:, 0] * ao_b)
         # the volume normal: away from a point on the axis somewhat below
         cy = P[:, 1] - 0.35 * self.crown_r(P[:, 1])
@@ -814,6 +821,8 @@ class Tree:
         if self.canopy:
             out = way * clear + out * (1 - clear) + UP * self.canopy.lift
             out /= np.linalg.norm(out, axis=1, keepdims=True) + 1e-9
+        if own:
+            out = own[1]
         flip = np.sign(np.sum(N * out, axis=1, keepdims=True))
         flip[flip == 0] = 1
         k = self.spec.get('volume_normal', 0.72)
@@ -943,6 +952,11 @@ class Tree:
         for br, sites in self.clumps(sp['clump1']):
             self.clump_cards(g, br, sites, sp.get('lod1_grow', 1.0))
         # a share of the twig cards stays: the outline keeps its ragged edge
+        # (`laid` cards bring what stands for them from here on)
+        for s in self.sites:
+            if getattr(s, 'far', None):
+                s = s.far
+                card(g, s.base, s.axis, s.side, s.nrm, s.length, s.width, CELLS[s.cell], 1.0, s.sway, s.phase, s.bend, 1)
         every = sp.get('lod1_twigs', 5)
         for i, s in enumerate(self.sites):
             if every and i % every == 0:
@@ -1338,7 +1352,7 @@ def clump_local(tree, branch, sites):
     # (the cards' own normals, not the crown's volume normals: the sprite's normal map is relative to its card)
     N = g.arrays()[1]
     P, _, UV, C, T = tree.finish(g)
-    if tree.canopy:
+    if tree.canopy or 'light' in tree.spec:
         # (the card is shaded by its place in the crown again: only what differs within the bough goes into its sprite)
         leaf = np.concatenate(g.L) > 0.5
         C[:, 0] /= C[leaf, 0].mean()
