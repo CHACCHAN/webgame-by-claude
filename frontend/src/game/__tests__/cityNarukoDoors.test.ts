@@ -6,7 +6,7 @@ import { onDoorstep } from '../city/doorSteps';
 import { narukoDoor } from '../city/narukoLot';
 
 const corner = [-1792,512], b = citySheet('-4_1').tiles[2]!.buildings[10];
-const f = doorBeds([-1792,384],undefined,false)!.kept[0].f;
+const f = doorBeds([-1792,384],undefined)!.kept[0].f;
 
 it('takes only the two neighbouring bays of the slope, not the next window or another side', () => {
   const place = (u: number, wall = 2) => narukoDoor(corner,b,wall,f.x(u),f.z(u)-128,0,0);
@@ -23,7 +23,7 @@ it('takes only the two neighbouring bays of the slope, not the next window or an
     expect(door.x).toBeCloseTo(f.x(at,-.3),5);
     expect(door.z).toBeCloseTo(f.z(at,-.3)-128,5);
     for (const d of [-.65,-.4,-.3,-.12,.11,.55,1.3]) {
-      const y = onDoorstep(f.x(at,d)-1792,33.2,f.z(at,d)+384,false);
+      const y = onDoorstep(f.x(at,d)-1792,33.2,f.z(at,d)+384);
       expect(y).toBeCloseTo(d < .25 ? 33.59 : 33.2,5);
     }
   }

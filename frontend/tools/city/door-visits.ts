@@ -10,7 +10,7 @@ import { surveyPeople } from './people-survey';
 
 const seconds = Number(process.argv[2] ?? 2400), start = 1798099792;
 assert(Number.isInteger(seconds) && seconds >= 300);
-const x = -1677, z = 505, f = doorBeds([-1792,384],undefined,false)!.kept[0].f;
+const x = -1677, z = 505, f = doorBeds([-1792,384],undefined)!.kept[0].f;
 const before = surveyPeople().cast, after = surveyPeople().cast;
 const near = Cast.round(x,z);
 

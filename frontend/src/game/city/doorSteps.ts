@@ -21,8 +21,8 @@ const front = wall(-1678.27, 501.02, -1695.25, 540.7, 32.4);
 
 /** Height of the picture only. Don't change the way somebody avoids
  * a car or where the next half second will look for his pavement. */
-export function onDoorstep(x: number, y: number, z: number, relieved: boolean) {
-  const f = relieved && x > -1521 && x < -1518 && z > 321 && z < 324 ? back
+export function onDoorstep(x: number, y: number, z: number) {
+  const f = x > -1521 && x < -1518 && z > 321 && z < 324 ? back
     : x > -1683 && x < -1677 && z > 501 && z < 512 ? front : null;
   if (!f) return y;
   const dx = x - f.bx, dz = z - f.bz;

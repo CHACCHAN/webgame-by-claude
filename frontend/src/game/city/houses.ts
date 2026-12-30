@@ -11,6 +11,7 @@ import { FRONT, GALLERY, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
 import type { Drape } from './glazing';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
+import { plainService } from './doorThresholds';
 import { relieve, ageOf } from './relief/relieve';
 import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
@@ -656,7 +657,10 @@ function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number
       const v = -(f.x(f.L / 2) - g.x) * g.dz + (f.z(f.L / 2) - g.z) * g.dx, u = (f.x(f.L / 2) - g.x) * g.dx + (f.z(f.L / 2) - g.z) * g.dz, k = Math.abs(-f.nx * g.dz + f.nz * g.dx);
       return Math.abs(v) < g.D + 0.3 && Math.abs(u) < g.W + 0.3 && (k > 0.9 ? Math.abs(v) > g.D - 0.65 : g.hip && k < 0.4 && Math.abs(u) > g.W - 0.65);
     }) } : null);
-  } else if (!over) dress(out, b, l, sides, plan, near);
+  } else if (!over) {
+    dress(out, b, l, sides, plan, near);
+    plainService(out, planes[0]);
+  }
   const m = machineAt(b, l, planes, shops, plan, near);
   if (m) vending(out, m.f, m.u, m.y, 0.05, new Dice(seed ^ 0x77));
   if (!over) out.spots?.houses.push({ b, l, planes, shops, plan });

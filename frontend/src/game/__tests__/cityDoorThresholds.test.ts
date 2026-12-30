@@ -40,10 +40,18 @@ function below(mesh: Buffers, f: Plane, ceiling: number, dz = 0) {
   };
 }
 
-it('keeps the double service door and both treads clear of the bank behind them', () => {
-  const n = near('-3_0', 8), f = doorBeds([-1536, 256], undefined, true)!.kept[0].f;
+it.each(['low','medium','high','ultra'])('keeps both leaves and the two clear treads at %s', quality => {
+  const relief = quality === 'ultra', fine = relief || quality === 'high';
+  const f = doorBeds([-1536, 256], undefined)!.kept[0].f, garden: number[][] = [];
+  const n = buildNear(citySheet('-3_0'), 8, i => life[i] ?? .3,
+    { tops, key: [-.5,.45,.6], depths: false, finer: relief }, boards, true, quality !== 'low', relief,
+    fine ? { roads } : undefined, (_,x,z) => {
+      const dx = x-f.bx, dz = z-f.bz;
+      garden.push([dx*f.rx+dz*f.rz,dx*f.nx+dz*f.nz]);
+    })!;
+  expect(garden.filter(([u,d]) => u > 2.279 && u < 4.039 && d >= 0 && d < 1.6)).toHaveLength(0);
   const earth = below(n.ground, f, 37), step = below(n.solids, f, 36);
-  const a = n.relief!, pos = new Float32Array(a.buffer, a.byteOffset, a.length);
+  const a = n.relief ?? new Uint32Array(0), pos = new Float32Array(a.buffer, a.byteOffset, a.length);
   let leaves = 0;
   for (let i = 0; i < a.length; i += PUT) {
     if ((a[i+3] & 255) !== PART.shaft || (a[i+4] >>> 16) !== Math.round(1.02*SCALE)) continue;
@@ -52,7 +60,29 @@ it('keeps the double service door and both treads clear of the bank behind them'
     expect(pos[i+1] - step(dx*f.rx + dz*f.rz, .1)).toBeCloseTo(.03, 4);
     leaves++;
   }
-  expect(leaves).toBe(2);
+  expect(leaves).toBe(relief ? 2 : 0);
+  // The plain leaves replace the model at the same centres. The
+  // inner faces stop 30 mm above the top step, flush at their heel.
+  const p = n.solids.attributes.position.array, edges = new Set<number>();
+  for (let i = 0; i < p.length; i += 3) {
+    const dx = p[i] - f.bx, dz = p[i+2] - f.bz;
+    if (Math.abs(dx*f.nx + dz*f.nz - .029) > .0001 || Math.abs(p[i+1] - 35.81) > .0001) continue;
+    edges.add(Math.round((dx*f.rx + dz*f.rz)*10000));
+  }
+  expect([...edges].sort((a,b)=>a-b)).toEqual(relief ? [] : [24015,31165,32015,39165]);
+  // Two grilles of seven louvres and a plate on each leaf. Count
+  // the thin faces at their own heights and depths above the panels.
+  const detail = n.little.attributes.position.array;
+  let blades = 0, plates = 0;
+  for (let i = 0; i < detail.length; i += 3) {
+    const dx = detail[i]-f.bx, dz = detail[i+2]-f.bz;
+    const u = dx*f.rx+dz*f.rz, d = dx*f.nx+dz*f.nz, h = detail[i+1]-35.78;
+    if (u < 2.279 || u > 4.039) continue;
+    if (Math.abs(d-.038) < .0001 && (Math.abs(h-.275) < .087 || Math.abs(h-1.764) < .087)) blades++;
+    if (Math.abs(d-.033) < .0001 && Math.abs(h-1.418) < .019) plates++;
+  }
+  expect(blades).toBe(relief ? 0 : 2*2*7*4);
+  expect(plates).toBe(relief ? 0 : 2*4);
   for (let k = 0; k <= 12; k++) {
     const u = 2.3 + 1.71*k/12;
     const top = step(u,.1), first = step(u,.45);
@@ -63,14 +93,13 @@ it('keeps the double service door and both treads clear of the bank behind them'
     expect(first - earth(u,.58)).toBeLessThan(.23);
     for (const o of [.1, .4, .65, 1.25]) {
       const x = f.x(u,o) - 1536, z = f.z(u,o) + 256, y = earth(u,o);
-      expect(onDoorstep(x,y,z,true)).toBeCloseTo(o < .59 ? step(u,o) : y, 4);
-      expect(onDoorstep(x,y,z,false)).toBe(y);
+      expect(onDoorstep(x,y,z)).toBeCloseTo(o < .59 ? step(u,o) : y, 4);
     }
   }
 });
 
 it.each([false,true])('steps each shutter down to its own sill with relief %s', relief => {
-  const f = doorBeds([-1792,384], undefined, false)!.kept[0].f;
+  const f = doorBeds([-1792,384], undefined)!.kept[0].f;
   const earth = below(near('-4_0', 14, relief).ground, f, 37);
   const spy = vi.spyOn(Walls.prototype, 'pane');
   try {
@@ -94,7 +123,7 @@ it.each([false,true])('steps each shutter down to its own sill with relief %s', 
         const u = start + .03 + (end - start - .06)*k/16;
         expect(step(u,.1)).toBeCloseTo(a[1], 4);
         expect(a[1] - earth(u,0)).toBeGreaterThan(.025);
-        const rise = (o: number) => onDoorstep(f.x(u,o)-1792, earth(u,o), f.z(u,o)+384, relief);
+        const rise = (o: number) => onDoorstep(f.x(u,o)-1792, earth(u,o), f.z(u,o)+384);
         expect(rise(.075)).toBeCloseTo(a[1], 4);
         // The slope buries the high end of some of the lower treads.
         for (const o of i === 2 ? [.33,.61] : [.33]) expect(rise(o)).toBeCloseTo(Math.max(earth(u,o),step(u,o)),4);

@@ -1,6 +1,6 @@
 // The people of both approaches, as their page interpolates them. No cars
 // or loose-prop avoidance. --watch lists fixed times for city-look.cjs.
-//   bun --smol tools/city/door-walks.ts [--watch] [--actors=7208812,7208813]
+//   bun --smol tools/city/door-walks.ts [--watch] [--actors=7208812,7208813] [--seconds=300]
 import { strict as assert } from 'node:assert';
 import { doorBeds } from '../../src/game/city/doorBeds';
 import { onDoorstep } from '../../src/game/city/doorSteps';
@@ -10,14 +10,16 @@ import { initRapier } from '../../src/game/vehicle/PhysicsWorld';
 import { surveyPeople } from './people-survey';
 import { World } from './ride-world';
 
+const seconds = Number(process.argv.find(a => a.startsWith('--seconds='))?.slice(10) ?? 300);
+assert(Number.isSafeInteger(seconds) && seconds >= 300, 'Use a whole number of seconds covering at least the first 300');
 await initRapier();
 const scene = new World(), physics = scene.physics, { cast } = surveyPeople();
-const start = 1798099792, seconds = 300, fps = 10, watch = process.argv.includes('--watch');
+const start = 1798099792, fps = 10, watch = process.argv.includes('--watch');
 const actors = process.argv.find(a => a.startsWith('--actors='))?.slice(9).split(',').map(Number);
 const rounded = (x: number) => +x.toFixed(3);
 for (const back of [true, false]) {
   const corner: [number,number] = back ? [-1536,256] : [-1792,384];
-  const f = doorBeds(corner, undefined, true)!.kept[0].f;
+  const f = doorBeds(corner, undefined)!.kept[0].f;
   const eye = back ? { x: -1525, y: 37, z: 325 } : { x: -1675, y: 37, z: 506 };
   assert(scene.round(eye.x, eye.z));
   for (const hour of ['dawn','night']) {
@@ -41,9 +43,8 @@ for (const back of [true, false]) {
         if (u < (back ? 2 : 31) || u > (back ? 4.4 : 43) || d < -.3 || d > 3.5) continue;
         seen.add(w.id);
         samples++;
-        const y = onDoorstep(w.x,w.y,w.z,true), by = y-w.y;
+        const y = onDoorstep(w.x,w.y,w.z), by = y-w.y;
         if (actors?.includes(w.id)) console.log('at',hour,w.id,now,...[u,d,w.y,y,w.there].map(rounded));
-        if (back) assert.equal(onDoorstep(w.x,w.y,w.z,false),w.y);
         const inStep = back ? u > 2.278 && u < 4.04 && d >= 0 && d <= .59
           : (u > 32.449 && u < 35.901 && d <= .51) || (u > 37.241 && u < 42.811 && d >= -.16 && d <= (u < 40.0261 ? .44 : .71));
         if (!inStep) assert.equal(by,0);
