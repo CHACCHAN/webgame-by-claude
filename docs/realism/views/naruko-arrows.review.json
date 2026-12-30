@@ -1,0 +1,37 @@
+{
+  "title": "成子坂下の横断帯と自転車の矢羽根",
+  "before": "136306ac",
+  "quality": "ultra",
+  "times": [
+    "dawn"
+  ],
+  "views": "naruko-arrows.json",
+  "sameActors": "sheets",
+  "names": {
+    "west-in": [
+      "西側の停止線"
+    ],
+    "west-out": [
+      "西へ出る車線"
+    ],
+    "east-out": [
+      "東へ出る車線"
+    ],
+    "lane-in": [
+      "西側の停止線を車道から"
+    ],
+    "lane-west": [
+      "西の路側を車道から"
+    ],
+    "lane-east": [
+      "東の路側を車道から"
+    ]
+  },
+  "sheets": {
+    "naruko-arrows": [
+      "dawn-lane-in",
+      "dawn-lane-west",
+      "dawn-lane-east"
+    ]
+  }
+}

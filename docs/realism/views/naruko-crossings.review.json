@@ -1,0 +1,56 @@
+{
+  "title": "成子坂下の横断歩道と停止線",
+  "before": "3c5e2d09",
+  "quality": "ultra",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "naruko-crossings.json",
+  "sameActors": "sheets",
+  "names": {
+    "approach": [
+      "青梅街道と十二社通り"
+    ],
+    "west": [
+      "西の横断歩道を渡る三人"
+    ],
+    "red": [
+      "西側で待つワゴン車"
+    ],
+    "green": [
+      "中央の島へ進む歩行者"
+    ],
+    "turn": [
+      "南側の停止線とタクシー"
+    ],
+    "angle": [
+      "南の横断歩道と点字ブロック"
+    ],
+    "to-west": [
+      "東の横断歩道を北へ"
+    ],
+    "queue": [
+      "東から来る車と停止線"
+    ],
+    "south": [
+      "南の斜めの縞"
+    ],
+    "east": [
+      "東の横断歩道と車列"
+    ],
+    "median": [
+      "東の中央分離帯と車列"
+    ]
+  },
+  "sheets": {
+    "naruko-crossings": [
+      "dawn-west",
+      "night-green",
+      "dawn-south",
+      "night-turn",
+      "dawn-median",
+      "night-queue"
+    ]
+  }
+}

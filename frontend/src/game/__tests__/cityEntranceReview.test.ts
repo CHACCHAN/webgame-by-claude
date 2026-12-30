@@ -17,28 +17,30 @@ const frame = {at:[0,0],size:[1280,720],near:3,far:11,view,fov:55,streetErrors:[
 const tag = 'north-door';
 const json = (name: string, v: object) => writeFileSync(file(name),JSON.stringify(v));
 
-function review(change: object, sameActors = false, legacy = false) {
-  const set = legacy ? {} : {quality:'ultra',times:['dawn'],sameActors};
+function review(change: object, sameActors: boolean | 'sheets' = false, legacy = false, rows = ['dawn-'+tag]) {
+  const times = legacy || sameActors === 'sheets' ? ['night','dawn'] : ['dawn'];
+  const sheets = sameActors === 'sheets' ? {selected:rows} : undefined;
+  const set = legacy ? {} : {quality:'ultra',times,sameActors,sheets};
   const opt = legacy ? {} : {clock,watch:[231],watchCars:[91],framed:true};
   json('set.json',{views:'views.json',names:{[tag]:['北口']},...set});
   json('views.json',[[tag,[0,'40',0],[0,'40',-10],{fov:55,...opt}]]);
   for (const side of ['before','after']) {
     const lines = ['the town stands after 5 s webgpu'];
     mkdirSync(file(side),{recursive:true});
-    for(const hour of legacy ? ['night','dawn'] : ['dawn']) {
+    for(const hour of times) {
       const content = side+' '+hour;
       writeFileSync(file(side,hour+'-'+tag+'.jpg'),content);
       const sha256 = createHash('sha256').update(content).digest('hex');
       const source = legacy ? {detail:1,clock:1798099792} :
         {detail:3,clock,watched:[person],watchedCars:[car]};
-      lines.push(hour+' '+tag+' '+JSON.stringify({...frame,hour,sha256,...source,...(side==='after'?change:{})}));
+      lines.push(hour+' '+tag+' '+JSON.stringify({...frame,hour,sha256,...source,...(side==='after'&&hour==='dawn'?change:{})}));
     }
     writeFileSync(file(side+'.log'),lines.join('\n'));
   }
   const env = {...process.env};
   delete env.ONLY;
   delete env.TOD;
-  if (!legacy) env.TOD = 'dawn';
+  if (!legacy && sameActors !== 'sheets') env.TOD = 'dawn';
   const {status,stdout,stderr} = spawnSync(process.execPath,
     ['tools/city/entrance-review.cjs',root,'--set='+file('set.json')],{encoding:'utf8',env});
   return {status,stdout,stderr};
@@ -60,6 +62,19 @@ describe('offline comparison from city-look logs', () => {
     expect(readFileSync(file('review.html'),'utf8')).toContain('最高画質');
     expect(review(changed,true).status).not.toBe(0);
     expect(review({},true).status).toBe(0);
+  });
+  it('can require matching actors and counts in the selected contact sheet rows', () => {
+    const changed = {watchedCars:[{...car,heading:1.123}],near:4,cars:2};
+    const nightOnly = review(changed,'sheets',false,['night-'+tag]);
+    expect(nightOnly.status,nightOnly.stderr).toBe(0);
+    expect(nightOnly.stdout).toContain('2 matched pairs');
+    expect(review({watched:[]},'sheets',false,['night-'+tag]).status).not.toBe(0);
+    expect(review({watchedCars:changed.watchedCars},'sheets').status).not.toBe(0);
+    expect(review({walkers:2},'sheets').status).not.toBe(0);
+    expect(review({far:12},'sheets').status).not.toBe(0);
+    expect(review({},'sheets',false,[]).status).not.toBe(0);
+    expect(review({},'sheets',false,['unknown']).status).not.toBe(0);
+    expect(review({},'sheets').status).toBe(0);
   });
   it('rejects different settings, missing actors, a change of model and missed frames', () => {
     for(const change of [{clock:clock+.1},{detail:2},{watched:[]},
