@@ -2,6 +2,9 @@
 //   bun --smol tools/city/naruko-crossings.ts > /path/to/old.json
 //   bun --smol tools/city/naruko-crossings.ts /path/to/old.json
 //   HZ=30 bun --smol tools/city/naruko-crossings.ts --north
+//   HZ=30 bun --smol tools/city/naruko-crossings.ts --bed
+//   HZ=30 bun --smol tools/city/naruko-crossings.ts --bed /path/to/old-bed.json
+//   NIGHT=1 VISIT=1798102804 HZ=120 bun --smol tools/city/naruko-crossings.ts --bed
 // Select NIGHT=1 for the same watches after dark. See docs/realism/naruko-crossings.md.
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
@@ -10,6 +13,7 @@ import { gunzipSync } from 'node:zlib';
 import { Vector3 } from 'three';
 import { buildNear } from '../../src/game/city/build';
 import { KIND } from '../../src/game/city/format';
+import { straightened } from '../../src/game/city/kerbLines';
 import { standingOf } from '../../src/game/city/people/round';
 import { AT, PUT, KINDS, whenOf } from '../../src/game/city/things/kinds';
 import { citySheet } from './plant-survey';
@@ -38,7 +42,8 @@ const ground: Ground = {
 const models = fleetModels(), builds = FLEET.map(k => buildFrom(models.find(m => m.id === k.id)!, k));
 const gates = () => crossings.length ? new LevelCrossings(crossings) : null;
 const hour = process.env.NIGHT === '1' ? 'night' : 'dawn';
-const north = process.argv[2] === '--north', hz = north ? Number(process.env.HZ ?? 30) : 10;
+const north = process.argv[2] === '--north', bed = process.argv[2] === '--bed';
+const hz = north || bed ? Number(process.env.HZ ?? 30) : 10;
 assert([10, 30, 60, 120].includes(hz));
 const dt = 1 / hz, digest = createHash('sha256');
 
@@ -70,6 +75,77 @@ function separation(x: number, z: number, c: Car) {
   const a = Math.abs(u * dx + v * dz) - c.kind.length / 2;
   const b = Math.abs(v * dx - u * dz) - c.kind.width / 2;
   return a < 0 && b < 0 ? Math.max(a, b) : Math.hypot(Math.max(0, a), Math.max(0, b));
+}
+
+// The four corners of the stones lie inside this rectangle. Sample its
+// perimeter at most 5 cm apart against each vehicle's horizontal envelope.
+// A missed extremum could cost at most half the sample spacing.
+const len = Math.hypot(4.61, 1.74), U = 4.61 / len, V = 1.74 / len;
+const x0 = -2048 + 103.45, z0 = 384 + 68.94;
+const rim: [number, number][] = [];
+if (bed) for (const side of [-1, 1]) {
+  const edge = (s: number, d: number) => rim.push([x0 + s * U - d * V, z0 + s * V + d * U]);
+  for (let i = 0; i <= 100; i++) edge(len * i / 100, .45 * side);
+  for (let i = 1; i < 18; i++) edge(side < 0 ? 0 : len, (i - 9) * .05);
+}
+
+// The straightened kerb opposite this stretch goes from (128,79) to
+// (90.1,64.66) in tile coordinates. Check it has not moved.
+if (bed) assert(straightened(citySheet('-4_0').tiles[12]!.borders).some(({ pts }) =>
+  pts.some((_, i) => i % 2 === 0 && pts[i] === 12800 && pts[i+1] === 7900 && pts[i+2] === 9010 && pts[i+3] === 6466)));
+
+function watchBed() {
+  const tracks = new Map<number, {
+    id: number; start: number; end: number; road: number; beyond: number;
+    deepest: number; when: number; own: number; clear: number;
+  }>();
+  const traces = createHash('sha256');
+  const people = new Set<number>(), cars = new Set<number>();
+  let p = 0, c = 0, gap = Infinity, nearest = -1, at = 0, road = 0;
+  let bumper = Infinity, vehicle = -1, passing = 0;
+  function check(now: number, walkers: Walkers, traffic: Car[]) {
+    for (const w of walkers.shown) {
+      if (w.there <= .5) continue;
+      const x = w.x - x0, z = w.z - z0, s = x * U + z * V, d = z * U - x * V;
+      if (s >= 0 && s <= len && Math.abs(d) < 12) {
+        // Positive depths are beyond the visible kerb. Check the raster
+        // separately as its half-metre cells do not follow this slope.
+        const depth = ((w.z - 448.66) * 37.9 - (w.x + 1957.90) * 14.34) / Math.hypot(37.9, 14.34);
+        let a = tracks.get(w.id);
+        if (!a) {
+          a = { id: w.id, start: now, end: now, road: 0, beyond: 0, deepest: -Infinity, when: now, own: 0, clear: Infinity };
+          tracks.set(w.id, a);
+        }
+        if (physics.kindAt(w.x, w.z) === KIND.road) a.road++;
+        if (depth > 0) a.beyond++;
+        if (depth > a.deepest) { a.deepest = depth; a.when = now; }
+        if (w.own) a.own++;
+        a.end = now;
+        for (const car of traffic) a.clear = Math.min(a.clear, separation(w.x, w.z, car));
+      }
+      if (s < -2 || s > len + 2 || d > 2 || d < -4) continue;
+      const r = Math.hypot(Math.max(0, -s, s - len), Math.max(0, Math.abs(d) - .45));
+      p++;
+      people.add(w.id);
+      if (r < gap) { gap = r; nearest = w.id; at = now; }
+      if (s >= 0 && s <= len && physics.kindAt(w.x, w.z) === KIND.road) road++;
+    }
+    for (const a of traffic) {
+      if (Math.hypot(a.x - x0, a.z - z0) > 18) continue;
+      c++;
+      cars.add(a.id);
+      traces.update(JSON.stringify([now, a.id, a.kind.id, a.x, a.y, a.z, a.heading, a.v, a.mode]));
+      for (const [x,z] of rim) {
+        const r = separation(x, z, a);
+        if (r < bumper) { bumper = r; vehicle = a.id; passing = now; }
+      }
+    }
+  }
+  function result(clock: number) {
+    return { clock, people: people.size, p, gap, nearest, at, road, cars: cars.size, c, bumper, vehicle, passing,
+      traffic: traces.digest('hex'), walkers: [...tracks.values()].filter(a => people.has(a.id)) };
+  }
+  return { check, result };
 }
 
 // Leading edge of a stationary vehicle within 3 m of a stop line. Measure
@@ -179,12 +255,18 @@ let seconds = 0, cars = 0;
 // In each watch play both the reported route and its response to traffic.
 // Compare at 10 Hz for 22 s. With --north, follow one trip for 44 s.
 const schedule = new Schedule(web, roads, fleetOf(FLEET), 20, marks, () => true, gates());
-for (const group of groups) {
+const visits = [1798101376, 1798101865, 1798102152, ...(hour === 'night' ? [1798102804, 1798100324] : [])]
+  .filter(clock => !process.env.VISIT || clock === Number(process.env.VISIT));
+if (bed) assert(visits.length, 'Unknown visit. Use NIGHT=1 for walks after dark.');
+type Visit = ReturnType<ReturnType<typeof watchBed>['result']>;
+const checks: Visit[] = [];
+for (const group of bed ? visits.map(clock => ({ clock, arm: 1, ids: [] as number[] })) : groups) {
   if (north && group.clock !== 1798101364) continue;
   const traffic = new Traffic(ground, FLEET, builds, roads.controllers);
   const live = walk(), clear = walk(), { clock } = group;
   const start = north ? -16 : -12, end = north ? 28 : 10;
-  if (north) live.round.standing = standingProps();
+  if (north || bed) live.round.standing = standingProps();
+  const check = bed ? watchBed() : null;
   let next = (clock + start) * TICKS - 1;
   for (let i = start * hz; i <= end * hz; i++) {
     const now = clock + i / hz;
@@ -205,6 +287,10 @@ for (const group of groups) {
       for (const p of w.shown) p.drawnAt = i - start * hz + 1;
     }
     const here = traffic.shown.filter(c => Math.hypot(c.x - eye.x, c.z - eye.z) <= 55);
+    if (check) {
+      check.check(now, live, here);
+      continue;
+    }
     if (north) {
       northWalk(now, live, here);
       continue;
@@ -246,8 +332,28 @@ for (const group of groups) {
       }
     }
   }
+  if (check) checks.push(check.result(clock));
 }
 
+if (bed) {
+  const result = { hour, hz, checks };
+  console.log(JSON.stringify(result));
+  for (const a of checks) assert(a.p && a.c && a.gap > .24 && a.bumper > .025, 'Proximity at ' + a.clock);
+  if (process.argv[3]) {
+    const old: typeof result = JSON.parse(readFileSync(process.argv[3], 'utf8'));
+    const carsAt = ({ clock, cars, c, bumper, vehicle, passing, traffic }: Visit) =>
+      ({ clock, cars, c, bumper, vehicle, passing, traffic });
+    assert.equal(hour, old.hour);
+    assert.equal(hz, old.hz);
+    assert.deepEqual(checks.map(carsAt), old.checks.map(carsAt));
+    for (let i = 0; i < checks.length; i++) {
+      const a = checks[i], b = old.checks[i];
+      assert.deepEqual(a.walkers.map(w => w.id).sort(), b.walkers.map(w => w.id).sort());
+      assert(a.walkers.length && a.walkers.every(w => w.beyond === 0 && w.clear > .24), 'Kerb or traffic at ' + a.clock);
+    }
+  }
+  process.exit(0);
+}
 if (north) {
   assert(trail.length, 'No walker at the northern kerb');
   showNorth();
