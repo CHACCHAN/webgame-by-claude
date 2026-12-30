@@ -35,6 +35,7 @@ import { letDown } from './kerbDrops';
 import { straightened } from './kerbLines';
 import { bankShrubs, parkShrubs } from './bankGreen';
 import { doorBeds } from './doorBeds';
+import { gradeNarukoVerge } from './narukoVerge';
 import { plantFootprints, type PlantGround } from './plantFootprints';
 import { moundsOf, tellSeams, tellYards } from './mounds';
 import { nearness } from './nearness';
@@ -167,6 +168,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   const tile: Tile = { ...surveyed, borders: straightened(surveyed.borders) };
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
   if (surveyed.borders !== told.borders) gradeGallery(m);
+  gradeNarukoVerge(m, corner[0], corner[1]);
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
   if (lanes?.railSide && !lanes.above) levelApron(m);

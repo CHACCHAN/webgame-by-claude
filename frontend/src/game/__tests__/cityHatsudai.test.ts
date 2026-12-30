@@ -6,6 +6,7 @@ import { fitEastRoads } from '../city/eastRoads';
 import { floorAt, storeys } from '../city/floors';
 import { decodeRoads, decodeSheet, encodeRoads, encodeSheet, PART, readRoadSurvey } from '../city/format';
 import { fitHatsudai } from '../city/hatsudai';
+import { fitNarukoRoads } from '../city/narukoRoads';
 import { withStations } from '../city/stations';
 import { closeYamateRamp } from '../city/yamateRamp';
 import { CLOSED, NIGHT } from '../city/traffic/fleet';
@@ -19,6 +20,7 @@ describe.runIf(existsSync(pack + '/index.json'))('surface streets beside the ram
   it('changes only six ground streets and the two approaches to the westbound carriageway', () => {
     const bytes = read('roads'), original = readRoadSurvey(bytes), live = decodeRoads(bytes);
     fitEastRoads(original);
+    fitNarukoRoads(original);
     const current = encodeRoads(live);
     fitHatsudai(live);
     expect(Buffer.from(current).equals(encodeRoads(live))).toBe(true);
