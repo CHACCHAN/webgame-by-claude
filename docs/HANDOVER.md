@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 08:26 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 08:40 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
@@ -68,9 +68,10 @@ docker compose ps -a
   **そのあと**: `f281ac8a` 角を切った敷地で道の上へ張り出していた屋根（約 15,900 軒、`city/roofCut.ts`）、百貨店の飾り窓の前の室外機、低い高架の天井の赤い帯。街の試験 1,170 件、新旧 18 か所を確認済み（`docs/visuals/city/roof-cuts.jpg`）。
   `ca40b896` 「最高」の木漏れ日を葉の形の影に（`render/vegetation.ts` の `leafShade`。明るさは前と同じ、`docs/visuals/city-trees/leaf-shade.jpg`、オーナーへ送付済み）。
   **いま**: 夜、街灯の真下の生垣が真っ黒（道の 0.14 倍以下、写真は 0.35〜0.7 倍）なのを直している（`plantMaterial` で街の低木に `lampBeam`、未コミット。ビルド c17 と新旧の写真 `review/hedge0` `hedge1` が列に入っている）。
-  負荷の比較（`pc1.log` `pc2.log`、w7 と c16）と全テスト（`suitec.sh`）、自車の後ろから撮る街 10 か所（`run19.sh`、`review/play-high` `play-ultra`）も列に入っている。
+  全テストは通過（型 0 件、2,832 件）。負荷の比較（`pc1.log` `pc2.log`、w7 と c16）、自車の後ろから撮る街 10 か所（`run19.sh`、`review/play-high` `play-ultra`）も列に入っている。
   区域の外の「箱だけの家」は、運転できる所からはほとんど 240 m より先なので直さない。
-- **`opus/city-machine`（ツリー `opus-small`）**: 街の自販機を峠の新しい自販機の寸法と絵で作り直す。サブエージェントが作業中（`furniture.ts` の `machine()`、`signs.ts`、`pictures.ts`、`tools/blender/city/`）。見本はオーナーへ、それまで合流しない。
+- **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
+- **新しく始めたサブエージェント 2 本（08:40）**: `opus/rider`（ツリー `opus-small`、注文 `rider-helmet-and-armour`、`opus/v310-roach` から）と `opus/people-heads`（新しいツリー `opus-people`、注文 `faces-eighteen-heads` → `hair-twelve-cuts` → `neck-throat-and-neckbands`、`opus/city-next` から）。見本はオーナーへ、それまで合流しない。
 - **車輪（サブエージェント 2 本、どちらも `opus/v310` から。Astra の担当だが、止まっている間に Opus が進める）**: `opus/wheels`（ツリー `opus-roadside`、S15 と R34、注文 `s15-wheel` `r34-wheel`）、`opus/truck-wheel`（ツリー `opus-trains`、注文 `cybertruck-wheel-and-rear-corner`）。
   高速と新宿の車の焼き直し（`traffic-models` `traffic-wrap`）は合流のときに 1 回。見本はオーナーへ。
 - **交通のタクシー 2 台**（サブエージェント、枝 `opus/traffic-taxis`、ツリー `opus-trainfiles`、`opus/v310-roach` から）: 注文 `taxi-tall` と `cab-older-taxi`。見本はオーナーへ、それまで合流しない。
