@@ -1,5 +1,6 @@
 // node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden | --l-tower | --l-deck | --l-stairs | --halc | --halc-north] [--views] [--webgl] [--sheets]
 // For --halc, add --walk for the medium footway views and --detail for the high doorway views.
+// For --halc-north, --detail checks the six additional high-quality frames.
 // Logs live beside review/{before,after,gl2,ref}. Only the game goes on the sheets.
 const fs = require('node:fs');
 const path = require('node:path');

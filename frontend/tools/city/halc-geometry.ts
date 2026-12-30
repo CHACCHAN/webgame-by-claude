@@ -22,6 +22,9 @@ for (const east of [false, true]) {
   const key = east ? '-2_1' : '-3_1', k = east ? 8 : 11;
   const sheet = withStations(decodeSheet(gunzipSync(readFileSync(dir + key + '.bin'))));
   const { tile, h } = tileOf(sheet, k);
+  // Compare the unmodified loose stream with the one restored by
+  // --before in the walking test, including all positions and slopes.
+  if (!east && process.argv.includes('--before')) tile!.buildings[14].roofs[3].ring[0]++;
   if (!east) for (const near of [false, true]) {
     const out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(),
       stops: [], names: new Map(), glows: [], corner: [-1152, 768] };
@@ -42,6 +45,7 @@ for (const east of [false, true]) {
     for (const a of [t.ground.attributes.position.array, t.ground.index, t.ground.drawIndex,
       t.kinds, t.raise, t.stops, t.posts, t.feet, t.lamps, t.gates, t.things]) if (a) fixed.update(raw(a));
     const list = t.loose!;
+    console.log('loose', key, finer, createHash('sha256').update(raw(list)).digest('hex'));
     const identity: number[] = [];
     for (let i = 0; i < list.length; i += PUT)
       for (const v of [AT.kind, AT.look, AT.when, AT.share, AT.scale, AT.lift]) identity.push(list[i + v]);

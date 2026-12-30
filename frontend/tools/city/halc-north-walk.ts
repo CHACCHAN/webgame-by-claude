@@ -19,6 +19,7 @@ import { addBuilding, Walls, type HouseOut } from '../../src/game/city/houses';
 import { Solids } from '../../src/game/city/mesh';
 import { northProfile } from './halc-north-shell';
 import { landmarksOf } from '../../src/game/city/landmarks';
+import { Closed } from '../../src/game/city/people/closed';
 import { DECK, TICKS } from '../../src/game/city/people/told';
 import { standingOf } from '../../src/game/city/people/round';
 import { Walkers } from '../../src/game/city/people/Walkers';
@@ -53,6 +54,9 @@ const out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solid
 addBuilding(out, hall, h, .3, { kind: () => KIND.lot, y: (x, z) => h.at(x * 100, z * 100) / 100 });
 const shell = northProfile(out, ring);
 
+// Use the same wall / post raster as People. It decides which side of a
+// loose fitting the walker can take, even in the absence of traffic.
+const closed = new Closed((x, z) => physics.tileAt(x, z), (x, z) => physics.heightAt(x, z));
 const model = new Uint8Array(readFileSync('public/models/things/things.glb'));
 const shapes = pack(readParts((await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(model.buffer, '')).scene));
 const picture = () => ({ width: 8, height: 8 }) as unknown as ImageBitmap;
@@ -99,7 +103,7 @@ for (const hour of ['night', 'dawn', 'rain']) {
   const { cast } = surveyPeople();
   const people = new Walkers({
     surface: (x, z, h) => physics.surface(x, z, h) ?? world.heightAt(x, z) ?? 0,
-    land: (x, z) => physics.heightAt(x, z), kindAt: (x, z) => physics.kindAt(x, z),
+    land: (x, z) => physics.heightAt(x, z), kindAt: (x, z) => physics.kindAt(x, z), closed: closed.at,
   });
   people.share = 1;
   people.unseen = true;

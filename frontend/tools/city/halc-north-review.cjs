@@ -3,12 +3,15 @@
 const assert = require('node:assert/strict');
 const views = require('../../../docs/realism/views/halc-north.json');
 
-function checkExtra(index) {
+function checkExtra(index, checkCamera) {
   const before = index('before'), after = index('after');
   const gl = process.argv.includes('--webgl') && index('gl2');
+  const high = process.argv.includes('--detail') && index('high');
+  const subset = new Set(['hn-cut', 'hn-poster', 'hn-west-in', 'hn-fold', 'hn-bank', 'hn-rain']);
   const people = frame => frame.watched.filter(w => w.drawn && w.there >= .5 && w.ndc.every(v => Math.abs(v) <= 1))
     .sort((a, b) => a.id - b.id);
-  for (const [id, , , opt] of views) {
+  const positions = row => row.map(({ id, position }) => ({ id, position }));
+  for (const [id, from, at, opt] of views) {
     if (!opt.watch.length) continue;
     for (const hour of opt.tod) {
       const key = hour + '-' + id;
@@ -22,9 +25,11 @@ function checkExtra(index) {
         console.log(key, 'pair', distance.toFixed(3), 'm', pixels.toFixed(1), 'px');
         assert(distance > .48 && pixels > 65, 'Inspect the two shoulders');
       }
-      if (gl) {
-        const positions = row => row.map(({ id, position }) => ({ id, position }));
-        assert.deepEqual(positions(now), positions(people(gl(key))), key);
+      if (gl) assert.deepEqual(positions(now), positions(people(gl(key))), key);
+      if (high && subset.has(id)) {
+        const frame = high(key);
+        checkCamera(key, frame, hour, from, at, opt, 2);
+        assert.deepEqual(positions(now), positions(people(frame)), key);
       }
       console.log(key, old.map(w => w.position), now.map(w => w.position));
     }
