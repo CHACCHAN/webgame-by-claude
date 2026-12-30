@@ -164,7 +164,7 @@ bun --smol tools/city/front-tower.ts "$A/visits-old.json" "$A/before.json" "$A/a
 
 同じ [視点](views/front-tower.json) と [比較の設定](views/front-tower.review.json) を使い、`frontend` から実行した。
 外部の API に接続しないプレビューで、`side=before` に `bf0909b6`、`side=after` に `721fa370` の描画を用いる。
-`columns` の時刻は共通の `CLOCK`、他は各視点の指定時刻を優先する。
+通常の全視点が `CLOCK` を上書きし、時刻は 1798103304 になる。
 
 ```sh
 URL=http://127.0.0.1:4173/ CLOCK=1798099792 QUALITY=ultra W=1280 H=720 TOD=dawn,night \
@@ -207,3 +207,34 @@ WebGPU 最高で朝 14 組、夜 8 組。投影、時刻、読み込んだ近景
 
 候補はこの 2 台だけを辺に沿って東へ 2.25 m 移す案。扉幅 2.25 m の延長と交わらない。
 移設先の街路樹・足元の勾配・通行と車輪の当たりは未検証。
+
+## 別の描画方式と画質
+
+同じ視点定義のうち `TOD=dawn ONLY=corner,columns,glass,walk,front,core,upper` として
+`QUALITY=ultra QUERY='?webgl=1'` と `QUALITY=medium`（WebGPU）の 7 景ずつを別に確認した。
+WebGL 2 最高の `detail=3` では建物の縦枠、吹き抜けとその取付金具、ガラスの入口が残る。
+WebGL のドライバから `outsideRenderPass queueSerial` の性能に関する警告が 4 回出た。
+画像ごとに記録した描画と交通のエラーは 0。WebGPU 最高の 22 景とは移動順が違い、
+カメラの周りで読み込んだ区画数にも違いがある。
+
+WebGL 2 最高では 2 人と 2 台について実空間の座標、投影後の x と y が WebGPU 最高と一致。
+投影後の z は WebGPU を `2z − 1` とした値から差 0.001 以内（ログの記録は小数点以下 3 桁）。
+
+最初に最高画質と同じ被写体を必須にして中画質を撮ると、`columns` で車 5056 が見つからず撮影を中断した。
+中は同じ画質の旧版・新版間で比較した。撮影の条件のうち特定の個体を画面内に必須とする指定だけを外し、
+`watch` と `watchCars` を保って実際に記録できる人車を調べる。
+
+```sh
+views=$(node -e 'const a=require("../docs/realism/views/front-tower.json")
+for(const [, , ,o] of a) if(o.framed) o.framed=false
+console.log(JSON.stringify(a))')
+URL=http://127.0.0.1:4173/ CLOCK=1798099792 QUALITY=medium W=1280 H=720 TOD=dawn \
+  ONLY=corner,columns,glass,walk,front,core,upper VIEWS="$views" \
+  node tools/city-look.cjs "$A/medium-pair-$side" | tee "$A/medium-pair-$side.log"
+```
+
+中画質の抽選率は `TownLife.ts` の車が 0.38、`People.ts` の歩行者が 0.5。最高はどちらも 1。
+旧版と新版の中画質 7 組で時刻、カメラ、区画数、車両数と歩行者数が一致した。
+指定した車 3119 は記録された位置と向きが一致。車 5056 と歩行者 6010308・6010309 はどちらにもいなかった。
+`dawn-walk` で東端のガラス、金具と入口が残ることを目視した。
+7 景の合計で描画命令 1,251 → 1,251 回、三角形 11,251,815 → 11,341,436。
