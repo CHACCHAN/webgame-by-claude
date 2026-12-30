@@ -15,6 +15,7 @@ import { KIND, LEVEL, PROP, RUN, STAIRS, TILE, USE, isLot, type Tile } from '../
 import { FRONT as FACE } from '../fronts';
 import type { Mesh2 } from '../ground';
 import { Dice } from '../mesh';
+import { narukoMouth } from '../narukoRoads';
 import { MARK, type Layer } from '../paving';
 import type { Plane } from '../shops';
 import { SHOP } from '../signs';
@@ -323,6 +324,8 @@ class Strewer {
     // (one goes in at a shop's door and looks through its panes: the way to the door is free)
     for (const s of spots.shops) if (!s.shut) this.keep(s.f, s.door - 0.8, s.door + 0.8, 0, s.hall ? 3 : 1.6);
     for (const y of spots.yards.values()) if (y.car) this.keep(y.f, y.car[0], y.car[1], y.deep - 0.2, y.deep + 5);
+    const mouth = narukoMouth(tile);
+    if (mouth) room.take(rect(mouth.x / 100, mouth.z / 100, Math.atan2(mouth.cx, mouth.cz), mouth.half / 50, mouth.far / 50));
     for (const b of tile.bars) if (b.zebra && b.level === LEVEL.ground) {
       // where one waits before a crossing, and the kerb is lowered
       const t = (b.a / 128) * Math.PI, rx = -Math.cos(t), rz = Math.sin(t);

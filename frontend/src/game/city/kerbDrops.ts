@@ -6,6 +6,7 @@
 // triangles (`ground.ts`). (DOM-free: the city's workers.)
 import { KIND, LEVEL, TILE, type Border, type Tile } from './format';
 import { NEAR, type GroundOptions } from './ground';
+import { narukoMouth } from './narukoRoads';
 import { groundOfTile } from './traffic/parking';
 
 const SIDE = TILE * 100;
@@ -100,6 +101,8 @@ export function kerbDrops(tile: Told): Drops | null {
     const own = drives(tile as Tile), n = spots.length;
     for (const d of own) if (!spots.slice(0, n).some((s) => Math.abs((d.x - s.x) * s.ax + (d.z - s.z) * s.az) < s.half + d.half + 2 * SLOPE + DRIVE.apart && Math.abs((d.x - s.x) * s.cx + (d.z - s.z) * s.cz) < s.far + 100)) spots.push(d);
   }
+  const mouth = narukoMouth(tile);
+  if (mouth) spots.push({ ...mouth, down: DRIVE.down, kerbs: [] });
   if (!spots.length) return null;
   let any = false;
   const points: number[] = [], stood: number[][] = [];

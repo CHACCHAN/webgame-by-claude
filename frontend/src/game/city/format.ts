@@ -7,6 +7,7 @@
 // (+x east, +z south, as everywhere in the game).
 import { fitEastRoads } from './eastRoads';
 import { fitHatsudai } from './hatsudai';
+import { fitNarukoRoads } from './narukoRoads';
 
 /**
  * The number the pack carries (`index.json` and the first byte of every file). One more with every pack that a game of
@@ -759,6 +760,7 @@ export function decodeRoads(b: Uint8Array): Roads {
   const roads = readRoadSurvey(b);
   fitEastRoads(roads);
   fitHatsudai(roads);
+  fitNarukoRoads(roads);
   return roads;
 }
 
