@@ -332,8 +332,10 @@ export class CityStream {
     const group = new THREE.Group(), { low, high } = data, M = this.materials;
     group.name = `tile ${job.key}`;
     group.position.set(x, 0, z);
+    // (the solid parts before the walls: the landmarks are built of them, and what stands behind one is then not worked out in vain. The
+    // other way round cost 0.6 ms on the average of ten places at ultra in 1080p, 1.7–1.9 ms before the station; tile by tile, the nearest first, won less)
     for (const m of [
-      this.mesh(data.walls, M.walls, 'city-walls', -9.2, low, high, TILE, true), this.mesh(data.solids, M.solids, 'city-solids', -9.15, low, high, TILE, true),
+      this.mesh(data.solids, M.solids, 'city-solids', -9.21, low, high, TILE, true), this.mesh(data.walls, M.walls, 'city-walls', -9.2, low, high, TILE, true),
       this.mesh(data.tall, M.street, 'city-street', -9.12, low, high, TILE, true), this.mesh(data.little, M.low, 'city-street-low', -9.1, low, high, TILE, true),
       this.mesh(data.ground, M.ground, 'city-ground', -9, low, high, TILE, false), this.wires(data.wires, low, high),
     ]) if (m) group.add(m);
