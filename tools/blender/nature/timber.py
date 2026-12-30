@@ -11,6 +11,7 @@ recipe['wood']:
   oval     how far a section is from round (0.08: one way 8 % wider, the other 8 % narrower); it turns slowly on the way up
   flutes   depth of the long hollows along a stem, as a share of its radius (hornbeams have them)
   eyes     how many scars of old limbs on a stem, and `eye` their half width (m); `healed`: closed over, as on trees that are looked after
+  merged   how the boughs leave the stem: see `limb`
   stubs    how many broken stubs and thin dead boughs
   burls    how many flat swellings where a tree has grown over its wounds (a plane cut back every winter), `burl` their size (m)
   roots    of the trunk: how many run out, `ground` the height in the model where the soil is (a tree is planted that deep)
@@ -282,14 +283,21 @@ def fan(geo, ring, way, u, band, ao, aside):
     geo.add(P, np.repeat(unit(way)[None], n + 1, 0), np.stack([np.full(n + 1, u), v], axis=-1), np.repeat([[ao, 0.0, aside, 0.0]], n + 1, 0), T, False)
 
 
-def pipe(geo, pts, rad, sides, rep, band, ao, sway, phase, aside=0.0, close=False):
-    """a bough: a plain round tube whose light follows its swelling and its taper (`tube`'s does not); the bark turns back at rings"""
+def pipe(geo, pts, rad, sides, rep, band, ao, sway, phase, aside=0.0, close=False, even=False):
+    """
+    a bough: a plain round tube whose light follows its swelling and its taper (`tube`'s does not); the bark turns back at rings. `even`: it is laid
+    out by the metre, whatever stands close or far of the rings, and begins with its far end (a street tree's bark has soot at the near one)
+    """
     pts, rad, n = np.asarray(pts, float), np.asarray(rad, float), len(pts)
     t = unit(np.gradient(pts, axis=0))
     arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
     slope = np.gradient(rad, np.maximum(arc, np.arange(n) * 1e-5))
     x = np.arange(n) / max(1, round((n - 1) * rep / max(arc[-1], 1e-6)))
     u = 1 - np.abs((x % 2) - 1)
+    if even:
+        m = max(1, round(arc[-1] / rep))
+        turns = sorted({int(np.argmin(np.abs(arc - arc[-1] * k / m))) for k in range(m + 1)})
+        u = np.abs((np.interp(arc, arc[turns], np.arange(len(turns))) % 2) - 1)
     a = 2 * math.pi * np.arange(sides + 1) / sides
     v = unit(np.cross(UP, t[0])) if abs(t[0][1]) < 0.999 else np.array([1.0, 0, 0])
     P, N, UV, C = [], [], [], []
@@ -310,8 +318,12 @@ def pipe(geo, pts, rad, sides, rep, band, ao, sway, phase, aside=0.0, close=Fals
         fan(geo, P[-1][:-1], t[-1], u[-1], band, ao[-1] * 0.7, aside)
 
 
-def limb(geo, stem, b, sides, rep, band):
-    """a bough on a stem: it comes out of it with a collar, wide below and drawn up along it, not as a peg out of a hole"""
+def limb(geo, stem, b, sides, rep, band, merged=False):
+    """
+    a bough on a stem: it comes out of it with a collar, wide below and drawn up along it, not as a peg out of a hole. `merged`: for boughs nearly
+    as thick as the stem that leave it steeply: the collar stands only where the bough comes through the skin, and the steeper it goes the less
+    there is of it (begun at the stem's heart it came through the bark as a bag)
+    """
     arc, r0 = b.arc, float(b.rad[0])
     # where it comes through the skin
     fine = np.linspace(0, min(b.length, 1.2), 60)
@@ -330,9 +342,17 @@ def limb(geo, stem, b, sides, rep, band):
     pts = np.stack([np.interp(s, arc, b.pts[:, q]) for q in range(3)], axis=1)
     rad = np.interp(s, arc, b.rad)
     flare = np.exp(-np.maximum(s - through, 0) / (1.1 * r0))
+    if merged:
+        lean = math.sqrt(max(0.0, 1 - float(np.dot(unit(b.pts[1] - b.pts[0]), stem.t[k])) ** 2))
+        flare = flare * np.clip(s / max(through, 1e-3), 0, 1) ** 2 * min(1.0, max(0.0, lean - 0.45) / 0.5) * 0.8
+        if r0 > 0.1:
+            sides += 2
     pts = pts + down * (0.42 * r0 * flare)[:, None]
-    ao = 1 - 0.3 * flare
-    pipe(geo, pts, rad * (1 + 0.62 * flare), sides, rep, band, ao, np.interp(s, arc, b.sway()), b.phase)
+    ao = 1 - (0.1 if merged else 0.3) * flare
+    if merged:
+        # (in proportion to its girth a bough's bark looked twice as fine as the stem's beside it: half-way between that and the stem's own)
+        rep = rep * (float(stem.r[k]) / r0) ** 0.5 if r0 > 0.04 else rep
+    pipe(geo, pts, rad * (1 + 0.62 * flare), sides, rep, band, ao, np.interp(s, arc, b.sway()), b.phase, even=merged)
     return float(stem.s[k]), stem.angle(float(stem.s[k]), unit(b.pts[1] - b.pts[0]))
 
 

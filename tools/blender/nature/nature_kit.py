@@ -889,7 +889,7 @@ class Tree:
                 if r < self.spec.get('twig_r', 0.006):
                     continue
                 done.add(id(c))
-                s, a = timber.limb(g, st, c, 8 if r > 0.07 else 7 if r > 0.045 else 5 if r > 0.02 else 4, self.limb(c, 1.0 if r > 0.04 else 0.5)[0], BARK_V)
+                s, a = timber.limb(g, st, c, 8 if r > 0.07 else 7 if r > 0.045 else 5 if r > 0.02 else 4, self.limb(c, 1.0 if r > 0.04 else 0.5)[0], BARK_V, w.get('merged', False))
                 if r > 0.018:
                     st.knots.append((s, a, r * 1.3, 0.34))
             low, high = w.get('scars', (0.7, 0.55 * st.length))
@@ -902,7 +902,7 @@ class Tree:
                 s = low + (high - low) * rng.u() ** 1.3
                 e = min(w['eye'] * rng.u(0.6, 1.3), 0.55 * float(np.interp(s, st.s, st.r)))
                 st.eye(g, BARK_V, s, rng.u(0, 2 * math.pi), e, healed=w.get('healed', False))
-            for _ in range(int(round(rng.u(*w.get('burls', (0, 0)))))):
+            for _ in range(int(round(rng.u(*w['burls']))) if 'burls' in w else 0):
                 st.knots.append((rng.u(low * 0.5, high), rng.u(0, 2 * math.pi), w['burl'] * rng.u(0.6, 1.4), rng.u(0.2, 0.42)))
             st.skin(g, BARK_V, st.rings(w.get('step', 0.45)), w['sides'] if 'sides' in w else 20 if thick > 0.15 else 12 if thick > 0.075 else 10 if thick > 0.05 else 8, aside=aside, ao=mottled(rng))
         return done
