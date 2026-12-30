@@ -57,17 +57,21 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 06:33 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 06:50 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
-- **`opus/city`**（ツリー `opus-city`）: 親 `astra/shinjuku` ＋フロントタワー＋グランドタワー（西の車寄せまで）＋四谷三丁目の消防署と博物館＋ハルク北の駐輪を合流済み。合流後の全テストは 2,703 件合格・1 件不合格 → 直した（`9ca4ca26`: 西新宿 JCT 南行きランプの出口 16916→17795 で車線が横に 66 cm 跳んでいた。`paintedJoins.ts` に 1 行。交通の再生 60 台 14.5 万姿勢で接触 0）。負荷は `main` と並べて 12 か所の夜・最高画質で GPU 12.71 → 12.79 ms。
-- **`opus/v310`**（ツリー `opus-perf`）: `opus/next`（8 候補）＋`opus/city` 3cd70475。**`main` へ入れる版はこれ。** 6538797f の後に加えたゲームの変更は 1 つだけ: 画質「低」が読む軽い自販機のファイル（45029276。絵は見た）。いま最後の全テストと `gpu-errors` を通している。まとめは `docs/PROGRESS.md` の最後の節。
-- **確認の結果（6538797f のビルド `w6`）**: 型と全テスト 2,806 件、実 GPU の e2e 31 件が合格。`gpu-errors` WebGPU 3 回・WebGL 2 で 0 件。負荷は `main` と同じ。「中」「低」（844×390）「WebGL 2」の街も `main` と並べて見た（崩れなし）。ソフトウェア描画の e2e で落ちる 4 件は `main` でも同じ行で落ちる。e2e は `docker compose … gpu check-game` を正とする。
-- **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。いま並べているもの: ①上の全テスト ②`main` に入れる前の点検の「コード」（ほかの観点は止めるような指摘なし、直した） ③街の実在名 3 つ（下） ④電車のファイルの共有（枝 `opus/train-files`、ツリー `opus-trainfiles`、サブエージェント。得が小さければやめる）。
-- **街の残り（`main` へ入れる版とは別、その次）**: ①西新宿 JCT の門型の案内 = 枝 `opus/city-next` a57b66a7（ツリー `opus-city`）**完成**。見本 `docs/visuals/city/nishi-jct-gantry.jpg`、記録 `docs/realism/nishi-jct.md`。WebGL 2 とほかの画質は未撮影 ②枝 `opus/city-small` d4752e0d（ツリー `opus-small`）: 「力水」→「峠力」と店名の表 10 区画は済み。サブエージェントが「ホッピー」「まんが倉庫」「プリクラ」（`signs/again.js`・`fronts.js`、公開中の版にもある実在名）を直している。合流のとき `docs/orders/scenery.md` の `signal-heads` の State の行がぶつかる（どちらでも同じ意味）。
-- **次の一手**: 見本（門型の案内・ゴキブリ）をオーナーへ → 「8 候補＋新宿を `main` へ入れて 3.10.0 にしてよいか」を聞く。**`main` のゲームには返事があるまで入れない。** 9 つ目の候補として Astra のゴキブリ（`astra/roach` 349203f9、見本は同じ枝の `docs/visuals/roach/01-legs-shell.jpg`）もいっしょに見せる。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。どちらのツリーも消さない。合流しても衝突はなく、リポジトリは履歴込みで約 320 MB 増える。
-- **`main` のゲーム**は `9f384d16` から変わっていない。オーナーの返事待ちの候補 8 つ（どれも見本は送付済み、枝は残してある）: 電車 `opus/trains` 9e77d77c、ガードレールと落石防護柵 `opus/fence` 4b6892e2、峠の広葉樹と新宿の街路樹 `opus/street-trees` 264abdc2、ブロック擁壁 `opus/walls` 02b72132、自動販売機 `opus/vending` 5113bc7c、ツツジ `opus/azalea` 9e35a231。1 本ずつの記録は各枝の `docs/PROGRESS.md` の末尾。
-- **8 つを合わせた枝**: `opus/next` a0d92a1d（ツリー `opus-perf`）。確かめたこと: 合わせた直後に全テスト 2,219 件・型・ビルド、`gpu-errors` WebGPU 3 回と WebGL 2 で 0 件、全コースと街 12 か所の朝夜雨、「中」「低」、負荷は `main` と同じ。そのあとの直し（`da1bb18f`: 見直しの 10 件と夜の生け垣）は全テストと WebGPU 1 回まで。
-- **そのあと**: オーナーの返事 → `main` へ、版 3.10.0 → コースの動画・絵・小さい写真の撮り直し（1 回だけ）→ 片付け。
+- **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
+- **`opus/v310` d7ebdad2（ツリー `opus-perf`）= `main` へ入れる版**。8 候補（電車・ガードレールと防護柵・木・ブロック擁壁・自動販売機・ツツジ ほか。枝は 1 本ずつ残してある）＋Astra の新宿 4 本＋点検の直し。
+  この先端で: 型 0 件（12-31 06:41 に `--force` で最初から）、全テスト 2,807 件合格、`gpu-errors` WebGPU 3 回・WebGL 2 で 0 件。1 つ前の 6538797f で実 GPU の e2e 31 件合格、負荷は `main` と同じ。まとめは `docs/PROGRESS.md` の 12-31 の最初の節。
+  残り: `main` に入れる前の点検の「コード」の観点だけが動いている（ほかの観点は済み、直した）。
+- **`opus/city-next`（ツリー `opus-city`）= その次の版**。ed811ed3 で `opus/v310` を取り込んだ。入っているもの: 西新宿 JCT の門型の案内（見本は送付済み）、看板の実在名 3 つ（生ビール・まんが灯台・シール機）、「峠力」の缶、店名 10 区画。
+  いまやっていること: グランドタワー西面の細い金属の筋が、時間方向のならしがない画質（最高＋WebGPU 以外）で大きな縞になる → 1 画素より細くなったら壁の平均の色へ（`mesh.ts` の `FINE`、`surfaces.ts`、`grandTower.ts`）。
+- **`opus/city-machine`（ツリー `opus-small`）**: 街の自販機を峠の新しい自販機の寸法と絵で作り直す。サブエージェントが作業中（`furniture.ts` の `machine()`、`signs.ts`、`pictures.ts`、`tools/blender/city/`）。見本はオーナーへ、それまで合流しない。
+- **`opus/train-files` 030bf02c（ツリー `opus-trainfiles`）完成、次の版へ**: 電車の別の塗り分けの車体を同じ組で共有（E235 の 2 本目 1540 → 740 KB）。型と電車の試験 130 件は合格。ブラウザーと nginx では未確認。
+- **コースの動画 5 本**を `d7ebdad2` のビルドで撮影中（git の外、`opus-perf` の `.devcontainer/data/review/films/`）。3.10.0 で使う。
+- **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
+- **次の一手**: 点検の結果 → 直す → 「8 候補＋新宿を `main` へ入れて 3.10.0 にしてよいか」をオーナーに聞く。9 つ目の候補として Astra のゴキブリ（`astra/roach` 349203f9、見本 `docs/visuals/roach/01-legs-shell.jpg`）も見せる。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。どちらのツリーも消さない。
+- **返事のあと**: `main` へ（リポジトリは履歴込みで約 320 MB 増える。1 つにまとめると約 204 MB）→ 版 3.10.0（`frontend/package.json`、`Chart.yaml`、`docs/README.md`）→ 動画を入れ、小さい写真 18 枚と新宿の絵を撮り直す → 片付け。
+- **気をつけること**: `cp -al` で写した `web-modules/.tmp/*.tsbuildinfo` は作業場所どうしで同じファイルになり、`tsc -b` が何も調べずに 0 を返すことがある。写したら消すか、いつも `--force` を付ける。
 - **Astra へ（戻ったとき）**: 上の 4 本は `opus/city` に入っている。続きは `opus/city` の先端から新しい枝で始めてほしい（`shinjuku` ツリーの合流途中は `git merge --abort` でよい。中身は `astra/keep-shinjuku` にある）。
 - **Astra へ（ツツジの植え方）**: `city/planting.ts` の `azaleas()` を、帯に沿った向き＋90°刻みの回転、`scale` 0.9〜0.96 くらいにしてもらえると、側面がまっすぐな生垣にできる。やる前に一言ほしい。急ぎではない。
 - **Astra へ（擁壁）**: 間知ブロックの谷積みは 400×250 mm の矢はず形（`tools/textures/block_wall.py` の冒頭に出典）。街の壁に格子の絵があれば、`opus/next` の `render/blockWall.ts` と絵がそのまま使える。
