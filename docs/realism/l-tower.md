@@ -75,3 +75,35 @@ KL01では、最も近い東の面は左上の (392, 118) から右上の (554, 
 単体の比較には元の地表と、周囲を敷地とした店の条件を用いる。
 近景の店名等は15キー、光の配列は195値。地上の衝突判定は24辺で
 上端は標高93 m。赤い灯火は屋上4点、途中2段各2点の計8点。
+
+## 実機による照合
+
+[18視点](views/l-tower.json)のうち、夜明けは全視点、夜は10視点を使う。
+北通りの `elt-circle` と `elt-ribbon` は同じ位置から広角と望遠で上部を確かめる。
+`elt-horizon` は別の高層ビルが手前にある遮蔽の確認用。東側は地上の歩道から
+`elt-street` で見た後、`elt-portal` と `elt-skylight` で出入口と屋根に寄る。
+屋根の折れ方は2枚の写真の見かけからの推定で、個々の採光窓を測ったものではない。
+
+手元の検査用フォルダーを `P` とする。旧版のWebGPU、新版のWebGPU、WebGL 2の順に
+`name` を `kl-before`、`kl-after`、`kl-gl2` として撮影し、ログを同名で `P` に保存する。
+旧版にも同じ視点ファイルを渡す。APIを無効にしたプレビューを使い、WebGL 2は
+`QUERY='?webgl=1'` を付ける。撮影と比較はGPU、採寸はCPUのゲートを経由し、
+`frontend` から実行する。最後のコマンドは fit を使用。
+
+```sh
+QUALITY=medium W=1280 H=720 TOD=night,dawn CLOCK=1798099792 \
+  VIEWS=@../docs/realism/views/l-tower.json node tools/city-look.cjs "$P/review/$name"
+node tools/city/west-review.cjs "$P" --l-tower --webgl --sheets
+bun tools/city/l-tower-survey.ts --bands="$P/bands.json"
+shot=dawn-elt-ribbon.jpg
+"$PY" tools/city/l-tower-fit.py --photo "$C05" --station "$KL01" --bands="$P/bands.json" \
+  --ribbon="$P/review/kl-before/$shot" --ribbon="$P/review/kl-after/$shot" \
+  --ribbon="$P/review/kl-gl2/$shot"
+```
+
+比較用の画面はログのSHA-256と突き合わせ、撮影時刻とカメラを照合する。
+窓は2通りで測定する。実メッシュの西面を北端から49 mの位置で縦に切り、
+壁や窓台の間から空いた高さを求める。次いで実際の画像で、北端から41〜50 mの
+49点を標高98〜159 mの範囲で2 cmごとに追い、日陰や反射も含めた暗い帯を検出する。
+上下に1階分以上の余裕をとったC05の上から13段を基準に、それぞれ最も近い帯までの
+距離を測る。上端にもう1段ある場合は別に数える。

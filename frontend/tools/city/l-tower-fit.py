@@ -1,5 +1,5 @@
 """Shinjuku L Tower. From frontend/ in fit, run
-"$PY" tools/city/l-tower-fit.py [--photo path/to/C05.jpg] [--bands=file.json].
+"$PY" tools/city/l-tower-fit.py [--photo path/to/C05.jpg] [--bands=file.json] [--ribbon=frame.jpg].
 See docs/realism/l-tower.md for directions and sources.
 """
 import json
@@ -56,6 +56,46 @@ def photo(path):
     widths, _, left, right = peak_widths(-band, i)
     print('C05 mean width at half prominence %.3f m' % np.mean(widths * .02))
     return ys[0] - .01 * (left + right)
+
+
+def ribbon(path):
+    """Elevations of the upper west openings in a dawn-elt-ribbon frame."""
+    from PIL import Image
+    with Image.open(path) as source:
+        if source.size != (1280, 720):
+            raise ValueError('Expected dawn-elt-ribbon, 1280 × 720')
+        q = np.asarray(source.convert('L'), float)
+    views = Path(__file__).resolve().parents[3] / 'docs/realism/views/l-tower.json'
+    _, eye, target, cfg = next(row for row in json.loads(views.read_text()) if row[0] == 'elt-ribbon')
+    eye = np.array(eye, float)
+    forward = np.array(target, float) - eye
+    forward /= np.linalg.norm(forward)
+    right = np.cross(forward, [0, 1, 0])
+    right /= np.linalg.norm(right)
+    up = np.cross(right, forward)
+    f = 360 / np.tan(np.deg2rad(.5 * cfg['fov']))
+    ys = np.arange(98, 159, .02)[::-1]
+    zs = np.linspace(41, 50, 49)[None, :]
+    angle = -np.arctan(338 / 5027)
+    x = -1172.93 - zs * np.sin(angle)
+    z = 831.98 + zs * np.cos(angle)
+    vectors = np.stack(np.broadcast_arrays(x, ys[:, None], z), axis=2) - eye
+    depth = vectors @ forward
+    points = [359.5 - f * (vectors @ up) / depth, 639.5 + f * (vectors @ right) / depth]
+    band = gaussian_filter1d(map_coordinates(q, points, order=1).mean(axis=1), 5)
+    i = find_peaks(-band, distance=120, prominence=4)[0]
+    if not i.size:
+        raise ValueError('No dark strips found')
+    widths, _, left, right = peak_widths(-band, i)
+    peaks = ys[0] - .01 * (left + right)
+    # Keep the 13 reference centres with at least one storey of
+    # clearance on both sides. Count the extra row at the top separately.
+    reference = WEST[:13]
+    residual = np.min(np.abs(peaks[:, None] - reference), axis=0)
+    print(path, 'Highest %.3f m, %d above 152 m, median width %.3f m' %
+          (peaks.max(), np.sum(peaks > 152), np.median(widths * .02)))
+    print('Nearest to 13 centres in C05, RMS %.3f m, max %.3f m' %
+          (np.mean(residual**2)**.5, residual.max()))
 
 
 def station(path):
@@ -130,6 +170,7 @@ if __name__ == '__main__':
     options.add_argument('--photo', type=Path)
     options.add_argument('--station', type=Path)
     options.add_argument('--bands', type=Path)
+    options.add_argument('--ribbon', type=Path, action='append', default=[])
     args = options.parse_args()
     report('C05 (m)', WEST)
     report('KL01 (px)', EAST)
@@ -149,3 +190,5 @@ if __name__ == '__main__':
         np.testing.assert_allclose(photo(args.photo), WEST, atol=.006)
     if args.station:
         np.testing.assert_allclose(station(args.station), EAST, atol=.06)
+    for frame in args.ribbon:
+        ribbon(frame)
