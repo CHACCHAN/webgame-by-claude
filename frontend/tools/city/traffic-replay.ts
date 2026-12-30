@@ -7,6 +7,8 @@
 // For a lane which extends past the last sheet, name the absent sheet
 // explicitly, e.g. --streets=17991 --outside=-4_5. Retain these poses
 // and count them separately. A missing tile inside a sheet still fails.
+// --runout also follows an outgoing car after the timetable stops until
+// the client takes it off the road. Use with the final lane of a route.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { Euler, Quaternion, Vector3 } from 'three';
@@ -23,6 +25,7 @@ import { RAPIER } from '../../src/game/vehicle/PhysicsWorld';
 import { PACK, World, index, opt } from './ride-world';
 import { fleetModels, trafficWorld } from './traffic-world';
 
+const runout = process.argv.includes('--runout');
 const outside = opt('outside', '');
 if (outside && (!/^-?\d+_-?\d+$/.test(outside) || index.sheets.includes(outside)))
   throw Error('--outside must name a sheet beyond the built city');
@@ -63,6 +66,11 @@ for (let e = 0; e < web.n; e++) {
     if (world.round(x, z)) built = true;
     else if (outside && beyond(x, z)) beyondProbes++;
     else throw Error('Missing road tile at ' + x + ', ' + z);
+  }
+  if (runout && e < web.lanes && web.outlet[web.runOf[e]]) {
+    // Load the final 20 m and the wheels' reach before caching walls.
+    const [x,z,dx,dz] = tracks.pose(e,web.length[e],0,[0,0,0,1]);
+    for (let d = 5; d <= 30; d += 5) world.round(x + d*dx, z + d*dz);
   }
   if (!built) throw Error('Entire path outside the city: ' + e);
 }
@@ -163,6 +171,25 @@ function measure(c: Car, now: number, others: Car[]) {
   others.push(c);
 }
 
+// Schedule sends FLAG.out at whole seconds. A client can still show
+// the car driving beyond the last point. Stop at that car's departure,
+// even if the next trip has already been allocated the same id.
+const leaving = new Map<Traffic, Car>();
+let exits = 0, extraSamples = 0;
+function checkDepartures(now: number, others: Car[]) {
+  for (const [client, car] of leaving) {
+    client.update(now, 1 / hz, eye, []);
+    if (client.shown[0] !== car) {
+      leaving.delete(client);
+      continue;
+    }
+    if (now > car.goneAt + 5) throw Error('Still visible after the outlet: ' + at(car, now));
+    if (!world.round(car.x,car.z) && !(outside && beyond(car.x,car.z))) throw Error('Missing outlet tile: ' + at(car, now));
+    extraSamples++;
+    measure(car, now, others);
+  }
+}
+
 while (T.t < start + EPOCH - 6) {
   previous.set(T.el);
   before.set(T.trail);
@@ -178,7 +205,7 @@ while (T.t < start + EPOCH - 6) {
     note(id, T.el[id]);
   }
   for (const id of clients.keys()) if (!current.has(id)) clients.delete(id);
-  if (!current.size) continue;
+  if (!current.size && !leaving.size) continue;
   // Start two seconds early on each approach. Keep the same car through
   // the stop line, the turn and the exit, however long it waits there.
   const seconds = schedule.advance(T.t - 2, eye.x, eye.z, 1e9, { again: clients.size !== current.size });
@@ -203,9 +230,23 @@ while (T.t < start + EPOCH - 6) {
         missing++;
       }
     }
+    if (runout) checkDepartures(now, others);
+  }
+  if (runout) for (const [id,client] of clients) {
+    const car = client.shown[0];
+    if (car?.out && car.goneAt === T.t && T.el[id] < 0) {
+      leaving.set(client, car);
+      clients.delete(id);
+      exits++;
+    }
   }
 }
+if (runout) {
+  for (let i = 0; leaving.size; i++) checkDepartures(T.t + i / hz, []);
+  if (!exits || !extraSamples) throw Error('No visible departure on the selected streets');
+}
 console.log(JSON.stringify({ epoch, hz, paths: paths.size, visited: actual.size, absent: [...paths].filter(e => !actual.has(e)),
+  ...(runout && { exits, extraSamples }),
   ...(outside && { outside, outsideCars: outsideIds.size, outsideSamples, beyondProbes }),
   cars: ids.size, types: [...types], intervals, samples, missing, contacts, min, worst, checked, pairHits, beside, tightest, roll, tilt, pitch, grade }));
 if (samples === outsideSamples || contacts || pairHits || missing || roll > .2 || pitch > .2) process.exitCode = 1;

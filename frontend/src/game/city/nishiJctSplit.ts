@@ -8,6 +8,7 @@ interface Branch {
   a: number;
   b: number;
   level: number;
+  kind?: 'exit' | 'main';
   l: number;
   r: number;
   samples: number;
@@ -18,6 +19,21 @@ interface Branch {
 
 // Road coordinates and widths in dm. Vertical samples in cm.
 const lengths: Branch[] = [
+  { id: 17744, a: 13312, b: 13136, level: 3, l: 44, r: 29, kind: 'main', samples: 96, startY: 5204, endY: 5489, line: [
+    -26771,23876, -26271,23601, -25778,23316, -25281,23037, -24989,22879, -24696,22723, -24399,22575,
+    -24263,22511, -24127,22449, -23951,22371, -23774,22294, -23577,22214, -23381,22131,
+  ] },
+  { id: 17747, a: 13312, b: 13316, level: 3, l: 17, r: 26, kind: 'exit', samples: 34, startY: 5204, endY: 4950, line: [
+    -26771,23876, -26496,23742, -26220,23613, -26061,23537, -25903,23458, -25745,23373, -25588,23287,
+  ] },
+  { id: 17497, a: 13136, b: 12898, level: 3, l: 46, r: 27, kind: 'main', samples: 38, startY: 5489, endY: 5662, line: [
+    -23381,22131, -23308,22097, -23236,22063, -23165,22027, -23108,21995, -23053,21962, -22998,21928,
+    -22944,21894, -22847,21830, -22752,21763, -22629,21675, -22507,21584, -22387,21492, -22276,21402,
+    -22166,21312,
+  ] },
+  { id: 17191, a: 12898, b: 12692, level: 3, l: 36, r: 37, kind: 'main', samples: 66, startY: 5662, endY: 5244, line: [
+    -22166,21312, -21147,20519, -20122,19733,
+  ] },
   { id: 17183, a: 12898, b: 12899, level: 3, l: 47, r: 26, samples: 30, startY: 5662, endY: 5801, line: [
     -22166,21312, -21946,21125, -21731,20931, -21517,20736, -21299,20546,
   ] },
@@ -64,24 +80,50 @@ export function fitNishiSplit({ streets, nodes }: Roads) {
   // different direction invalidates the offsets on both sides.
   for (const q of lengths) {
     const s = streets[q.id], start = nodes[q.a], finish = nodes[q.b];
+    const link = q.kind !== 'main';
     if (!s || !start || !finish || s.a !== q.a || s.b !== q.b ||
-        !s.oneway || !s.link || s.cls !== 7 || s.name || s.limit !== 60 || s.level !== q.level ||
-        s.fwd !== 2 || s.back || s.l !== q.l || s.r !== q.r || s.pl || s.pr || s.ma || s.mb ||
+        !s.oneway || s.link !== link || s.cls !== 7 || s.name !== (link ? 0 : 236) || s.limit !== (link ? 60 : 50) || s.level !== q.level ||
+        s.fwd !== (q.kind === 'exit' ? 1 : 2) || s.back || s.l !== q.l || s.r !== q.r || s.pl || s.pr || s.ma || s.mb ||
         s.turn.length || s.holds.length || s.line.length !== q.line.length || s.line.some((v,i) => v !== q.line[i]) ||
         s.y.length !== q.samples || (s.y[0] ?? 0) !== q.startY || (s.y.at(-1) ?? 0) !== q.endY ||
         start.signal || finish.signal || start.x !== q.line[0] || start.z !== q.line[1] ||
         finish.x !== q.line.at(-2) || finish.z !== q.line.at(-1)) return;
   }
-  const after = new Set(lengths.map(q => q.b));
-  if (streets.some((s,i) => (after.has(s.a) || after.has(s.b)) && !lengths.some(q => q.id === i))) return;
+  if (streets[17744].y[14] !== 5135) return;
+  const local = new Set(lengths.map(q => q.a));
+  for (const q of lengths) if (!q.kind) local.add(q.b);
+  if (streets.some((s,i) => (local.has(s.a) || local.has(s.b)) && !lengths.some(q => q.id === i))) return;
+
+  // The two incoming roads start at the same point outside the
+  // pack. With two outgoing edges there, neither qualifies as an
+  // inlet. Begin Route 4 at its next survey point, still 67 m outside.
+  // Keep the exit's original roadside connection and every street ID.
+  const west = streets[17744];
+  west.line = west.line.slice(2);
+  west.y = west.y.slice(14);
+  west.a = nodes.push({ x: west.line[0], z: west.line[1], signal: 0 }) - 1;
+
+  // Slot 0 can leave or stay. Slot 1 continues. A short three-lane
+  // run here would force a lane change inside the solid line and no
+  // car would actually take the ramp. Give the two movements 28 m
+  // to separate. The first ramp lane is 5.5 m left of the main axis
+  // once the hard shoulder has opened out, then it fans into two.
+  const ramp = streets[17183];
+  ramp.fwd = 1;
+  ramp.l = 32;
+  ramp.r = 21;
+  ramp.line = [
+    -22166,21312, -22025,21135, -21908,21041, -21696,20874, -21555,20762, -21432,20659, -21299,20546,
+  ];
+  ramp.ma = streets[17191].ma = 280;
+  ramp.mb = 110;
+  streets[17206].ma = 160;
 
   // Keep the two lane centres continuous at the expansion joint, then
   // send the left slot north and the right one south. The northern
   // retaining wall pinches in again on the last straight.
-  for (const id of [17183,17206]) {
-    streets[id].l = 39;
-    streets[id].r = 34;
-  }
+  streets[17206].l = 39;
+  streets[17206].r = 34;
   for (const [id,r] of [[16928,16],[16617,16],[16612,13],[16919,24],[16916,21],[17795,21]]) {
     const s = streets[id];
     s.fwd = 1;
@@ -102,7 +144,18 @@ export function fitNishiSplit({ streets, nodes }: Roads) {
     -19978,19601, -19945,19591, -19910,19584, -19877,19581, -19843,19582, -19810,19586,
   );
 
-  // End the through paths with a whole vehicle clear of each end wall.
-  streets[16612].mb = 145;
-  streets[17795].mb = 155;
+  // Traffic continues up to 20 m beyond the last scheduled pose. Leave
+  // room for that motion, a long vehicle and the closed portal itself.
+  // The end margin is capped at 28 m. Shorten the last survey segment
+  // too (8 m north, one 11 m segment south). Neither end is shared.
+  const north = streets[16612], south = streets[17795];
+  north.mb = 260;
+  north.line.splice(-2,2,-22629,15415);
+  north.y.length -= 2;
+  south.mb = 280;
+  south.line.length -= 2;
+  for (const s of [north,south]) {
+    nodes[s.b].x = s.line.at(-2)!;
+    nodes[s.b].z = s.line.at(-1)!;
+  }
 }
