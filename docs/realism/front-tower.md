@@ -23,6 +23,41 @@
 python3 -I tools/city/front_tower.py /path/to/09LD1627.zip
 ```
 
+## 走行・歩行と区画の比較
+
+```sh
+# 各版の frontend から同じ検査スクリプトを実行する。A は手元の比較用ディレクトリ。
+# bf0909b6
+bun --smol tools/city/door-apron.ts > "$A/before.json"
+bun --smol tools/city/front-tower.ts > "$A/visits-old.json"
+
+# 新版
+bun --smol tools/city/door-apron.ts > "$A/after.json"
+bun --smol tools/city/front-tower.ts "$A/visits-old.json" "$A/before.json" "$A/after.json"
+```
+
+2 シート（`-4_0` と `-4_1`）の 32 区画、各 4 画質について、地形、物理の当たり、小物と灯りを比較する。
+歩行と交通は自車なし、時刻と視点を揃えた 10 Hz の再生。朝と夜それぞれ 3 回、各 30 秒。
+建物から 18 m 以内を歩く人と、外接円から建物まで 24 m 以内の車を比較し、車両を避ける反応と静止中の小物を含める。
+実際の画面では東を歩く 6010308・6010309、南の車 5056・3119 を別に確認する。
+
+## 写真・旧版・新版を同じ投影で見る
+
+1. 三菱地所の南東からの写真を私用ディレクトリ `$A` の `south.jpg` とする。元画像は 1456 × 2000。
+2. 上記の照合用の撮影を `side=before`（`bf0909b6`）と `side=after` で実施する。使用する撮影スクリプトと視点定義は両方ともこの枝のもの。
+3. `models` の `frontend` で次を実行し、`$A/tower-photo.html` を開く。
+   手前を除外した照合用の画像と写真をゲームやリポジトリには含めない。
+
+```sh
+python3 -I tools/city/front_tower.py /path/to/09LD1627.zip --frames "$A"
+```
+
+実機のカメラ位置・右方向・投影行列と画像の一致を検査する。比較する白線は南 11 本、東 13 本。
+728 × 1000 の座標系で上から 330〜709 行の範囲を縦に平均し、各白線と左右の白線の中間までの区間の中央 96% を使う。
+RGB 各成分の平均値の 95 パーセンタイルと 5 パーセンタイルの差を各区間で求め、面ごとの中央値を出す。
+写真は縦横 2 倍の画素数で同じ範囲を測る。撮影時刻、雲量、露出には差があるため、目的は縦に続く枠を見分けられるかの確認。
+横位置の推定には各区間で両パーセンタイルの中間を超えた分を重みとし、重心を使う。
+
 ## 張り出し、接地と遮蔽
 
 外観の柱の間隔を先に合わせ、低層を別に切って確認した。高さ 32～43.7 m で外側へのずれの中央値は東の 1,138 点で
@@ -85,5 +120,5 @@ python3 -I tools/city/front_tower.py /path/to/09LD1627.zip
 URL=http://127.0.0.1:4173/ CLOCK=1798099792 QUALITY=ultra W=728 H=1000 TOD=dawn \
   VIEWS=@../docs/realism/views/front-tower.fit.json \
   TRY='[["fit","const c=g.camera;c.near=38;c.setViewOffset(728,1000,-11.490165,-267.76208,728,1000);c.aspect=0.67024665095;c.updateProjectionMatrix();return [...c.projectionMatrix.elements]"]]' \
-  node tools/city-look.cjs "$A/fit-$side"
+  node tools/city-look.cjs "$A/fit-$side" | tee "$A/fit-$side.log"
 ```

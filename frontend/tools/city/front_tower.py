@@ -93,18 +93,20 @@ def survey(points):
             print(name, round(start, 1), 'ground', walk.sum(), round(np.median(y[walk]), 3))
 
 
+SOUTH_X = [548, 563, 579, 595, 613, 632, 652, 673, 694, 718, 743]
+EAST_X = [818, 849, 879, 907, 933, 959, 984, 1008, 1030, 1052, 1073, 1094, 1113]
+
+
 def calibrate():
     # Rectified exterior photograph on Mitsubishi Estate's page,
     # 1456 by 2000. Fit both focal lengths, a shifted principal point,
     # a level camera and yaw. Only measured coordinates are used.
-    south = [548, 563, 579, 595, 613, 632, 652, 673, 694, 718, 743]
-    east = [818, 849, 879, 907, 933, 959, 984, 1008, 1030, 1052, 1073, 1094, 1113]
     # Pixels at the top and foot of the office block. Omit the corner
     # chamfers from the vertical-strip measurements.
     posts = np.array([[0, 0, 530, 529, 1668], [45.2, 0, 778, 129, 1719],
                       [45.2, -52.4, 1135, 501, 1669]])
-    marks = [[1 + n*3.6, .08, x] for n, x in enumerate(south, 1)]
-    marks += [[45.23, -1 - n*3.6, x] for n, x in enumerate(east, 1)]
+    marks = [[1 + n*3.6, .08, x] for n, x in enumerate(SOUTH_X, 1)]
+    marks += [[45.23, -1 - n*3.6, x] for n, x in enumerate(EAST_X, 1)]
     s, d, x = np.concatenate([posts[:, :3], marks]).T
 
     def residual(p):
@@ -126,12 +128,94 @@ def calibrate():
     print('camera s d yaw fx fy cx cy height', np.round(p, 5))
     print('rms / max pixels', np.sqrt(np.mean(e**2)), abs(e).max())
     print('vertical fov', np.degrees(2*np.arctan(1000/p[4])))
+    return p
+
+
+def columns(img, marks):
+    # Average RGB over the common unoccluded height. For each marked
+    # strip, sample the central 96% of its bay. Report contrast in RGB
+    # levels and estimated centre offset in the 728 px wide rendering.
+    scale = img.width//728
+    if img.size != (728*scale, 1000*scale):
+        raise ValueError(img.size)
+    rgb = np.asarray(img.convert('RGB'))[330*scale:710*scale]
+    light = rgb.mean(axis=(0, 2))
+    px = (np.arange(img.width)+.5)/scale
+    contrast, errors = [], []
+    for x, pitch in zip(np.array(marks)/2, np.gradient(marks)/2):
+        window = abs(px-x) < .48*pitch
+        v = light[window]
+        low, high = np.percentile(v, [5, 95])
+        contrast.append(high-low)
+        weight = np.maximum(v-(low+high)*.5, 0)
+        if weight.sum() == 0:
+            raise ValueError('empty contrast at '+str(x))
+        errors.append(abs(np.average(px[window], weights=weight)-x))
+    return np.median(contrast), np.mean(errors), np.max(errors)
+
+
+def compare(root, camera):
+    # Offline only. Verify the actual projection and browser records
+    # first. Keep all source pixels and the viewer in the private folder.
+    from PIL import Image
+    import hashlib
+    import json
+
+    def frame(side):
+        base = 'fit-'+side
+        name = base+'/dawn-photo-fit.jpg'
+        lines = (root/(base+'.log')).read_text().splitlines()
+        m, = (json.loads(l.split(': ', 1)[1]) for l in lines if l.startswith(' fit: '))
+        info, = (json.loads(l.split(' ', 3)[3]) for l in lines if l.startswith('TRIAL dawn photo '))
+        assert info['name'] == 'fit' and info['size'] == [728, 1000]
+        assert info['backend'] == 'webgpu' and info['detail'] == 3 and info['finer']
+        assert not info['errors'] and not info['streetErrors']
+        assert info['sha256'] == hashlib.sha256((root/name).read_bytes()).hexdigest()
+        projection = [m[0]*728, m[5]*1000, (1-m[8])*728, (1+m[9])*1000]
+        np.testing.assert_allclose(projection, camera[3:7], atol=.02)
+        np.testing.assert_allclose(m[14]/m[10], 38, atol=1e-4)
+        u, v = .93692224, .34953787
+        s, d, yaw = camera[:3]
+        eye = [-1898.6942+u*s-v*d, camera[7], 460.826+v*s+u*d]
+        right = [u*np.cos(yaw)+v*np.sin(yaw), 0, v*np.cos(yaw)-u*np.sin(yaw)]
+        np.testing.assert_allclose(info['view'][12:15], eye, atol=.001, rtol=0)
+        np.testing.assert_allclose(info['view'][:3], right, atol=.00001)
+        return name, [m, *(info[k] for k in ('view', 'clock', 'fov', 'hour'))]
+
+    before, first = frame('before')
+    after, second = frame('after')
+    assert first == second
+    pictures = [('写真　三菱地所', 'south.jpg'), ('旧版', before), ('新版', after)]
+    items = []
+    for title, name in pictures:
+        with Image.open(root/name) as img:
+            assert img.size == ((1456, 2000) if name == 'south.jpg' else (728, 1000))
+            for side, marks in [('south', SOUTH_X), ('east', EAST_X)]:
+                print(name, side, 'contrast / mean and max horizontal offset',
+                      np.round(columns(img, marks), 2))
+        items.append(f'<figure><figcaption>{title}</figcaption><img src="{name}" alt="{title}"></figure>')
+    (root/'tower-photo.html').write_text("""<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>成子坂下の新宿フロントタワー</title>
+<style>
+body{font:15px/1.5 system-ui;margin:1rem;background:#16202b;color:#f7fbff}a{color:#96dafa}
+main{display:flex;gap:.6rem;overflow:auto}figure{margin:0;flex:1;min-width:0}figcaption{padding:.5rem 0}
+img{width:100%;display:block}input:checked~main figure{min-width:728px}
+</style>
+<h1>南東から見た新宿フロントタワー</h1>
+<p><a href="https://office.mec.co.jp/search/detail/0136A4/">三菱地所の写真</a>から推定した投影。
+対向棟の壁を除くため、手前 38 m を投影から外した照合用の画面です。</p>
+<input type="checkbox" id="zoom"><label for="zoom">幅 728 px 以上で見る</label><main>
+"""+'\n'.join(items)+'</main></html>\n', encoding='utf-8')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
+    parser.add_argument('--frames', type=Path, help='private directory with south.jpg and fit-{before,after} frames')
     args = parser.parse_args()
     cloud = runpy.run_path(str(Path(__file__).with_name('tokyo_cloud.py')))
     survey(cloud['read'](args.archive, (-1916, -1808, 368, 499, 21, 203)))
-    calibrate()
+    pose = calibrate()
+    if args.frames:
+        compare(args.frames, pose)
