@@ -45,6 +45,8 @@ import { splitGrade, splitRail, yotsuyaSplit } from './yotsuyaSplitLot';
 import { splitStops, yotsuyaBollard } from './yotsuyaSplit';
 import { yotsuyaCurb } from './yotsuyaCurbLot';
 import { civicFixtures, civicTrees, civicWalk } from './yotsuyaCurb';
+import { displayLot } from './gyoenDisplayLot';
+import { addGyoenDisplay } from './gyoenDisplay';
 import { gyoenIsland } from './gyoenIslandLot';
 import { layIsland, railIsland } from './gyoenIsland';
 import { GYOEN_GRADE_POINTS, gradeGyoenMouth, gyoenApproach, gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
@@ -252,6 +254,8 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   }
   if (original !== split) yotsuyaBollard(street, over, out.stops), put(over);
   if (split !== told) civicFixtures(street, over, out.stops, things), put(over);
+  const display = displayLot(corner[0], corner[1], told);
+  if (display) addGyoenDisplay(street, display, over, out.stops, things), put(over);
   if (survey !== told && k === 15) {
     const other = tileOf(sheet, 11);
     if (other.tile && yotsuyaSplit(other.tile, corner[0], corner[1] - TILE) !== other.tile)

@@ -10,6 +10,7 @@ import { oiwakePosts } from '../southeastLot';
 import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
 import { markerAt, nose, verge, yotsuyaSplit } from '../yotsuyaSplitLot';
 import { crowns, refuge, signposts, wall, yotsuyaCurb } from '../yotsuyaCurbLot';
+import { displayLot } from '../gyoenDisplayLot';
 import { gyoenIsland, islandRail } from '../gyoenIslandLot';
 import { nichome, NICHOME } from '../nichomeLot';
 import { yotsuya, yotsuyaDoor } from '../yotsuyaLot';
@@ -359,6 +360,14 @@ export class Ground {
     const markers = oiwakePosts(this.x0 + X, this.z0 + Z, t);
     if (markers) for (const { x, z, r } of markers) {
       this.put(BODY.post, X + x, Z + z, X + x, Z + z, r);
+    }
+    const display = displayLot(this.x0 + X, this.z0 + Z, t);
+    if (display) {
+      for (const [x, z, r] of display.masts) this.put(BODY.post, X + x, Z + z, X + x, Z + z, r);
+      if (display.bank) {
+        const [ax, az, bx, bz, r] = display.bank;
+        this.put(BODY.hedge, X + ax, Z + az, X + bx, Z + bz, r);
+      }
     }
     const civic = t.borders.at(-1) === refuge;
     if (civic) {
