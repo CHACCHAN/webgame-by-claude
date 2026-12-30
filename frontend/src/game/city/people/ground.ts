@@ -10,6 +10,7 @@ import { oiwakePosts } from '../southeastLot';
 import { hasLDeck, lDeckBodies, type Edge as Foot } from '../lDeckPlan';
 import { halcBodies, hasHalcWalk } from '../lDeckFrontPlan';
 import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
+import { markerAt, nose, verge, yotsuyaSplit } from '../yotsuyaSplitLot';
 import { gyoenIsland, islandRail } from '../gyoenIslandLot';
 import { nichome, NICHOME } from '../nichomeLot';
 import { yotsuya, yotsuyaDoor } from '../yotsuyaLot';
@@ -183,7 +184,7 @@ export class Ground {
     const tiles: { t: Tile; X: number; Z: number }[] = [], n = SIDE / TILE;
     for (let q = 0; q < n; q++) for (let p = 0; p < n; p++) {
       const ti = i * PER - RIM + p, tj = j * PER - RIM + q, s = sheet(Math.floor(ti / PER), Math.floor(tj / PER)), t = s?.tiles[mod(tj, PER) * PER + mod(ti, PER)];
-      if (t) tiles.push({ t: omePavement(t, ti * TILE, tj * TILE), X: p * TILE, Z: q * TILE });
+      if (t) tiles.push({ t: omePavement(yotsuyaSplit(t, ti * TILE, tj * TILE), ti * TILE, tj * TILE), X: p * TILE, Z: q * TILE });
     }
     for (const { t, X, Z } of tiles) {
       Ground.paint(t, this.kinds, N, X / CELL, Z / CELL);
@@ -295,6 +296,9 @@ export class Ground {
     interface Piece { p: number[]; kind: number; used: boolean }
     const pieces: Piece[] = [], from = new Map<number, Piece[]>(), into = new Map<number, number>(), key = (x: number, z: number) => x * 131072 + z;
     for (const { t, X, Z } of tiles) for (const b of t.borders) {
+      // A raised divider occupied by metalwork or planting has no
+      // path around its rim. Keep its surface and all the obstacles.
+      if (b === nose || b === verge) continue;
       if ((b.left === KIND.road) === (b.right === KIND.road)) continue;
       const n = b.pts.length / 2, p: number[] = [], back = b.left === KIND.road;
       for (let i = 0; i < n; i++) {
@@ -415,6 +419,10 @@ export class Ground {
     const markers = oiwakePosts(this.x0 + X, this.z0 + Z, t);
     if (markers) for (const { x, z, r } of markers) {
       this.put(BODY.post, X + x, Z + z, X + x, Z + z, r);
+    }
+    if (t.borders.at(-1) === nose) {
+      const a = X + markerAt[0] / 100, b = Z + markerAt[1] / 100;
+      this.put(BODY.post, a, b, a, b, .192);
     }
     if (gyoenIsland(this.x0 + X, this.z0 + Z, t)) {
       const [[x, z], , [bx, bz]] = islandRail;
