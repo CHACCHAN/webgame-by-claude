@@ -25,7 +25,7 @@ export interface HomeOut {
   solids: Solids;
   low: Solids;
   /** A replacement skin can retain the outside stair and its stop. */
-  escape?: Pick<HomeOut, 'solids' | 'low'>;
+  escape?: Pick<HomeOut, 'solids' | 'low'> & { landing?(wall: Plane, start: number, floor: number): void };
   stops: number[];
   glows: number[];
   /** where loose things may stand before it (`things/`): there the pots are among them */
@@ -538,6 +538,7 @@ function flank(out: HomeOut, b: Building, l: Look, f: Plane, w: Wall, face: Face
       const y0 = row === 1 ? g : floorOf(l, row - 1), y1 = floorOf(l, row), m = (y0 + y1) / 2;
       flight(low, f, a, y0, e, m, 1.12, 2, c), flight(low, f, e, m, a, y1, 0.12, 1, c);
       f.box(low, e, e + 0.95, m - 0.05, m, 0.1, 2.02, c, 63), f.box(low, a - 0.35, a, y1 - 0.05, y1, 0.1, 2.02, c, 63);
+      out.escape?.landing?.(f, a, y1);
       for (const h of [0.55, 1.05]) bar(low, f.p(e + 0.93, m + h, 0.12), f.p(e + 0.93, m + h, 2), 0.02, 0.02, 4, c);
     }
     for (const u of [a - 0.33, e + 0.93]) for (const o of [0.12, 2]) f.box(solids, u - 0.05, u + 0.05, g - 0.1, floorOf(l, rows - 1) + 1.1, o - 0.05, o + 0.05, c);

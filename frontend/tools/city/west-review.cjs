@@ -1,5 +1,6 @@
-// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden | --l-tower | --l-deck | --l-stairs | --halc] [--views] [--webgl] [--sheets]
+// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden | --l-tower | --l-deck | --l-stairs | --halc | --halc-north] [--views] [--webgl] [--sheets]
 // For --halc, add --walk for the medium footway views and --detail for the high doorway views.
+// For --halc-north, --detail checks the six additional high-quality frames.
 // Logs live beside review/{before,after,gl2,ref}. Only the game goes on the sheets.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,7 +23,8 @@ const west = {
     ['west-b1', '西口地下　中央通りと車寄せ', ['night-west-north', 'dawn-west-south', 'dawn-west-concourse', 'rain-west-loop']],
   ],
 };
-const { views, base, title: heading, stem, folder, names, sheets: plates, checkExtra, pageName = stem, supplement = 'rain' } =
+const { views, base, title: heading, stem, folder, names, sheets: plates, checkExtra, detail, pageName = stem, supplement = 'rain' } =
+  process.argv.includes('--halc-north') ? require('./halc-north-review.cjs') :
   process.argv.includes('--halc') ? require('./halc-review.cjs') :
   process.argv.includes('--l-stairs') ? require('./l-stairs-review.cjs') :
   process.argv.includes('--l-deck') ? require('./l-deck-review.cjs') :
@@ -54,7 +56,7 @@ function index(side, prefix = stem) {
     for (const line of fs.readFileSync(path.join(root, log), 'utf8').split('\n')) {
       const start = /^the town stands after .* s (webgpu|webgl2)$/.exec(line);
       if (start) backend = start[1];
-      const match = /^(night|dawn|rain) ([a-z]+-[a-z0-9]+) (\{.*\})$/.exec(line);
+      const match = /^(night|dawn|rain) ([a-z]+-[a-z0-9]+(?:-[a-z0-9]+)*) (\{.*\})$/.exec(line);
       if (!match || !match[2].startsWith(prefix + '-')) continue;
       const m = JSON.parse(match[3]);
       found.set(match[1] + '-' + match[2] + '-' + m.sha256, { ...m, backend });
@@ -85,7 +87,7 @@ for (const [label, from, at, opt] of views) {
   for (const time of times(label)) {
     const key = time + '-' + label;
     const a = before(key), b = after(key);
-    checkCamera(key, a, time, from, at, opt);
+    checkCamera(key, a, time, from, at, opt, detail);
     for (const m of gl2 ? [b, gl2(key)] : [b]) for (const field of ['hour', 'detail', 'size', 'at', 'view', 'fov', 'clock'])
       assert.deepEqual(a[field], m[field], key + ' ' + field);
     rows.push({

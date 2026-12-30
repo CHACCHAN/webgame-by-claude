@@ -262,7 +262,17 @@ const WET: Partial<Record<number, number>> = { [SHOP.store]: 0.9, [SHOP.drugs]: 
 const GAP = [0, 0.35, 0.8, 1.6, 3, 6, 12, 24];
 
 /** what `buildNear` hands over: m from the tile's corner */
+interface Target { x: number; z: number; turn?: number; support?: { y: number; dx: number; dz: number } }
+
+/** A measured storefront replacing the proxy that drew the original
+ * things. Keep every draw, check each new position on the final tile. */
+export interface Rearrange {
+  replaced(f: Plane, u: number): boolean;
+  move(name: Name, x: number, z: number): Target | undefined;
+}
+
 export interface Around {
+  rearrange?: Rearrange;
   tile: Tile;
   seed: number;
   m: Mesh2;
@@ -301,6 +311,7 @@ class Strewer {
   /** the boards by the doors: which, x, z */
   private readonly said: number[] = [];
   private readonly out: number[] = [];
+  private changes?: { clear: Rect[]; moves: { name: Name; index: number; to: Target }[] };
   /** the heights under what is being set down */
   private readonly high: number[] = [];
   private readonly ground: Ground;
@@ -314,6 +325,7 @@ class Strewer {
 
   constructor(private readonly spots: Spots, private readonly a: Around) {
     const { tile, m, layer, stops, posts } = a, { room } = this;
+    if (a.rearrange) this.changes = { clear: [], moves: [] };
     this.ground = new Ground(m);
     room.lay(layer);
     for (let i = 0; i < stops.length; i += 6) room.wall(stops[i], stops[i + 1], stops[i + 2], stops[i + 3]);
@@ -322,7 +334,10 @@ class Strewer {
     for (const k of spots.kept) this.keep(k.f, k.u0, k.u1, k.o0, k.o);
     if (spots.displays) for (const f of spots.displays) this.keep(f, 0, f.L, 0, 1.2);
     // (one goes in at a shop's door and looks through its panes: the way to the door is free)
-    for (const s of spots.shops) if (!s.shut) this.keep(s.f, s.door - 0.8, s.door + 0.8, 0, s.hall ? 3 : 1.6);
+    for (const s of spots.shops) if (!s.shut) {
+      const r = this.keep(s.f, s.door - 0.8, s.door + 0.8, 0, s.hall ? 3 : 1.6);
+      if (r && a.rearrange?.replaced(s.f, s.door)) this.changes!.clear.push(r);
+    }
     for (const y of spots.yards.values()) if (y.car) this.keep(y.f, y.car[0], y.car[1], y.deep - 0.2, y.deep + 5);
     const mouth = narukoMouth(tile);
     if (mouth) room.take(rect(mouth.x / 100, mouth.z / 100, Math.atan2(mouth.cx, mouth.cz), mouth.half / 50, mouth.far / 50));
@@ -372,14 +387,46 @@ class Strewer {
     for (const s of spots.shops) if (!s.hall) this.before2(s);
     for (const h of spots.houses) this.around(h);
     this.strip();
+    if (this.changes?.moves.length) this.reposition();
     return Float32Array.from(this.out.slice(0, MOST * PUT));
+  }
+
+  // Move a group together, after the very last draw. Stage the new
+  // records with the same clearance, paving and slope checks as put().
+  // If any one fails, discard them all. Room is local to this pass.
+  private reposition() {
+    const { clear, moves } = this.changes!, a = this.out, before = a.length;
+    this.changes = undefined;
+    for (const r of clear) r.when = 0;
+    for (const { name, index: i, to } of moves) {
+      const n = this.put(name, to.x, to.z, to.turn ?? a[i + AT.turn], this.dice(to.x, to.z), {
+        look: a[i + AT.look], scale: a[i + AT.scale], share: a[i + AT.share],
+        lift: a[i + AT.lift], when: a[i + AT.when],
+      });
+      if (n < 0) { a.length = before; return; }
+      // A raised stone threshold can slope across the underlying footway.
+      // Rotate the local grade into the prop axes, including stacked crates.
+      const k = n * PUT, p = to.support;
+      if (p && p.y + a[i + AT.lift] > a[k + AT.y]) {
+        const t = a[k + AT.turn], s = Math.sin(t), c = Math.cos(t);
+        a[k + AT.y] = p.y + a[i + AT.lift];
+        a[k + AT.pitch] = p.dx * s + p.dz * c;
+        a[k + AT.roll] = p.dx * c - p.dz * s;
+      }
+    }
+    for (let k = 0, j = before; k < moves.length; k++, j += PUT)
+      a.copyWithin(moves[k].index, j, j + PUT);
+    a.length = before;
   }
 
   // ---- what may stand where
 
   private keep(f: Plane, u0: number, u1: number, o0: number, o1: number) {
     const u = (u0 + u1) / 2, o = (o0 + o1) / 2;
-    if (u1 > u0 && o1 > o0) this.room.take({ ...rect(f.x(u, o), f.z(u, o), Math.atan2(f.nx, f.nz), u1 - u0, o1 - o0), firm: true });
+    if (u1 <= u0 || o1 <= o0) return;
+    const r = { ...rect(f.x(u, o), f.z(u, o), Math.atan2(f.nx, f.nz), u1 - u0, o1 - o0), firm: true };
+    this.room.take(r);
+    return r;
   }
   private dice(x: number, z: number, more = 0) {
     return new Dice(Math.imul(Math.round(x * 100) + 73 * Math.round(z * 100), 0x9e3779b1) ^ this.a.seed ^ Math.imul(more, 0x2545f491));
@@ -409,6 +456,13 @@ class Strewer {
     for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) if (Math.abs(y(i, j) - foot - pitch * l * (j / m - 0.5) - roll * w * (i / n - 0.5)) > 0.03) return -1;
     if (!this.a.open(x, z, foot)) return -1;
     if (!up) this.room.take(r);
+    if (this.changes) {
+      const to = this.a.rearrange!.move(name, x, z);
+      if (to) {
+        if (!up) this.changes.clear.push(r);
+        this.changes.moves.push({ name, index: this.out.length, to });
+      }
+    }
     this.out.push(kind, look, x, foot + up, z, turn, pitch, roll, when, share, scale, up);
     return this.out.length / PUT - 1;
   }

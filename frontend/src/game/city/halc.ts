@@ -5,7 +5,8 @@ import { FRONT, HAS } from './fronts';
 import type { Building } from './format';
 import { foldedPosts, shopWindows } from './halcFront';
 import { MAT as M, edge, panel } from './halcParts';
-import { HALC_DOORS, HALC_PORTAL, halcHalf, halcPavement, halcPerimeter } from './halcPlan';
+import { HALC_CORNER, HALC_DOORS, HALC_PORTAL, halcHalf, halcPavement, halcPerimeter } from './halcPlan';
+import { cornerHead, serviceFront } from './halcService';
 import { halcRoof } from './halcRoof';
 import { gallery, storeName, windows } from './halcSkin';
 import type { Face, HouseOut, pack565 } from './houses';
@@ -36,28 +37,10 @@ function delivery(a: Assembly, f: Plane, side: number) {
   }
 }
 
-// Access doors on the two lower north returns follow the original
-// grade across the step in the roof. The wall behind them is split
-// into two pieces. Both pieces lie within 5 mm of this common plane.
-function service(o: HouseOut, f: Plane, near: boolean) {
-  const s = o.solids;
-  for (const x of HALC_DOORS[10]!) {
-    const y = halcPavement(10, x) + .021;
-    f.box(s, x - 1.148, x + 1.148, y - .25, y + 2.773, -.03, .064, M.frame, 27);
-    panel(s, f, x - 1.047, x + 1.047, y, y + 2.618, .077, M.blind);
-    f.box(s, x - 1.267, x + 1.267, y + 2.773, y + 2.969, -.03, .698, M.edge);
-    if (!near) continue;
-    panel(s, f, x - .024, x + .024, y, y + 2.616, .087, M.edge);
-    for (const u of [x - .163, x + .163]) f.box(o.low, u - .035, u + .035, y + .887, y + 1.28, .076, .148, M.edge);
-    f.box(o.low, x - .289, x + .289, y + 2.728, y + 2.781, .25, .475, M.lamp);
-    f.box(s, x - 1.047, x + 1.047, y - .118, y, .034, .328, M.sill, 27);
-  }
-}
-
 // Leave the ten apertures clear all the way to the vestibule. Keep
 // the whole wall's texture coordinates on both sides of each cut.
 function frontage(o: HouseOut, f: Plane, face: Face, side: number, near: boolean) {
-  const doors = near && side !== 10 && HALC_DOORS[side];
+  const doors = near && HALC_DOORS[side];
   if (!doors) {
     o.walls.add(f.ax, f.az, f.bx, f.bz, 35, 69.4, 69.4, 35, 0, f.L, face);
     return;
@@ -73,7 +56,11 @@ function frontage(o: HouseOut, f: Plane, face: Face, side: number, near: boolean
     wall(u - half, u + half, y + HALC_PORTAL.top, 69.4);
     left = u + half;
   }
-  wall(left, f.L, 35, 69.4);
+  if (side === 11) {
+    const returnAt = f.L - HALC_CORNER.east;
+    wall(left, returnAt, 35, 69.4);
+    wall(returnAt, f.L, cornerHead, 69.4);
+  } else wall(left, f.L, 35, 69.4);
 }
 
 export function addHalc(out: HouseOut, b: Building, p: number[], near: boolean, code: typeof pack565) {
@@ -81,13 +68,18 @@ export function addHalc(out: HouseOut, b: Building, p: number[], near: boolean, 
   const body = halcPerimeter(p);
   for (let i = 0; i < b.walls.length; i++) {
     // Continue round the two lower ledges at the north loading dock.
-    const f = i === 9 || i === 10 ? edge(body, i === 9 ? 9 : 12) : edge(p, i);
+    const f = i === 9 ? edge(body, 9) : edge(p, i);
     const tile = i === 0 || i === 1, clad = tile ? CLAD.mosaic : CLAD.paint;
-    frontage(out, f,
-      { front: FRONT.blank, seed: 65 + i, bays: 1, storeys: 0,
-        ground: 35, storey: 3, has: HAS.blank, gap: 0, clad, under: clad,
-        colour: code(tile ? '#dcd6c7' : '#e7e5df'), age: 1 }, i, near);
-    if (i >= 7 && i <= 10) {
+    const face = { front: FRONT.blank, seed: 65 + i, bays: 1, storeys: 0,
+      ground: 35, storey: 3, has: HAS.blank, gap: 0, clad, under: clad,
+      colour: code(tile ? '#dcd6c7' : '#e7e5df'), age: 1 };
+    if (i === 10) {
+      serviceFront(a, p, face);
+      continue;
+    }
+    frontage(out, f, face, i, near);
+    if (i === 9) continue; // the openings here follow the stair
+    if (i === 7 || i === 8) {
       delivery(a, f, i);
       continue;
     }
@@ -98,6 +90,5 @@ export function addHalc(out: HouseOut, b: Building, p: number[], near: boolean, 
     gallery(out, f, i, near);
   }
   if (near) foldedPosts(out, p);
-  service(out, edge(p, 10), near);
   halcRoof(out, b, p, near);
 }

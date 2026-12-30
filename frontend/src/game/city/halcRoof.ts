@@ -188,7 +188,9 @@ export function halcRoof(o: HouseOut, b: Building, p: number[], near: boolean) {
   for (let i = 0; i < body.length / 2; i++) {
     const f = edge(body, i);
     if (i === 10) panel(s, f, 0, f.L, 59.2, 69.4, 0, M.sill);
-    if (i === 11) panel(s, f, 0, f.L, 35, 69.4, 0, M.sill);
+    // The exposed return ends on the lower roof. Carrying it down
+    // to street level splits the vestibule shared by the two slabs.
+    if (i === 11) panel(s, f, 0, f.L, 56.5, 69.4, 0, M.sill);
     f.box(s, 0, f.L, 69.4, 69.9, -.27, 0, M.wall, 31);
     if (i < 9 || i > 12) perimeter(s, body, i, f, near);
   }
@@ -198,7 +200,8 @@ export function halcRoof(o: HouseOut, b: Building, p: number[], near: boolean) {
     lid(s, q, h, M.roof);
     for (let i = 0; i < q.length / 2; i++) {
       const f = edge(q, i);
-      if (k === 12 && (i === 0 || i === 1) || k === 14 && (i === 1 || i === 2)) continue;
+      // The long street wall on the lower ledge has its own apertures.
+      if (k === 12 && (i === 0 || i === 1 || i === 3) || k === 14 && (i === 1 || i === 2)) continue;
       const start = k === 14 && i === 0 ? 56.5 : low;
       panel(s, f, 0, f.L, start, h, 0, M.wall);
       if (h > 70 && f.L > 2 && near) {

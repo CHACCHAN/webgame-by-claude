@@ -2,7 +2,7 @@
 // glazing level there. At the street the stone follows the paving.
 import { frontRoom, PANE } from './glazing';
 import { MAT as M, district, edge, name, panel } from './halcParts';
-import { HALC_DOORS, HALC_PORTAL, HALC_RECESS, apronCuts, apronDepth, apronHeight, halcHalf, halcPavement } from './halcPlan';
+import { HALC_CORNER, HALC_DOORS, HALC_PORTAL, HALC_RECESS, apronCuts, apronDepth, apronHeight, halcHalf, halcPavement } from './halcPlan';
 import type { HouseOut } from './houses';
 import { LANDING } from './lDeckPlan';
 import { paint, STUFF } from './mesh';
@@ -161,7 +161,8 @@ export function shopWindows(building: Assembly, f: Plane, side: number) {
     const post = side === 5 ? .44 : .29;
     const left = k === 0 && base ? .032 : k === 0 && side === 11 ? .17 : post;
     const right = k === n - 1 && side === 3 ? .548 : k === n - 1 && side === 0 ? .41 : post;
-    display(o, f, a + left, b - right, y, 42.73, seed, centre, near, false, side, entry ? halcHalf(side, entry) : 0);
+    const end = near && side === 11 && k === n - 1 ? b - HALC_CORNER.east : b;
+    display(o, f, a + left, end - right, y, 42.73, seed, centre, near, false, side, entry ? halcHalf(side, entry) : 0);
     const upper = k === 1 || k === 6;
     if (base) display(o, f, a + .29, b - .29, LANDING + (upper ? .04 : .237), 47.71,
       seed + 156, upper ? u : undefined, near, true, side);
@@ -182,7 +183,7 @@ export function shopWindows(building: Assembly, f: Plane, side: number) {
       f.box(s, u - w, u + w, 43.52, 44.19, .11, .211, M.navy, 59);
       district(o.street?.tall ?? s, f, u, 43.63, 1.97, .451, .241, M.paper);
     }
-    for (const [l, r] of [[a, a + left], [b - right, b]])
+    for (const [l, r] of [[a, a + left], [end - right, end]])
       f.box(s, l, r, grade(l) - 2.3, 43.89, .008, .182, M.sill, 27);
     for (const l of [a, b - .29]) {
       f.box(s, l, l + .29, 44.85, 48.18, 0, .206, M.wall, 27);

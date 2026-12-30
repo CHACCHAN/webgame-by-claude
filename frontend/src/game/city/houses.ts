@@ -18,6 +18,7 @@ import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
 import { buried, dress, homely, machineAt, planHome, vending, type HomeOut, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
 import { addHalc } from './halc';
+import { escapeLanding } from './halcService';
 import { isHalc } from './halcPlan';
 import { addLTower } from './lTower';
 import { isLTower } from './lTowerPlan';
@@ -441,7 +442,8 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       // by this shop. Only replace the proxy walls, signs and rooms.
       const main: FrontOut = out;
       const old: HouseOut & FrontOut & HomeOut = { ...reserve(out), fronts: main.fronts, taken: out.taken,
-        stops: out.stops, roof: out.roof, escape: out };
+        stops: out.stops, roof: out.roof,
+        escape: { solids: out.solids, low: out.low, landing: (f, u, y) => escapeLanding(out, f, u, y) } };
       house(old, b, P, h, life, near);
       main.fronts = old.fronts;
     }

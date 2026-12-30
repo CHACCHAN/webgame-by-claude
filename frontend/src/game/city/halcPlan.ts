@@ -115,12 +115,17 @@ export function apronCuts(side: number, a: number, b: number) {
 // The worker fades arriving people inside the building. The visible
 // recess holds their last stride, bag and hands before the room image.
 export const HALC_RECESS = .96;
+
+// Return from the alley into the east shops under the first service
+// hood. The kerb, collision edge and upper storeys keep the survey line.
+export const HALC_CORNER = { east: 1.35, north: -.32 };
 // Height of the glass above the footway, and the cut through the
 // concrete and the inner reveals, relative to the bottom of the glass.
 export const HALC_PORTAL = { sill: .041, bottom: -.24, top: 2.26 };
 
 // The ten public openings use the same locations as the shop windows.
-// There is no raised apron at the six service doors on the north wall.
+// The north service entries (including arrivals from the adjoining
+// sheet, in halcService.ts) do not have a raised apron.
 // Shoppers appear just behind the threshold (atDoor in trips.ts).
 const openings = [2, 5, 6, 11].flatMap(side => {
   const i = side * 2, j = (i + 2) % RING.length;
@@ -136,20 +141,37 @@ function ease(t: number) {
   return t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
 }
 
+// The pavement beside the left jamb rises onto the curved stone
+// before the worker's interpolation does. The next 94 mm rise by
+// 10.4% up to the upper landing (see the mesh cuts in halc-north.md).
+// Fade a foot here independently of the separate fade inside the door.
+function westLanding(u: number, d: number, y: number) {
+  if (u <= 3.19 || u >= 4.4 || d <= .21 || d >= .72) return y;
+  const top = apronHeight(5, u, d), pavement = Math.min(38.311, top + .104 * (d - .656));
+  const rise = Math.max(top, pavement) - y;
+  if (rise <= 0 || rise >= .24) return y;
+  return y + rise * ease((u - 3.19) / .24) * ease((4.4 - u) / .32) *
+    ease((d - .21) / .24) * ease((.72 - d) / .125) * ease((.24 - rise) / .08);
+}
+
 /** Display only. Return smoothly to the unchanged ground at a jamb
  * and by the outer edge of the stone. Never pull a foot down. */
 export function onHalcApron(x: number, y: number, z: number) {
   for (const door of openings) {
     const dx = x - door.x, dz = z - door.z;
-    if (dx * dx + dz * dz > door.half * door.half + HALC_RECESS * HALC_RECESS) continue;
+    if (dx * dx + dz * dz > (door.side === 5 ? 3.24 : door.half * door.half + HALC_RECESS * HALC_RECESS)) continue;
     const u = dx * door.rx + dz * door.rz, d = dz * door.rx - dx * door.rz;
-    if (Math.abs(u) >= door.half || d >= door.depth || d <= -HALC_RECESS) continue;
+    const lip = door.side === 5 ? westLanding(door.u + u, d, y) : y;
+    if (Math.abs(u) >= door.half || d >= door.depth || d <= -HALC_RECESS) {
+      if (lip > y) return lip;
+      continue;
+    }
     const delta = apronHeight(door.side, door.u + u, d) - y;
     if (delta <= 0 || delta >= .68) return y;
     // Carry the paving across the whole visible part of the stride.
     // The last 36 cm lie beyond even very faint figures.
-    return y + delta * ease((door.half - Math.abs(u)) / .19) * ease((door.depth - d) / .168) *
-      ease((d + HALC_RECESS) / .36) * ease((.68 - delta) / .16);
+    return Math.max(lip, y + delta * ease((door.half - Math.abs(u)) / .19) * ease((door.depth - d) / .168) *
+      ease((d + HALC_RECESS) / .36) * ease((.68 - delta) / .16));
   }
   return y;
 }
