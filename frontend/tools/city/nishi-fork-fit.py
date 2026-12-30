@@ -3,10 +3,13 @@
 In models, from frontend:
   python3 -I tools/city/nishi-fork-fit.py /path/to/private/archives
   python3 -I tools/city/nishi-fork-fit.py /path/to/private/archives --north
+  python3 -I tools/city/nishi-fork-fit.py /path/to/private/archives --right
 
 For the second command add 09LD1666 and 09LD1676 to 09LD1677. It
 extends the measurements along the descending curve and checks all
 422 half-metre samples in nishi-fork-sections.json.
+The third command needs 09LD1676, 1677 and 1687. It adds the 251
+sections of the opposite wall along the approach and the right turn.
 
 See tokyo_cloud.py for source and projection. Output is one JSON array
 per section, then per search window and per section of wall. For the windows the three triplets
@@ -33,6 +36,14 @@ WINDOWS = {
     'gantry': (6, 10, -6, 5, 4, 10),
     'beam': (7, 9, -4, 4, 5, 7.8),
     'display': (7, 9, -4, 4, 8, 10),
+    'left post': (7.3, 8.8, -5.6, -4.6, 4.3, 4.65),
+    'right post': (7.3, 8.8, 4, 5, 4.3, 4.65),
+    'left disc': (6.8, 7.85, -5.6, -4.3, 4.65, 5.24),
+    'right disc': (7, 7.95, 3.95, 4.9, 4.65, 5.24),
+    'left panel': (7.2, 8.35, -4.45, 0, 5.2, 7.18),
+    'right panel': (7.2, 8.35, .15, 3.95, 5.2, 7.18),
+    'speed disc': (39.6, 41, -8.2, -6.75, 5.4, 6.52),
+    'blue arrow': (39.6, 41, -8.2, -6.75, 6.65, 7.25),
     'nose': (26, 28, -1.1, 0, .2, 1.3),
     'cushion': (29, 30.7, -2, .3, .22, 1.1),
     'beacon': (30.7, 32, -1.7, .25, 1.3, 2.05),
@@ -103,10 +114,35 @@ def descent(directory):
                 break
 
 
+def outside(directory):
+    # The concrete parapet is below the acoustic screen. Cut the
+    # screen above the parapet on the right of the rising carriageway.
+    # The grade only selects a band, it is not a deck height.
+    bounds = [-2110, -1951, 1900, 2040, 51, 75]
+    points = np.vstack([READ(directory / f'09LD{key}.zip', bounds)[:, :3].copy()
+                        for key in ('1676', '1677', '1687')])
+    s, d = ((points[:, :2] - ORIGIN) @ [[DX, -DZ], [DZ, DX]]).T
+    for station in np.arange(-85, 40.5, .5):
+        road = 62.48 + .086*(station-8)
+        h = points[:, 2]-road
+        # At the turn S cuts both the rear wall and this one.
+        near = 10 if station > 35 else 3.4
+        keep = (abs(s-station) < .25) & (d > near) & (d < 26) & (h > 1.4) & (h < 4.5)
+        dd, hh = d[keep], h[keep]
+        order = np.argsort(dd)
+        for run in np.split(order, np.flatnonzero(np.diff(dd[order]) > .54) + 1):
+            if len(run) >= 5 and hh[run].max() > 2.7:
+                yield ['right', float(station), len(run), np.round(np.median(dd[run]), 3).item()]
+                break
+        else:
+            raise ValueError(f'missing screen at {station}')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
     parser.add_argument('--north', action='store_true')
+    parser.add_argument('--right', action='store_true')
     options = parser.parse_args()
     points = READ(options.directory / '09LD1677.zip', [-2050, -1940, 1907, 2010, 57, 75])
     s, d = ((points[:, :2] - ORIGIN) @ [[DX, -DZ], [DZ, DX]]).T
@@ -131,6 +167,16 @@ def main():
         for j, (_, d, _, observed) in enumerate(sections):
             if d != j/2-180 or abs(observed-expected[j]) > .001:
                 raise ValueError(f'changed station at {d}: {observed} vs {expected[j]}')
+    if options.right:
+        right = list(outside(options.directory))
+        expected = json.loads((HERE / 'nishi-fork-right.json').read_text())
+        if len(right) != 251 or len(right) != len(expected):
+            raise ValueError('missing outer sections')
+        for j, row in enumerate(right):
+            print(json.dumps(row))
+            _, station, _, d = row
+            if station != j/2-85 or abs(expected[j]-d) > .001:
+                raise ValueError(f'changed screen at {station}: {d} vs {expected[j]}')
 
 
 if __name__ == '__main__':
