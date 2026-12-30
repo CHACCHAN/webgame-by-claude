@@ -17,10 +17,12 @@ export const SIDE = line(0), NEXT = line(TILE);
 const START = 24.76, DEPTH = 6.38;
 const [x, , z] = NEXT.p(START, DEPTH, 0);
 export const SOUTH: Steps = {
-  line: axis(x, z, NEXT.dx, NEXT.dz), half: 2, solid: 9.13, top: LANDING,
-  covered: true, arrival: 39.6 - START,
-  flights: [[0, 38.7, 0], [3.96, 40.8, 13], [5.12, 40.8, 0],
-    [9.13, 42.92, 13], [10.19, 42.92, 0], [13.97, LANDING, 12]],
+  line: axis(x, z, NEXT.dx, NEXT.dz), half: 2, solid: 8.34, top: LANDING,
+  arrival: 39.6 - START,
+  // One intermediate landing, u=31.90 to 33.10. The local pavement is
+  // 13 cm higher than the sampled base, meeting the lower rise at 26.42.
+  flights: [[1.66, 38.7, 0], [7.14, 41.81, 19], [8.34, 41.81, 0], [13.61, LANDING, 19]],
+  covered: { foot: -2.48, start: 1.6, end: 12.25, roofStart: .65, roofEnd: 11.66, roofLip: 15.91, low: 2.91, high: 3.14 },
 };
 
 type Section = [V3, V3];

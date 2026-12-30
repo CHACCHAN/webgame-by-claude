@@ -117,6 +117,7 @@ if (!under || covered < under || !(nearest > 0 && headroom > 0 && allowance > 0)
 for (const hour of ['dawn', 'night', 'rain']) {
   const { cast } = surveyPeople(), people = new Map<number, { t: number; x: number; z: number }>();
   let least = Infinity, closest = 0, tested = 0, where = '', conflicts = 0;
+  let fine = 0, when = 0;
   for (let k = 0; k < TICKS * seconds; k++) {
     const { ids, data } = cast.at(TICKS * start + k, X, Z, hour);
     for (let j = 0; j < ids.length; j++) {
@@ -125,19 +126,30 @@ for (const hour of ['dawn', 'night', 'rain']) {
       const p = people.get(ids[j]), u = p?.t === k - 1 ? p.x - x : 0, w = p?.t === k - 1 ? p.z - z : 0;
       const n = Math.max(1, Math.ceil(Math.hypot(u, w) / .05));
       for (let q = 0; q < n; q++) {
-        const d = clearance(x + u * q / n, z + w * q / n) - .24;
-        if (d < 0 && ++conflicts < 6)
-          console.log('touch', k, ids[j], round(d), [x + u, z + w, x, z].map(round), round(q / n));
-        if (d < least) {
-          least = d;
-          closest = ids[j];
-          where = [k, round(x + u * q / n), round(z + w * q / n)].join('/');
-        }
+        const a = x + u * q / n, b = z + w * q / n;
+        const d = clearance(a, b) - .24;
+        // Distance to a fixed wall changes by at most the length walked.
+        // A 5 cm interval starting at least 8 cm clear cannot pass within
+        // 3 cm. Inspect every closer interval at most 0.25 mm apart.
+        const parts = d < .08 && (u || w) ? 200 : 1;
         tested++;
+        fine += parts - 1;
+        for (let r = 0; r < parts; r++) {
+          const f = r / (parts * n), px = a + u * f, pz = b + w * f;
+          const gap = r ? clearance(px, pz) - .24 : d;
+          if (gap < 0 && ++conflicts < 6)
+            console.log('touch', k, ids[j], round(gap), [x + u, z + w, x, z].map(round), round(q / n + f));
+          if (gap < least) {
+            least = gap;
+            closest = ids[j];
+            where = [k, round(px), round(pz)].join('/');
+            when = start + (k - q / n - f) / TICKS;
+          }
+        }
       }
       people.set(ids[j], { t: k, x, z });
     }
   }
-  console.log({ hour, people: people.size, tested, conflicts, closest, where, least: round(least) });
-  if (!tested || !(least > 0)) process.exitCode = 1;
+  console.log({ hour, people: people.size, tested, fine, conflicts, closest, where, when, least: +least.toFixed(6) });
+  if (!tested || !(least > .000125)) process.exitCode = 1;
 }

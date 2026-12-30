@@ -50,6 +50,19 @@ export const LX = 1.74, LZ = 1.78, LIFT_TOP = 48.35;
 export const liftCorner = (side: number) => LIFT.p(LX * side, -LZ, LEVEL);
 export const liftAt = (side: number) => BRIDGE.u(liftCorner(side));
 
+// Distances along the same axis as the open flight. The beginning and
+// end of the canopy's rise differ from the ones under the passengers.
+export interface Covered {
+  foot: number;
+  start: number;
+  end: number;
+  roofStart: number;
+  roofEnd: number;
+  roofLip: number;
+  // Spring line above each landing. The crown is another 33 cm up.
+  low: number;
+  high: number;
+}
 export interface Steps {
   line: Axis;
   half: number;
@@ -57,7 +70,7 @@ export interface Steps {
   // landings are explicit so no additional riser appears there.
   flights: [number, number, number][];
   top: number;
-  covered: boolean;
+  covered: Covered | null;
   solid: number;
   arrival?: number;
 }
@@ -65,13 +78,14 @@ export const WEST: Steps = {
   line: axis(55.914, 79.447, 9.23, 9.41), half: 1.2,
   flights: [[0, 38.01, 0], [3.64, 40.13, 13], [4.58, 40.13, 0],
     [8.36, 42.4, 14], [9.31, 42.4, 0], [12.9, LEVEL, 13]],
-  top: LEVEL, covered: false, solid: 8.36,
+  top: LEVEL, covered: null, solid: 8.36,
 };
 export const NORTH: Steps = {
   line: axis(74.93, 63.38, 9.88, 10.79), half: 2,
   flights: [[0, 38.09, 0], [3.96, 40.35, 14], [5.12, 40.35, 0],
     [9.13, 42.7, 14], [10.19, 42.7, 0], [13.97, LANDING, 13]],
-  top: LANDING, covered: true, solid: 9.13,
+  top: LANDING, solid: 9.13,
+  covered: { foot: -2.08, start: 1, end: 12.68, roofStart: .16, roofEnd: 11.87, roofLip: 15.64, low: 3.08, high: 3.06 },
 };
 
 // The stairs meet the span at an angle. Clip the top landing to the
@@ -102,10 +116,12 @@ export function deckFeet(put: Edge, inside?: (ring: number[]) => void, core?: Ed
     for (const [l, h] of [[p, q], [q, r], [r, t], [t, p]]) put(l[0], l[2], h[0], h[2], y, buffer);
   };
   const base = (s: Steps) => {
-    wall(s.line, 0, s.solid, s.half, s.flights[3][1]);
+    const [start, ground] = s.flights[0];
+    const [, head] = s.flights.find(([stop]) => stop === s.solid)!;
+    wall(s.line, start, s.solid, s.half, head);
     if (s.covered) {
-      const foot = s.line.p(-2.08, 1, 0);
-      wall(axis(foot[0], foot[2], s.line.dx, s.line.dz), 0, 2.08, 1, s.flights[0][1] + 1);
+      const foot = s.line.p(s.covered.foot, 1, 0);
+      wall(axis(foot[0], foot[2], s.line.dx, s.line.dz), 0, start - s.covered.foot, 1, ground + 1);
     }
   };
   const post = (f: Axis, u: number, v: number, h: number) => {
@@ -165,11 +181,15 @@ export function lDeckAt(x: number, z: number) {
 }
 
 export function stepsAt(stair: Steps, p: V3) {
-  const { line, flights, half } = stair, w = line.v(p), s = line.u(p);
-  if (Math.abs(w) > half || s > (stair.arrival ?? meets(stair, w).u)) return 0;
-  if (stair.covered && w >= .17 && w <= 1.93 && s >= -2.08 && s <= 15.64)
-    return flights[0][1] + 3.27 + Math.max(0, Math.min(1, (s - .16) / 11.71)) * (stair.top - flights[0][1] - .02);
-  if (s < 0) return 0;
+  const { line, flights, half, covered } = stair, w = line.v(p), s = line.u(p);
+  if (Math.abs(w) > half) return 0;
+  // The short, level roof projects beyond the upper stair on the south.
+  if (covered && w >= .17 && w <= 1.93 && s >= covered.foot && s <= covered.roofLip) {
+    const low = flights[0][1] + covered.low, high = stair.top + covered.high;
+    const t = (s - covered.roofStart) / (covered.roofEnd - covered.roofStart);
+    return low + .19 + Math.max(0, Math.min(1, t)) * (high - low);
+  }
+  if (s < flights[0][0] || s > (stair.arrival ?? meets(stair, w).u)) return 0;
   for (let i = 1; i < flights.length; i++) {
     const [start, foot] = flights[i - 1], [end, head] = flights[i];
     if (s <= end) return foot + (head - foot) * (s - start) / (end - start);
