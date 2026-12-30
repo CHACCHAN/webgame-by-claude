@@ -1,4 +1,4 @@
-// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden | --l-tower | --l-deck | --l-stairs] [--views] [--webgl] [--sheets]
+// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden | --l-tower | --l-deck | --l-stairs | --halc] [--views] [--webgl] [--sheets]
 // Logs live beside review/{before,after,gl2,ref}. Only the game goes on the sheets.
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,6 +22,7 @@ const west = {
   ],
 };
 const { views, base, title: heading, stem, folder, names, sheets: plates, pageName = stem, supplement = 'rain' } =
+  process.argv.includes('--halc') ? require('./halc-review.cjs') :
   process.argv.includes('--l-stairs') ? require('./l-stairs-review.cjs') :
   process.argv.includes('--l-deck') ? require('./l-deck-review.cjs') :
   process.argv.includes('--l-tower') ? require('./l-tower-review.cjs') :
