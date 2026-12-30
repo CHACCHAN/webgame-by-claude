@@ -11,6 +11,7 @@ import { landmarksOf } from '../../src/game/city/landmarks';
 import { plantFootprints } from '../../src/game/city/plantFootprints';
 import { boardsOf } from '../../src/game/city/signs';
 import { lifeOf } from '../../src/game/city/towns';
+import { MAP_CREDIT } from '../../src/ui/roam/mapPaint';
 import { cityIndex, citySheet, PACK, surveyHash } from './plant-survey';
 
 const target = 'src/game/city/plantEdges.json', side = TILE * 100;
@@ -92,7 +93,7 @@ for (const key of cityIndex.sheets) {
 for (const id of shrubs) grassOnly.delete(id);
 const payload = {
   license: 'ODbL-1.0',
-  credit: '出典：国土交通省 PLATEAU（https://www.mlit.go.jp/plateau/）・国土地理院 標高タイルを加工して作成 ／ © OpenStreetMap contributors',
+  credit: MAP_CREDIT,
   stamp: cityIndex.stamp, sha256: surveyHash(), tiles,
 };
 const text = JSON.stringify(payload) + '\n';

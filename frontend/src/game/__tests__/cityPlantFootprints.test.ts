@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MAP_CREDIT } from '../../ui/roam/mapPaint';
 import { cityIndex, citySheet, surveyHash } from '../../../tools/city/plant-survey';
 import { bankShrubs, parkShrubs } from '../city/bankGreen';
 import { buildNear } from '../city/build';
@@ -93,6 +94,8 @@ describe('the extra wings cut from adjacent survey sheets', () => {
     expect(edges.stamp).toBe(cityIndex.stamp);
     expect(edges.sha256, 'Run bun --smol tools/city/plant-edges.ts --write after repacking').toBe(surveyHash());
     expect(edges.license).toBe('ODbL-1.0');
+    expect(edges.credit).toBe(MAP_CREDIT);
+    expect(edges.credit).toContain('国土地理院 標高タイルを加工して作成');
     expect(edges.credit).toContain('© OpenStreetMap contributors');
     expect(edges.credit).toContain('国土交通省 PLATEAU');
   });

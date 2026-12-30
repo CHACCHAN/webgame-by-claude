@@ -161,3 +161,78 @@ bun --smol tools/city/plant-audit.ts --ultra --before=before.jsonl \
 
 本体の差は読み込むファイル名のハッシュだけ。上記の越境輪郭単独での 12,463 B は
 生成ツール内の Bun の `gzipSync`（レベル 9）。同じ JSON は `gzip -9n` で 12,434 B。
+
+## 駅前と通行の再現方法
+
+[西口の入口の試験](west-station-link.md#再現)の `people-west-store.ts`、`drive.ts`、`weigh.ts`
+を同じ設定で実行する。実機の[朝の 16 地点](views/plant-footprints.json)では、百貨店と本館の位置に加え、
+地図の境界、道路に面した店舗、住宅地、緑地の中で低木の数が変わった場所を選んだ。
+[個人と車両の視点](views/plant-footprints-actors.json)は夜も含む。こちらは車番も記録する
+`city-look.cjs`（e244d605）を新旧どちらにも使う。時計は視点内の秒数を優先する。
+
+`frontend` から GPU ゲートで実行する。D を比較用の非公開フォルダーにし、
+旧版 391e2d74（本番ビルドは同じコードの 01a629ad）と新版 896046e4 を別々にプレビューする。
+`side` を `before` と `after` に替えて、同じ順に撮影する。
+
+```sh
+export URL=http://127.0.0.1:4173/ CLOCK=1798099792 W=1280 H=720
+export VIEWS=@../docs/realism/views/plant-footprints.json
+mkdir -p "$D/actors"
+QUALITY=ultra TOD=dawn node tools/city-look.cjs "$D/$side" > "$D/$side.log"
+VIEWS=@../docs/realism/views/plant-footprints-actors.json QUALITY=high TOD=night,dawn \
+  TRY='[["nearby","const V=g.camera.position.constructor;return g.city.life.traffic.shown.flatMap(c=>{const p=new V(c.x,c.y+c.build.height/2,c.z),r=p.distanceTo(g.camera.position),v=p.project(g.camera);return r<40&&Math.abs(v.x)<.94&&Math.abs(v.y)<.94&&Math.abs(v.z)<1?[[c.id,c.kind.id,c.x,c.y,c.z,c.heading,v.x,v.y]]:[]});"]]' \
+  node tools/city-look.cjs "$D/actors/$side" > "$D/actors/$side.log"
+node tools/city/entrance-review.cjs "$D" --sheets --set=../docs/realism/views/plant-footprints.review.json
+```
+
+`nearby` では念のため、40 m 以内で車体の中心が画面の中央 94% にある車両も一覧にした。
+手前の柱や車両に隠れているかどうかはこの一覧だけでは分からない。
+
+## 実機での違い
+
+WebGPU の最高画質、朝の 16 地点を 1 枚ずつ集計した。1280×720。両版でカメラ、
+交通の時計、近景と遠景の区画数が一致。街の生成と交通のエラーは 0。
+駅の `porch` で周囲の人の数が 81 人多く、`terrace` で車が 1 台、`hedge` で 2 台少なかった。
+`hedge` では比較する植栽の前に車は写っていない。
+
+| 集計 | 391e2d74 | 896046e4 | 増減 |
+| --- | ---: | ---: | ---: |
+| 全 16 地点の描画コール | 5,748 | 5,806 | +58 |
+| 同じ 16 地点の三角形 | 75,624,479 | 75,333,277 | −291,202 |
+| 周囲の人と車の数も同じ 13 地点の描画コール | 4,691 | 4,792 | +101 |
+| 同じ 13 地点の三角形 | 62,985,923 | 63,470,967 | +485,044 |
+| 実機での街への切り替え | 24.3 s | 20.4 s | −3.9 s |
+| GPU メモリ使用最大 | 3,160 MiB | 3,159 MiB | −1 MiB |
+| 主記憶の空き最小 | 11,477 MiB | 12,906 MiB | +1,429 MiB |
+
+集計は各地点で 50 フレーム待ったときの `renderer.info.render`。影などを含む 1 フレームの値で、
+人車の数を揃えた場合でも地点ごとの振れ幅がある。上の固定されたタイルデータの比較と
+分けて読む。切り替え時間も各 1 回で、速くなったとはいえない。
+メモリは撮影中のマシン全体を 2 秒ごとに記録した。
+
+### 人と車の比較
+
+[6 地点の写真](../visuals/city/plant-footprints.jpg)で、衣料品売場のガラス、窓の下、住宅の外壁から
+突き出ていた枝がなくなり、前の斜面や庭先にまとまって生えた株が残る。2 段目の保守扉の前には、
+根が建物の外にある低木もかかっている。別地点の `slope` にも店の扉前に同じ問題がある。
+この 2 件は建物の内外と別に、出入りの幅を調べる必要がある。
+
+西口の人と車の検査には 475a68f0 を使った。夜 480 秒、朝と雨を各 120 秒動かした
+[本館側](west-station-link.md#人の出入り)の 1,322 位置、R34 とはやてがそれぞれ走った
+10 道路 489 m の結果は前と同じ。地面と当たりの検査に差はなく、接触・落下・停止は 0 だった。
+
+実機ではさらに 896046e4 の WebGPU 高画質で、夜の西口と朝の車を撮った。
+12 組ともカメラ、時計、近景と遠景の区画数、周辺の車と人の数は一致した。
+描画コールは 2,165 → 2,151、三角形は 22,165,599 → 22,005,043。
+実機での街への切り替えは 15.9 → 15.7 秒だった。
+
+- 夜の各視点で追った歩行者 6 人は、表示状態、位置と画面座標の記録が同じだった。人同士の重なりはある。
+- 朝は緑のタクシー 5432 を 2 方向から、黒のタクシー 4332 とトラック 3892 を 1 方向ずつ照合した。
+  4 組とも車体が見え、車種・位置・向き・画面座標は一致。
+- さらに `roof` でも 3892 の記録が一致したが、橋の下から見上げた位置で車体が隠れた。
+  `taxi-join` には 3621 が両版とも現れなかったため、これらは車体が見える写真の比較に含めていない。
+  この比較の両版には、別の枝で進められた橋と車の高さの修正は入っていない。
+
+高画質で撮影中の GPU メモリ最大は 1,985 → 1,979 MiB、主記憶の空き最小は 12,861 → 11,105 MiB。
+新版の撮影中にマシン全体でスワップアウトが 138 ページ（552 KiB）増えた。
+どの処理によるものかは分からない。メモリ不足による強制終了は増えなかった。
