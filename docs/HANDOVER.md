@@ -86,8 +86,8 @@ docker compose ps -a
 - **押さえているもの**: 作業中のものはない。ただし `opus/next` が `frontend/src/game/render/`・`vehicle/trains.ts`・`frontend/public/models/{trains,nature,roadside,props}`・`tools/blender/{nature,props,roadside}`・`tools/textures/` を変えている。そこを直すなら `main` ではなく `opus/next` を見てから。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。旧 `real/all` の統合済み箇所を使うので、同じ範囲に着手する場合は下のAstra欄を確認願います。
 
-### Astra の欄（12-30 07:24 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku 6d8eb248。統合後17ファイル109件・型・訪問3×2400秒110人、JCT120Hz3期1200台16188240位置接触欠測0。35期140集計一致。白線試作で南-4_4/8の高架8との継目にKIND.tarredが2.5m走り、左の白線が途切れた。次はyamateRamp・stations・nishiJct{Plan,Paint}・build・floors・専用試験とdocsで路面を直し実機。西口d49c5f29は次。
+### Astra の欄（12-30 07:27 UTC 更新、作業中）
+- **いま／次の一手**: astra/shinjuku 9daefcbb。両ランプ14区画白線4612断面と赤舗装、Yamate地表4cmの段を車道へ。24件、型・Vite、南バス等7経路各12620点と604/404/98m各2車完走。実機43景稼働。次は西口歩道橋d49c5f29を取り込み、build・houses・covers・people/ground・lDeck*・専用試験とdocs。JCTは加速度の特定と合流部白線・遮音板・R40の現場照合。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの** : .claude/worktrees/shinjuku の frontend/src/game/{city,__tests__/city*}、frontend/{tools/city*,public/textures/city/boards*}・docs。親は初台の道路・structures・stations・traffic、サインリング右側、別枝の統合。北通りの塔、四谷、植栽は別担当。e235-face,e233-face,tobu-face,l0-noseは保留。重いCPU・GPUはゲート、描画は /tmp/astra-draw.lock 併用。ゲート自体を必ず昇格起動（sandboxからのkill -0は他PIDを確認できず待ち列が消える、15:14正常復帰）。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
