@@ -15,7 +15,7 @@ export function halcAisle(x: number, z: number, s: number, c: number, tx: number
   w: number, l: number, b: number, room: number, limit: number, ground: Footing): number {
   if (tx < -1049 || tx > -989 || tz < 798 || tz > 812 || w === l) return 0;
   const u = along(tx, tz), d = depth(tx, tz), h = s * rx + c * rz;
-  if (u < 1 || u > length || d < 1.7 || d > 2.7 || Math.abs(h) < .7) return 0;
+  if (u < 1 || u > length || d < 1.7 || d > 2.7 || Math.abs(h) < (u < 4 ? .55 : .7)) return 0;
   // Dimensions come from the live standing list. That excludes objects
   // which have not appeared in this hour and lifted items on top of others.
   // A fallen item presents a square instead. Leave it to the ordinary pass.
@@ -30,11 +30,21 @@ export function halcAisle(x: number, z: number, s: number, c: number, tx: number
   // 1.2–2.5 m offsets to the 0.57–1.51 m aisle. Two abreast keep 72%
   // of their separation until one reaches a wall or the row of baskets.
   // Project that small change of depth onto the walker's own lateral axis.
-  const avoid = side * b + room;
+  // Along a continuous rank use the depth of the wheels relative to
+  // the wall, even when the walker has turned to leave the street.
+  // .96 = .28 cos(.48) + .91 sin(.48) for the bike, plus .29 body.
+  const avoid = u < 31 ? (at - d + .96) / Math.abs(h) : side * b + room;
   const share = u < 31 ? Math.min(at - .56, at * .28 + .295) : 0;
   const by = side * Math.min(limit, Math.max(avoid, share / Math.abs(h)));
   if (by * side <= 0) return 0;
+  // The east side of that pavement is tiled next to the shop wall.
+  const kind = ground.kindAt?.(x + c * by, z - s * by);
   if (ground.closed?.(x + c * by, z - s * by) ||
-      ground.kindAt?.(x + c * by, z - s * by) !== KIND.pavement) return 0;
+    (kind !== KIND.pavement && !(u < 31 && kind === KIND.tiled))) return 0;
+  // The rank ends at the east corner, ahead of the turning pavement.
+  if (u < 5) {
+    const t = Math.max(0, Math.min(1, (along(x, z) - .12) / 1.28));
+    return by * t * t * (3 - 2 * t);
+  }
   return by;
 }

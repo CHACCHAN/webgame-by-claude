@@ -163,8 +163,8 @@ describe('station store across the west sheet boundary', () => {
       for (const k of [AT.kind, AT.look, AT.when, AT.share, AT.scale, AT.lift]) expect(a[i + k]).toBe(b[i + k]);
       changed++;
     }
-    // The 25 shop stands and one bicycle in the west rank.
-    expect(changed).toBe(26);
+    // The 25 shop stands, one bicycle, and two bags at the west kerb.
+    expect(changed).toBe(28);
   });
 
   it('opens the three east ranks without changing draws, hours or unrelated placements', () => {
@@ -201,7 +201,8 @@ describe('station store across the west sheet boundary', () => {
   });
 
   it('uses the building side of a visible cycle and leaves the ordinary route alone elsewhere', () => {
-    const f = edge(plan, 10), ground = { surface: () => 36.5, kindAt: () => KIND.pavement };
+    let groundKind: number = KIND.pavement, blocked = false;
+    const f = edge(plan, 10), ground = { surface: () => 36.5, kindAt: () => groundKind, closed: () => blocked };
     const tx = f.x(18, 2.46) - 1152, tz = f.z(18, 2.46) + 768;
     function shift(side: number, d: number, visible = true, off = false, elsewhere = 0) {
       const round = new Round(ground);
@@ -225,6 +226,15 @@ describe('station store across the west sheet boundary', () => {
       const inner = 1.25 - side * shift(side, 1.25);
       expect(inner).toBeGreaterThan(.5);
       expect(2.62 - distance - inner).toBeGreaterThan(.4);
+      groundKind = KIND.tiled;
+      const next = 2.105 - side * shift(side, 2.105);
+      const near = 1.372 - side * shift(side, 1.372);
+      expect(next - near).toBeGreaterThan(.5);
+      blocked = true;
+      expect(shift(side, 1.25)).toBe(0);
+      blocked = false;
+      for (groundKind of [KIND.road, KIND.lot, KIND.wall]) expect(shift(side, 1.25)).toBe(0);
+      groundKind = KIND.pavement;
       // A bike in the next block, or one knocked down here.
       expect(shift(side, 1.25, true, false, 128)).toBe(0);
       expect(shift(side, 1.25, true, true)).toBe(0);

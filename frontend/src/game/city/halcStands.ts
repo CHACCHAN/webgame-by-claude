@@ -17,6 +17,9 @@ const WEST: readonly Move[] = [
   ['menu', 11.511, .26, 11.51, .45],
 ];
 const NORTH: readonly Move[] = [
+  // Two outliers left a single-file gap by the pole and the guide.
+  // Place them in line with the bags by the same kerb.
+  ['sack', 36.517, 1.837, 37.36, 2.54], ['sack', 40.304, 2.072, 39.41, 2.54],
   ['board', 38.431, .36, 39.09, .36], ['tall', 40.661, .30, 44.12, .30],
   ['lit', 41.716, .55, 42.18, .55], ['board', 45.981, .36, 44.94, .36],
   ['sack', 46.115, .29, 44.67, .29], ['sack', 46.615, .29, 45.17, .29],
@@ -38,8 +41,8 @@ function slope(f: Plane, u: number, d: number) {
 // breaks at the tactile paving. Leave 99 cm between two child seats
 // and 77 cm between two smaller bicycles.
 const PARKING: readonly [number, number][] = [
-  [34.443, 34.89], [33.763, 34.12], [32.991, 33.35], [32.201, 32.5],
-  [31.454, 31.65], [30.789, 30.8], [30.076, 29.81], [29.299, 28.96],
+  [34.443, 33.61], [33.763, 32.84], [32.991, 32.07], [32.201, 31.22],
+  [31.454, 30.37], [30.789, 29.52], [30.076, 28.53], [29.299, 27.68],
   [26.081, 26.76], [24.779, 25.91], [24.146, 24.92], [23.349, 24.07],
   [22.56, 23.3], [21.865, 22.45], [21.185, 21.6], [20.451, 20.83],
   [19.794, 20.06], [18.461, 19.14], [17.728, 18.29], [16.954, 17.52],
@@ -62,9 +65,9 @@ function cycleRank(tile: Tile): Rearrange | undefined {
       if (Math.min(Math.abs(d - .65), Math.abs(d - .87)) > .001) return;
       for (const [from, along] of PARKING) {
         if (Math.abs(from - u) > .001) continue;
-        // Reverse the lean of the line at the corner. Face a child
-        // seat the other way to clear the neighbouring handlebars.
-        let turn = Math.atan2(tx, tz) + (from > 29 ? Math.PI - .475 : .475);
+        // Park each child seat the opposite way along the same
+        // diagonal to clear its neighbour’s basket and handlebars.
+        let turn = Math.atan2(tx, tz) + .475;
         if (name === 'mama') turn += Math.PI;
         return { x: along * tx - .68 * tz, z: 35.05 + along * tz + .68 * tx, turn };
       }
@@ -89,7 +92,7 @@ export function halcStands([x, z]: [number, number], tile: Tile): Rearrange | un
         // Separate two bicycles in the shorter west rank.
         if (f === north && name === 'bicycle' && Math.abs(d - 2.298) < .002 &&
           Math.abs(dx * f.rx + dz * f.rz - 51.513) < .002) return { x: f.x(51.4, d), z: f.z(51.4, d) };
-        if (d < .21 || d > .56) continue;
+        if (d < .21 || d > (name === 'sack' && f === north ? 2.1 : .56)) continue;
         const u = dx * f.rx + dz * f.rz;
         for (const [kind, along, deep, to, out, square] of f === west ? WEST : NORTH) {
           if (kind !== name || Math.abs(u - along) > .005 || Math.abs(d - deep) > .005) continue;

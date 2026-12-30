@@ -50,6 +50,7 @@ module.exports = {
   },
   sheets: [
     ['halc-cycles', '新宿西口　自転車の脇を通る', ['dawn-hb-belt', 'night-hb-gate', 'night-hb-pole', 'rain-hb-gap']],
+    ['halc-spacing', '新宿西口　駐輪の間隔とかごの向き', ['dawn-hb-racks', 'dawn-hb-baskets', 'night-hb-poster', 'night-hb-bicycle']],
     ['halc-net', '新宿西口　集積所の歩道', ['dawn-hb-net', 'dawn-hb-pickup', 'night-hb-stack', 'rain-hb-bags']],
   ],
 };

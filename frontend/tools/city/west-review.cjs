@@ -93,6 +93,7 @@ for (const [label, from, at, opt] of views) {
       assert.deepEqual(a[field], m[field], key + ' ' + field);
     rows.push({
       key, title, label, time, hour: hours[time], fov: b.fov, at: b.at, renderer: 'WebGPU',
+      quality: ['低画質', '中画質', '高画質', '最高画質'][b.detail], second: opt.clock,
       refs: refs.map((id) => 'ref/' + id + '.jpg').filter((f) => fs.existsSync(path.join(output, f))),
     });
     cameras[key] = { fov: b.fov, view: b.view };
@@ -138,6 +139,8 @@ async function sheets() {
           }
           el(row.time).click();
           await decode();
+          if (!row.quality || el('quality').textContent !== row.quality) throw Error('Quality mismatch ' + row.key);
+          if (row.second !== undefined && !el('info').textContent.includes(String(row.second))) throw Error('Clock mismatch ' + row.key);
           for (const side of ['before', 'after']) {
             const image = el(side);
             if (image.naturalWidth !== 1280 || image.naturalHeight !== 720 || !image.src.endsWith('/' + row.key + '.jpg'))

@@ -1,4 +1,4 @@
-// bun --smol tools/city/halc-north-walk.ts [seconds] [--start=1798099792] [--fps=20] [--before] [--entry=33.6] [--street] [--trace=ID] [--hour=night] [--slide] [--profile] [--neighbours] [--no-rank]
+// bun --smol tools/city/halc-north-walk.ts [seconds] [--start=1798099792] [--fps=20] [--before] [--entry=33.6] [--street] [--trace=ID] [--hour=night] [--slide] [--profile] [--neighbours] [--no-rank] [--frames] [--control] [--pairs]
 // Follow both regions together. The local avoidance pass sees the actual
 // GLB records, including parking exclusions. No moving vehicles or player.
 // Measure shoulders against the closed collision volumes used by Things.
@@ -22,8 +22,8 @@ import { crosses, outlines } from './halc-cycle-mesh';
 import { northProfile } from './halc-north-shell';
 import { landmarksOf } from '../../src/game/city/landmarks';
 import { Closed } from '../../src/game/city/people/closed';
-import { DECK, TICKS } from '../../src/game/city/people/told';
-import { standingOf } from '../../src/game/city/people/round';
+import { DECK, FIELD, FIELDS, TICKS } from '../../src/game/city/people/told';
+import { Round, standingOf } from '../../src/game/city/people/round';
 import { Walkers } from '../../src/game/city/people/Walkers';
 import { boardsOf } from '../../src/game/city/signs';
 import { Things } from '../../src/game/city/things/Things';
@@ -42,6 +42,8 @@ const value = (key: string, v: number) => Number(args.find(a => a.startsWith('--
 const start = value('start', 1798099792), fps = value('fps', 20), before = args.includes('--before');
 const entry = value('entry', 0);
 const street = args.includes('--street'), watch = value('trace', 0);
+const frames: [string, number[], number[], { clock: number; tod: string[] }][] = args.includes('--frames')
+  ? JSON.parse(readFileSync('../docs/realism/views/halc-cycles.json', 'utf8')) : [];
 const timeOfDay = args.find(a => a.startsWith('--hour='))?.slice(7);
 if (timeOfDay) assert(['dawn', 'night', 'rain'].includes(timeOfDay));
 if (entry !== 0) assert(NORTH_ENTRIES.some(([u]) => u === entry), 'Unknown entry');
@@ -173,7 +175,7 @@ for (const hour of ['night', 'dawn', 'rain']) {
   }
 
   const visitors = new Set<number>(), last = new Map<number, { u: number; d: number; frame: number }>();
-  const peers: { u: number; d: number }[] = [];
+  const peers: { id: number; u: number; d: number }[] = [];
   let pairs = 0, close = 0, crowd = 0, road = 0, feet = 0, steps = 0, jumps = 0, top = 0, sideways = 0, distance = 0;
   if (street) for (const p of sides[1].props) {
     if (p.d < 1.23) continue;
@@ -212,8 +214,53 @@ for (const hour of ['night', 'dawn', 'rain']) {
       if (u >= 0 && u <= f.L && d >= 1.23 && d <= 2.9) out.splice(i, 6);
     }
   } : visible;
+  let compared = 0, elsewhere = 0, different = 0;
+  if (args.includes('--control')) {
+    // Move this same street and all queries to the other side of the
+    // origin to run the ordinary Round pass, including doors and posts.
+    const dx = 1024, standing = people.round.standing;
+    const base = new Round({
+      surface: (x, z, h) => physics.surface(x - dx, z, h) ?? world.heightAt(x - dx, z) ?? 0,
+      land: (x, z) => physics.heightAt(x - dx, z), kindAt: (x, z) => physics.kindAt(x - dx, z),
+      closed: (x, z) => closed.at(x - dx, z),
+    });
+    const here = { x: 0, z: 0, heading: 0 };
+    let hasRank = false;
+    base.standing = (x, z, out) => {
+      standing(x - dx, z, out);
+      for (let i = 0; i < out.length; i += 6) {
+        const { u, d } = local(out[i], out[i + 1]);
+        hasRank ||= u >= 0 && u <= f.L && d >= 1.23 && d <= 2.9;
+        out[i] += dx;
+      }
+    };
+    const aside = people.round.aside.bind(people.round);
+    people.round.aside = way => {
+      const by = aside(way);
+      if (!way(0, here)) return by;
+      hasRank = false;
+      const other = base.aside((step, p) => {
+        if (!way(step, p)) return false;
+        p.x += dx;
+        return true;
+      });
+      compared++;
+      if (!hasRank) elsewhere++;
+      if (Math.abs(by - other) > 1e-6) {
+        different++;
+        assert(hasRank && !args.includes('--no-rank'), 'Unrelated path ' + [here.x, here.z, by, other].join('/'));
+      }
+      return by;
+    };
+  }
   const bins = new Map<string, number>();
   if (args.includes('--profile')) {
+    for (const u of [2.5, 5.5, 6.25, 6.5, 6.75, 7, 12, 18, 22, 27, 29]) {
+      console.log('across', u, ...[.48, .56, .60, .66, .7, .75, .80, .85, .90, .95, 1, 1.1].map(d => {
+        const x = f.bx + f.rx * u + f.nx * d - 1152, z = f.bz + f.rz * u + f.nz * d + 768;
+        return [physics.kindAt(x, z), Number(closed.at(x, z))].join('/');
+      }));
+    }
     const aside = people.round.aside.bind(people.round);
     const here = { x: 0, z: 0, heading: 0 };
     people.round.aside = way => {
@@ -228,13 +275,29 @@ for (const hour of ['night', 'dawn', 'rain']) {
       return by;
     };
   }
+  const pictures = frames.filter(([, , , p]) => p.tod.includes(hour));
   let next = start * TICKS - 1;
   let jamb = Infinity, tried = 0, tested = 0, who: number[] = [];
   const visits = new Set<string>();
   const traced = new Map<number, { gap: number; depth: number }>();
   for (let frame = 0; frame < seconds * fps; frame++) {
     const now = start + frame / fps;
-    while (next <= now * TICKS + 3) people.feed(cast.at(next++, eye.x, eye.z, hour));
+    const here = pictures.filter(([, , , p]) => Math.round((p.clock - start) * fps) === frame);
+    while (next <= now * TICKS + 3) {
+      const t = cast.at(next++, eye.x, eye.z, hour);
+      if (watch) {
+        const k = t.ids.indexOf(watch) * FIELDS;
+        if (k >= 0) {
+          const { u, d } = local(t.data[k + FIELD.x], t.data[k + FIELD.z]);
+          if (u > -3 && u < 64 && d > -3 && d < 6) {
+            const a = t.data[k + FIELD.heading];
+            console.log('told', hour, watch, t.t / TICKS, round(u), round(d),
+              round(f.rx * Math.sin(a) + f.rz * Math.cos(a)), round(t.data[k + FIELD.speed]));
+          }
+        }
+      }
+      people.feed(t);
+    }
     people.update(now, 1 / fps, eye);
     peers.length = 0;
     for (const w of people.shown) {
@@ -268,17 +331,26 @@ for (const hour of ['night', 'dawn', 'rain']) {
             const gap = (p.u - u) ** 2 + (p.d - d) ** 2;
             if (gap < .48 ** 2) pairs++;
             if (gap < .28 ** 2) close++;
-            if (gap < .15 ** 2) crowd++;
+            if (gap < .15 ** 2) {
+              if (args.includes('--pairs')) console.log('pair', hour, round(now), w.id, p.id, round(Math.sqrt(gap)), round(u), round(d));
+              crowd++;
+            }
           }
           if (physics.kindAt(w.x, w.z) === KIND.road) road++;
-          peers.push({ u, d });
+          peers.push({ id: w.id, u, d });
           visitors.add(w.id);
+          for (const [key, , target] of here)
+            if (Math.hypot(w.x - target[0], w.z - target[2]) <= 5)
+              console.log('frame', hour, key, round(now), w.id, round(u), round(d), round(w.x), round(w.z), round(w.there));
           feet++;
           const prev = last.get(w.id);
           if (prev?.frame === frame - 1) {
             const speed = Math.hypot(u - prev.u, d - prev.d) * fps;
             if (speed > 3) jumps++;
-            if (speed > top) top = speed;
+            if (speed > top) {
+              top = speed;
+              if (top > 3) console.log('peak', hour, w.id, round(now), round(top), round(u), round(d));
+            }
             distance += speed;
             sideways += Math.abs(d - prev.d) * fps;
             steps++;
@@ -306,6 +378,7 @@ for (const hour of ['night', 'dawn', 'rain']) {
       }
     }
   }
+  if (compared) console.log(hour, 'control', compared, 'elsewhere', elsewhere, 'different', different);
   for (const [key, count] of bins) console.log('bin', hour, key, count);
   if (street) {
     console.log(hour, 'pedestrians', visitors.size, feet, 'pairs', pairs, close, crowd, 'road', road, 'steps', steps, 'over3', jumps,
