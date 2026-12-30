@@ -1,0 +1,47 @@
+{
+  "title": "西新宿八丁目　扉前と店舗の敷居",
+  "before": "9cf94f23",
+  "quality": "ultra",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "views": "door-thresholds.json",
+  "names": {
+    "service": [
+      "通りからの保守扉"
+    ],
+    "step": [
+      "扉と段の斜め前"
+    ],
+    "leaves": [
+      "両開きの扉の足元"
+    ],
+    "shop": [
+      "携帯店の間口"
+    ],
+    "shutter": [
+      "閉じたシャッター"
+    ],
+    "slope": [
+      "坂の上側から"
+    ],
+    "front": [
+      "店先と道路"
+    ],
+    "lock": [
+      "右側の敷居と錠"
+    ],
+    "approach": [
+      "坂を下る手前"
+    ]
+  },
+  "sheets": {
+    "door-thresholds": [
+      "dawn-service",
+      "dawn-shop",
+      "dawn-shutter",
+      "night-front"
+    ]
+  }
+}

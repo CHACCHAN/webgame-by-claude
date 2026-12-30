@@ -1,0 +1,57 @@
+// Compare the actual near tiles with the build from before the thresholds.
+//   bun --smol tools/city/door-thresholds.ts > /path/to/old.json
+//   bun --smol tools/city/door-thresholds.ts /path/to/old.json
+import { strict as assert } from 'node:assert';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { buildNear } from '../../src/game/city/build';
+import { decodeRoads, decodeTops } from '../../src/game/city/format';
+import { landmarksOf } from '../../src/game/city/landmarks';
+import { boardsOf } from '../../src/game/city/signs';
+import { lifeOf } from '../../src/game/city/towns';
+import { cityIndex, citySheet, PACK, readCity } from './plant-survey';
+
+const roads = decodeRoads(readCity('roads')), tops = decodeTops(readCity('tops'));
+const boards = { ...boardsOf(cityIndex), marks: landmarksOf(PACK) }, life = cityIndex.towns.map(t => lifeOf(t.name));
+const digest = (...arrays: (Float32Array | Int8Array | Uint32Array | Uint16Array | Int16Array | Uint8Array | undefined)[]) => {
+  const h = createHash('sha256');
+  for (const a of arrays) h.update(String(a?.length)).update(a ?? new Uint8Array());
+  return h.digest('hex');
+};
+
+type Row = { name: string; k: number; quality: string; physics: string; props: string; view: string; triangles: number };
+const rows: Row[] = [];
+for (const name of ['-3_0', '-4_0', '-4_1']) {
+  const s = citySheet(name);
+  for (const quality of ['low', 'medium', 'high', 'ultra']) {
+    const relief = quality === 'ultra', roadsHere = relief || quality === 'high';
+    for (const [k, tile] of s.tiles.entries()) if (tile) {
+      const n = buildNear(s, k, i => life[i] ?? .3, { tops, key: [-.5, .45, .6], depths: false, finer: relief },
+        boards, true, quality !== 'low', relief, roadsHere ? { roads } : undefined)!;
+      rows.push({
+        name, k, quality,
+        physics: digest(n.ground.attributes.position.array, n.ground.index, n.kinds, n.raise, n.stops, n.posts, n.feet, n.gates),
+        props: digest(n.things, n.loose, n.lamps),
+        view: digest(n.walls.attributes.position.array, n.solids.attributes.position.array, n.little.attributes.position.array,
+          n.tall.attributes.position.array, n.walls.index, n.solids.index, n.little.index, n.tall.index, n.relief, n.fronts),
+        triangles: (n.walls.index.length + n.solids.index.length + n.little.index.length + n.tall.index.length) / 3,
+      });
+    }
+  }
+}
+
+const file = process.argv[2];
+if (!file) console.log(JSON.stringify(rows));
+else {
+  const old: typeof rows = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(old.length, rows.length);
+  for (const [i, { view, triangles, ...m }] of rows.entries()) {
+    const { view: previous, triangles: before, ...a } = old[i];
+    assert.deepEqual(m, a);
+    const change = (m.name === '-3_0' && m.k === 8 && m.quality === 'ultra') || (m.name === '-4_1' && m.k === 2);
+    assert.equal(previous !== view, change, [m.name, m.k, m.quality].join('/'));
+    if (change) console.log(m.name, m.k, m.quality, triangles - before);
+    else assert.equal(triangles, before);
+  }
+  console.log(rows.length, 'tile builds, same road, colliders, posts, lamps, plants and loose props');
+}
