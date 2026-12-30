@@ -2,7 +2,8 @@
 //   node tools/city/entrance-review.cjs <private directory> [--check] [--sheets] [--set=../docs/realism/views/<name>.review.json]
 // Only game contact sheets leave the private directory. Optional reference pictures stay there.
 // In a review set, e.g. "quality":"ultra","times":["dawn"]. The default is medium, night and dawn.
-// Use "sameActors":true for unchanged paths. See watch, watchCars, clock and framed in city-look.cjs.
+// Use "sameActors":true for unchanged paths. With "sameActors":"sheets", require identical
+// tracked actors and matching car, walker and tile counts in the contact sheets only.
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -35,6 +36,11 @@ assert.ok(quality, 'Unknown quality');
 assert.ok(Array.isArray(presets) && presets.length && presets.every(t => Object.hasOwn(hours, t)), 'Invalid review times');
 assert.ok(times.every(t => Object.hasOwn(hours, t)) && new Set(times).size === times.length, 'Invalid times');
 const rows = [];
+const paired = config?.sameActors === 'sheets' ? new Set(Object.values(config.sheets ?? {}).flat()) : null;
+if (paired) {
+  const labels = new Set(presets.flatMap(t => Object.keys(names).map(id => t + '-' + id)));
+  assert.ok(paired.size && [...paired].every(key => labels.has(key)), 'Missing or unknown contact sheet row');
+}
 assert.deepEqual(views.map(([label]) => label).sort(), Object.keys(names).sort());
 if (sheets) {
   assert.ok(!process.env.ONLY, 'The full set is required for the sheets');
@@ -66,10 +72,14 @@ function index(side) {
 
 // Use each view's own traffic clock and selected actors. Their IDs
 // and kinds are stable across revisions that correct their paths.
-// sameActors also requires the complete rounded records to agree.
+// The stricter modes compare the full rounded records for each requested ID.
 function actors(a, b, opt, key) {
   const point = p => Array.isArray(p) && p.length === 3 && p.every(Number.isFinite);
   const ids = opt.watch ?? [], cars = opt.watchCars ?? [];
+  const exact = paired ? paired.has(key) : config?.sameActors;
+  if (paired && exact) {
+    for (const field of ['cars', 'walkers', 'near', 'far']) assert.equal(a[field], b[field], key + ' ' + field);
+  }
   assert.ok(!opt.framed || ids.length + cars.length, key + ' framed without IDs');
   for (const [wanted, field] of [[ids, 'watched'], [cars, 'watchedCars']]) {
     assert.ok(Array.isArray(wanted) && wanted.every(Number.isSafeInteger), key + ' ' + field);
@@ -90,7 +100,7 @@ function actors(a, b, opt, key) {
         return actor;
       });
       if (field === 'watchedCars') assert.equal(left.vehicle, right.vehicle, label + ' kind');
-      if (config?.sameActors) assert.deepEqual(left, right, label);
+      if (exact) assert.deepEqual(left, right, label);
     }
   }
 }

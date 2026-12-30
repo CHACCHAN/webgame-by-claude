@@ -80,6 +80,24 @@
 この車列に対する歩行者のよけ方は残る。通行先の決め方や柵の位置は変えていない。
 市全体の配車や歩行者の時刻が変わると同じ人と車が出会うとは限らない。再生時には時計だけでなく `closest.id` と各座標も照合する。
 
+## 交差点の見え方
+
+[朝と夜の組写真](../visuals/city/naruko-crossings.jpg)の左が `3c5e2d09`、右が `782de2e4`。
+上から西の横断帯を渡る 3 人と中央の島、南の白線と停止線、東の島と停車中の車列。
+WebGPU 最高画質、1280 × 720、朝と夜を同じ 11 視点で撮影した。旧版と新版の全 22 組でカメラ、時刻、近景・遠景の区画数と車・歩行者数が一致した。
+指定の延べ 30 人と 34 台は全て画角内にあった。別の車の陰にいる場合も数える。
+
+[比較設定](views/naruko-crossings.review.json)の `"sameActors": "sheets"` は組写真に採用した 6 組で
+指定した人と車の姿勢などの全記録と人数、車と区画の数を照合する。選外の画像も同じ ID と車種、画角内にあることを調べる。
+選外の 4 組は車 4415 の向きの記録だけが 0.00021 rad ずれた。画面確認ではこの車の向きが一致した `dawn-west` と `night-green` を残した。
+旧版と新版の WebGPU 実行中に 2 秒間隔で記録したマシン全体の VRAM 使用量は最大 3,163 / 3,147 MiB。
+全 22 枚の描画回数の和は 7,135 / 7,392、三角形数は 88,654,084 / 91,813,797。
+読み込みの進み具合などを揃えた性能測定ではない。塗装自体の形状差は上記の 128 組で比較した。
+WebGL 2 最高画質では朝の 5 視点を確認。カメラと時計、区画数、人数、台数に加え、指定した 4 人と 9 台の記録も全て一致した。
+全 5 枚の描画回数の和は 1,944 / 1,867、三角形数は 21,292,365 / 20,193,526、VRAM は最大 2,678 / 2,679 MiB。
+どちらの描画方式も記録された描画エラーと交通エラーは 0 件。WebGL 2 に限り `outsideRenderPass` のドライバーの性能警告が各 4 件。
+低・中・高画質の撮影と雨天は今回の比較に含めていない。
+
 ## 検査手順
 
 [共用ゲート](../../AGENTS.md)を通し、モデル用またはフロントエンド用のコンテナの `frontend` から実行する。
@@ -102,5 +120,17 @@ HZ=30 bun --smol tools/city/naruko-crossings.ts --north
 HZ=60 bun --smol tools/city/naruko-crossings.ts --north
 NIGHT=1 HZ=30 bun --smol tools/city/naruko-crossings.ts --north
 bun run typecheck
-bun run test --maxWorkers=1 cityNarukoCrossings cityDoorApron cityNarukoRoads cityKerbDrops cityOmeRoutes cityTsunohazuPassage cityNarukoDoors src/game/city/people cityStreetFloor
+bun run test --maxWorkers=1 cityNarukoCrossings cityDoorApron cityNarukoRoads cityKerbDrops cityOmeRoutes cityTsunohazuPassage cityNarukoDoors src/game/city/people cityStreetFloor cityEntranceReview
+```
+
+[比較の 11 視点](views/naruko-crossings.json)は各時刻に通る人と車も記録する。
+`URL` は検査対象のプレビューとし、各ビルドから `SIDE=before` と `SIDE=after` で撮影。
+最後の行は写真がそろってから実行する。
+
+```sh
+export CLOCK=1798099792 VIEWS=@../docs/realism/views/naruko-crossings.json
+export QUALITY=ultra W=1280 H=720
+TOD=dawn,night node tools/city-look.cjs "$R/$SIDE" | tee "$R/$SIDE.log"
+TOD=dawn QUERY='?webgl=1' ONLY=approach,west,queue,south,median node tools/city-look.cjs "$R/gl-$SIDE" | tee "$R/gl-$SIDE.log"
+node tools/city/entrance-review.cjs "$R" --sheets --set=../docs/realism/views/naruko-crossings.review.json
 ```
