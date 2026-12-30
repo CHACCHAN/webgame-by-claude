@@ -13,6 +13,7 @@ import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
 import { markerAt, nose, verge, yotsuyaSplit } from '../yotsuyaSplitLot';
 import { crowns, refuge, signposts, wall, yotsuyaCurb } from '../yotsuyaCurbLot';
 import { displayLot } from '../gyoenDisplayLot';
+import { cabinet, crown, east as vergeEast, front as vergeFront, plate, yotsuyaVerge } from '../yotsuyaVergeLot';
 import { gyoenIsland, islandRail } from '../gyoenIslandLot';
 import { nichome, NICHOME } from '../nichomeLot';
 import { yotsuya, yotsuyaDoor } from '../yotsuyaLot';
@@ -185,12 +186,14 @@ export class Ground {
     (this.x0 = i * SHEET - RIM * TILE), (this.z0 = j * SHEET - RIM * TILE);
     const tiles: { t: Tile; route: Tile; X: number; Z: number }[] = [], n = SIDE / TILE;
     for (let q = 0; q < n; q++) for (let p = 0; p < n; p++) {
-      const ti = i * PER - RIM + p, tj = j * PER - RIM + q, s = sheet(Math.floor(ti / PER), Math.floor(tj / PER)), t = s?.tiles[mod(tj, PER) * PER + mod(ti, PER)];
-      if (t) {
+      const ti = i * PER - RIM + p, tj = j * PER - RIM + q, s = sheet(Math.floor(ti / PER), Math.floor(tj / PER));
+      const k = mod(tj, PER) * PER + mod(ti, PER), t = s?.tiles[k];
+      if (s && t) {
         // The new paving leads to a separate channel without a controller.
         // Keep sampling the existing route round the garage to the doors.
         const route = omePavement(yotsuyaSplit(t, ti * TILE, tj * TILE), ti * TILE, tj * TILE);
-        tiles.push({ t: yotsuyaCurb(route, ti * TILE, tj * TILE), route, X: p * TILE, Z: q * TILE });
+        const civic = yotsuyaCurb(route, ti * TILE, tj * TILE);
+        tiles.push({ t: yotsuyaVerge(s, k, civic), route, X: p * TILE, Z: q * TILE });
       }
     }
     for (const { t, X, Z } of tiles) {
@@ -434,6 +437,14 @@ export class Ground {
         const [ax, az, bx, bz, r] = display.bank;
         this.put(BODY.hedge, X + ax, Z + az, X + bx, Z + bz, r);
       }
+    }
+    if (t.borders.at(-1) === vergeEast) {
+      const [x, z, radius] = cabinet;
+      this.put(BODY.post, X + x, Z + z, X + x, Z + z, radius);
+      this.put(BODY.post, X + crown.x, Z + crown.z, X + crown.x, Z + crown.z, .25);
+    } else if (this.x0 + X === 384 && this.z0 + Z === 1280 && t.borders.includes(vergeFront)) {
+      const [x, z, radius] = plate;
+      this.put(BODY.post, X + x, Z + z, X + x, Z + z, radius);
     }
     const civic = t.borders.at(-1) === refuge;
     if (civic) {

@@ -6,6 +6,7 @@ The 19 registered views are captured at dawn and night, on each backend.
 import argparse
 from hashlib import sha256
 import json
+import math
 from pathlib import Path
 import runpy
 
@@ -16,7 +17,7 @@ signal = runpy.run_path(str(scripts / 'signal-image.py'))
 display = runpy.run_path(str(scripts / 'gyoen-display-view.py'))
 
 
-def verify(folder):
+def verify(folder, before):
     views = json.loads(Path('../docs/realism/views/yotsuya-verge.json').read_text())
     needed = {t + '-' + name for t in ('dawn', 'night') for name, *_ in views}
     for line in (folder / 'capture.log').read_text().splitlines():
@@ -34,7 +35,13 @@ def verify(folder):
             assert image.size == (1280, 720)
             if label in ('light', 'focus', 'eight', 'walk'):
                 walking = label == 'walk'
-                colour = list(signal['lamps'](q, image, walking))
+                if walking and not before:
+                    # The drop at this end of the crossing also lowered
+                    # the base of the walking light by 50 mm.
+                    colour = list(signal['patches'](q, image, 507.4214, 35.8763, 1413.516,
+                                                    138 * math.pi / 128, [(0, -.185), (0, .185)]))
+                else:
+                    colour = list(signal['lamps'](q, image, walking))
                 active = int(walking)
                 r, g, b = colour[active]
                 hue = r - max(g, b) if walking else min(g, b) - r
@@ -50,6 +57,8 @@ def verify(folder):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--before', action='store_true')
     parser.add_argument('folders', nargs='+', type=Path)
-    for folder in parser.parse_args().folders:
-        verify(folder)
+    args = parser.parse_args()
+    for folder in args.folders:
+        verify(folder, args.before)

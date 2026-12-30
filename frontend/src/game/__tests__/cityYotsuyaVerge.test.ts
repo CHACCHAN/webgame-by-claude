@@ -1,0 +1,163 @@
+import { readFileSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { describe, expect, it, vi } from 'vitest';
+import { buildFar, buildNear, RASTER } from '../city/build';
+import { decodeRoads, decodeSheet, decodeTops, KIND, TILE, TREE } from '../city/format';
+import { tileOf, triangulate } from '../city/ground';
+import { gradeGyoenMouth, GYOEN_GRADE_POINTS, joinGyoenCut } from '../city/gyoenTunnelLot';
+import { letDown } from '../city/kerbDrops';
+import { straightened } from '../city/kerbLines';
+import { decodeParks, withParks } from '../city/parks';
+import { MARK } from '../city/paving';
+import { SHINJUKU_LAND } from '../city/shinjuku';
+import { withStations } from '../city/stations';
+import { AT, PUT, THING } from '../city/things/kinds';
+import { plantsOf } from '../city/trees';
+import { refuge, yotsuyaCurb } from '../city/yotsuyaCurbLot';
+import { nose, verge, yotsuyaSplit } from '../city/yotsuyaSplitLot';
+import * as lot from '../city/yotsuyaVergeLot';
+
+const read = (s: string) => gunzipSync(readFileSync('public/city/shinjuku/' + s + '.bin'));
+const sh = withParks(withStations(decodeSheet(read('0_2'))), decodeParks(read('parks')));
+const roads = decodeRoads(read('roads')), tops = decodeTops(read('tops'));
+const original = (k: number) => k === 11 ? yotsuyaCurb(yotsuyaSplit(sh.tiles[k]!, 384, 1280), 384, 1280) : sh.tiles[k]!;
+const tile = (k: number) => lot.yotsuyaVerge(sh, k, original(k), true);
+const trees = (things: Float32Array, far = false) =>
+  plantsOf(things, far ? 0 : 384, far ? 1024 : 1408, [0, 1, 2, 3, 4, 5, 6])
+    .filter(t => Math.hypot(t.x - 500.28, t.z - 1411.43) < .01);
+
+function seam(k: number, far: boolean) {
+  const { h } = tileOf(sh, k);
+  const base = tile(k), joined = joinGyoenCut(sh, k, base);
+  const t = far ? joined : { ...joined, borders: straightened(joined.borders) };
+  const m = triangulate(t, h, far ? { fine: 14, coarse: 30, flat: true, points: joined === base ? undefined : GYOEN_GRADE_POINTS } : letDown(t));
+  if (joined !== base) gradeGyoenMouth(m);
+  expect(m.lost).toBe(0);
+  const edge = new Set<string>();
+  for (let i = 0; i < m.tri.length; i++) {
+    const j = m.tri[i];
+    if (m.z[j] !== (k === 11 ? 12800 : 0) || m.x[j] < 10100) continue;
+    const kind = m.kind[Math.floor(i / 3)];
+    edge.add([m.x[j], m.y[j], m.raise(j, kind), kind].join('/'));
+  }
+  return edge;
+}
+
+function crossing(t: NonNullable<ReturnType<typeof buildNear>>, k: number) {
+  const { position, area } = t.ground.attributes, p = position.array, indices = t.ground.index;
+  const c = Math.cos(202 * Math.PI / 128), s = -Math.sin(202 * Math.PI / 128);
+  const cut: number[] = [];
+  let width = 0, warning = 0;
+  for (let i = 0; i < indices.length; i += 3) {
+    const mark = area.array[indices[i] * 4 + 1];
+    if (mark !== MARK.zebra && mark !== MARK.warn) continue;
+    const a = indices[i] * 3, b = indices[i + 1] * 3, d = indices[i + 2] * 3;
+    const x = (p[a] + p[b] + p[d]) / 3 - 123.5;
+    const z = (p[a + 2] + p[b + 2] + p[d + 2]) / 3 - (k === 11 ? 124.06 : -3.94);
+    if (Math.abs(x * s - z * c) > 2.01 || Math.abs(x * c + z * s) > (mark === MARK.zebra ? 8.35 : 11)) continue;
+    const m = Math.abs((p[b] - p[a]) * (p[d + 2] - p[a + 2]) - (p[d] - p[a]) * (p[b + 2] - p[a + 2])) / 2;
+    if (mark === MARK.warn) warning += m;
+    else {
+      width += m;
+      for (const v of [a, b, d]) if (Math.abs(p[v + 2] - (k === 11 ? TILE : 0)) < .0001) cut.push(p[v]);
+    }
+  }
+  return { area: width, warning, cut: [Math.min(...cut), Math.max(...cut)] };
+}
+
+describe('the canopy and the corner across the two tiles south of Yotsuya 4-chome', () => {
+  it('applies only to the matching pair, without duplicating the crossing in the walking map', () => {
+    const snapshot = structuredClone(sh.tiles[15]);
+    const south = tile(15), north = tile(11), raw = original(15);
+    expect(north.borders.slice(-4)).toEqual([lot.front, verge, nose, refuge]);
+    expect(south.borders.at(-1)).toBe(lot.east);
+    expect(south.bars.at(-1)).toEqual({ ...original(11).bars[5], z: -394 });
+    expect(lot.yotsuyaVerge(sh, 15, raw).bars).toBe(raw.bars);
+    expect(lot.yotsuyaVerge(sh, 15, south)).toBe(south);
+    expect(lot.yotsuyaVerge(sh, 11, north)).toBe(north);
+    expect(sh.tiles[15]).toEqual(snapshot);
+    for (const k of [11, 15]) {
+      const t = original(k);
+      expect(lot.yotsuyaVerge({ ...sh, i: 1 }, k, t)).toBe(t);
+      for (const j of [11, 15]) {
+        const tiles = sh.tiles.slice();
+        tiles[j] = { ...tiles[j]!, bars: [], props: [] };
+        expect(lot.yotsuyaVerge({ ...sh, tiles }, k, t)).toBe(t);
+      }
+    }
+  });
+
+  it('joins the raised edges at both crossings of the tile boundary', () => {
+    for (const far of [true, false]) {
+      const a = seam(11, far);
+      expect(a).toEqual(seam(15, far));
+      expect([...a].filter(s => s.endsWith(far ? '/0/1' : '/15/1')).length).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  for (const finer of [false, true]) it('keeps the lamps and closes the missing stripes, finer=' + finer, () => {
+    const dir = finer ? SHINJUKU_LAND.moonDir : SHINJUKU_LAND.dawnSun!;
+    const lit = { tops, key: dir.map(v => v / Math.hypot(...dir)), depths: true, finer };
+    const pair = [11, 15].map(k => {
+      const make = () => buildNear(sh, k, () => .4, lit, undefined, true, true, finer, finer ? { roads } : undefined)!;
+      const t = make();
+      const hide = vi.spyOn(lot, 'yotsuyaVerge').mockImplementation((_, __, raw) => raw);
+      try {
+        const before = make();
+        expect(t.lamps).toEqual(before.lamps);
+        // strew keeps the lowered corner and the approach to the crossing clear.
+        // Check every other placement, including each variant and each dice roll.
+        const placed = t.loose!, old = before.loose!, removed = [];
+        let next = 0;
+        for (let i = 0; i < old.length; i += PUT) {
+          if (old.subarray(i, i + PUT).every((v, l) => placed[next + l] === v)) {
+            next += PUT;
+            continue;
+          }
+          const x = old[i + AT.x], z = old[i + AT.z];
+          expect(x >= 121 && x < 125 && z >= 5 && z < 8).toBe(true);
+          removed.push(old[i + AT.kind]);
+        }
+        expect(next).toBe(placed.length);
+        expect(removed).toEqual(k === 11 ? [] : [THING.bicycle, ...Array(5).fill(THING.sack)]);
+        const allowed = k === 11 ? [111, 122, 125, 128] : [109, 128, 0, 9];
+        for (let i = 0; i < t.kinds.length; i++) {
+          if (t.kinds[i] === before.kinds[i] && t.raise[i] === before.raise[i]) continue;
+          const x = (i % RASTER + .5) * TILE / RASTER, z = (Math.floor(i / RASTER) + .5) * TILE / RASTER;
+          if (x < allowed[0] || x > allowed[1] || z < allowed[2] || z > allowed[3]) throw Error('ground changed at ' + [k, x, z]);
+        }
+      } finally {
+        hide.mockRestore();
+      }
+      for (const [x, z, r] of k === 11 ? [lot.plate] : [lot.cabinet, [lot.crown.x, lot.crown.z, .237]]) {
+        const ids = [];
+        for (let i = 0; i < t.posts.length; i += 4) if (Math.hypot(t.posts[i] - x, t.posts[i + 1] - z) < .01) ids.push(i);
+        expect(ids).toHaveLength(1);
+        expect(t.posts[ids[0] + 2]).toBeCloseTo(r, 3);
+        const site = Math.floor(x / TILE * RASTER) + Math.floor(z / TILE * RASTER) * RASTER;
+        expect(t.kinds[site] & 127).toBe(KIND.pavement);
+        expect(t.raise[site]).toBe(15);
+      }
+      if (k === 15) {
+        const [tree] = trees(t.things);
+        expect(tree.species).toBe(TREE.camphor);
+        expect(tree.variant).toBe(1);
+        expect(tree.y).toBeCloseTo(33.073, 2);
+      }
+      return crossing(t, k);
+    });
+    expect(pair[0].cut).toEqual(pair[1].cut);
+    expect(pair[0].area + pair[1].area).toBeCloseTo(16.69 * 4, 3);
+    expect(pair[1].warning).toBeGreaterThan(2);
+  });
+
+  it('gives the far sheet the same tree as the near tile', () => {
+    const far = trees(buildFar(sh, () => .4, true).things, true);
+    const near = trees(buildNear(sh, 15, () => .4)!.things);
+    expect(far).toHaveLength(1);
+    expect(near).toHaveLength(1);
+    for (const key of ['x', 'z', 'variant', 'species', 'scale', 'yaw', 'girth', 'lean', 'nx', 'nz'] as const)
+      expect(far[0][key]).toBeCloseTo(near[0][key]!, 4);
+    expect(Math.abs(far[0].y - near[0].y)).toBeLessThan(.031);
+  });
+});
