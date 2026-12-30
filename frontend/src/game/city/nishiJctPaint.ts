@@ -1,6 +1,7 @@
 // Replace only the obsolete paint on the slip roads and their merge. Marks (the
 // traffic worker) must still see the original ground survey as a guide.
 import { FLOOR, KIND, LEVEL, type Floor, type Line, type Tile } from './format';
+import { inboundCuts, inboundPaint } from './nishiJctInbound';
 import { atNose, rampHatches, westbound } from './nishiJctMerge';
 import { north, onRamp, south, type Ramp } from './nishiJctPlan';
 import { LANE_RED, MARK, type Layer } from './paving';
@@ -162,11 +163,15 @@ function approach(layer: Layer, cut: Cut, ramp: Ramp, [lo, hi]: Span) {
 }
 
 function replace(layer: Layer, lines: Line[], [x, z]: [number, number], id: number) {
-  if (x < -2304 || x > -2048 || z < 1408 || z > 2432) return lines;
+  if (x < -2304 || x > -1920 || z < 1408 || z > 2432) return lines;
   const cut = cuts.find((c) => c.id === id && c.x === x && c.z === z);
-  if (!cut) return lines;
-  const keep = selected(lines, cut);
+  const up = inboundCuts.find(c => c.id === id && c.x === x && c.z === z);
+  const west = cut ? selected(lines,cut) : lines;
+  if (!west) return lines;
+  const keep = up ? selected(west,up) : west;
   if (!keep) return lines;
+  if (up) inboundPaint(layer,up);
+  if (!cut) return keep;
   if (cut.north && cut.south) rampHatches(layer);
   if (cut.main) westbound(layer, x);
   if (cut.north) approach(layer, cut, north, cut.north);
@@ -175,7 +180,7 @@ function replace(layer: Layer, lines: Line[], [x, z]: [number, number], id: numb
 }
 
 export function nishiRampDeck(layer: Layer, floor: Floor, corner: [number, number]) {
-  return floor.t === FLOOR.viaduct && (floor.id === 7 || floor.id === 8) ? replace(layer, floor.lines, corner, floor.id) : floor.lines;
+  return floor.t === FLOOR.viaduct && (floor.id === 7 || floor.id === 8 || floor.id === 10) ? replace(layer, floor.lines, corner, floor.id) : floor.lines;
 }
 
 export function nishiRampGround(layer: Layer, tile: Tile, corner: [number, number]): Tile {

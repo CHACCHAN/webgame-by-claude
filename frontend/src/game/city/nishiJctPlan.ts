@@ -3,7 +3,7 @@
 // from (-2000, 2000) in town metres. Station 0 is 13 m past the map end,
 // where traffic enters. Follow the fitted paths (hatsudai.ts), fairing
 // over the short joins between separate arcs and the last straight.
-function centre(knots: number[][]) {
+export function centre(knots: number[][]) {
   const points = knots.map(([s, x, z]) => ({ s: s / 100, x: x / 100 - 2000, z: z / 100 + 2000 }));
   const dir = (i: number) => {
     const a = points[i], b = points[i + 1], dx = b.x - a.x, dz = b.z - a.z, d = Math.hypot(dx, dz);

@@ -6,6 +6,7 @@ import { decodeRoads, decodeSheet, encodeSheet, KIND, LEVEL, type Sheet } from '
 import { tileOf, triangulate } from '../city/ground';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
+import { towardsNorth, towardsSouth } from '../city/nishiJctInboundPlan';
 import { atNose } from '../city/nishiJctMerge';
 import { nishiRampDeck, nishiRampGround } from '../city/nishiJctPaint';
 import { north, onRamp, south, type Ramp } from '../city/nishiJctPlan';
@@ -18,9 +19,9 @@ import { fitYamateApron } from '../city/yamateRamp';
 
 const pack = 'public/city/shinjuku';
 const cases = [
-  [-5,2,14,8,3], [-5,3,2,8,3], [-5,3,2,7,4], [-5,3,6,7,3], [-5,3,7,7,3], [-5,3,11,7,3], [-4,3,8,7,4],
-  [-4,4,12,0,3], [-4,4,8,0,4], [-4,4,8,8,4], [-4,4,8,7,3], [-4,4,4,7,3], [-4,4,0,7,4],
-  [-5,4,2,7,6], [-5,4,3,7,7], [-4,3,12,7,8],
+  [-5,2,14,8,5], [-5,3,2,8,7], [-5,3,2,7,4], [-5,3,6,7,3], [-5,3,7,7,3], [-5,3,11,7,3], [-4,3,8,7,4],
+  [-4,4,12,0,7], [-4,4,8,0,7], [-4,4,8,8,7], [-4,4,8,7,3], [-4,4,4,7,3], [-4,4,0,7,4],
+  [-5,4,2,7,12], [-5,4,3,7,14], [-4,3,12,7,8],
 ];
 
 function survey(list = cases) {
@@ -43,9 +44,9 @@ type Triangle = [number, number, number, number, number, number];
 
 // Intersect the real clipped triangles with u=0 in the paint shader.
 // A painted width of 26 cm denotes a short block, not an edge line.
-function coverage() {
+function coverage(list = cases) {
   const edges: Segment[] = [], red: Triangle[] = [], hatches: Triangle[] = [], west: [...Segment, number][] = [];
-  for (const { corner, road, floor, layer: l } of survey()) {
+  for (const { corner, road, floor, layer: l } of survey(list)) {
     if (floor) nishiRampDeck(l, floor, corner);
     else nishiRampGround(l, road, corner);
     const x = (a: number) => l.pos[3*a] + corner[0], z = (a: number) => l.pos[3*a+2] + corner[1];
@@ -93,12 +94,12 @@ function inside(triangles: Triangle[], x: number, z: number) {
 
 // Test the actual projected paint, including the ends of dashes and
 // the slanted hatching that a centre-line distance alone can miss.
-function ink(layer: Layer, x: number, z: number, top = false) {
+function ink(layer: Layer, x: number, z: number, top = false, yellow = false) {
   let highest = -Infinity, covered = false;
   const { pos, area, index, at } = layer;
   for (let i = 0; i < index.length; i += 3) {
     const a = index[i], b = index[i + 1], c = index[i + 2];
-    if (area[4*a+1] !== MARK.white) continue;
+    if (area[4*a+1] !== MARK.white && !(yellow && area[4*a+1] === MARK.yellow)) continue;
     const ax = pos[3*a], bx = pos[3*b], cx = pos[3*c];
     if (x < Math.min(ax,bx,cx) || x > Math.max(ax,bx,cx)) continue;
     const az = pos[3*a+2], bz = pos[3*b+2], cz = pos[3*c+2];
@@ -157,7 +158,7 @@ describe.runIf(existsSync(pack + '/index.json'))('山手トンネル to Route 4'
     expect(bytes.equals(encodeSheet(revised))).toBe(true);
   });
 
-  it('selects only the original climbing lines and leaves the guide to traffic intact', () => {
+  it('selects only the surveyed ramp lines and leaves the guide to traffic intact', () => {
     for (const { sheet, id, count, road, floor, corner, layer } of survey()) {
       const before = Buffer.from(encodeSheet(sheet));
       expect(floor?.id ?? 0).toBe(id);
@@ -286,7 +287,7 @@ describe.runIf(existsSync(pack + '/index.json'))('山手トンネル to Route 4'
     }
   });
 
-  it('lays red resin through both bends, clear of the split and the upper road', () => {
+  it('lays red resin through both bends, with the two levels drawn separately', () => {
     const { red } = coverage();
     for (const ramp of [north,south]) {
       const a = ramp === north ? 438 : 472, b = ramp === north ? 519 : 568.1;
@@ -299,8 +300,162 @@ describe.runIf(existsSync(pack + '/index.json'))('山手トンネル to Route 4'
     }
     const { road, corner } = survey().at(-1)!;
     const floors = storeys(road, corner, 0);
-    const colours = (id: number) => floors.find((q) => q.floor.id === id)!.layer!.area.filter((v,i) => i%4 === 1 && v === MARK.colour).length;
-    expect(colours(7)).toBeGreaterThan(100);
-    expect(colours(8)).toBe(0);
+    // Compare every red vertex on the built floor against only the
+    // two arcs that belong to it. Both decks carry the same material.
+    const bands: [number, Ramp, number, number][] = [
+      [7,north,438,519], [7,south,472,568.1], [8,towardsNorth,32,104], [8,towardsSouth,36,128],
+    ];
+    for (const id of [7,8]) {
+      const { area, pos } = floors.find(f => f.floor.id === id)!.layer!;
+      const arcs = bands.filter(([deck]) => deck === id).map(([,r,a,b]) => r.filter(p => p.s >= a && p.s <= b));
+      const hits = [0,0];
+      let peak = 0;
+      for (let i = 0; 4*i < area.length; i++) {
+        if (area[4*i+1] !== MARK.colour || area[4*i+2] !== LANE_RED) continue;
+        const x = pos[3*i]+corner[0], z = pos[3*i+2]+corner[1];
+        let nearest = Infinity, side = -1;
+        for (const [j,r] of arcs.entries()) for (let k = 1; k < r.length; k++) {
+          const p = r[k-1], dx = r[k].x-p.x, dz = r[k].z-p.z;
+          const t = Math.max(0, Math.min(1, ((x-p.x)*dx+(z-p.z)*dz)/(dx*dx+dz*dz)));
+          const d = Math.hypot(x-p.x-t*dx, z-p.z-t*dz);
+          if (d < nearest) { nearest = d; side = j; }
+        }
+        hits[side]++;
+        peak = Math.max(peak,nearest);
+      }
+      expect(Math.min(...hits)).toBeGreaterThan(40);
+      expect(peak).toBeLessThan(2.5);
+    }
+  });
+});
+
+// Across the other set of lanes, including both approaches and all
+// decks touched by one of their paint lines.
+const inbound = [
+  [-5,2,14,8,5], [-5,3,2,8,7], [-5,3,6,8,3], [-5,3,7,8,3], [-5,3,11,8,3], [-5,3,15,8,3], [-5,4,2,7,12], [-5,4,3,7,14],
+  [-5,4,3,8,3], [-4,3,8,8,4], [-4,3,12,8,9], [-4,3,13,8,2], [-4,4,0,8,4], [-4,4,1,8,4], [-4,4,4,8,3], [-4,4,8,8,7],
+  [-4,4,8,0,7], [-4,4,12,0,7], [-5,3,15,7,3], [-5,3,15,10,3], [-5,4,3,10,1],
+];
+
+describe.runIf(existsSync(pack + '/index.json'))('Route 4 to 山手トンネル', () => {
+  it('keeps only unrelated lines on 21 surfaces and leaves the traffic survey alone', () => {
+    for (const { sheet, id, count, road, floor, corner, layer } of survey(inbound)) {
+      const original = Buffer.from(encodeSheet(sheet)), old = floor?.lines ?? road.lines;
+      const paint = () => floor ? nishiRampDeck(layer,floor,corner) : nishiRampGround(layer,road,corner).lines;
+      const kept = paint(), label = [...corner,id].join('/');
+      expect(old.length-kept.length,label).toBe(count);
+      expect(layer.index.length,label).toBeGreaterThan(0);
+      expect(layer.pos.every(Number.isFinite),label).toBe(true);
+      expect(layer.area.every((k,i) => i%4 !== 0 || k === KIND.road),label).toBe(true);
+      expect(Buffer.from(encodeSheet(sheet)).equals(original)).toBe(true);
+      // A mismatch in either set must leave no overlay at all.
+      const n = layer.index.length;
+      for (const line of old.filter(l => !kept.includes(l))) {
+        line.pts[0]++;
+        expect(paint(),label).toBe(old);
+        expect(layer.index.length,label).toBe(n);
+        line.pts[0]--;
+      }
+    }
+  });
+
+  it('follows the lane centres across both descents and the ground joint', () => {
+    const { edges } = coverage(inbound);
+    for (const ramp of [towardsNorth,towardsSouth]) {
+      const misses: number[][] = [];
+      const end = ramp === towardsNorth ? 547 : 640;
+      for (let s = 18.13; s < end; s += .25) {
+        const [a,b] = across(ramp,s,edges);
+        if (Math.min(a,b) < 1.28 || Math.max(a,b) > 2.5) misses.push([+s.toFixed(2),+a.toFixed(2),+b.toFixed(2)]);
+      }
+      expect(misses.slice(0,10),String(misses.length)).toEqual([]);
+    }
+  });
+
+  it('clears both carriageways and only crosses paint at the first exit dash', () => {
+    const data = (n: string) => gunzipSync(readFileSync(pack+'/'+n+'.bin'));
+    const roads = decodeRoads(data('roads')), web = weave(roads, { closed: CLOSED, nights: NIGHT });
+    const marks = new Marks();
+    for (const key of ['-4_3','-4_4','-5_2','-5_3','-5_4']) marks.add(key, withStations(decodeSheet(data(key))));
+    const tracks = new Tracks(web, roads, marks);
+    const paint = [false,true].map(current => {
+      const tiles = survey(inbound);
+      for (const { layer, floor, corner, road } of tiles) {
+        const lines = floor
+          ? current ? nishiRampDeck(layer,floor,corner) : floor.lines
+          : current ? nishiRampGround(layer,road,corner).lines : road.lines;
+        paintRoad(layer,{ lines, bars: [], glyphs: [] },floor ? LEVEL.deck : LEVEL.ground);
+      }
+      return (x: number, z: number) => tiles.some(({ layer, corner: [u,v] }) =>
+        x >= u && x <= u+128 && z >= v && z <= v+128 && ink(layer,x-u,z-v,false,true));
+    });
+    // Centre, two wheel tracks and a bus envelope. Include every
+    // through path and connector at most 25 cm apart, at zero aside.
+    const spans = [0,.73,1.075,1.25], over = paint.map(() => spans.map(() => 0));
+    const unexpected = new Set<number>();
+    let probes = 0;
+    for (let e = 0; e < web.n; e++) {
+      const turn = e >= web.lanes, lane = turn ? web.from[e] : e;
+      const id = web.runs[web.runOf[lane]].pieces.at(-1)!.street;
+      if (![17497,17183,17191,17206,16928,16617,16612,16919,16916,17795].includes(id)) continue;
+      const crossing = turn && id === 17497 && web.runs[web.runOf[web.to[e]]].pieces[0].street === 17183;
+      const n = Math.ceil(web.length[e]*4);
+      for (let i = 0; i < n; i++) {
+        const s = i*web.length[e]/n, [x,z,dx,dz] = tracks.pose(e,s,0,[0,0,0,1]);
+        if ((id === 17497 && z > 2174) || (id === 17191 && x > -2050)) continue;
+        probes++;
+        for (const [j,w] of spans.entries()) for (const [k,hit] of paint.entries()) {
+          if (hit(x-dz*w,z+dx*w) || (w && hit(x+dz*w,z-dx*w))) {
+            over[k][j]++;
+            if (k && (!crossing || s < 9 || s > 24)) unexpected.add(e);
+          }
+        }
+      }
+    }
+    expect(probes).toBeGreaterThan(8200);
+    expect([...unexpected]).toEqual([]);
+    expect(over[0][0]).toBeGreaterThan(80);
+    expect(over[1][0]).toBe(0);
+    expect(Math.max(...over[1])).toBeLessThanOrEqual(12);
+  });
+
+  it('keeps both edges of the V solid and the twelve hatches separate', () => {
+    const { layer, floor, corner } = survey([[-4,3,12,8,9]])[0];
+    nishiRampDeck(layer,floor!,corner);
+    function middle(s: number) {
+      const a = onRamp(towardsNorth,s), b = onRamp(towardsSouth,s);
+      return [(a.x+b.x)/2-corner[0],(a.z+b.z)/2-corner[1]] as const;
+    }
+    const [x,z] = middle(18), [a,b] = middle(21), length = Math.hypot(a-x,b-z);
+    const u = (a-x)/length, v = (b-z)/length;
+    // Check the core of both 20 cm stripes as the gap opens by
+    // 8 cm per metre. A feather drawn over the other stripe can
+    // expose a thin strip of asphalt inside the white.
+    let gaps = 0;
+    for (let i = 1; i <= 75; i++) for (const sign of [-1,1]) for (let k = -7; k <= 7; k++) {
+      const s = i*.04, d = sign*s*.04 + k*.01;
+      if (!ink(layer,x+s*u-d*v,z+s*v+d*u,true)) gaps++;
+    }
+    expect(gaps).toBe(0);
+    let count = 0, last = false;
+    for (let i = 0; i <= 560; i++) {
+      const hit = ink(layer,...middle(22+i*.05),true);
+      if (hit && !last) count++;
+      last = hit;
+    }
+    expect(count).toBe(12);
+  });
+
+  it('lays one red band on each curve and none through the split', () => {
+    const { red } = coverage(inbound);
+    for (const ramp of [towardsNorth,towardsSouth]) {
+      const a = ramp === towardsNorth ? 32 : 36, b = ramp === towardsNorth ? 104 : 128;
+      const misses: number[] = [];
+      for (let s = .13; s < b+6; s += .25) for (const d of [-1.53,0,1.53]) {
+        const {x,z} = onRamp(ramp,s,d);
+        if (inside(red,x,z) !== (s > a && s < b)) misses.push(+s.toFixed(2));
+      }
+      expect(misses.slice(0,10),String(misses.length)).toEqual([]);
+    }
   });
 });
