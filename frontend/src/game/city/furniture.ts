@@ -259,6 +259,12 @@ export function signal(o: StreetOut, q: Placed, seed: number) {
     for (let r = 0.7; r < end - 0.2; r += 0.9) bar(out, to(r, h1 + 0.55 - 0.12 * (1 - r / end)), to(r, h1 + 0.1 - 0.12 * (1 - r / end)), 0.012, 0.012, 5, coat);
     // (the cable along the arm, hanging a little from its ties)
     for (let r = 0.1; r < mid - W / 2; r += 0.6) slack(low, to(r, h1 + 0.4), to(Math.min(r + 0.6, mid - W / 2), h1 + 0.4), 0.04, 0.009, 3, RUBBER);
+  } else {
+    // Across a T junction there is no long arm. Two short rails
+    // tie the holders to the pole and reach into the case itself.
+    const length = mid + .4;
+    for (const h of [y + hc - .12, y + hc + .12])
+      out.box(...flat(to(length / 2, 0, -.026)), h - .025, h + .025, length, .07, c, -s, coat, 0b111101);
   }
   // the case: three lamps side by side, the green on the left; behind it its two holders
   signalCase(out, to(mid, h1 + .115, .055), y + h1 + .525, W, .1, .03, s, c);
