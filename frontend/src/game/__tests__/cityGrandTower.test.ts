@@ -6,7 +6,7 @@ import { entered } from '../city/mounds';
 import { KIND } from '../city/format';
 import { tileOf } from '../city/ground';
 import { addBuilding, type HouseOut, Walls } from '../city/houses';
-import { type Buffers, Solids } from '../city/mesh';
+import { type Buffers, Solids, STUFF } from '../city/mesh';
 import { GRAND_LIGHTS, GRAND_MASTS, grandLot, isGrandTower } from '../city/grandTowerPlan';
 import { RED, mastsOf, redLamps } from '../city/redlamps';
 import { Relief } from '../city/relief/parts';
@@ -27,7 +27,7 @@ function draw(k: 13|14,detail: 'far'|'near'|'full') {
   const out: HouseOut = { corner,solids:new Solids(),low:new Solids(),walls:new Walls(),names:new Map(),
     stops:[],glows:[],relief:detail==='full' ? new Relief(...corner) : undefined };
   addBuilding(out,b,h,.45,detail==='far' ? null : { y:(x,z)=>h.at(x*100,z*100)/100+.15,kind:()=>KIND.pavement });
-  return { stops:out.stops, solids:out.solids.buffers(), walls:out.walls.buffers(),
+  return { stops:out.stops, solids:out.solids.buffers(), walls:out.walls.buffers(), trim:out.low!.buffers(),
     fronts:out.walls.fronts, relief:out.relief?.finish().relief };
 }
 
@@ -148,6 +148,35 @@ it.each(['far','full'] as const)('keeps both canopy levels and the stepped roof 
   for (const [m,n,y] of [[-12.66,59.7,224.52],[-5,82,220.089],[-7.2,29,222.025],[5,73,218.43],
     [12,64,216.13],[15,47,213.95],[14,39,211.62],[11,101.5,215.81]])
     expect(roofHeight(b,14,m,n),[m,n].join(',')).toBeCloseTo(y,3);
+});
+
+it('keeps the two beds on the ground inside the arrival bay, clear of its double doors',()=>{
+  const { position,look } = draw(13,'full').trim.attributes;
+  const { h } = tileOf(sheet,13);
+  const p = position.array, L = Math.hypot(-8.85,21.55), xDoor = L-2.64-3.16;
+  const sides = new Set<number>();
+  let foundations = 0, signs = 0, leaves = 0;
+  for (let i=0; i<p.length; i+=3) {
+    const x = p[i], y = p[i+1], z = p[i+2], material = look.array[4*i/3+3];
+    const u = ((x-113.83)*(-8.85)+(z-72.29)*21.55)/L;
+    const depth = ((x-113.83)*21.55+(z-72.29)*8.85)/L;
+    if (material===STUFF.board) {
+      expect(y>29.39 && y<29.92 && depth>1.27 && depth<1.33).toBe(true);
+      signs++;
+    }
+    if (material===STUFF.leaf) {
+      expect(depth>.2 && depth<1.13 && Math.abs(u-xDoor)>1.5 && y>28.2 && y<29).toBe(true);
+      sides.add(Math.sign(u-xDoor));
+      leaves++;
+    }
+    if (Math.abs(y-27.78)<.001 && material===STUFF.stone) {
+      const ground = h.at(100*x,100*z)/100;
+      expect(ground>y && ground<28).toBe(true);
+      foundations++;
+    }
+  }
+  expect(sides.size).toBe(2);
+  expect(signs>0 && leaves>0 && foundations>0).toBe(true);
 });
 
 // Horizontal slices through the actual triangles. Project each outward

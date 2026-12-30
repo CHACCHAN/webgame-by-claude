@@ -1,6 +1,8 @@
 // Lower facades of Shinjuku Grand Tower. Keep the contact ring and
 // recess the doors where the game's visitors cross it. The west drive
 // has its own surveyed footprint and streams with the adjacent tile.
+import { stationLetter } from './eastStation';
+import { stationGlyphs } from './stationGlyphs';
 import { PANE, frontRoom } from './glazing';
 import { GRAND } from './grandTowerPlan';
 import type { HouseOut } from './houses';
@@ -117,6 +119,62 @@ function face(out: HouseOut,f: Plane,doors: Portal[],h: number,near: boolean,
   span(start,f.L);
 }
 
+// The silver wall letters in the photograph identify the property.
+// Give the two lines its street address instead. 西新宿八丁目 17番1号.
+const chome = [
+  [[7,13,93,13],[12,92,12,36,88,36,88,92],[13,87,87,87],
+    [39,14,39,46,35,58,24,68],[61,14,61,61,67,65,87,65]],
+  stationGlyphs[0], stationGlyphs[1],
+  [[33,25,31,44,24,67,8,88],[56,14,62,41,75,70,92,87]],
+  [[9,15,91,15],[55,17,55,89,39,89]],
+  [[19,91,19,11,81,11,81,91],[21,36,79,36],[21,60,79,60],[21,86,79,86]],
+];
+const one = [[31,28,51,11,51,88],[29,88,75,88]];
+const address = [
+  one, [[17,11,84,11,48,89]],
+  [[18,14,72,8],[10,32,90,32],[28,17,34,26],[72,15,66,26],[51,14,51,51],
+    [43,34,26,46,7,53],[60,34,73,44,93,50],[19,91,19,56,82,56,82,91],
+    [21,72,81,72],[21,88,81,88],[51,56,51,88]],
+  one, [[24,9,76,9,76,33,24,33,24,9],[8,47,92,47],[35,48,29,65,79,65,74,90,59,90]],
+];
+const silverPrint = paint('#dadbd4',STUFF.board);
+function entranceAddress(q: Solids,f: Plane,u: number,d: number) {
+  for (const [line,size,step,y] of [[chome,.287,.345,29.76],[address,.144,.173,29.48]] as const) {
+    line.forEach((letter,i)=>{
+      const x = u+(i-(line.length-1)/2)*step;
+      stationLetter(letter,8.5,(a,b,back)=>f.p(x+(a-50)*.01*size,y+(50-b)*.01*size,d+(back ? 0 : .037)),
+        q,q,silverPrint,sill);
+    });
+  }
+}
+
+// Black stone beds at the sheltered ends. Their roots, leaves and
+// coping stay inside the mapped curb, on either side of the arrival.
+const leaves = ['#748444','#51653b','#86a152','#a86c42','#a4ad52'].map(hex=>paint(hex,STUFF.leaf));
+function arrivalBed(q: Solids,f: Plane,a: number,b: number) {
+  const d = -.66, n = Math.floor((b-a)/.32);
+  f.box(q,a,b,27.78,28.18,d-.42,d+.42,granite,31);
+  f.box(q,a-.018,b+.018,28.18,28.211,d-.439,d+.439,sill,31);
+  f.box(q,a+.053,b-.053,28.211,28.225,d-.36,d+.36,dark,31);
+  for (let i=0; i<n; i++) {
+    const x = a+.23+(b-a-.46)*i/(n-1);
+    const z = d+(i%2 ? .115 : -.095);
+    const h = .34+.41*Math.sin(2.15*i+.84)**2;
+    // Straps arch out from the root. Each fold has a lit side and
+    // a darker reverse, visible through gaps in the taller shoots.
+    for (let j=0; j<17; j++) {
+      const turn = i*1.3+j*2.4, r = .163+.008*(j%7), w = .042;
+      const l = Math.cos(turn), m = Math.sin(turn), y = h*(.43+.57*j/16);
+      const foot = f.p(x,28.21,z);
+      const left = f.p(x+.45*r*l-w*m,28.21+.64*y,z+.45*r*m+w*l);
+      const right = f.p(x+.45*r*l+w*m,28.21+.64*y,z+.45*r*m-w*l);
+      const end = f.p(x+r*l,28.21+y,z+r*m);
+      q.quad(foot,left,end,right,leaves[(i+j)%5]);
+      q.quad(foot,right,end,left,leaves[(i+j+1)%3]);
+    }
+  }
+}
+
 // A polished wall sits behind the canopy edge. The long silver trim,
 // recessed second soffit and two rows of lights line up with the drive.
 function porteCochere(out: HouseOut,f: Plane,near: boolean) {
@@ -127,13 +185,21 @@ function porteCochere(out: HouseOut,f: Plane,near: boolean) {
   f.box(s,b-.19,b,toe,h,d,-.022,granite,10);
   plate(s,f,a,b,toe,28.14,d,dark);
   plate(s,f,a,b,28.14,h,d,black);
-  const x = b-3.16;
+  const x = b-3.16, pier = x-2.18, sign = x-4.82;
+  f.box(s,pier-.456,pier+.456,toe,h,d,d+.71,dark,11);
   if (!near) return;
   const q = out.low;
   for (let i=1; i<12; i++) {
     const u = a+(b-a)*i/12;
-    if (Math.abs(u-x)>1.33) plate(s,f,u-.012,u+.012,28.14,h,d+.022,sill);
+    if (Math.abs(u-x)>1.33 && Math.abs(u-sign)>1.1) plate(s,f,u-.012,u+.012,28.14,h,d+.022,sill);
   }
+  entranceAddress(q,f,sign,d);
+  arrivalBed(q,f,a+.31,a+2.98);
+  arrivalBed(q,f,x+1.56,b-.24);
+  // Return below the inner soffit and a narrow band of transom glass.
+  f.box(s,pier+.46,b-.1,31.46,h,d,d+.135,dark,43);
+  f.box(s,x-1.40,x+1.4,30.84,31.46,d,d+.027,pool,11);
+  for (const u of [x-1.39,x+1.39]) f.box(s,u-.03,u+.03,30.84,31.46,d+.02,d+.083,sill,11);
   // The second entry faces the passenger side. The simulated visitors
   // take the adjacent opening in the short southern return.
   const w = 1.81;
