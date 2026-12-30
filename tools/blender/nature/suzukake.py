@@ -1,6 +1,6 @@
 """
 Plane (スズカケノキ, Platanus × acerifolia) beside a Tokyo avenue, cut back hard every winter to the same places: a thick
-trunk in patches of cream, olive and grey, a few short limbs that end in knobbed fists, and from every fist a tuft of
+trunk in tight grey-brown scales with pale flecks where some have come off, a few short limbs that end in knobbed fists, and from every fist a tuft of
 straight shoots with very large lobed leaves. A blunt, lumpy crown; the wood shows between the tufts.
 
     blender --background --factory-startup --python suzukake.py -- --out <file.glb> [--render <dir>]
@@ -14,7 +14,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import numpy as np  # noqa: E402
 
 import nature_kit as K  # noqa: E402
-from barks import camouflage  # noqa: E402
+import timber  # noqa: E402
+from barks import footed, mottled  # noqa: E402
 from twigs import Twig, bunch, curve, srgb, unit  # noqa: E402
 
 GREEN, LIGHT, VEIN, STALK, WOOD = srgb('#3f5d2c'), srgb('#58753f'), srgb('#7c9056'), srgb('#8f9a55'), srgb('#7d7250')
@@ -61,7 +62,8 @@ def twig(shoots, width, depth, step):
 
 
 RECIPE = {
-    'trunk': dict(height=6.2, vary=0.06, radius=0.19, segs=11, sides=12, rep=3.3, taper=0.34, tip=0.05, lean=0.02, wiggle=0.022, flare=0.17, flare_h=0.28, collar=0.24, root_h=0.6),
+    'trunk': dict(height=6.2, vary=0.06, radius=0.19, segs=11, sides=12, rep=3.3, taper=0.34, tip=0.05, flare=0.0, way=timber.bole(0.045, 0.045, 0.08, 1.1)),
+    'wood': dict(levels=(0,), roots=(4, 7), root=0.1, ground=0.0, under=0.35, flare=0.18, oval=0.08, flutes=0.05, burls=(6, 11), burl=0.09, sides=24, eyes=(2, 5), eye=0.07, healed=True, merged=True, stubs=(0, 2), dead=0.0, scars=(1.0, 2.9), step=0.3, step1=1.1),
     'levels': [
         # the limbs: thick, short, none longer than the last cut left it, each with its fist
         dict(n=17, span=(0.45, 0.985), angle=lambda f, r: 58 - 32 * f + r.n(5), length=lambda f, p, r: (1.9 - 0.9 * f) * r.u(0.84, 1.12),
@@ -77,7 +79,7 @@ RECIPE = {
     'canopy': dict(cell=0.22, soft=0.4, fill=0.4), 'inner_dark': 0.16, 'volume_normal': 0.7,
 }
 
-BARK = camouflage('#8f8b6c', '#8b8676', '#c4bc9e', '#76695a')
+BARK = footed(mottled('#7f7565', '#958b7b', '#b5ab8f', '#827c64', '#5f5347', flecks=0.22), much=0.4)
 
 SPECIES = dict(id='suzukake', seed=84, variants=3, recipe=RECIPE, twigs={'twig0': twig(7, 0.66, 0.2, 0.075), 'twig1': twig(4, 0.6, 0.16, 0.08)}, twig_ao=0.08, alpha_gain=1.2,
                bark_height=BARK[0], bark_colour=BARK[1], bark_relief=1.2, veil=0.008, impostor=(168, 256))

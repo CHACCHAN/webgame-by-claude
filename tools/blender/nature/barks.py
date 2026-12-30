@@ -78,6 +78,44 @@ def smooth(base, dark, lichen, moss='#55633a'):
     return height, colour
 
 
+def lichened(base, dark, lichen, moss='#4d5834', metres=2.0, girth=1.3, hoary=0.5):
+    """
+    the thin grey bark of beech, hornbeam and maple as it is on photographs of old woods: rain runs down it in dark streaks, crusts of
+    lichen a finger to a hand wide lie on it in crowds with firm edges, more on some sides than on others, dark bands and short
+    lenticels go round it. `metres` along the stem and `girth` round it are what the picture covers: every grain has its true size.
+    `hoary`: how much of it the lichen has.
+    """
+
+    def grain(rng, shape, around, along):
+        # (millimetres round the stem and along it)
+        return _blobs(rng, shape[0], shape[1], around / 1000 / girth * shape[0], along / 1000 / metres * shape[1])
+
+    def height(rng, h, w):
+        fine = grain(rng, (h, w), 5, 4)
+        fold = grain(rng, (h, w), 60, 9)
+        lent = _dashes(rng, h, w, int(90 * girth * metres), (0.008 / girth * h, 0.022 / girth * h), (1.0, 1.7))
+        return np.clip(0.55 + fold * 0.05 + fine * 0.035 + lent * 0.16, 0, 1)
+
+    def colour(rng, hgt):
+        b, d, li, m = srgb(base), srgb(dark), srgb(lichen), srgb(moss)
+        s = hgt.shape
+        run = grain(rng, s, 28, 260) * 0.6 + grain(rng, s, 90, 420) * 0.6
+        band = np.clip(grain(rng, s, 170, 22) - 1.3, 0, 1)
+        c = _mix(b, d, np.clip(run * 0.42 + 0.4 + band * 0.45, 0, 1)[..., None])
+        # the crusts: where many are, the big ones have grown together
+        crowd = grain(rng, s, 130, 200) * 0.75 + grain(rng, s, 1000, 900) * 0.4
+        edge = 1.5 - 1.1 * hoary - 0.55 * crowd
+        big, small = grain(rng, s, 20, 17), grain(rng, s, 8, 7)
+        crust = np.maximum(np.clip((big * 0.8 + small * 0.45 - edge) * 4, 0, 1), np.clip((small - edge - 0.7) * 3, 0, 1) * 0.8)
+        tone = 0.82 + 0.13 * grain(rng, s, 40, 40) + 0.05 * grain(rng, s, 4, 4)
+        c = _mix(c, li * np.clip(tone, 0.5, 1.15)[..., None], (crust * 0.8)[..., None])
+        green = np.clip((grain(rng, s, 80, 160) + small * 0.3 - 0.9) * 1.5, 0, 1)
+        c = _mix(c, m, (green * 0.36)[..., None])
+        return c * (0.8 + 0.35 * np.clip(hgt, 0, 1))[..., None]
+
+    return height, colour
+
+
 def birch(white='#d6d2c6', black='#1c1917', cream='#b9ae98'):
     """white paper bark with dark lenticels across the trunk and black, cracked patches"""
 
@@ -128,6 +166,38 @@ def _dashes(rng, h, w, n, around, along):
     return out
 
 
+def footed(bark, dark='#2b2620', much=0.55, moss=0.0, runs=0.35):
+    """
+    a street tree's bark with what the street does to it: soot and splashes at the foot, where it is coarser too, and dark runs below the
+    boughs, where the rain comes down. The band begins under the ground (0.6 m) and turns back above a man's reach: both its ends are dark
+    """
+    raw, paint = bark
+
+    def low(rng, h, w):
+        x = np.arange(w)[None, :] / w + _blobs(rng, h, w, 14, 40) * 0.035
+        return np.clip(1.25 - x / 0.36, 0, 1) ** 1.3
+
+    def height(rng, h, w):
+        a = raw(rng, h, w)
+        foot = low(np.random.default_rng(7), h, w)
+        crust = _blobs(rng, h, w, 2.2, 5) * 0.09 + _blobs(rng, h, w, 1.0, 9) * 0.07
+        return np.clip(a + (crust + 0.07) * foot, 0, 1)
+
+    def colour(rng, hgt):
+        h, w = hgt.shape
+        c = paint(rng, hgt)
+        foot = low(np.random.default_rng(7), h, w)
+        run = np.clip(_blobs(rng, h, w, 7, 150) * 0.5 + _blobs(rng, h, w, 2.2, 90) * 0.35 - 0.25, 0, 1) * runs
+        soot = np.clip(foot * much * (0.85 + 0.25 * _blobs(rng, h, w, 6, 14)) + run, 0, 0.85)[..., None]
+        c = _mix(c, srgb(dark), soot)
+        if moss:
+            green = np.clip(foot * 1.3 + _blobs(rng, h, w, 12, 30) * 0.4 - 0.75, 0, 1)[..., None] * moss
+            c = _mix(c, srgb('#4a5230'), green)
+        return c
+
+    return height, colour
+
+
 def _cells(rng, h, w, rows, cols, jitter=0.36, warp=1.2, same=0.0):
     """
     upright plates: a wandering brick of `rows` around × `cols` along → (distance to the nearest crack, a number per
@@ -176,11 +246,12 @@ def corky(crevice, ridge, pale):
     return height, colour
 
 
-def lenticels(base, dark, pale, dash, count, around, along=(1.1, 2.1), old=0.0, peel=None, peeled=0.06, streaks=False):
+def lenticels(base, dark, pale, dash, count, around, along=(1.1, 2.1), old=0.0, peel=None, peeled=0.06, streaks=False, scales=0.0):
     """
     Smooth bark with corky dashes across the trunk: cherry, zelkova (smaller). `dash` = their colour, `count` in the
     band, `around` / `along` = their half lengths; `old` = the share that is rough and split lengthwise with age;
-    `peel` = the fresh bark where scales have come off (`peeled` = the share); `streaks`: its tone runs up the trunk, not round it
+    `peel` = the fresh bark where scales have come off (`peeled` = the share); `streaks`: its tone runs up the trunk, not round it;
+    `scales` = how far the old bark has lifted in scales a coin to a palm wide, each with a dark crack under its lower rim
     """
     level = 0.55                                              # the smooth bark; a dash stands proud, cracks and fresh patches lie lower
 
@@ -200,6 +271,10 @@ def lenticels(base, dark, pale, dash, count, around, along=(1.1, 2.1), old=0.0, 
         if peel:
             p = _blobs(rng, h, w, 8, 13) + 0.35 * _blobs(rng, h, w, 2.6, 4)
             out -= np.clip((p - np.quantile(p, 1 - peeled)) * 12, 0, 1) * 0.2
+        if scales:
+            gap, lift = _cells(rng, h, w, 17, 46, jitter=0.45, warp=2.6)
+            where = np.clip(_blobs(rng, h, w, 20, 40) * 0.6 + 0.65, 0, 1) * scales
+            out += where * (np.clip(gap * 4, 0, 1) ** 0.5 * (0.07 + 0.09 * lift) - 0.075)
         return np.clip(out, 0, 1)
 
     def colour(rng, hgt):
@@ -218,37 +293,42 @@ def lenticels(base, dark, pale, dash, count, around, along=(1.1, 2.1), old=0.0, 
     return height, colour
 
 
-def camouflage(olive, grey, cream, brown):
-    """a plane's bark: thin scales come off in patches with sharp edges and leave fields of every age side by side"""
+def mottled(ground, dust, pale, olive, brown, flecks=0.2):
+    """
+    a street plane's stem: a tight grey-brown bark in small scales, and where scales have just come off pale flecks, a coin to a hand wide,
+    in crowds. The older the bark the fewer: hardly any at the foot, on the limbs (the band's far end) as much pale skin as bark
+    """
 
-    def layers(rng, h, w):
-        # three generations of scales over the fresh skin, the older the smaller what is left of them
-        out = []
-        for grain, least in ((9.0, -0.15), (6.5, 0.35), (4.2, 0.85)):
-            a = _blobs(rng, h, w, grain, grain * 1.55) + 0.45 * _blobs(rng, h, w, grain * 0.38, grain * 0.55)
-            out.append(np.clip((a - least) * 9, 0, 1))
-        return out
+    def fields(rng, h, w):
+        up = np.arange(w)[None, :] / w
+        crowd = _blobs(rng, h, w, 24, 38) * 0.55 + _blobs(rng, h, w, 9, 15) * 0.4
+        small = _blobs(rng, h, w, 2.4, 3.4) * 0.8 + _blobs(rng, h, w, 1.1, 1.5) * 0.3
+        big = _blobs(rng, h, w, 7.5, 12) + _blobs(rng, h, w, 2.6, 4) * 0.4
+        least = 1.75 - 3.2 * flecks - 0.8 * np.clip(up * 1.3 - 0.3, 0, 1)
+        bare = np.maximum(np.clip((small + crowd * 0.75 - least) * 4, 0, 1), np.clip((big + crowd * 0.5 - least - 0.95) * 5, 0, 1))
+        # what came off a year or two before has greened over
+        aged = np.clip((_blobs(rng, h, w, 6.5, 10) + _blobs(rng, h, w, 2.2, 3.2) * 0.4 - 0.75) * 3.5, 0, 1)
+        return bare, aged
 
     def height(rng, h, w):
-        mid, old, scale = layers(rng, h, w)
-        out = 0.3 + mid * 0.14
-        out = out + old * (0.6 - out)
-        out = out + scale * (0.78 - out)
-        return np.clip(out + _blobs(rng, h, w, 1.0, 1.1) * 0.016, 0, 1)
+        bare, aged = fields(np.random.default_rng(31), h, w)
+        gap, _ = _cells(rng, h, w, 30, 74, warp=1.6)
+        scale = np.clip(gap * 3.0, 0, 1) ** 0.6 * 0.12
+        fold = np.clip(_blobs(rng, h, w, 34, 4.5) - 0.9, 0, 1) * 0.1
+        out = 0.62 + scale + fold - aged * 0.12
+        return np.clip(out * (1 - bare) + bare * 0.42 + _blobs(rng, h, w, 1.0, 1.1) * 0.02, 0, 1)
 
     def colour(rng, hgt):
         h, w = hgt.shape
-        o, g, c, b = srgb(olive), srgb(grey), srgb(cream), srgb(brown)
-        # the height tells the layer: 0.3 the fresh cream, 0.44 the olive, 0.6 the grey, 0.78 the last brown scales
-        over = lambda at: np.clip((hgt[..., None] - at) / 0.05, 0, 1)
-        # (no patch is of one colour: each fades from the rim inwards and carries dust and algae)
-        t = np.clip(_blobs(rng, h, w, 5, 9) * 0.3 + _blobs(rng, h, w, 1.3, 1.6) * 0.13 + 0.5, 0, 1)[..., None]
-        fresh = _mix(c, o, 0.08 + t * 0.42)
-        out = _mix(fresh, _mix(o, c, np.clip(t - 0.45, 0, 1) * 0.7), over(0.345))
-        out = _mix(out, _mix(g, o, t * 0.45), over(0.495))
-        out = _mix(out, _mix(b, g, t * 0.5), over(0.665))
-        speck = np.clip(_blobs(rng, h, w, 1.1, 1.3) - 1.9, 0, 1)[..., None]
-        return _mix(out, b * 0.5, speck * 0.6)
+        g, d, p, o, b = srgb(ground), srgb(dust), srgb(pale), srgb(olive), srgb(brown)
+        bare, aged = fields(np.random.default_rng(31), h, w)
+        t = np.clip(_blobs(rng, h, w, 10, 26) * 0.26 + _blobs(rng, h, w, 1.5, 2.0) * 0.16 + 0.5, 0, 1)[..., None]
+        c = _mix(g, d, t)
+        c = _mix(c, b, np.clip(_blobs(rng, h, w, 5, 8) * 0.5 - 0.45, 0, 1)[..., None] * 0.6)
+        c = _mix(c, o, aged[..., None] * (0.35 + 0.35 * t))
+        c = c * (0.72 + 0.28 * np.clip((hgt - 0.6) / 0.12, 0, 1))[..., None]
+        skin = _mix(p, o, np.clip(_blobs(rng, h, w, 4, 6) * 0.3 + 0.3, 0, 0.8)[..., None])
+        return _mix(c, skin, (bare * 0.78)[..., None])
 
     return height, colour
 

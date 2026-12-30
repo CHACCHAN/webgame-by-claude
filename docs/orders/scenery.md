@@ -65,7 +65,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. A sheet per species: before, after and a photograph from the same height and angle at 3, 15, 30 and 60 m. A stranger asked for two seconds no longer points at the trunk or at tufts. 2. The bark reads as that species' at 1 to 3 m, with its shapes in the normals and not only in colour. 3. The change from the first to the second level is not seen in a drive past at 40 km/h. 4. cityTrees, vegetation, vegetationPlanting tests pass. 5. File sizes no more than a tenth larger; GPU time compared by Opus with tools/perf-pair.cjs.
 - **Seen from**: 3 to 15 m beside every avenue, from the driver's seat and the chase camera; up to a third of the frame. A near trunk is 40 to 190 px wide in a 1920 px picture.
 - **Weight**: first
-- **State**: SOMEBODY IS WORKING ON IT NOW: branch real/nature, worktree /webgame-by-claude/.claude/worktrees/r-nature, newest commit cefc6030 (23:39), not yet in real/all. Done there tonight: darker true colours, bough pictures as heaps of twigs, each broadleaf keeps its own outline at the second and third level (vegetation.ts), roots at the feet, darker stems. Left over is what this order names. Do not begin before real/nature is merged into real/all and Opus' column hands tools/blender/nature over; then look at new pictures first, some of this may be cured.
+- **State**: DONE on branch `opus/street-trees` (12-30, Opus), on top of `opus/nature`; waits for the owner's look at the sheets (`docs/visuals/city-trees/{keyaki,suzukake,icho,kusu}.jpg`) before it goes into `main`. The crowns were already cured (tufts, pads); what was made anew are stems, feet, forks and bark. What was checked and what was not: the section at the end of `docs/PROGRESS.md`.
 
 ### pass-broadleaf-near
 
@@ -80,7 +80,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Picture at Kirifuri s 1350 and Oboro s 300 and at the finish beside tanzawa27.jpg: no board, no bare V, feet in the ground. 2. A render of one stem at 2 m from the side with raking light shows collars, eyes and roots in the shape. 3. First find out what the four boards at (150-290, 450-720) are: a folded low-sided tube, a level change or a limb card; write it down. 4. vegetation, vegetationPlanting, vegetationPlantingBank and wallClearance tests pass. 5. No more leaf card area than now.
 - **Seen from**: 4 to 20 m on the hill side of all three passes; a stand fills the left third of the frame for seconds at a time.
 - **Weight**: first
-- **State**: SOMEBODY IS WORKING ON IT NOW: real/nature (r-nature, cefc6030, 23:39), not yet in real/all. The scraps of leaves against the sky at quality high were addressed at 23:38 (5a9739fe), after my newest picture (23:31). Its own notes name flat sprays of leaves within 30 m and trees that do not close over the road as what is left. The stems are not named there. Start after the merge and the hand-over.
+- **State**: DONE by Opus on 12-30 on the branch opus/nature (docs/PROGRESS.md, last section: also what the "four boards" were). Waits for the owner's word before it goes into main.
 
 ### block-wall-faces
 
@@ -155,7 +155,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Render at 5, 15 and 30 m beside two photographs of the same type. 2. Dimensions within 5 mm of the maker's. 3. Lamp centres listed.
 - **Seen from**: 15 to 40 m at every junction, 100 to 250 px wide; the driver looks at it on purpose while waiting. The pedestrians' signal 5 to 15 m.
 - **Weight**: later
-- **State**: Nobody changes its shape now. real/light has one changed line in furniture.ts. Ask Opus before starting whether he prefers to correct the numbers himself: this is close to ordinary kit work.
+- **State**: LOOKED AT AGAIN 12-30 (Opus, ultra, dawn, from 1.3, 3, 8, 15 and 30 m; the people's signal from 1.8, 6 and 13 m): most of "Wrong now" is cured in the present code (single diodes in the lit and the dark lamps, a rounded case with its seams, hoods open below, holders, the figures in diodes). No model is needed. Left, all in `furniture.ts` (the folder is Astra's; nothing was changed): (1) the arm's two tubes end open, from below one looks into them past the case: a cap on each; (2) `signal()`'s hoods are nine flat faces, seen as a polygon from under 5 m: 14 to 16 for the near level, and a front edge a few mm thick; (3) the case's floor (`out.box(… W - 0.06, 0.07 …)`) stands apart from the body, from below a light strip with a broken dark line: bring its edges under the body's. Not known still: the maker's measures of the 300 mm heads and of the people's signal.
 
 ## Commands
 

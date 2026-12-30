@@ -6,7 +6,7 @@ import { roadBeyond } from '../track/roadEnds';
 import { BAY, type Landform } from '../track/landforms';
 import type { CourseStyle } from '../track/courses';
 import { clamp, noise2, rng, smoothstep } from '../util/math';
-import { plantModel, type ForestSpecies, type PlantLook, type Planted } from './vegetation';
+import { plantModel, WOOD_ASIDE, type ForestSpecies, type PlantLook, type Planted } from './vegetation';
 import { soilPocket } from './vegetationPlantingBank';
 
 /**
@@ -48,7 +48,7 @@ export const SPECIES: Record<string, SpeciesDef> = {
   // Birke: the edges of those forests and the copses in the fields
   birke: { look: { tint: [0.78, 0.84, 0.74], translucency: 1.1 }, scale: [0.7, 1.1], bare: 4, tall: 19 },
   // 雑木: coppiced hornbeam, oak and maple, leaning out of the bank over the road (`plantOverhang`)
-  zoki: { look: { tint: [1, 1, 1], translucency: 1.35, outline: true, bark: { layer: 'barkBeech', low: [0.145, 0.132, 0.108], moss: 0.7, metres: 1.2 } }, scale: [0.78, 1.14], bare: 3.5, tall: 13 },
+  zoki: { look: { tint: [1, 1, 1], translucency: 1.35, outline: true, bark: { layer: 'barkBeech', low: [0.145, 0.132, 0.108], moss: 0.7, metres: 0.7 } }, scale: [0.78, 1.14], bare: 3.5, tall: 13 },
   // 藪: the bushes of the roadside
   // (its leaves are green three to one over red, an emerald nothing else in a picture had: two to one is a shrub's)
   yabu: { look: { tint: [0.8, 0.84, 0.8], hue: [1.12, 0.8, 0.9], translucency: 0.8, wind: 0.5 }, scale: [0.55, 1.25], bare: 0, tall: 2.7 },
@@ -728,7 +728,7 @@ export function plantOverhang(track: Track, terrain: TerrainData, opts: Overhang
     const low = new Float32Array(REACH).fill(1e3), pos = v.lods[0]?.getAttribute('position'), veg = v.lods[0]?.getAttribute('veg');
     if (pos) for (let i = 0; i < pos.count; i++) {
       const z = Math.floor(pos.getZ(i));
-      if (z >= 0 && z < REACH && (!veg || veg.getZ(i) > 0)) low[z] = Math.min(low[z], pos.getY(i));
+      if (z >= 0 && z < REACH && (!veg || veg.getZ(i) > WOOD_ASIDE)) low[z] = Math.min(low[z], pos.getY(i));
     }
     return low;
   });
@@ -745,6 +745,7 @@ export function plantOverhang(track: Track, terrain: TerrainData, opts: Overhang
     return true;
   });
   for (const side of [1, -1]) {
+    let last = -1;
     let s = track.startS + 50 + r() * 6;
     while (s < track.finishS - 25) {
       const wood = noise2(s / 150 + 3.1, 8.7) + 0.45 * noise2(s / 70 - 6, side * 5.3);
@@ -779,12 +780,14 @@ export function plantOverhang(track: Track, terrain: TerrainData, opts: Overhang
         if (opts.views(x, z) !== Infinity || !framed(x + dx * 4, z + dz * 4, cy + OVER_LANE)) break;
         // the leaves stay over whoever drives under them: grown taller, another shape, or no tree here
         const passes = (v: number, k: number) => lowest[v % lowest.length].every((low, q) => (q + 1) * k < away - 0.4 || above + (low - 0.4) * k > OVER_LANE);
+        // (never twice the same shape side by side: their stems bend alike)
+        const shapes = [0, 1, 2, 3].map((q) => (variant + q) % 4).sort((a, b) => +(a === last) - +(b === last));
         let fit: number | undefined, size = scale;
-        for (; size < 1.36 && fit === undefined; size += 0.08) fit = [0, 1, 2, 3].map((q) => variant + q).find((v) => passes(v, size));
+        for (; size < 1.36 && fit === undefined; size += 0.08) fit = shapes.find((v) => passes(v, size));
         if (fit === undefined) continue;
         size = Math.max(scale, size - 0.08);
         out.push({
-          species: 0, variant: fit % 4, x, y: foot.y - 0.42 * size - 0.12 * foot.steep, z,
+          species: 0, variant: (last = fit), x, y: foot.y - 0.42 * size - 0.12 * foot.steep, z,
           yaw: Math.atan2(dx, dz) + turn, scale: size, girth,
           tint: clamp(0.5 + noise2(x / 60, z / 60) * 0.6 + (tint - 0.5) * 0.7, 0, 1), nx: foot.nx, nz: foot.nz, seed,
           small: clamp(GROWN / (def.tall! * size), 1, 3.1), casts: true, order: edge + away,

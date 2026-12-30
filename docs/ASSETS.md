@@ -402,14 +402,14 @@ the species' proportions are from botanical descriptions and photographs used fo
 |---|---|---|
 | `sugi` | Japanese cedar (杉) | the three passes |
 | `hinoki` | hinoki cypress (檜) | the three passes |
-| `buna` | beech (ブナ; stands for the European beech on the autobahn) | all courses |
+| `buna` | beech (ブナ; stands for the European beech on the autobahn); near stem with roots, eyes and dead stubs by `timber.py` since 2026-12-30 | all courses |
 | `akamatsu` | Japanese red pine (赤松) | the three passes |
 | `fichte` | Norway spruce | autobahn |
 | `birke` | silver birch | autobahn |
 | `yabu` | an evergreen thicket shrub | all courses |
 | `sasa` | bamboo grass (笹) | the three passes (thickets and undergrowth) |
 | `kuzu` | creepers: kudzu (葛) over the passes' cuttings, as bramble under the motorway's trees (quality ultra) | all but Edwards |
-| `zoki` | a coppice of hornbeam, oak and maple (雑木) that leans out of the bank over the road (quality high and ultra; 2026-12-26) | the three passes |
+| `zoki` | a coppice of hornbeam, oak and maple (雑木) that leans out of the bank over the road (quality high and ultra; 2026-12-26; 3–6 stems from one old stool by `timber.py` since 2026-12-30) | the three passes |
 | `shida` | fern | the three passes |
 | `kusa` | grass tufts | all courses |
 | `susuki` | pampas grass / tall weeds | all courses |
