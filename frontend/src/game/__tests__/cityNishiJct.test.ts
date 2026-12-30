@@ -6,6 +6,7 @@ import { decodeRoads, encodeRoads, readRoadSurvey } from '../city/format';
 import { fitHatsudai } from '../city/hatsudai';
 import { fitNarukoRoads } from '../city/narukoRoads';
 import { fitNishiMerge } from '../city/nishiJct';
+import { fitNishiSplit } from '../city/nishiJctSplit';
 import { CLOSED, NIGHT } from '../city/traffic/fleet';
 import { SLOTS, weave } from '../city/traffic/paths';
 import { Marks, Tracks } from '../city/traffic/tracks';
@@ -18,6 +19,7 @@ function beforeMerge() {
   const roads = readRoadSurvey(read('roads'));
   fitEastRoads(roads);
   fitHatsudai(roads);
+  fitNishiSplit(roads);
   fitNarukoRoads(roads);
   return roads;
 }
