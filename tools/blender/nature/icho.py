@@ -18,7 +18,7 @@ import timber  # noqa: E402
 from barks import footed, corky  # noqa: E402
 from twigs import Twig, bunch, curve, srgb, unit  # noqa: E402
 
-GREEN, LIGHT, STALK, WOOD = srgb('#41602e'), srgb('#5f7d3f'), srgb('#8ba052'), srgb('#7a6c5a')
+GREEN, LIGHT, STALK, WOOD = srgb('#4a6127'), srgb('#6c8236'), srgb('#92a34e'), srgb('#7a6c5a')
 
 
 def fan(rng):
