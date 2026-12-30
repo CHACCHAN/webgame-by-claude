@@ -14,10 +14,14 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
 import train_kit as K  # noqa: E402
 import e233_body as BD  # noqa: E402
-import e231_bogie as BG  # noqa: E402
+import e233_panto as PS  # noqa: E402
+import e233_cab as CB  # noqa: E402
+import e233_skirt as SK  # noqa: E402
+import e233_side as SD  # noqa: E402
+import e233_bogie as BG  # noqa: E402
 import e231_coupler as CP  # noqa: E402
 import e231_roof as RF  # noqa: E402
-import e231_underfloor as UF  # noqa: E402
+import e233_underfloor as UF  # noqa: E402
 
 argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 
@@ -38,7 +42,7 @@ assert VARIANT in ('chuo', 'keihin', 'keiyo', 'saikyo'), VARIANT
 CAR_LENGTH = 20.0
 BOGIE_Z = 6.90
 COUPLER_FACE = 10.04
-PANTOGRAPH = (-7.40, -1)
+PANTOGRAPH = PS.STATION
 
 CARS = (
     ('car0', 'cab', 0.0, False),
@@ -50,6 +54,7 @@ CARS = (
 def materials(tex_dir):
     m = K.Materials()
     boxes = BD.add_materials(m, tex_dir, VARIANT)
+    CB.materials(m)
     for mod in (RF, UF, BG, CP):
         mod.add_materials(m)
     return m, boxes
@@ -79,52 +84,51 @@ def tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
-def build_car(m, boxes, name, kind, z_offset, flip):
+def car_meshes(boxes, name, kind, flip, variant):
+    """Construct the same two meshes for preview, measurement or delivery."""
     cab = kind == 'cab'
-    root = K.car_empty(name, z_offset)
-    if flip:
-        root.rotation_euler = (0, 0, math.pi)
     count = {}
     body = BD.UVPart(f'{name}_body')
     BD.build(body, kind)
+    RF.form_roof(body)
     if cab:
-        BD.cab_fittings(body, boxes, VARIANT)
+        CB.outer(body, BD, variant)
+        CB.fittings(body, boxes, variant, BD.LIVERIES[variant]['setcard'])
+        SK.build(body, flip)
     BD.side_fittings(body, boxes, kind)
     count['body'] = tris(body)
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
-    RF.air_conditioner(gear, 0.0)
-    if cab:
-        RF.cab_roof_details(gear, BD.CAB_JOIN + 0.3)
-        RF.roof_details(gear, -BD.END, BD.CAB_JOIN, end_boxes=(-9.35,))
-    else:
-        zc, knee = PANTOGRAPH
-        RF.pantograph(gear, zc, knee=knee)
-        RF.pantograph_gear(gear, zc, knee=knee)
-        RF.roof_details(gear, -BD.END, BD.END)
+    RF.roof_set(gear, cab, variant, BD.END, BD.RIB_END, PANTOGRAPH, flip, collector=PS.pantograph)
     count['roof'] = tris(gear) - n
     n = tris(gear)
-    if cab:
-        UF.underfloor_tc(gear, car='E230' if flip else 'E231')
-    else:
-        UF.underfloor_m(gear)
+    UF.underfloor(gear, variant, not cab, flip)
     count['underfloor'] = tris(gear) - n
     n = tris(gear)
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
         if cab:
-            BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing)
+            BG.bogie(gear, zc, 'TR255' if zc > 0 else 'TR255A', facing=facing)
         else:
-            BG.bogie(gear, zc, 'DT61G', facing=facing)
+            BG.bogie(gear, zc, 'DT71A', facing=facing)
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if cab:
-        CP.front_coupler(gear, COUPLER_FACE, pocket=False, corner_boxes=False, electric=False)
+        SK.coupler(gear, COUPLER_FACE)
     if name != 'car2':
         CP.intercar_coupler(gear, -CAR_LENGTH / 2)
+        SD.leads(gear, -CAR_LENGTH / 2)
     count['couplers'] = tris(gear) - n
 
     merge_slots(gear, GEAR_MERGE)
+    return body, gear, count
+
+
+def build_car(m, boxes, name, kind, z_offset, flip):
+    root = K.car_empty(name, z_offset)
+    if flip:
+        root.rotation_euler = (0, 0, math.pi)
+    body, gear, count = car_meshes(boxes, name, kind, flip, VARIANT)
     body.build(root, m.mats)
     gear.build(root, m.mats)
     mats = {s.material.name for o in root.children for s in o.material_slots if s.material}
@@ -144,7 +148,7 @@ def main():
     K.clear_scene()
     tex_dir = TEX or tempfile.mkdtemp(prefix='e233-tex-')
     m, boxes = materials(tex_dir)
-    RF.set_roof_profile(BD.roof_half())
+    RF.set_roof_profile(BD, crown=3.620)
     cars = [build_car(m, boxes, *c) for c in CARS]
     used = set()
     for c in cars:
@@ -167,4 +171,5 @@ def main():
             S.render(VIEWS_T.get(v, v), os.path.join(RENDER, f'{v}.png'), size=SIZE, samples=SAMPLES)
 
 
-main()
+if __name__ == '__main__':
+    main()

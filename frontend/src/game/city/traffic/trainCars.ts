@@ -1,6 +1,7 @@
 // The town's trains as they are drawn: the game's own train models (`public/models/trains`), each car baked down to a
 // few thousand triangles and one picture for all lines (`tools/traffic-trains.ts`). A line's livery is a square of that
-// picture; in every square the parts of a car lie at the same places, so lines with the same train share their meshes.
+// picture; in every square the parts of a car lie at the same places, so lines with the same train share their meshes
+// (but for a leading car whose displays hang elsewhere: it has a mesh of its own, and shares the middle cars).
 //
 // Used by the game and by that tool: no DOM here.
 
@@ -54,7 +55,7 @@ export interface CarMesh {
 }
 export interface TrainCars {
   stamp: string;
-  /** the liveries in the order of their squares (`public/models/trains/<id>.glb`), and the model each is painted on */
+  /** the liveries in the order of their squares (`public/models/trains/<id>.glb`), and the model each is painted on (`e233`; `e233-saikyo`: a head of its own) */
   liveries: { id: string; model: string }[];
   /** the lamps of a leading car: x (both sides), y, z, half their size (m) */
   lamps: Record<string, { head: number[]; tail: number[] }>;

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { MeshStandardNodeMaterial } from 'three/webgpu';
-import { Fn, cameraViewMatrix, clamp, dot, float, materialEmissive, max, mix, normalView, positionViewDirection, pow, uniform, vec3, vec4 } from 'three/tsl';
+import { Fn, cameraViewMatrix, clamp, dot, float, fract, fwidth, materialEmissive, max, mix, normalView, positionViewDirection, pow, smoothstep, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { asset } from '../../files';
 import { plainValue } from './ownRefresh';
 
@@ -61,12 +61,24 @@ const whiteGlow = (): N =>
     return e.mul(x.mul(LENS.bowl).div(x.mul(x).add(LENS.knee)).add(into));
   })() as N;
 
-let red: N = null, redLed: N = null, white: N = null;
+/**
+ * … a train's tail lamp seen from near: rows of diodes behind a red cover, each a hot point in a dimmer field. The lens' uv counts diodes
+ * (`TrainModel.fitLamps`: one every `DIODE_PITCH`); where a pixel holds more than about one of them it is their even light.
+ */
+export const DIODE_PITCH = 0.018;
+const diodeRows = (): N =>
+  Fn(() => {
+    const at: N = uv().toVar(), pixel: N = max(fwidth(at.x), fwidth(at.y));
+    const points: N = smoothstep(0.55, 0.08, fract(at).sub(0.5).length()).mul(2.3).add(0.25);
+    return redGlow(undefined, true).mul(mix(points, 1, smoothstep(0.25, 0.7, pixel)));
+  })() as N;
+
+let red: N = null, redLed: N = null, redRows: N = null, white: N = null;
 
 /** a tail lamp's lens: dark red glass, smooth outside (the street mirrors in it), what burns behind it as above */
-export function tailLens(led = false): THREE.MeshStandardMaterial {
+export function tailLens(led = false, rows = false): THREE.MeshStandardMaterial {
   const mat = new MeshStandardNodeMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.07 });
-  mat.emissiveNode = led ? (redLed ??= redGlow(undefined, true)) : (red ??= redGlow());
+  mat.emissiveNode = rows ? (redRows ??= diodeRows()) : led ? (redLed ??= redGlow(undefined, true)) : (red ??= redGlow());
   return mat as unknown as THREE.MeshStandardMaterial;
 }
 

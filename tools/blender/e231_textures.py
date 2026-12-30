@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Signage textures for the E231-0 Blender model, two variants (e231.py --variant):
+"""Signage textures for the E231-0 Blender model, four variants (e231.py --variant):
   musashino  Musashino Line (MU sets): run 1304E, set plate "MU 2" white on red (photos p02, p03, p12, p17)
-  joban      Jōban rapid / Narita Line: run 1050H, 常磐線 / Joban Line, set plate 111 white on blue
+  joban      Jōban rapid / Narita Line: run 1050H, 常磐線 / Joban Line, dark 111 on the pale upper card, white 111 at the sill
   tozai      E231-800, Tōzai Line through service: run 03K, 地下鉄東西線直通 / Tozai Line, set K5
-  sobu       Chūō-Sōbu local (B sets, as built): run 1129B, set plate "B 11" dark on yellow (Commons "Kuha E230-11
+  sobu       Chūō-Sōbu local (B sets, as built): run 1129B, dark 11 on yellow above the white B11 (Commons "Kuha E230-11
              Mitaka Rolling Stock Center 20211101.jpg", Rsa, CC BY-SA 3.0)
 The displays show the line name (owner's call): 武蔵野線 / Musashino Line, 総武線各駅停車 / Chuo-Sobu Line.
 
-Host python3 + PIL only (no numpy). Deterministic: no random numbers, same bytes every run.
-    python3 frontend/tools/blender/e231_textures.py [outdir]
-Default output: frontend/tools/blender/textures/e231/ (Musashino) and textures/e231/sobu/ (Chūō-Sōbu).
+models container, python3 + PIL only (no numpy). Deterministic: no random numbers, same bytes every run.
+    python3 tools/blender/e231_textures.py [outdir]
+Default output: tools/blender/textures/e231/ and its line subdirectories.
 
   led_runno.png / _off   0.42 x 0.17 m   56 x 24 dots   3-colour LED: run number in orange
   led_dest.png  / _off   0.78 x 0.20 m  128 x 32 dots   3-colour LED: line name (orange) + English (green)
@@ -51,12 +51,12 @@ VARIANTS = {
                       plate=('MU', '2', (196, 30, 40), (250, 250, 250)),
                       numbers={'car0': 'クハE231-22', 'car1': '◆モハE231-85', 'car2': 'クハE230-22'}, sub=''),
     'sobu': dict(run='1129B', line='総武線各駅停車', line_en='Chuo-Sobu Line', side_colour=YELLOW,
-                 plate=('B', '11', (255, 212, 0), (30, 30, 30)),
+                 plate=('', '11', (255, 212, 0), (30, 30, 30)),
                  numbers={'car0': 'クハE231-11', 'car1': 'モハE231-21', 'car2': 'クハE230-11'}, sub='sobu'),
     # Jōban rapid / Narita Line (Matsudo, basic sets 101-): run numbers end in H ("JRE Series-E231-0 111.jpg");
-    # the set number plate is a small white number on blue; car numbers our own pick
+    # j05 and j06 in fitdata/jr-face show the two numbers in opposite colours. Car numbers our own pick.
     'joban': dict(run='1050H', line='常磐線', line_en='Joban Line', side_colour=(40, 215, 175),
-                  plate=('', '111', (30, 70, 160), (250, 250, 250)),
+                  plate=('', '111', (224, 237, 248), (18, 23, 31)),
                   numbers={'car0': 'クハE231-71', 'car1': 'モハE231-131', 'car2': 'クハE230-71'}, sub='joban'),
     # E231-800 (Tōzai Line through service, K sets): the line-name display shows 地下鉄東西線直通 front and side;
     # the front run-number box shows the Tōzai Line's duty number (03K); sizes measured on Commons
@@ -161,7 +161,10 @@ def set_plate(v):
     f_small = ImageFont.truetype(FONT_BOLD, 30 * S, index=0)
     f_big = ImageFont.truetype(FONT_MED, 92 * S, index=0)
     d.text((22 * S, 108 * S), letters, font=f_small, fill=fg, anchor='ls')
-    d.text((160 * S, 108 * S), num, font=f_big, fill=fg, anchor='ms')
+    if letters:
+        d.text((160 * S, 108 * S), num, font=f_big, fill=fg, anchor='ms')
+    else:
+        d.text((w // 2, 98 * S), num, font=f_big, fill=fg, anchor='ms')
     return im.resize((260, 120), Image.LANCZOS)
 
 
@@ -181,20 +184,64 @@ def car_number(text, ppm=1000, cap=0.075):
     return out
 
 
-def jr_mark(h=240, ratio=1.85):
-    """the JR mark as on the E231's bands: the letters J R, white on transparent, drawn with Noto Sans CJK Medium and
-    stretched to the mark's proportions measured on the photos (width : height ≈ 1.85 on p04, q42)"""
-    S = 4
-    f = ImageFont.truetype(FONT_MED, h * S, index=0)
-    tmp = Image.new('L', (h * S * 3, h * S * 2), 0)
-    d = ImageDraw.Draw(tmp)
-    d.text((h * S // 4, h * S // 4), 'J', font=f, fill=255)
-    jb = tmp.getbbox()
-    d.text((jb[2] + int(0.12 * h * S), h * S // 4), 'R', font=f, fill=255)
-    tmp = tmp.crop(tmp.getbbox())
-    tmp = tmp.resize((int(h * ratio), h), Image.LANCZOS)
-    out = Image.new('RGBA', tmp.size, (255, 255, 255, 0))
-    out.putalpha(tmp)
+def jr_mark(h=240, ratio=1.85, font=FONT_MED):
+    """Join our Noto J and R as on the E231 band, still drawn from the same type.
+    j00, j19: one shared downstroke at x ~0.39…0.52 of the width, the return
+    of J and the open waist of R both start about 0.41 of the height.
+    """
+    k = 4
+    w, height = int(h * ratio) * k, h * k
+    f = ImageFont.truetype(font, height, index=0)
+    stroke = round((.014 if font == FONT_MED else 0) * height)
+
+    def glyph(letter):
+        mask = Image.new('L', (height * 2, height * 2), 0)
+        ImageDraw.Draw(mask).text((height // 4, height // 4), letter, font=f,
+                                  fill=255, stroke_width=stroke)
+        return mask.crop(mask.getbbox())
+
+    alpha = Image.new('L', (w, height), 0)
+    # Use the bottom curve of the J for both ends of the hook. The short
+    # left-hand limb turns back up to the waist line and ends level.
+    j = glyph('J')
+    hook = w * 26 // 100
+    waist = height * 41 // 100
+    stem = w * 39 // 100
+    half = j.crop((round(j.width * .36), 0, j.width, j.height))
+    # On the bands the hook is more open and the base heavier.
+    half = half.resize((hook, height), Image.LANCZOS)
+    lower = round(height * .62)
+    half.paste(half.crop((0, round(height * .70), hook, height))
+               .resize((hook, height - lower), Image.LANCZOS), (0, lower))
+    # Flatten the middle where the two curves are running tangent.
+    mid = half.width // 6
+    half.paste(half.crop((mid, 0, mid + 1, height)).resize((mid, height)), (0, 0))
+    alpha.paste(half, (hook, 0))
+    alpha.paste(half.transpose(Image.Transpose.FLIP_LEFT_RIGHT).crop((0, waist, hook, height)), (0, waist))
+    # Share the long stem and reflect the cap around the middle of the
+    # counter. The open crossbar joins a new diagonal to the baseline.
+    r = glyph('R')
+    cap = r.crop((round(.35 * r.width), 0, r.width, round(.292 * r.height)))
+    corner = w * 68 // 100
+    middle = round(.31 * height)
+    cap = cap.resize((w - corner, middle), Image.LANCZOS)
+    # Keep a .20 h opening between two .21 h bars. The same font has
+    # different side bearings and weight in Medium and Bold.
+    cut = next(y for y in range(middle) if cap.getpixel((0, y)) < 128)
+    stroke_y = round(.21 * height)
+    arc = cap.crop((0, cut, cap.width, middle))
+    flat = cap.crop((0, 0, cap.width, cut))
+    cap.paste(arc.resize((cap.width, middle - stroke_y), Image.LANCZOS), (0, stroke_y))
+    cap.paste(flat.resize((cap.width, stroke_y), Image.LANCZOS), (0, 0))
+    draw = ImageDraw.Draw(alpha)
+    draw.rectangle((stem, 0, corner, stroke_y - 1), fill=255)
+    alpha.paste(cap, (corner, 0))
+    alpha.paste(cap.transpose(Image.Transpose.FLIP_TOP_BOTTOM), (corner, middle))
+    knee = middle * 2 - stroke_y
+    draw.polygon([(round(w * .59), knee), (round(w * .75), knee),
+                  (w - 1, height - 1), (round(w * .84), height - 1)], fill=255)
+    out = Image.new('RGBA', (w // k, h), (255, 255, 255, 0))
+    out.putalpha(alpha.resize(out.size, Image.LANCZOS))
     return out
 
 

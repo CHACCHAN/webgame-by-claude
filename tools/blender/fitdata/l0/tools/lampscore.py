@@ -3,6 +3,8 @@ lampscore.py: our lamp panel's outlines (l0_shape: lamp windows, camera windows;
 model's plates are) through a photo's solved camera, against the outlines traced on the photo (lamps.json).
 
   py lampscore.py <cams.json> <workdir> <lamps.json> <shape.json> [--photos c07,c12] [--sheet out_dir]
+      --glass: use the detailed cap grid and the window face's 4.5 mm stand-off.
+      The score is for the cut glass, excluding its narrow rubber seal.
       -> per photo and part: IoU, outline distance p95 / max (px); with --sheet, crops for the sheet:
          <out_dir>/lamp_<photo>_photo.png (the photo), _lines.png (traced green, ours magenta)
 """
@@ -78,11 +80,15 @@ def main():
     traces = json.load(open(a[2]))
     if a[3] != '-':
         S.load_shape(json.load(open(a[3])))
-    V, F = S.shell_mesh('end')
+    glass = '--glass' in a
+    V, F = S.shell_mesh('end', nose_steps=S.cap_stations() if glass else None)
     near = V[:, 2] > S.NOSE_TIP - 1.5
     keep = near[F].any(1)
     F = F[keep]
     mine = {k: laid(v, V, F) for k, v in ours().items()}
+    if glass:
+        for outline in mine.values():
+            outline[:, 2] += .0045
     photos = opt('--photos', ','.join(k for k in traces if not k.startswith('_'))).split(',')
     sheet = opt('--sheet')
     allr = []

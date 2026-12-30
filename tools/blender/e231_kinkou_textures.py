@@ -10,16 +10,16 @@
                                                        (E-suffix runs are the Tōhoku / Takasaki line through trains)
   led_side.png  / _off   0.62 x 0.14 m  128 x 24 dots  side 3-colour LED: 上野東京ライン in one row of orange
                                                        (Commons "E231系 側面方向幕 東海道線.JPG": one row, dark panel)
-  set_plate.png          0.26 x 0.10 m                 Kōzu add-on set plate behind the windscreen: "S-35" (a white
-                                                       plate with black lettering as on S-13 / K-04 / K-38; the real
+  set_plate.png          0.26 x 0.10 m                 Kōzu add-on set plate behind the windscreen: "S-35" (a dark
+                                                       plate with white lettering, j16 / j17 / j19 in fitdata/jr-face; the real
                                                        add-on sets end at S-34, so the number is our own)
   jr_mark.png            RGBA, the JR mark (white on transparent), drawn with Noto Sans CJK Bold, w:h ≈ 1.75
   numbers_<car>.png      RGBA, black lettering on transparent, 1000 px/m: クハE231-8072, モハE231-1172,
                          クハE230-6072 (the add-on set's 15 / 13 / 11号車; numbers our own, beyond the built ranges)
 
-Host python3 + PIL only (no numpy). Deterministic: no random numbers, same bytes every run.
-    python3 frontend/tools/blender/e231_kinkou_textures.py [outdir]
-Default output: frontend/tools/blender/textures/e231/kinkou/.
+models container, python3 + PIL only (no numpy). Deterministic: no random numbers, same bytes every run.
+    python3 tools/blender/e231_kinkou_textures.py [outdir]
+Default output: tools/blender/textures/e231/kinkou/.
 Fonts: Noto Sans CJK JP (SIL OFL 1.1) only. The LED dot-matrix helpers come from keikyu1000_textures.py.
 """
 import os
@@ -83,14 +83,14 @@ def led_side():
 
 
 def set_plate():
-    """0.26 x 0.10 m at 1000 px/m: white plate, a thin dark rim, the set number in black"""
+    """0.26 x 0.10 m at 1000 px/m: dark plate with a shallow rim and white set number"""
     S = 4
     w, h = 260 * S, 100 * S
-    im = Image.new('RGB', (w, h), (238, 240, 236))
+    im = Image.new('RGB', (w, h), (37, 57, 53))
     d = ImageDraw.Draw(im)
     d.rectangle((0, 0, w - 1, h - 1), outline=(70, 74, 72), width=4 * S)
     f = ImageFont.truetype(FONT_BOLD, 74 * S, index=0)
-    d.text((w // 2, 80 * S), SET, font=f, fill=(24, 26, 26), anchor='ms')
+    d.text((w // 2, 80 * S), SET, font=f, fill=(238, 240, 236), anchor='ms')
     return im.resize((260, 100), Image.LANCZOS)
 
 
@@ -111,20 +111,9 @@ def car_number(text, ppm=1000, cap=0.075):
 
 
 def jr_mark(h=240, ratio=1.75):
-    """the JR mark: the letters J R in Noto Sans CJK Bold, set close and stretched to the mark's proportions on the
-    E231-1000's face and side bands (w : h ≈ 1.75 on "JRE Series-E231-1000 S-13.jpg")"""
-    S = 4
-    f = ImageFont.truetype(FONT_BOLD, h * S, index=0)
-    tmp = Image.new('L', (h * S * 3, h * S * 2), 0)
-    d = ImageDraw.Draw(tmp)
-    d.text((h * S // 4, h * S // 4), 'J', font=f, fill=255)
-    jb = tmp.getbbox()
-    d.text((jb[2] + int(0.06 * h * S), h * S // 4), 'R', font=f, fill=255)
-    tmp = tmp.crop(tmp.getbbox())
-    tmp = tmp.resize((int(h * ratio), h), Image.LANCZOS)
-    out = Image.new('RGBA', tmp.size, (255, 255, 255, 0))
-    out.putalpha(tmp)
-    return out
+    """Joined Noto letters with the closer proportions and Bold face of the 1000 subseries."""
+    from e231_textures import jr_mark as joined
+    return joined(h=h, ratio=ratio, font=FONT_BOLD)
 
 
 def main():

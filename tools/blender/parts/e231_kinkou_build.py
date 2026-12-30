@@ -30,7 +30,10 @@ _here = os.path.dirname(os.path.abspath(__file__))
 for _p in (os.path.dirname(_here), _here):
     if _p not in sys.path:
         sys.path.insert(0, _p)
-import train_kit as K  # noqa: E402
+import train_kit as K
+import jr_budget  # noqa: E402
+import jr_pilot
+import jr_cab_side  # noqa: E402
 import e231_kinkou_body as KB  # noqa: E402
 import e231_kinkou_coupler as KC  # noqa: E402
 import e231_roof as RF  # noqa: E402
@@ -129,6 +132,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     count = {}
     body = KB.UVPart(f'{name}_body')
     KB.build(body, kind)
+    RF.form_roof(body)
     if cab:
         KB.cab_fittings(body, boxes)
         KB.skirt(body)
@@ -139,39 +143,35 @@ def build_car(m, boxes, name, kind, z_offset, flip):
 
     gear = K.Part(f'{name}_gear')
     n = _tris(gear)
-    RF.air_conditioner(gear, 0.0)
-    if cab:
-        RF.cab_roof_details(gear, KB.CAB_JOIN + 0.3)
-        RF.roof_details(gear, -KB.END, KB.CAB_JOIN, end_boxes=(-9.35,))
-    else:
-        zc, knee = PANTOGRAPH
-        RF.pantograph(gear, zc, knee=knee)
-        RF.pantograph_gear(gear, zc, knee=knee)
-        RF.roof_details(gear, -KB.END, KB.END)
+    RF.roof_set(gear, cab, 'kinkou', KB.END, KB.CAB_JOIN, PANTOGRAPH, flip)
     count['roof'] = _tris(gear) - n
     n = _tris(gear)
     if cab:
-        UF.underfloor_tc(gear, car='E230' if flip else 'E231')
+        UF.underfloor_tc(gear, car='E230' if flip else 'E231', flat_shutters=True)
     else:
-        UF.underfloor_m(gear)
+        UF.underfloor_m(gear, flat_shutters=True)
     count['underfloor'] = _tris(gear) - n
     n = _tris(gear)
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
         if cab:
-            BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing)
+            BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing, compact=True)
         else:
-            BG.bogie(gear, zc, 'DT61G', facing=facing)
+            BG.bogie(gear, zc, 'DT61G', facing=facing, compact=True)
     count['bogies'] = _tris(gear) - n
     n = _tris(gear)
     if cab:
         KC.front_gear(gear, COUPLER_FACE)
+        jr_pilot.electrical(gear, COUPLER_FACE)
+        jr_pilot.sockets(gear, 'kinkou')
     if name != 'car2':
         CP.intercar_coupler(gear, -L / 2)
+        jr_cab_side.jumpers(gear, KB.P)
     count['couplers'] = _tris(gear) - n
 
     mats = _mats_view(m.mats)
     body.build(root, mats)
     gear.build(root, mats)
+    count.update(jr_budget.slim(root))
     print(f'TRIS {name}: {sum(count.values())} ' + ' '.join(f'{k} {v}' for k, v in count.items()))
     return root
 
@@ -182,7 +182,7 @@ def build(args=None):
     tex = a.get('tex')
     tex_dir = os.path.join(tex, 'kinkou') if tex else tempfile.mkdtemp(prefix='e231-kinkou-tex-')
     m, boxes = materials(tex_dir)
-    RF.set_roof_profile([(x, y) for x, y, _nx, _ny in KB.half_profile()])
+    RF.set_roof_profile(KB)
     cars = [build_car(m, boxes, *c) for c in CARS]
     used = set()
     for car in cars:

@@ -1,52 +1,73 @@
-"""
-Underfloor equipment of the JR East E235 series 0 (Yamanote Line): the boxes under the cab cars (クハE235 / クハE234:
-static inverter, battery, brake control, air compressor on one of them) and under the モハE235 (main converter /
-VVVF inverter, filter reactor, brake control, tanks), and the under frame between them. A part module for the
-Blender model (train_kit.Part, the game's car frame, material prefix `eu_`; the frame and the small hardware are
-underfloor_n1000's helpers, which use its `uf_` material names: this module adds those names first with the E235's
-greys, so the Keikyu's olive paint does not appear).
+"""E235 equipment in car-local metres (+z to the cab, MoHa towards KuHa E235).
 
-  underfloor_cab(part)       a cab car (cab at +z)
-  underfloor_motor(part)     the モハE235
-  add_materials(m)
-
-Figures and where they come from:
-- ja.wikipedia JR東日本E235系電車 (read 2026-11-03): the クハE235 / クハE234 carry the SIV (static inverter), the
-  battery and the brake control unit; the モハE235 the main converter (SiC VVVF inverter, 1C4M ×1… per car) and its
-  filter reactor; 4M7T in the 11-car set.
-- Line-scan photo dllu 02 (Dllu, CC BY-SA 4.0; 86.4 px/m): under the クハE235-9 boxes over z 4.87…4.21, 3.22…−0.10
-  (the long one), −0.15…−2.24, −2.67…−3.46, −3.86…−4.33, −4.73…−5.08; all dark grey with flat lids and vertical
-  seams; their bottom about level with the axles' lower edge; light-grey small boxes under the cab end.
-- "JR East mohaE235-2 20150419" (Rsa, CC BY-SA 3.0): under the モハE235 two light-grey boxes in the middle of the car
-  (the main converter's covers), dark boxes beside them, a round fan grille, a black box near the bogie.
-- Estimates: box depths across the car, which side a lid faces, the far side's equipment, the box bottom 0.36.
+The two flanks are different, and the leading and trailing cars turn in
+opposite directions. See fitdata/e235/gear for the 77 outlines read from
+both sides of six cars. Outboard edges, longitudinal limits and visible
+lid divisions are intentional. Depths and pipe runs behind the lids are
+estimates. The E235-1000's KuHa E234 has a toilet at the inner end.
 """
-import os
 import sys
+import math
+import os
 
 sys.dont_write_bytecode = True
-try:
-    import train_kit as K
-except ImportError:
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-    import train_kit as K
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import underfloor_n1000 as UF  # noqa: E402
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:0] = [HERE, os.path.dirname(HERE)]
+import train_kit as K
+import underfloor_n1000 as UF
+import roof_n1000 as R
+
 
 MATS = {
-    # underfloor_n1000's names with the E235's colours (taken first, so its own colours are skipped)
-    'uf_body': ('#4a4d51', 0.35, 0.55),    # box shells: dark grey
-    'uf_lid': ('#55595d', 0.35, 0.5),      # lids, a shade lighter
-    'uf_light': ('#a9abab', 0.45, 0.42),   # light-grey covers (main converter, small boxes)
-    'uf_steel': ('#2c2e30', 0.55, 0.55),   # frame, hangers, pipes
-    'uf_hw': ('#9b9ea1', 0.8, 0.35),       # latches, plates
-    'uf_dark': ('#121314', 0.2, 0.75),     # gaps, grille depth
-    'eu_fan': ('#1d1e20', 0.3, 0.6),       # fan grille rings
+    'uf_body': ('#4a4d51', .35, .55),
+    'uf_lid': ('#55595d', .35, .5),
+    'uf_light': ('#a9abab', .45, .42),
+    'uf_steel': ('#2c2e30', .55, .55),
+    'uf_hw': ('#9b9ea1', .8, .35),
+    'uf_dark': ('#121314', .2, .75),
+    'eu_fan': ('#1d1e20', .3, .6),
 }
+TOP = .900
 
-X = 1.26
-TOP = 0.90
-BOT = 0.36
+# (low z, high z, height of the lower edge, lid proportions in increasing
+# z, treatment). These are car parts, not photo coordinates or decals.
+# Long cabinets have doors on both sides with different break points.
+CARS = {
+    'tc0': {
+        1: [(4.55,4.86,.38,'1','relay'),(4.00,4.18,.48,'','tray'),(.61,3.22,.16,'7765','panel'),
+            (-2.25,.06,.16,'5675','labels'),(-3.51,-2.69,.22,'1','lid'),
+            (-4.36,-3.89,.19,'1','thin'),(-5.10,-4.74,.36,'1','relay')],
+        -1: [(-5.10,-3.70,.19,'1','plain'),(-3.51,-2.71,.29,'1','relay'),(-2.25,.06,.19,'955','labels'),
+             (.15,2.81,.19,'111','panel'),(3.25,3.89,.41,'1','lid'),(4.19,4.67,.19,'1','thin')]},
+    'td0': {
+        -1: [(-4.90,-4.57,.40,'1','relay'),(-4.35,-3.87,.21,'1','thin'),(-3.33,-2.53,.24,'1','lid'),
+             (-2.24,.07,.19,'955','labels'),(.63,3.24,.17,'5677','panel'),(4.13,4.45,.38,'1','relay')],
+        1: [(4.11,4.78,.41,'1','lid'),(3.33,3.80,.21,'1','thin'),(.14,2.82,.19,'111','panel'),
+            (-2.24,.05,.19,'5675','labels'),(-3.36,-2.56,.29,'1','relay'),(-5.08,-3.67,.19,'1','plain')]},
+    'tc1': {
+        1: [(4.55,4.89,.45,'1','relay'),(.38,3.51,.20,'11111','panel'),(-2.23,.09,.20,'5554','labels'),
+            (-3.46,-2.67,.27,'1','lid'),(-4.28,-3.77,.18,'1','thin'),(-5.10,-4.69,.39,'1','relay')],
+        -1: [(-5.11,-3.39,.16,'1','lid'),(-3.37,-2.70,.30,'1','relay'),(-2.24,.07,.19,'955','labels'),
+             (.38,2.92,.21,'212','panel'),(3.25,3.90,.40,'1','lid'),(4.22,4.74,.19,'1','thin')]},
+    'td1': {
+        -1: [(-9.42,-8.55,.16,'1','service'),(-5.10,-4.69,.41,'1','relay'),(-4.35,-3.83,.18,'1','thin'),
+             (-3.32,-2.52,.27,'1','lid'),(-2.23,.09,.20,'955','labels'),(.37,3.46,.18,'11111','panel'),
+             (4.54,4.76,.32,'','tray')],
+        1: [(4.14,4.79,.40,'1','lid'),(3.34,3.82,.16,'1','thin'),(.35,2.95,.23,'212','panel'),
+            (-2.23,.08,.21,'5554','labels'),(-3.31,-2.54,.30,'1','relay'),(-5.11,-3.36,.19,'1','lid'),
+            (-9.42,-8.57,.16,'1','service')]},
+    'm0': {
+        1: [(2.61,4.54,.16,'766','panel'),(1.72,2.05,.38,'1','relay'),(.82,1.37,.22,'','fins'),
+            (-1.16,.60,.19,'765','converter'),(-2.37,-1.42,.19,'1','labels'),(-3.91,-3.28,.26,'','back')],
+        -1: [(-3.90,-3.27,.28,'1','lid'),(-2.81,-1.96,.28,'11','labels'),(-1.68,-1.07,.29,'1','band'),
+             (-.59,.03,.29,'1','band'),(.81,1.36,.19,'','fins'),(1.99,2.93,.31,'','tank'),(3.32,3.80,.22,'1','thin')]},
+    'm1': {
+        1: [(8.70,9.47,.48,'1','end'),(2.62,4.57,.21,'766','panel'),(1.39,2.24,.27,'11','labels'),
+            (.70,1.35,.21,'','fins'),(-1.69,.07,.21,'765','converter'),(-2.94,-2.00,.23,'1','labels')],
+        -1: [(-2.93,-2.01,.28,'','back'),(-1.66,-1.05,.24,'1','bright'),(-.57,.04,.21,'1','labels'),
+             (.83,1.38,.19,'','fins'),(2.16,2.78,.24,'1','bright'),(3.36,3.85,.18,'1','thin'),
+             (8.46,9.40,.51,'1','end')]},
+}
 
 
 def add_materials(m):
@@ -60,83 +81,161 @@ def _tris(part):
     return sum(len(f.verts) - 2 for f in part.bm.faces)
 
 
-def _panels(p, s, xf, z0, z1, y0, y1, n, mat='uf_lid', latches=True):
-    """n flat lids side by side on a face at x = xf (outward s), with gaps and two latches each"""
-    w = (z1 - z0) / n
-    for k in range(n):
-        a, b = z0 + k * w + 0.012, z0 + (k + 1) * w - 0.012
-        UF._box(p, 'uf_dark', xf, xf + s * 0.003, y0, y1, a - 0.008, b + 0.008)
-        UF._box(p, mat, xf, xf + s * 0.010, y0 + 0.01, y1 - 0.01, a, b, c=0.003)
-        if latches and b - a > 0.25:
-            for yy in (y1 - 0.06, y0 + 0.06):
-                UF._box(p, 'uf_hw', xf + s * 0.010, xf + s * 0.020, yy - 0.012, yy + 0.012, (a + b) / 2 - 0.03, (a + b) / 2 + 0.03)
+def _frame(mm, cab):
+    # Clear both pivot pins, the air bellows and the suspended valve
+    # brackets. Full-depth rails stop short of the wheelsets. The only
+    # continuous members above the trucks are flush with the floor.
+    for side in (-1, 1):
+        x = 1.145*side
+        # The outside return is beyond the yaw-damper plates even at
+        # six degrees. The deeper inboard rail stops before the trucks.
+        u = 1.367*side
+        R.box(mm,'uf_steel',u-.027,u+.027,1.002,1.024,-9.36,8.887 if cab else 9.36,skip=('+y',))
+        R.box(mm,'uf_steel',x-.042,x+.042,.912,1.005,-5.23,5.23,skip=('+y',))
+        # Cable conduits on cleats along the inboard face.
+        for u,r in ((.435,.024),(.505,.016)):
+            R.cyl(mm,'uf_dark',(side*u,.959,-5.23),(side*u,.959,5.23),r,seg=7)
+    for k in range(-4,5):
+        z = k*1.232
+        R.box(mm,'uf_steel',-1.275,1.275,.913,1.021,z-.010,z+.010,skip=('+y','-y'))
+        R.box(mm,'uf_steel',-1.278,1.278,.899,.915,z-.052,z+.052)
+    R.box(mm,'uf_dark',-.115,.115,.922,1.023,-5.20,5.20,skip=('+y',))
 
 
-def _cabinet(p, z0, z1, x0=-X, x1=X, y0=BOT, y1=TOP, lids=(3, 3), mat='uf_body', lid='uf_lid'):
-    """a box under the floor with flat lids on its outer face(s); lids: (on the −x face, on the +x face)"""
-    UF._box(p, mat, x0, x1, y0, y1, z0, z1, c=0.012)
-    UF._box(p, 'uf_steel', x0 - 0.008, x1 + 0.008, y0 - 0.004, y0 + 0.03, z0 - 0.008, z1 + 0.008, c=0.004)
-    for s, xf, n in ((-1, x0, lids[0]), (1, x1, lids[1])):
-        if n and abs(xf) > 1.0:
-            _panels(p, s, xf, z0 + 0.04, z1 - 0.04, y0 + 0.06, y1 - 0.06, n, mat=lid)
-            UF._hangers(p, s, xf, z0, z1, [z0 + 0.08 + (z1 - z0 - 0.16) * k / max(1, n) for k in range(n + 1)])
+def _shroud(mm, side, surface, d, mat, a, b, low, high, trim=.009):
+    """Pressing, rear open against a painted box. Avoid a second hidden lid."""
+    def corners(x, t):
+        return [mm.v((side*x,y,z)) for z,y in ((a+t,low+t),(b-t,low+t),(b-t,high-t),(a+t,high-t))]
+    bottom = corners(surface,0)
+    top = corners(surface+d,trim)
+    inside = (side*(surface+.5*d),.5*(low+high),.5*(a+b))
+    mm.face(top,mat,ref=inside)
+    for j in range(4):
+        mm.face([bottom[j-1],bottom[j],top[j],top[j-1]], mat,ref=inside)
 
 
-def _fan(p, s, xf, zc, yc, r=0.17):
-    """a round fan grille on a face"""
-    UF._lathe(p, 'uf_dark', 'x', (xf, yc, zc), [(0.0, r + 0.03), (s * 0.012, r + 0.03), (s * 0.012, 0.0)], n=20, smooth=False)
-    for rr in (r, r * 0.66, r * 0.33):
-        UF._lathe(p, 'eu_fan', 'x', (xf, yc, zc), [(s * 0.012, rr), (s * 0.022, rr), (s * 0.022, rr - 0.012),
-                                                     (s * 0.012, rr - 0.012)], n=20, smooth=False)
+def _hangers(mm, side, x0, x, a, b, high, n):
+    half = min(.019,.035*(b-a))
+    for i in range(n+1):
+        z = a+(b-a)*(.08+i*.84/n)
+        lo,hi = sorted((side*max(x0,x-.42),side*(x-.024)))
+        R.box(mm,'uf_steel',lo,hi,high-.003,1.021,z-half,z+half,skip=('+y','-y'))
 
 
-def _cab_items(p):
-    # the long box: static inverter (SIV), lids on both sides, a mesh grille at one end of the right side
-    _cabinet(p, -0.10, 3.22, lids=(4, 5))
-    UF._grille(p, -1, -X - 0.01, 2.45, 3.12, BOT + 0.08, TOP - 0.08)
-    # brake control unit towards the cab bogie
-    _cabinet(p, 4.21, 4.87, x0=-X, x1=-0.10, lids=(1, 0))
-    _cabinet(p, 4.25, 4.85, x0=0.25, x1=X, y0=0.48, lids=(0, 1), mat='uf_light', lid='uf_light')
-    # battery box
-    _cabinet(p, -2.24, -0.15, lids=(3, 3))
-    # small boxes and tanks towards the gangway end
-    _cabinet(p, -3.46, -2.67, x0=-X, x1=0.0, y0=0.44, lids=(2, 0))
-    UF._tank(p, (0.65, 0.62, -3.05), 0.17, 0.80, 'z', straps=(-0.3, 0.3))
-    _cabinet(p, -4.33, -3.86, x0=-X, x1=-0.30, y0=0.48, lids=(1, 0))
-    UF._tank(p, (0.0, 0.64, -4.20), 0.18, 2.0, 'x', straps=(-0.33, 0.0, 0.33))
-    _cabinet(p, -5.08, -4.73, x0=0.30, x1=X, y0=0.52, lids=(0, 1), mat='uf_light', lid='uf_light')
-    # light-grey boxes beyond the cab bogie, in front of the skirt's side panels
-    _cabinet(p, 8.45, 8.85, x0=-1.05, x1=-0.40, y0=0.58, lids=(0, 0), mat='uf_light')
-    _cabinet(p, 8.45, 8.85, x0=0.40, x1=1.05, y0=0.58, lids=(0, 0), mat='uf_light')
+def _screen(mm, side, x, a, b, low, high, cols, rows):
+    """Dark well behind a raised rim, longitudinal bars and ribs."""
+    y0,y1 = low+.090,high-.106
+    z0,z1 = a+.048,b-.048
+    _shroud(mm,side,x,.012,'uf_steel',z0-.022,z1+.022,y0-.022,y1+.022,.005)
+    _shroud(mm,side,x+.012,.020,'uf_light',z0-.012,z1+.012,y0-.012,y1+.012,.003)
+    _shroud(mm,side,x+.032,.003,'uf_dark',z0,z1,y0,y1,0)
+    hidden = ('-x',) if side>0 else ('+x',)
+    for k in range(cols):
+        z = z0+(k+.5)*(z1-z0)/cols
+        R.box(mm,'uf_steel',*sorted((side*(x+.034),side*(x+.051))),
+              y0,y1,z-.005,z+.005,skip=hidden+('-y','+y'))
+    for k in range(rows):
+        y = y0+(k+.5)*(y1-y0)/rows
+        R.box(mm,'uf_body',*sorted((side*(x+.035),side*(x+.044))),
+              y-.007,y+.007,z0,z1,skip=hidden+('-z','+z'))
 
 
-def _motor_items(p):
-    # main converter (VVVF): light-grey covers in the middle of the car, dark boxes beside them
-    _cabinet(p, -1.30, 1.10, lids=(2, 2), mat='uf_light', lid='uf_light')
-    _cabinet(p, 1.20, 2.40, lids=(2, 2))
-    _fan(p, -1, -X - 0.011, 1.80, 0.63)
-    _fan(p, 1, X + 0.011, 1.80, 0.63)
-    # filter reactor and line breaker box
-    _cabinet(p, -3.10, -1.40, lids=(3, 2))
-    _cabinet(p, 2.55, 3.45, x0=-X, x1=-0.05, lids=(2, 0))
-    _cabinet(p, 2.55, 3.20, x0=0.05, x1=X, y0=0.44, lids=(0, 1), mat='uf_light', lid='uf_light')
-    # brake control and tanks towards the bogies
-    _cabinet(p, -4.30, -3.30, x0=-X, x1=-0.05, y0=0.46, lids=(2, 0))
-    UF._tank(p, (0.65, 0.62, -3.80), 0.17, 0.90, 'z', straps=(-0.3, 0.3))
-    _cabinet(p, 3.60, 4.60, x0=0.05, x1=X, y0=0.46, lids=(0, 2))
-    UF._tank(p, (-0.65, 0.62, 4.10), 0.17, 0.90, 'z', straps=(-0.3, 0.3))
-    _cabinet(p, -5.10, -4.50, x0=0.30, x1=X, y0=0.52, lids=(0, 1), mat='uf_dark', lid='uf_body')
+def _recess(mm, side, x, a, b, low):
+    # Semi-circular intake guard on the small end panel of the converter.
+    r = min(.122,.31*(b-a))
+    zc = .5*(a+b)
+    cy = low+.057
+    x0,x1 = side*(x+.022),side*(x+.052)
+    arc = [(zc+r*math.cos(i*math.pi/10),cy+r*math.sin(i*math.pi/10)) for i in range(11)]
+    ref = (side*x,cy,zc)
+    mm.face([mm.v((x0,y,z)) for z,y in arc], 'eu_fan', ref=ref)
+    for (z,y),(w,v) in zip(arc,arc[1:]):
+        mm.face([mm.v(p) for p in [(x0,y,z),(x1,y,z),(x1,v,w),(x0,v,w)]], 'uf_lid',ref=ref)
+    for k in range(-2,3):
+        u = k*r*.31
+        h = math.sqrt(r*r-u*u)
+        R.box(mm,'uf_steel',*sorted((x0,x1)),cy,cy+h,zc+u-.004,zc+u+.004,
+              skip=('+y','-y','-x' if side>0 else '+x'))
 
 
-def underfloor_cab(part):
-    tmp = K.Part('uf_tmp')
-    _cab_items(tmp)
-    UF._frame(tmp, -9.4, 8.9)
-    return UF._emit(part, tmp, False)
+def _closures(mm,side,x,a,b,low,high,pattern,kind):
+    """Unequal cover widths, clasp pads, identification plates and seams."""
+    total = sum(map(int,pattern))
+    left = a
+    for i,ratio in enumerate(pattern):
+        right = left+(b-a)*int(ratio)/total
+        mid = (left+right)*.5
+        if kind=='converter' and i==1:
+            _screen(mm,side,x,left,right,low,high,12,6)
+        else:
+            mat = 'uf_light' if kind=='bright' else 'uf_steel' if kind=='relay' else 'uf_lid'
+            _shroud(mm,side,x,.021,mat,left+.007,right-.007,low+.018,high-.026)
+            if kind=='converter' and i==2:
+                _recess(mm,side,x,left,right,low)
+            if kind in ('band','bright'):
+                _shroud(mm,side,x+.021,.032,'uf_steel',left,right,low+.149,low+.187,.004)
+            if kind=='panel' or kind=='lid':
+                # Face plates turn down at each edge. Keep the four little
+                # pads on the bottom row where the side views resolve them.
+                for z in (left+.080,right-.080):
+                    _shroud(mm,side,x+.021,.011,'uf_hw',z-.021,z+.021,low+.047,low+.074,.003)
+            elif kind not in ('plain','thin','back'):
+                for z in (left+.043,right-.043):
+                    _shroud(mm,side,x+.021,.012,'uf_steel',z-.015,z+.015,low+.29,low+.360,.003)
+            if kind in ('labels','converter','relay','bright','service') or (kind=='panel' and i==len(pattern)//2):
+                y = low+(.32 if kind=='converter' else .226)
+                w = min(.104,(right-left)*.25)
+                _shroud(mm,side,x+.021,.006,'uf_hw',mid-w*.5,mid+w*.5,y-.024,y+.024,.002)
+        left = right
 
 
-def underfloor_motor(part):
-    tmp = K.Part('uf_tmp')
-    _motor_items(tmp)
-    UF._frame(tmp, -9.4, 9.4)
-    return UF._emit(part, tmp, False)
+def _items(mm, side, items):
+    for a,b,low,lids,kind in items:
+        assert a < b and .15<=low<=.52
+        # Inboard equipment is visible through a gap on the other side.
+        # Keep the central cable route free below the frame.
+        x = {'relay':1.112,'tray':1.196,'tank':1.158,'band':1.168,'bright':1.168,
+             'back':.713,'end':1.217,'thin':1.183,'fins':1.216}.get(kind,1.249)
+        x0 = .148 if kind not in ('end','service','back','relay') else .568 if kind!='back' else .15
+        if kind=='tank':
+            r = .205
+            UF._tank(mm.part, (side*(x-r),low+r,(a+b)*.5), r,b-a,'z',straps=(-.278,.278),n=12)
+            for z in (a+.20,b-.20):
+                R.box(mm,'uf_steel',*sorted((side*.84,side*1.11)),.892,1.022,z-.024,z+.024,skip=('+y',))
+            continue
+        _hangers(mm,side,x0,x,a,b,TOP,2 if b-a>2 else 1)
+        if kind=='tray':
+            for z in (a+.014,b-.014):
+                R.box(mm,'uf_steel',*sorted((side*(x-.36),side*x)),low,TOP,z-.014,z+.014)
+            R.box(mm,'uf_steel',*sorted((side*(x-.36),side*x)),low,low+.018,a,b)
+            continue
+        shell = 'uf_body' if kind in ('plain','thin','end') else 'uf_steel' if kind=='back' else 'uf_dark'
+        R.box(mm,shell,*sorted((side*x0,side*x)),low,TOP,a,b)
+        if kind=='fins':
+            _screen(mm,side,x,a,b,low,TOP,16,3)
+        elif lids:
+            _closures(mm,side,x,a,b,low,TOP,lids,kind)
+        if kind in ('thin','end','service'):
+            _shroud(mm,side,x+.021,.012,'uf_steel',a+.028,b-.028,low+.07,low+.123,.004)
+
+
+def _build(part,key):
+    mm = R._Mesh(part)
+    count = _tris(part)
+    _frame(mm, key.startswith('t'))
+    for side,items in CARS[key].items():
+        _items(mm,side,items)
+    if key[0]=='t':
+        # White terminal covers between the wheelsets and the pilot.
+        for s in (-1,1):
+            R.box(mm,'uf_light',*sorted((s*.477,s*1.05)),.590,.896,8.61,8.85)
+            _hangers(mm,s,.477,1.05,8.61,8.85,.896,1)
+    return _tris(part)-count
+
+
+def underfloor_cab(part, trailing=False, rapid=False):
+    return _build(part, ('td' if trailing else 'tc')+str(int(rapid)))
+
+
+def underfloor_motor(part, rapid=False):
+    return _build(part, 'm'+str(int(rapid)))

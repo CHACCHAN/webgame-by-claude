@@ -779,6 +779,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   keyed by the pattern); `swatch` when two lines share a band colour.
   The models' lamps are only painted on: `TrainInfo.lamps` (head/tail lamp positions measured on head-on renders,
   lenses put on the surface by a ray; the side-window band and its luminance limit for the night interior glow).
+  They follow the model: `trainLamps.test.ts` measures the lamp glass of every shipped GLB and fails when a remodelled face moved it; the leading
+  car's length and the saloon's partition (`trainInterior.ts` `saloonEnds`) come from the model too. The cab is behind real panes: `TrainModel.pane` gives
+  `*glass` / `*_cover` / `*_lens` a clear coat with `lampGlint` (a plain material shows the moon in them as a white ball). A train's tail lamp is rows
+  of diodes (`lampGlass.ts` `diodeRows`). After a change of a train's look: `node tools/train-review.cjs <dir>` for old and new (all lines, day and night,
+  fixed places), then the town's bake (`tools/traffic-trains.ts`: it looks through the panes for the lamps, 5,600 triangles a car).
   Sound (`audio/TrainSound.ts`): VVVF trains run a port of VVVF-Simulator (`audio/vvvf/`: AudioWorklet `vvvf-sim`
   at ~192 kHz → the simulator's impulse response `public/audio/vvvf-filter.wav` → body EQ `VVVF_BODY`), driven by
   `TrainInfo.vvvf` (`vehicle/vvvf.ts`: pattern name, gear teeth, poles, slip; `vvvfDrive`). Patterns are the
