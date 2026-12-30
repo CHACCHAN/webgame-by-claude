@@ -47,3 +47,41 @@
 | 歩行者 | 290 → 294 | 329 → 333 |
 
 全配置での照合のうち、発光面の4点・制御・柱のハッシュは改修前 `e59cd71f` から両品質とも `5934a060a1a0555237bdbf3c4e6c4a453c857526a41be1bcd39297c643e07472`。
+
+## 実際の画面
+
+[庇・底面・腕・短い支え・歩行者灯の比較](../../visuals/city/signal-heads.jpg) と [距離を変えた比較](../../visuals/city/signal-heads-distance.jpg)。左が旧版、右が改修後。掲載画像はゲーム内の景色のみ。比較用の現地写真は同梱していない。
+
+WebGPUは改修前の `e59cd71f`（ゲーム部分は `556950f5` から変更なし）と改修後の `73e7aa21` の本番ビルドを使用。RX 5700 XT、最高画質、1280×720。朝・夜の各13枚で、撮影位置、向き、視野角、時計を揃えた。画像のSHA-256と記録を突き合わせ、比較ページの表示を幅1366・390 pxで確認した。
+
+車両灯の青、歩行者灯の赤に加え、[朝の追加3枚](../views/signal-heads-extra.json)は時刻を変えて車両灯の黄・赤と歩行者灯の青を見る。3 mの灯器の黄は54秒後、15 mの赤と歩行者の青は71秒後。どれも `tools/city-look.cjs` で撮影。追加分だけを撮る場合も本体のログと統合してから下記の判定を行う。
+
+`tools/city/signal-image.py` で、各灯の中央100 mm角をカメラの行列で画像に投影し、平均RGBを求める。点灯部の最も明るい成分と、消灯中のすべての灯の最も明るい成分との差を表に記した。色の確認には、青で赤が緑と青より低いこと、黄で青が赤と緑より低いこと、赤で赤が緑と青より高いことを使った。数値は保存したJPEGの0〜255の値。発光量や視認性試験の測定値ではない。
+
+| 条件 | 発光を見た枚数 | 車両灯の差の最小 | 歩行者灯の差の最小 | 車両灯の底に空が見えた点 |
+|---|---:|---:|---:|---:|
+| WebGPU 改修前 | 18 | 155.1 | 117.8 | 66/99 |
+| WebGPU 改修後 | 21 | 154.5 | 105.4 | 0/99 |
+
+WebGPUで同じ18枚に絞ると、改修後の歩行者灯の差は最小117.5。黄、赤、歩行者の青の追加3枚は順に161.8、238.7、105.4。夜30 mの青は緑と青の成分がどちらも明るくなり、赤との小さい方の差は16.4。全26組で遠景タイル数と人・車・灯数は揃った。近景タイル数が1多い組が14あり、描画回数と三角形数も揃わないため、画面全体の差を灯器だけの描画負荷とみなすことはできない。
+
+底面の検査は朝の `floor` でかつての隙間の3か所に各33点。空色を「青が170より大きく、赤より30を超えて大きい」とした。改修前も背板に隠れる最初の33点には空が見えなかった。
+
+### 確認の再現
+
+ブラウザー用のコンテナで、`frontend` から本番プレビューを起動し、`API_PROXY=http://127.0.0.1:9` でオフラインにする。実機と画像の検査はそれぞれ共通ゲートを通す。`R` は手元の保存先で、旧版は `before`、改修後は `after` に格納する。現地写真はなくてもよい。時計を指定できる撮影・比較ツールを両版で共用する（ここでは `3925dc9f`、撮影記録に `finer` の真偽を追加）。
+
+```sh
+mkdir -p "$R/before" "$R/after" "$R/gl"
+export W=1280 H=720 QUALITY=ultra CLOCK=1798099792 TOD=dawn,night
+export VIEWS=@../docs/realism/views/signal-heads.json
+node tools/city-look.cjs "$R/before" | tee "$R/before.log" "$R/before/capture.log"
+# 改修後。追加の3枚も同じ起動で撮る
+export VIEWS=$(node -p "JSON.stringify([...require('../docs/realism/views/signal-heads.json'), ...require('../docs/realism/views/signal-heads-extra.json')])")
+node tools/city-look.cjs "$R/after" | tee "$R/after.log" "$R/after/capture.log"
+QUERY='?webgl=1' node tools/city-look.cjs "$R/gl" | tee "$R/gl/capture.log"
+unset TOD
+node tools/city/entrance-review.cjs "$R" --set=../docs/realism/views/signal-heads.review.json --sheets
+```
+
+`models` で `python3 -I tools/city/signal-image.py "$R/before"`、改修後は `python3 -I tools/city/signal-image.py --extra "$R/after"`。
