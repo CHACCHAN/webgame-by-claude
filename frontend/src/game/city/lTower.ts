@@ -33,6 +33,26 @@ function terrace(a: Assembly, b: Building, outline: number[], starts: number[]) 
   }
 }
 
+// Continue the lobby glazing around the projecting west bay. A
+// continuous transom separates it from the folded metal above. Only
+// the last two sides taper, from 51.7 m to 48.4 m at the outside point.
+function westBay(a: Assembly, p: V3, q: V3, seed: number) {
+  const f = edge([p[0], p[2]], [q[0], q[2]]), y = L_TOWER.terrace;
+  const bays = Math.max(1, Math.round(f.L / 1.55)), head = y + 3.34;
+  a.pane(f, 0, f.L, y, head, bays, seed, -.078, '#29373d');
+  f.box(a.out.solids, 0, f.L, y, y + .52, -.08, 0, METAL.panel, 24);
+  f.box(a.out.solids, 0, f.L, head - .08, head, -.08, 0, METAL.sill, 40);
+  for (let i = 0; i <= bays; i += a.near ? 1 : bays) {
+    const t = i * f.L / bays;
+    f.box(a.out.solids, Math.max(0, t - .042), Math.min(f.L, t + .042),
+      y + .52, head - .08, -.08, 0, METAL.post, 11);
+  }
+  const at = (u: number, h: number) => f.p(u, h, 0);
+  const l = at(0, q[1] - .17), r = at(f.L, p[1] - .17);
+  a.out.solids.quad(at(0, head), at(f.L, head), r, l, METAL.panel);
+  a.out.solids.quad(l, r, p, q, METAL.post);
+}
+
 function roofs(a: Assembly, b: Building) {
   for (const [k, r] of b.roofs.entries()) {
     if (r.y[0] === 83) continue; // already part of the terrace
@@ -53,10 +73,8 @@ function roofs(a: Assembly, b: Building) {
       }
     }
     if (k !== 4 && k !== 29) continue;
-    // At the western point the two angled ends run from 51.7 to 48.4 m.
     for (const i of k === 4 ? [1, 3] : [0, 1]) {
-      const p = points[i], q = points[i + 1 === points.length ? 0 : i + 1];
-      a.out.solids.quad([q[0], L_TOWER.terrace, q[2]], [p[0], L_TOWER.terrace, p[2]], p, q, METAL.stone);
+      westBay(a, points[i], points[(i + 1) % points.length], 384 + 4 * k + i);
     }
   }
 }

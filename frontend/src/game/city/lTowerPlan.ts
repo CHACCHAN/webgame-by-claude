@@ -17,7 +17,10 @@ const ENDS = [
   [2, 3, 267, 7868], [30, 2, 831, 7830], [30, 3, 924, 9214], [34, 6, 2740, 9092],
   [34, 7, 2789, 9825], [3, 2, 3384, 9785], [3, 3, 3484, 11265], [17, 3, -1742, 11617],
   [21, 0, 1422, 7790], [21, 1, 1515, 9174], [5, 0, 2013, 7750], [5, 1, 2106, 9134],
-  [22, 1, 164, 6327], [22, 2, 1948, 6207], [25, 23, 5269, 11473], [25, 25, 4555, 10897],
+  [22, 1, 164, 6327], [22, 2, 1948, 6207], [25, 13, 1984, 6743], [25, 22, 5098, 8929],
+  [25, 23, 5269, 11473], [25, 25, 4555, 10897], [25, 26, 3464, 10970],
+  [28, 3, 217, 6373], [28, 15, 5215, 11426], [4, 1, -1842, 10121], [4, 3, -2111, 9426],
+  [29, 0, -1998, 10140], [29, 1, -2414, 9794], [29, 2, -2111, 9426],
 ];
 
 export function isLTower(b: Building) {
@@ -25,6 +28,8 @@ export function isLTower(b: Building) {
     b.build === 2 && b.town === 47 && b.walls.length === 24 && b.ring.length === RING.length &&
     b.roofs.length === LEVELS.length && RING.every((v, i) => b.ring[i] === v) &&
     LEVELS.every((v, i) => b.roofs[i].y.length === (i === 29 ? 3 : 1) && b.roofs[i].y[0] === v) &&
+    b.roofs[4].ring.length === 8 && b.roofs[25].ring.length === 60 &&
+    b.roofs[28].ring.length === 44 && b.roofs[29].ring.length === 6 &&
     b.roofs[29].y[1] === 124 && b.roofs[29].y[2] === 157 &&
     ENDS.every(([i, j, x, z]) => b.roofs[i].ring[j * 2] === x && b.roofs[i].ring[j * 2 + 1] === z);
 }
@@ -58,7 +63,7 @@ export function joint(b: Building, i: number, j: number): Joint {
  */
 export function lTowerSides(b: Building) {
   const { terrace, step, shoulder, roof } = L_TOWER;
-  const [nw, ne, b1, b2, c1, c2, d1, d2, e1, e2, se, sw, s1, s2, t1, t2] = ENDS.map(([i, j]) => joint(b, i, j));
+  const [nw, ne, b1, b2, c1, c2, d1, d2, e1, e2, se, sw, s1, s2, t1, t2] = ENDS.slice(0, 16).map(([i, j]) => joint(b, i, j));
   const face = (from: Joint, to: Joint, low = terrace, top = roof) => ({ from, to, low, top });
   return [
     face(nw, ne), face(ne, b1), face(b1, b2), face(b2, c1), face(c1, c2),

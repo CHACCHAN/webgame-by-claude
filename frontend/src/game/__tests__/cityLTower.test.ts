@@ -74,7 +74,7 @@ describe('Shinjuku L Tower', () => {
     expect(found).toEqual(['-3_1.bin/11/16']);
     expect(isLTower(ordinary)).toBe(false);
     expect(isLTower({ ...building, storeys: 30 })).toBe(false);
-    for (const [i, j] of [[17, 3], [21, 0], [5, 1], [25, 23], [27, 7]]) {
+    for (const [i, j] of [[17, 3], [21, 0], [5, 1], [25, 22], [25, 23], [27, 7], [28, 3], [29, 1], [4, 3]]) {
       const changed = structuredClone(building);
       changed.roofs[i].ring[2 * j]++;
       expect(isLTower(changed)).toBe(false);
@@ -135,6 +135,47 @@ describe('Shinjuku L Tower', () => {
       expect(panel(top - .37)).toBeCloseTo(0, 4);
     }
     expect(count).toBeGreaterThan(300);
+  });
+
+  it.each([false, true])('joins the angled glass bay to its roof, near = %s', near => {
+    const out = build(building, near), walls = out.walls.buffers(), solids = out.solids.buffers();
+    // These four wall edges meet the west tip of the two roof pieces.
+    for (const [roof, side, left, right] of [[4, 1, 51.7, 51.7], [29, 0, 48.4, 51.7],
+      [29, 1, 51.7, 48.4], [4, 3, 51.7, 51.7]]) {
+      const r = building.roofs[roof].ring, i = side * 2, j = (i + 2) % r.length;
+      const f = edge([r[i] / 100, r[i + 1] / 100], [r[j] / 100, r[j + 1] / 100]);
+      for (const fraction of [.13, .61, .91]) {
+        const glass = trace(walls, f, f.L * fraction), metal = trace(solids, f, f.L * fraction);
+        expect(glass(46.5)).toBeCloseTo(-.078, 4);
+        expect(metal(46.5)).toBeLessThan(-.08);
+        expect(metal(44.55)).toBeCloseTo(0, 4);
+        const top = left + fraction * (right - left);
+        for (const y of [47.9, top - .35, top - .015]) expect(metal(y)).toBeCloseTo(0, 4);
+        if (roof === 4) expect(metal(top + .02)).toBeLessThan(-.08);
+        else {
+          // Above either sloping edge, the first return is the sheet
+          // of the roof climbing from the common tip to its third point.
+          const h = (j + 2) % r.length;
+          const x = r[h] / 100 - f.bx, z = r[h + 1] / 100 - f.bz;
+          const run = x * f.nx + z * f.nz;
+          const rise = 51.7 - left - (right - left) * (x * f.rx + z * f.rz) / f.L;
+          expect(metal(top + .02)).toBeCloseTo(.02 * run / rise, 4);
+        }
+      }
+    }
+  });
+
+  it('puts three aluminium seams over the five mullions at the east end', () => {
+    const out = build(building, true), m = out.solids.buffers();
+    const { from, to } = lTowerSides(building)[11], f = edge(from, to);
+    // Widths on KL01 are in pixels from the left corner. The joint at
+    // 40 px (and its neighbour at 105 px) stops at the edge of the pane.
+    for (const pixel of [6.5, 71.3, 136.1]) {
+      const metal = trace(m, f, f.L * pixel / 162);
+      expect(metal(149.9)).toBeCloseTo(.024, 4);
+      expect(metal(156)).toBeCloseTo(.024, 4);
+    }
+    for (const pixel of [38.9, 103.7]) expect(trace(m, f, f.L * pixel / 162)(156)).toBeCloseTo(0, 4);
   });
 
   it.each([false, true])('covers every 2 m roof sample including both low strips, near = %s', near => {

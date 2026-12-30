@@ -28,6 +28,11 @@ export function elevation(a: Assembly, f: Plane, low: number, top: number, seed:
   const { first, pitch, window, count, terrace } = L_TOWER;
   const s = a.out.solids, L = f.L, bays = Math.max(2, Math.round(L / 2.975));
   const left = FRAME, right = L - FRAME;
+  // On the end facing the station, KL01 has the first of five
+  // vertical joints 7 px from the corner, then one every 33 px.
+  // Start the glass 0.8 of a bay into its grid and put the first
+  // metal seam on the same line, 0.2 of a bay inside the return.
+  const module = L / bays;
   const centre = (i: number) => first + pitch * i;
   // Below the 94.1 and 127.1 m steps the band would run through
   // the flat roof. Leave the top of both shoulders opaque.
@@ -55,7 +60,7 @@ export function elevation(a: Assembly, f: Plane, low: number, top: number, seed:
   // attributes. Their joints fall behind the middle of a spandrel.
   for (let i = start; i < end; i += 12) {
     const rows = Math.min(12, end - i), base = centre(i) - .5 * pitch - .2;
-    a.pane(f, 0, L, base, base + rows * pitch, bays, seed + 1 + i, GLASS, '#253f55', rows);
+    a.pane(f, 0, L, base, base + rows * pitch, bays + 1, seed + 1 + i, GLASS, '#253f55', rows, .8 * module, L + module);
   }
   for (let i = start; i < end; i++) {
     course(y, centre(i) - window * .5);
@@ -71,8 +76,8 @@ export function elevation(a: Assembly, f: Plane, low: number, top: number, seed:
 
   // Vertical panel joints every second bay. KL01 shows three
   // horizontal joints across the deep, blind band at the crown.
-  for (let i = 2; i < bays; i += 2) {
-    const u = L * (i + .2) / bays;
+  for (let i = 0; i < bays; i += 2) {
+    const u = module * (i + .2);
     f.box(s, u - .017, u + .017, low, top, GLASS + .005, .024, METAL.joint, 11);
   }
   if (top === L_TOWER.roof) {
