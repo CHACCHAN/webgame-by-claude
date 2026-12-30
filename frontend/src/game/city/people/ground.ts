@@ -7,6 +7,8 @@
 import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, USE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
 import { CLOSED } from '../traffic/fleet';
 import { oiwakePosts } from '../southeastLot';
+import { hasLDeck, lDeckBodies, type Edge as Foot } from '../lDeckPlan';
+import { halcBodies, hasHalcWalk } from '../lDeckFrontPlan';
 import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
 import { gyoenIsland, islandRail } from '../gyoenIslandLot';
 import { nichome, NICHOME } from '../nichomeLot';
@@ -353,6 +355,13 @@ export class Ground {
       for (const [x,z,u,v] of railings) this.put(BODY.rail, X+x, Z+z, X+u, Z+v, .068);
       const { x, z, half, depth } = marker;
       this.put(BODY.post, X+x, Z+z-half+depth, X+x, Z+z+half-depth, depth+.032);
+    }
+    const west = hasLDeck(this.x0 + X, this.z0 + Z, t), east = hasHalcWalk(this.x0 + X, this.z0 + Z, t);
+    if (west || east) {
+      const edge: Foot = (a, b, c, d, _, r = .04) => this.put(BODY.step, X + a, Z + b, X + c, Z + d, r);
+      const core: Foot = (a, b, c, d, r) => this.put(BODY.step, X + a, Z + b, X + c, Z + d, r);
+      if (west) lDeckBodies(edge, undefined, core);
+      halcBodies(east, edge, undefined, core);
     }
     const passage = omeBodies(this.x0 + X, this.z0 + Z, t, (ax, az, bx, bz, r, rail) => {
       this.put(rail ? BODY.rail : BODY.step, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);

@@ -2,6 +2,7 @@
 // street signs and footprint, then build the three levels above them.
 import type { Building } from './format';
 import type { HouseOut, pack565 } from './houses';
+import { HALF, threshold } from './lDeckPlan';
 import { atrium } from './lTowerAtrium';
 import { joint, L_TOWER, lTowerSides } from './lTowerPlan';
 import { edge, elevation, METAL } from './lTowerSkin';
@@ -56,6 +57,26 @@ function westBay(a: Assembly, p: V3, q: V3, seed: number) {
   a.out.solids.quad(l, r, p, q, METAL.post);
 }
 
+// The parapet is a tapered strip between the outside wall and the
+// paving. Open both faces and close the short cut ends of the strip.
+function parapet(a: Assembly, p: V3[]) {
+  const y = L_TOWER.terrace;
+  const cut = (v: number): [V3, V3] => {
+    const [, , z] = threshold(v);
+    const at = (l: V3, r: V3): V3 => [l[0] + (z - l[2]) / (r[2] - l[2]) * (r[0] - l[0]), l[1], z];
+    return [at(p[0], p[3]), at(p[1], p[2])];
+  };
+  const [a0, b0] = cut(-HALF), [a1, b1] = cut(HALF);
+  for (const strip of [[p[0], p[1], b0, a0], [a1, b1, p[2], p[3]]]) {
+    a.roof(strip, METAL.sill);
+    for (let i = 0; i < 4; i++) {
+      const l = strip[i], r = strip[(i + 1) % 4];
+      const f = edge([l[0], l[2]], [r[0], r[2]]);
+      slab(a.out, f, 0, f.L, y, l[1], METAL.joint);
+    }
+  }
+}
+
 function roofs(a: Assembly, b: Building) {
   for (const [k, r] of b.roofs.entries()) {
     if (r.y[0] === 83) continue; // already part of the terrace
@@ -63,6 +84,10 @@ function roofs(a: Assembly, b: Building) {
       const [x, z] = joint(b, k, i);
       return [x, (b.base + (r.y[i] ?? r.y[0])) / 10, z];
     });
+    if (k === 14 && a.out.lDeck) {
+      parapet(a, points);
+      continue;
+    }
     // The triangular bay facing west has a sloping roof.
     if (k === 29) a.out.solids.tri(points[0], points[2], points[1], METAL.post);
     else a.roof(points, k === 28 ? METAL.glass : [10, 12, 26, 35].includes(k) ? METAL.membrane : METAL.sill);
