@@ -17,6 +17,6 @@ module.exports = {
     entry: ['エスカレーターの上り口'],
   },
   sheets: [
-    ['l-stairs', '新宿駅西口　ハルク南側の階段', ['dawn-els-up', 'dawn-els-down', 'dawn-els-high', 'night-els-curb']],
+    ['l-stairs', '新宿駅西口　ハルク南側の階段', ['dawn-els-base', 'dawn-els-up', 'dawn-els-high', 'night-els-curb']],
   ],
 };
