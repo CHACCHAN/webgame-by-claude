@@ -83,7 +83,7 @@ describe('Yotsuya fire station, museum and rooftop exhibit', () => {
         }
       }
       expect(small).toBeGreaterThan(1e-13);
-      expect(triangles).toBeLessThan(near ? 21300 : 5700);
+      expect(triangles).toBeLessThan(near ? 24000 : 1400);
     }
   });
 

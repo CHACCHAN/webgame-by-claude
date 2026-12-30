@@ -9,7 +9,8 @@ import { ears, paint, STUFF, type Paint, type Solids, type V3 } from './mesh';
 import { bar } from './shapes';
 import { Plane, glow } from './shops';
 import { HALL } from './signs';
-import { FIRE_DOORS as DOORS, MUSEUM, type FireDoor } from './fireMuseumLot';
+import { FIRE_DOORS as DOORS, MUSEUM, landing, type FireDoor } from './fireMuseumLot';
+import { museumName } from './fireMuseumName';
 import { addExhibit, addTruss } from './fireMuseumDisplay';
 
 const ash = paint('#99968e', STUFF.stone), limestone = paint('#b8b4a9', STUFF.tile);
@@ -92,12 +93,25 @@ function pier(s: Solids, f: Plane, a: number, b: number, near: boolean) {
   }
 }
 
+// Interpolate each apron from the measured street lip to its door.
+// Let the jamb sides follow the same breakpoints. Without the return
+// at the lip the gable appears to hover above the lower corner.
+function apron(s: Solids, f: Plane, door: FireDoor | undefined, a: number, b: number, h: number, d: number) {
+  const rows = landing(door, a, b);
+  for (let i = 1; i < rows.length; i++) {
+    const [u, y, l] = rows[i - 1], [v, z, r] = rows[i];
+    s.quad(f.p(u, -1.2, 0), f.p(v, -1.2, 0), f.p(v, z, 0), f.p(u, y, 0), jamb);
+    s.quad(f.p(u, y, 0), f.p(v, z, 0), f.p(v, r, d), f.p(u, l, d), jamb);
+  }
+  const [, lo, left] = rows[0], [, hi, right] = rows[rows.length - 1];
+  s.quad(f.p(a, lo, 0), f.p(a, left, d), f.p(a, h, d), f.p(a, h, 0), dark);
+  s.quad(f.p(b, right, d), f.p(b, hi, 0), f.p(b, h, 0), f.p(b, h, d), dark);
+  s.quad(f.p(a, h, d), f.p(b, h, d), f.p(b, h, 0), f.p(a, h, 0), dark);
+}
+
 function entry(o: HouseOut, f: Plane, door: FireDoor, a: number, b: number, h: number, near: boolean, inset = false) {
   const s = o.solids, { u, width: w, sill: y, depth } = door, d = -depth, front = door === MUSEUM;
-  if (!inset) {
-    face(s, f, a, b, -1.2, y, jamb);
-    reveal(s, f, a, b, y, h, d, dark);
-  }
+  if (!inset) apron(s, f, door, a, b, h, d);
   if (!near) return face(s, f, a, b, y, h, glass, d);
   const seed = Math.floor(57 * u + f.L * 11), room = front ? HALL.entry : door === DOORS.stair ? HALL.stair : HALL.stone;
   const light = front ? .72 : .28;
@@ -141,6 +155,18 @@ function museum(o: HouseOut, f: Plane, near: boolean) {
     s.quad(f.p(a, l - .13, -.03), f.p(b, r - .13, -.03), f.p(b, r - .13, end + .08), f.p(a, l - .13, end + .08), bronze);
   }
   if (!near) return;
+  museumName(s, f, true);
+  // Ribbed wall of the lobby above the tall glazing. Keep its narrow
+  // headlight behind the outside beam and frame the two end returns.
+  const rib = paint('#977e5d', STUFF.paint);
+  f.box(s, .72, f.L - .72, 3.39, 3.54, -1.37, -.032, steel, 59);
+  face(s, f, .73, f.L - .73, 3.54, 5.28, glass, -1.315);
+  for (let j = 0; j < 18; j++) {
+    const u = .81 + .121 * j;
+    f.box(s, u, u + .053, 3.54, 5.27, -1.312, -1.213, rib, 11);
+  }
+  for (const u of [3.01, 4.57, 5.68]) f.box(s, u - .039, u + .039, 3.53, 5.27, -1.31, -1.207, sill, 11);
+  f.box(s, .72, f.L - .72, 5.191, 5.238, -1.31, -1.178, steel, 59);
   for (let j = 1; j < 10; j++) {
     const u = f.L * j / 10;
     f.box(s, u - .021, u + .021, 5.46, at(u) - .1, end, end + .041, bronze, 11);
@@ -157,8 +183,7 @@ function museum(o: HouseOut, f: Plane, near: boolean) {
 function bay(o: HouseOut, f: Plane, a: number, b: number, door: FireDoor | undefined, near: boolean) {
   const s = o.solids, d = -1.9, y = door?.sill ?? .21, top = 4.93;
   face(s, f, a, b, top, 5.5, trim);
-  face(s, f, a, b, -1.2, y, jamb);
-  reveal(s, f, a, b, y, top, d, dark);
+  apron(s, f, door, a, b, top, d);
   if (!near) return face(s, f, a, b, y, top, slot, d);
   const lower = y + 2.46;
   for (const [p, q] of door ? [[a, door.u - 1.04], [door.u + 1.04, b]] : [[a, b]]) {
@@ -209,6 +234,18 @@ function ground(o: HouseOut, f: Plane, wall: number, near: boolean) {
       start = b;
     }
     pier(s, f, start, f.L, near);
+    if (near) {
+      museumName(s, f, false);
+      // Return the curved metal head of the south entrance into its
+      // transom. The short strips pick up the pool of light outside.
+      const head = (t: number) => 3.65 + .54 * Math.sin(Math.PI * t);
+      for (let i = 0; i < 16; i++) {
+        const p = i / 16, q = (i + 1) / 16, a = 28.16 + 2.63 * p, b = 28.16 + 2.63 * q;
+        s.quad(f.p(a, 3.57, -1), f.p(b, 3.57, -1), f.p(b, head(q), -1), f.p(a, head(p), -1), sill);
+        s.quad(f.p(a, head(p), -1), f.p(b, head(q), -1), f.p(b, head(q), -1.24), f.p(a, head(p), -1.24), steel);
+      }
+      f.box(s, 26.96, 31.98, 3.45, 3.63, -1.24, -.978, steel, 59);
+    }
   } else if (wall === 10) {
     let start = 0;
     for (const [a, b, door] of [[.68, 5.6, DOORS.pump], [6.43, 11.38, undefined],
@@ -230,58 +267,58 @@ function ground(o: HouseOut, f: Plane, wall: number, near: boolean) {
   f.box(s, 0, f.L, 5.49, 5.59, -.23, .09, wall === 10 ? trim : jamb, 59);
 }
 
-function gallery(o: HouseOut, f: Plane, near: boolean, wing: boolean) {
+function gallery(o: HouseOut, f: Plane, wing: boolean) {
   const s = o.solids;
-  clad(s, f, 0, f.L, 5.5, 6.37, near, jamb);
+  clad(s, f, 0, f.L, 5.5, 6.37, true, jamb);
   const n = wing ? 3 : 2;
   const step = f.L / n;
   for (let i = 0; i < n; i++) {
     const left = step * i, a = left + 1.04, b = left + step - 1.04;
-    clad(s, f, left, a, 6.37, 9.41, near);
-    glazed(o, f, a, b, 6.37, 9.41, near, 4, 3, .19);
-    clad(s, f, b, left + step, 6.37, 9.41, near);
+    clad(s, f, left, a, 6.37, 9.41, true);
+    glazed(o, f, a, b, 6.37, 9.41, true, 4, 3, .19);
+    clad(s, f, b, left + step, 6.37, 9.41, true);
   }
-  clad(s, f, 0, f.L, 9.41, 10.88, near);
-  if (near) for (const t of [6.32, 9.41, 10.76]) face(s, f, 0, f.L, t, t + .032, line, .021);
+  clad(s, f, 0, f.L, 9.41, 10.88, true);
+  for (const t of [6.32, 9.41, 10.76]) face(s, f, 0, f.L, t, t + .032, line, .021);
 }
 
-function westWing(o: HouseOut, f: Plane, near: boolean) {
+function westWing(o: HouseOut, f: Plane) {
   const s = o.solids;
-  gallery(o, f, near, true);
-  clad(s, f, 0, f.L, 10.88, 12.17, near);
+  gallery(o, f, true);
+  clad(s, f, 0, f.L, 10.88, 12.17, true);
   const a = 4.07, b = 11.72, j = 15.36;
-  clad(s, f, 0, j, 12.17, 14.05, near);
+  clad(s, f, 0, j, 12.17, 14.05, true);
   reveal(s, f, j, f.L, 12.17, 14.05, -1.55, dark);
   face(s, f, j, f.L, 12.17, 14.05, black, -1.55);
-  clad(s, f, 0, a, 14.05, 17.58, near);
-  clad(s, f, b, j, 14.05, 17.58, near);
-  clad(s, f, j, f.L, 14.05, 16.02, near);
+  clad(s, f, 0, a, 14.05, 17.58, true);
+  clad(s, f, b, j, 14.05, 17.58, true);
+  clad(s, f, j, f.L, 14.05, 16.02, true);
   reveal(s, f, j, f.L, 16.02, 17.58, -1.55, dark);
   face(s, f, j, f.L, 16.02, 17.58, black, -1.55);
   reveal(s, f, a, b, 14.05, 17.58, -3.56, dark);
   face(s, f, a, b, 14.05, 17.58, black, -3.56);
   // Curved stair drum visible behind the wide opening.
   const x = (a + b) / 2;
-  s.tube(f.x(x, -3.35), f.z(x, -3.35), f.zero + 14.03, f.zero + 17.61, 3.04, 3.04, near ? 34 : 16, ash, false);
-  clad(s, f, 0, f.L, 17.58, 19.1, near);
+  s.tube(f.x(x, -3.35), f.z(x, -3.35), f.zero + 14.03, f.zero + 17.61, 3.04, 3.04, 34, ash, false);
+  clad(s, f, 0, f.L, 17.58, 19.1, true);
   f.box(s, 0, f.L, 18.98, 19.14, -.28, .066, limestone, 59);
 }
 
-function engineRoof(o: HouseOut, f: Plane, near: boolean) {
+function engineRoof(o: HouseOut, f: Plane) {
   const s = o.solids;
-  clad(s, f, 0, f.L, 5.5, 6.28, near, jamb);
-  clad(s, f, 0, 1.21, 6.28, 9.23, near);
-  glazed(o, f, 1.21, 9.28, 6.28, 9.23, near, 7, 3, .33, true);
-  clad(s, f, 9.28, 11.32, 6.28, 9.23, near);
+  clad(s, f, 0, f.L, 5.5, 6.28, true, jamb);
+  clad(s, f, 0, 1.21, 6.28, 9.23, true);
+  glazed(o, f, 1.21, 9.28, 6.28, 9.23, true, 7, 3, .33, true);
+  clad(s, f, 9.28, 11.32, 6.28, 9.23, true);
   reveal(s, f, 11.32, f.L, 6.28, 9.23, -.97, dark);
   face(s, f, 11.32, f.L, 6.28, 9.23, black, -.97);
   for (const u of [12.51, 14.31, 16.11]) f.box(s, u - .14, u + .14, 5.5, 10.83, -.54, .21, steel, 59);
-  clad(s, f, 0, f.L, 9.23, 11, near);
+  clad(s, f, 0, f.L, 9.23, 11, true);
   f.box(s, 0, f.L, 10.78, 11.02, -.37, .114, trim, 59);
   // A planted strip set back from the edge.
   f.box(s, .63, 10.82, 10.95, 11.3, -1.72, -.52, jamb, 31);
   f.box(s, .73, 10.72, 11.28, 11.8, -1.62, -.63, paint('#48552b', STUFF.leaf), 31);
-  if (near) for (let i = 0; i < 14; i++) {
+  for (let i = 0; i < 14; i++) {
     const u = 1.1 + i * .71, p = paint(i % 3 ? '#486033' : '#5c703c', STUFF.leaf);
     s.tube(f.x(u, -1.11), f.z(u, -1.11), f.zero + 11.28, f.zero + 11.8 + Math.sin(i * 8) * .15, .58, .36, 6, p);
   }
@@ -290,44 +327,43 @@ function engineRoof(o: HouseOut, f: Plane, near: boolean) {
 // The narrow, dark insets in the lower three rows are half the
 // width of the windows on the floors above. They sit in openings
 // of the same size, with a second step back in the stonework.
-function shaft(o: HouseOut, f: Plane, bottom: number, near: boolean) {
+function shaft(o: HouseOut, f: Plane, bottom: number) {
   const s = o.solids, wide = f.L > 11;
   const centres = wide ? [2.12, 4.41, f.L - 4.41, f.L - 2.12] : [1.87, f.L - 1.87];
   let from = bottom;
   for (let j = 0; j < 6; j++) {
     const lo = 11.74 + 3.91 * j, hi = lo + 1.32;
     if (lo < from) continue;
-    clad(s, f, 0, f.L, from, lo, near);
+    clad(s, f, 0, f.L, from, lo, true);
     let left = 0;
     for (const u of centres) {
       const a = u - .581, b = u + .581;
-      clad(s, f, left, a, lo, hi, near);
+      clad(s, f, left, a, lo, hi, true);
       if (j < 3) {
         reveal(s, f, a, b, lo, hi, -.11, dark);
         face(s, f, a, b, lo, hi, jamb, -.11);
         face(s, f, u - .229, u + .229, lo + .32, hi - .32, trim, -.072);
-        if (near) for (let i = 0; i < 5; i++) {
+        for (let i = 0; i < 5; i++) {
           const k = lo + .4 + i * .126;
           face(s, f, u - .209, u + .209, k, k + .024, slot, -.05);
         }
-      } else if (near) glazed(o, f, a, b, lo, hi, near, 1, 1, .148, (j + Math.round(u)) % 3 === 0);
-      else face(s, f, a, b, lo, hi, glass);
+      } else glazed(o, f, a, b, lo, hi, true, 1, 1, .148, (j + Math.round(u)) % 3 === 0);
       left = b;
     }
-    clad(s, f, left, f.L, lo, hi, near);
-    if (near) face(s, f, 0, f.L, lo - .48, lo - .45, line, .018);
+    clad(s, f, left, f.L, lo, hi, true);
+    face(s, f, 0, f.L, lo - .48, lo - .45, line, .018);
     from = hi;
   }
-  clad(s, f, 0, f.L, from, 33.53, near);
+  clad(s, f, 0, f.L, from, 33.53, true);
 }
 
 // The upper two floors have a curved bay behind a rectangular opening.
 // Keep the exposed floor and ceiling visible all the way to the glass.
-function bows(o: HouseOut, f: Plane, near: boolean) {
-  const s = o.solids, a = 1.03, b = f.L - a, wide = f.L > 11, slices = near ? (wide ? 12 : 6) : 4;
+function bows(o: HouseOut, f: Plane) {
+  const s = o.solids, a = 1.03, b = f.L - a, wide = f.L > 11, slices = wide ? 12 : 6;
   let low = 33.53;
   for (const [lo, hi] of [[33.62, 36.23], [37.25, 39.98]]) {
-    clad(s, f, 0, f.L, low, lo, near, limestone);
+    clad(s, f, 0, f.L, low, lo, true, limestone);
     for (const [start, end] of [[0, a], [b, f.L]]) face(s, f, start, end, lo, hi, limestone);
     const depth = (t: number) => -.22 - (wide ? 1.65 : .68) * (t * 2 - 1) ** 2;
     reveal(s, f, a, b, lo, hi, depth(0), dark);
@@ -335,33 +371,30 @@ function bows(o: HouseOut, f: Plane, near: boolean) {
       const j = i / slices, k = (i + 1) / slices, p = a + (b - a) * j, q = a + (b - a) * k;
       const u = depth(j), v = depth(k), len = Math.hypot(q - p, v - u);
       const light = new Plane(f.x(q, v), f.z(q, v), f.x(p, u), f.z(p, u), f.zero, len);
-      if (!near) face(s, light, 0, len, lo, hi, glass);
-      else {
-        pane(o, light, 0, len, lo, hi, 0, 1, Math.round(lo * 31), true);
-        light.box(s, 0, .043, lo, hi, 0, .077, trim, 11);
-        for (const t of [lo + .12, lo + 1.01, lo + 1.91]) {
-          light.box(s, -.01, len + .01, t - .037, t + .037, 0, .08, steel, 56);
-        }
+      pane(o, light, 0, len, lo, hi, 0, 1, Math.round(lo * 31), true);
+      light.box(s, 0, .043, lo, hi, 0, .077, trim, 11);
+      for (const t of [lo + .12, lo + 1.01, lo + 1.91]) {
+        light.box(s, -.01, len + .01, t - .037, t + .037, 0, .08, steel, 56);
       }
     }
     low = hi;
   }
-  clad(s, f, 0, f.L, low, 41.6, near, limestone);
+  clad(s, f, 0, f.L, low, 41.6, true, limestone);
   f.box(s, 0, f.L, 41.45, 41.65, -.32, .072, sill, 59);
 }
 
 // The concrete drums behind the projecting fins narrow the silhouette
 // at each corner. The front one has three slit windows in every row.
-function turret(o: HouseOut, f: Plane, bottom: number, near: boolean, opening: boolean, badge: boolean) {
+function turret(o: HouseOut, f: Plane, bottom: number, opening: boolean, badge: boolean) {
   const s = o.solids;
-  clad(s, f, 0, f.L, bottom, 33.53, near, jamb);
+  clad(s, f, 0, f.L, bottom, 33.53, true, jamb);
   if (opening) for (const h of [24.62, 28.53, 32.44]) {
     const w = Math.min(.62, f.L - .088), a = (f.L - w) / 2;
     face(s, f, a - .043, f.L - a + .043, h - .71, h + .71, steel, .028);
     face(s, f, a, f.L - a, h - .66, h + .66, glass, .044);
-    if (near) for (const u of [a, f.L - a]) f.box(s, u - .023, u + .023, h - 3.27, h + .7, 0, .072, steel, 11);
+    for (const u of [a, f.L - a]) f.box(s, u - .023, u + .023, h - 3.27, h + .7, 0, .072, steel, 11);
   }
-  if (near && badge) {
+  if (badge) {
     const u = .08;
     // A small gilt disc, without the department's insignia.
     bar(s, f.p(u, 19.94, -.02), f.p(u, 19.94, .14), .4, .38, 12, bronze);
@@ -374,22 +407,22 @@ function turret(o: HouseOut, f: Plane, bottom: number, near: boolean, opening: b
   face(s, f, 0, f.L, 33.53, 41.6, glass);
   for (const h of [33.53, 34.86, 35.73, 36.35, 36.9, 37.25, 38.31, 39.33, 40, 41.19]) {
     const thick = h === 36.35 || h > 40;
-    f.box(s, -.02, f.L + .02, h, h + (thick ? .41 : .066), 0, .077, thick ? trim : steel, near ? 59 : 8);
+    f.box(s, -.02, f.L + .02, h, h + (thick ? .41 : .066), 0, .077, thick ? trim : steel, 59);
   }
 }
 
-function slotWindows(o: HouseOut, f: Plane, base: number, near: boolean) {
+function slotWindows(o: HouseOut, f: Plane, base: number) {
   const s = o.solids;
   let from = base;
   for (const h of [11.68, 15.59, 19.5, 23.41, 27.32, 31.23, 34.35, 37.71]) {
     if (h < from) continue;
-    clad(s, f, 0, f.L, from, h, near, jamb);
+    clad(s, f, 0, f.L, from, h, true, jamb);
     const a = f.L * .19;
     for (const [p, q] of [[0, a], [f.L - a, f.L]]) face(s, f, p, q, h, h + 2.16, jamb);
-    glazed(o, f, a, f.L - a, h, h + 2.16, near, 2, 2, .25);
+    glazed(o, f, a, f.L - a, h, h + 2.16, true, 2, 2, .25);
     from = h + 2.16;
   }
-  clad(s, f, 0, f.L, from, 41.6, near, jamb);
+  clad(s, f, 0, f.L, from, 41.6, true, jamb);
 }
 
 // The two cores are higher than the adjacent wings. Start each wall
@@ -407,29 +440,62 @@ const rise = [
   [0, 5.5, 5.5, 0], [0, 15.4, 15.4, 15.4],
 ];
 
-function upper(o: HouseOut, f: Plane, r: number, i: number, base: number, h: number, near: boolean) {
+function upper(o: HouseOut, f: Plane, r: number, i: number, base: number, h: number) {
   const s = o.solids;
-  if (r === 2 && i === 5) return westWing(o, f, near);
-  if (r === 9 && i === 4) return engineRoof(o, f, near);
+  if (r === 2 && i === 5) return westWing(o, f);
+  if (r === 9 && i === 4) return engineRoof(o, f);
   if (r === 6 || r === 8 || r === 10) {
     if (r === 8 && (i === 5 || i === 14) || r === 6 && i === 2 || r === 10 && i === 9) {
-      if (base === 5.5) gallery(o, f, near, false);
-      shaft(o, f, Math.max(base, 10.88), near);
-      return bows(o, f, near);
+      if (base === 5.5) gallery(o, f, false);
+      shaft(o, f, Math.max(base, 10.88));
+      return bows(o, f);
     }
     if (r === 8 || r === 6 && (i === 1 || i === 3) || r === 10 && (i === 8 || i === 10))
-      return slotWindows(o, f, base, near);
-    return turret(o, f, base, near, r === 6 && i >= 4 && i <= 7 && i !== 5, r === 6 && i === 6);
+      return slotWindows(o, f, base);
+    return turret(o, f, base, r === 6 && i >= 4 && i <= 7 && i !== 5, r === 6 && i === 6);
   }
-  clad(s, f, 0, f.L, base, h, near);
+  clad(s, f, 0, f.L, base, h, true);
   if (f.L > 5 && h - base > 3.1) {
     const count = Math.max(2, Math.round(f.L / 3.2));
     for (let i = 0; i < count; i++) {
       const u = (i + .5) * f.L / count;
       face(s, f, u - .59, u + .59, h - 2.83, h - 1.46, glass, .041);
-      if (near) f.box(s, u - .64, u + .64, h - 2.87, h - 2.8, 0, .114, steel, 59);
+      f.box(s, u - .64, u + .64, h - 2.87, h - 2.8, 0, .114, steel, 59);
     }
   }
+}
+
+// At sheet distance the metal mullions are subpixel. Keep the rows,
+// dark recesses and skyline. Draw the same lit bands as the close
+// model to avoid cutting off the upper floor lights at a tile change.
+function distant(o: HouseOut, f: Plane, r: number, i: number, base: number, h: number) {
+  const s = o.solids;
+  face(s, f, 0, f.L, base, h, ash);
+  const inset = (a: number, b: number, low: number, high: number, c = glass) =>
+    face(s, f, a, b, low, high, c, .13);
+  if (r === 2 && i === 5) {
+    inset(4.07, 11.72, 14.05, 17.58, dark);
+    for (const t of [12.17, 16.02]) inset(15.36, f.L, t, t + 1.65, black);
+  }
+  if (r === 9 && i === 4) inset(1.21, f.L, 6.28, 9.23);
+  if (r === 2 && i === 5 || r === 8 && i === 14 || r === 6 && i === 2) {
+    const n = r === 2 ? 3 : 2;
+    for (let j = 0; j < n; j++) inset(f.L * j / n + 1.04, f.L * (j + 1) / n - 1.04, 6.37, 9.41);
+  }
+  if (h < 40) return;
+  if (f.L < 6) {
+    inset(0, f.L, 33.53, 41.1);
+    if (f.L > 2.1) inset(.48, f.L - .48, base + .35, 33.51, dark);
+    return;
+  }
+  const centres = f.L > 11 ? [2.12, 4.41, f.L - 4.41, f.L - 2.12] : [1.87, f.L - 1.87];
+  for (let j = 0; j < 6; j++) {
+    const y = 11.74 + 3.91 * j;
+    if (y < base) continue;
+    for (const u of centres) inset(u - .58, u + .58, y, y + 1.32, j < 3 ? jamb : glass);
+  }
+  for (const [lo, hi] of [[33.62, 36.23], [37.25, 39.98]])
+    pane(o, f, 1.03, f.L - 1.03, lo, hi, .13, f.L > 11 ? 12 : 6, Math.round(lo * 31), true);
 }
 
 export function addFireMuseum(out: HouseOut, b: Building, P: number[], near: boolean) {
@@ -446,7 +512,7 @@ export function addFireMuseum(out: HouseOut, b: Building, P: number[], near: boo
     for (const [i, base] of rise[r].entries()) {
       if (!base) continue;
       const f = edge(p, i, zero);
-      if (r !== 12) upper(out, f, r, i, base, height(i), near);
+      if (r !== 12) (near ? upper : distant)(out, f, r, i, base, height(i));
       else {
         const j = (i + 1) % 4, a = at(j), q = at(i), l = f.p(0, base, 0), t = f.p(f.L, base, 0);
         if (height(i) > base) s.tri(l, t, q, jamb);

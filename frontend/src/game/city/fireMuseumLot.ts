@@ -53,6 +53,34 @@ export const FIRE_DOORS = {
 export type FireDoor = { wall: number; u: number; width: number; sill: number; depth: number };
 export const MUSEUM: FireDoor = { wall: 0, u: 3.79, width: 1.48, sill: .396, depth: 1.36 };
 
+// The public pavement falls away sharply from the south to the east.
+// For each doorway, list the breaks in the paving slope along the
+// outer edge, height there and height inside by the glass. Match the
+// built street surface in both detail levels. There are no steps on
+// these approaches. The garage's middle roller has no pedestrian door.
+export function landing(door: FireDoor | undefined, a: number, b: number) {
+  switch (door) {
+    case MUSEUM:
+      return [[a, .579, .568], [2.93, .422, .427], [3.75, .389, .403], [5.62, .281, .396], [b, .299, .396]];
+    case FIRE_DOORS.west:
+      return [[a, .853, .87], [b, .858, .87]];
+    case FIRE_DOORS.lobby:
+      return [[a, .824, .861], [16.66, .839, .855], [17.8, .807, .836], [b, .78, .836]];
+    case FIRE_DOORS.hall:
+      return [[a, .777, .772], [24.1, .752, .757], [b, .72, .757]];
+    case FIRE_DOORS.shop:
+      return [[a, .704, .706], [b, .628, .691]];
+    case FIRE_DOORS.stair:
+      return [[a, .264, .278], [b, .279, .278]];
+    case FIRE_DOORS.pump:
+      return [[a, .226, .285], [1.76, .269, .341], [3.42, .232, .332], [b, .206, .28]];
+    case FIRE_DOORS.yard:
+      return [[a, .21, .217], [15.2, .212, .217], [b, .199, .217]];
+    default:
+      return [[a, .205, .267], [b, .208, .245]];
+  }
+}
+
 const doors = Object.values(FIRE_DOORS).map(({ wall, u, depth }) => {
   const i = 2 * wall, j = (i + 2) % ring.length, dx = ring[i] - ring[j], dz = ring[i + 1] - ring[j + 1];
   const len = Math.hypot(dx, dz), ux = -dz / len, uz = dx / len;

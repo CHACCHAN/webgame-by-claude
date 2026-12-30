@@ -42,6 +42,7 @@ def measure(archive):
     feature('west', -20.8, -.25, -.75, 9, 18.5, 19.4)
     feature('garage', 19, 23, 8.05, 17, 10, 11.8)
     feature('exhibit', -19, -6, .4, 6.4, 20.9, 28)
+    feature('rotor', -19, -4, -1, 5.5, 22.27, 22.63)
     feature('lane', -20, 0, -3, -1, .1, 1.5)
     feature('east', 23.7, 28, 9, 26, 0, 1.5)
     for a in range(-19, -5):
