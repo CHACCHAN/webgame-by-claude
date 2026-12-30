@@ -216,7 +216,9 @@ function lobby(o: HouseOut, f: Plane, near: boolean) {
   for (let i=0; i<7; i++) column(s,f,1+i*7.2,-.34,near);
   for (let i=0; i<6; i++) {
     const a = 1+i*7.2, b = a+7.2;
-    const y = 27.25+.122*i;
+    // The Kanda River side falls away. Sample the game's actual street
+    // surface here so the lower rail at each door meets the paving.
+    const y = [27.34,27.43,27.54,27.67,27.82,27.96][i];
     if (i===2 || i===4) portal(o,f,a,b,y,LOW,depth,819+i,HALL.entry,near);
     else {
       plate(s,f,a,b,FOOT,y,depth,frame);
@@ -319,8 +321,8 @@ function eastSide(o: HouseOut, near: boolean) {
       }
     }
   }
-  portal(o,f,17.1,22.5,27.89,LOW-.19,back,872,HALL.stone,near);
-  portal(o,f,35.2,40.6,27.55,LOW-.19,back,873,HALL.clinic,near);
+  portal(o,f,17.1,22.5,27.84,LOW-.19,back,872,HALL.stone,near);
+  portal(o,f,35.2,40.6,27.51,LOW-.19,back,873,HALL.clinic,near);
   for (const u of [8.92,16.49,23.11,29.79,34.59,41.21,48.7,55.9,63.1,70.3,75.8])
     f.box(s,u-.41,u+.41,FOOT,LOW-.19,back,-.33,stone,11);
   // Return the outer edge of the cladding behind the entrance canopy.

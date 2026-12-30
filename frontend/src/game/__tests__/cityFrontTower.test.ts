@@ -89,6 +89,20 @@ it('keeps the original beacon phase and count, mounted on opposite corners and t
   });
 });
 
+it('sets all four door rails on the paving measured across the sloping lot', () => {
+  const wall = panels(draw('full').walls);
+  // The real tile's surface 2 cm outside the glass, at either jamb.
+  // See tools/city/front-tower.ts for the independent physics check.
+  for (const [a,left,right] of [[15.4,27.51,27.56],[29.8,27.79,27.85]]) {
+    const q = wall.find(p=>p.d===-2.18 && p.e===-2.18 && p.a===a && p.h===31.6)!;
+    expect(Math.max(Math.abs(left-q.y),Math.abs(right-q.y))).toBeLessThan(.035);
+  }
+  for (const [e,left,right] of [[-17.1,27.85,27.82],[-35.2,27.53,27.48]]) {
+    const q = wall.find(p=>p.a===44.22 && p.b===44.22 && p.e===e && p.h===31.41)!;
+    expect(Math.max(Math.abs(left-q.y),Math.abs(right-q.y))).toBeLessThan(.035);
+  }
+});
+
 it('keeps the entire pedestrian-height envelope inside the surveyed collision ring', () => {
   const { solids, walls } = draw('full');
   const ring = b.ring, outside: number[][] = [];

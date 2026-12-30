@@ -76,7 +76,6 @@ function standingProps(hour: string) {
   });
 }
 
-
 const tile = citySheet('-4_0').tiles[13]!, b = tile.buildings[2];
 assert(b.storeys===35 && b.base===264 && b.town===82 && b.ring[12]===2085 && b.ring[13]===7697);
 const points = b.ring.map((v, i) => v/100 + (i%2 ? 384 : -1920));
@@ -135,6 +134,20 @@ function observe(hour: 'dawn' | 'night', clock: number) {
 }
 const visits = (['dawn','night'] as const).flatMap(hour =>
   [hour === 'dawn' ? 1798101376 : 1798101018, 1798103304, 1798106184].map(clock => observe(hour,clock)));
+
+// At the new doors, check both jambs and the centre of the threshold
+// against the game's paving. These checks also run on the old build.
+for (const [s,d,y,east] of [[19,-2.18,27.54,false],[33.4,-2.18,27.82,false],
+                           [44.22,-19.8,27.84,true],[44.22,-37.9,27.51,true]] as const) {
+  for (const j of [-1.125,0,1.125]) {
+    const a = s+(east ? .02 : j), t = d+(east ? -j : .02);
+    const x = -1898.6942+.93692224*a-.34953787*t;
+    const z = 460.826+.34953787*a+.93692224*t;
+    const ground = physics.surface(x,z,28);
+    assert(ground !== null && Math.abs(y-ground)<.04, `door ${s},${d} at ${j} meets ground ${ground}, expected ${y}`);
+  }
+}
+
 if (process.argv[3]) {
   type Bundle = { name: string; k: number; quality: string; view: string };
   const read = (file: string): Bundle[] => JSON.parse(readFileSync(file,'utf8'));
