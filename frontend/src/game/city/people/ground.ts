@@ -361,12 +361,13 @@ export class Ground {
     }
   }
   /** A column of a bridge with its footing, as the page draws it (`pier` in `bridges.ts`): they all stand on the land. */
-  private column({ p: [turn, square, w, l, , base], pts }: Part, X: number, Z: number) {
+  private column({ p: [turn, square, w, l, look, base], pts }: Part, X: number, Z: number) {
     const x = X + pts[0] / 100, z = Z + pts[1] / 100, [s, c] = heading(turn);
     if (!square) return this.put(BODY.post, x, z, x, z, w / 20);
-    const W = w / 20 + (base ? 0.5 : 0.22), L = l / 20 + (base ? 0.9 : 0.22), at = (u: number, v: number): [number, number] => [x - c * u + s * v, z + s * u + c * v];
-    const corners = [at(W, -L), at(W, L), at(-W, L), at(-W, -L)];
-    corners.forEach((p, i) => this.put(BODY.post, ...p, ...corners[(i + 1) % 4], 0));
+    // (the footing's corners are cut off: past one of them a pavement is wide enough or not)
+    const W = w / 20 + (base ? 0.5 : 0.22), L = l / 20 + (base ? 0.9 : 0.22), cut = base ? 0.4 : look === 1 ? 0.12 : 0.18, at = (u: number, v: number): [number, number] => [x - c * u + s * v, z + s * u + c * v];
+    const corners = [at(W, cut - L), at(W, L - cut), at(W - cut, L), at(cut - W, L), at(-W, L - cut), at(-W, cut - L), at(cut - W, -L), at(W - cut, -L)];
+    corners.forEach((p, i) => this.put(BODY.post, ...p, ...corners[(i + 1) % 8], 0));
     // (and what lies between its faces: the broad ones are wider than anybody keeps away from a line)
     if (W < L) this.put(BODY.post, ...at(0, W - L), ...at(0, L - W), W);
     else this.put(BODY.post, ...at(L - W, 0), ...at(W - L, 0), L);

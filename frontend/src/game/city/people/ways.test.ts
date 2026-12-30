@@ -194,13 +194,17 @@ describe.runIf(existsSync(`${PACK}index.json`))('where people can walk in the to
     // (by the tracks north of the guard bridge, under the viaduct by 百人町, and where the walls of 青梅街道ガード stand in place of seven of them)
     const { roads, streets } = pack(), survey = new Survey(sheet, roads);
     let by = 0;
-    const through: string[] = [];
+    const through: string[] = [], beside: boolean[] = [];
     for (const [i, j] of [[-2, -1], [-3, -1], [-2, 1]]) {
       const g = new Ground(i, j, sheet, streets), w = new Ways(g, streets);
+      if (j === -1) for (let q = 0; q < w.n; q++) if (Math.abs(w.x[q] + g.x0 + 868) < 16 && Math.abs(w.z[q] + g.z0 + 157.5) < 2) beside.push(w.gap(q));
       for (const q of room(w, survey)) if (q.what === 'column' && q.d < 1.5) by++, q.d < 0.15 && through.push(`${q.d.toFixed(2)} at ${q.x.toFixed(1)}, ${q.z.toFixed(1)}`);
     }
     expect(by).toBeGreaterThan(30);
     expect(through.slice(0, 6)).toEqual([]);
+    // (between four of them and the railing there is 0.7 m: enough for one at a time, past footings with their corners cut off)
+    expect(beside.length).toBeGreaterThan(20);
+    expect(beside).not.toContain(true);
   }, 60000);
 
   it('keeps the strips clear of what stands in the streets, and even', () => {
