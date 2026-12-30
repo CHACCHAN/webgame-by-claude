@@ -5,7 +5,7 @@ import { HOLD, ROAD } from '../format';
 import { light } from '../signals';
 import { FLEET, fleetOf, TOWN } from './fleet';
 import { SLOTS, TURN, like, weave, lanesOf, type Web } from './paths';
-import { FIELDS, Schedule, wanted, type Second } from './schedule';
+import { BACK, FIELDS, FLAG, SPOT, Schedule, wanted, type Second } from './schedule';
 import { testTown } from './testTown';
 import { EPOCH, TRAIL, Timetable, type Fleet } from './timetable';
 import { Marks } from './tracks';
@@ -641,6 +641,64 @@ describe('a parked vehicle', () => {
     A.x -= 400;
     look(1, []);
     expect(there()).toEqual([360, 364]);
+  });
+});
+
+describe('successive trips with the same timetable number at the west edge', () => {
+  const t = E * EPOCH + 120, eye = new Vector3(-2432, 38, 2266), id = 5633;
+  function second(dt: number, x: number, z: number, born = false, flags = 0) {
+    const back = born ? new Float64Array(1 + BACK * SPOT).fill(NaN) : new Float64Array();
+    if (born) back[0] = id;
+    return {
+      t: t + dt, epoch: E, born: back,
+      cars: Float64Array.of(id, 0, dt * 10, 10, x, z, 0, 1, 10, NaN, 0, flags), lines: new Float64Array(),
+    };
+  }
+
+  function trips() {
+    const traffic = new Traffic(flat, FLEET, builds, roads.controllers);
+    for (let i = 0; i < 3; i++) traffic.feed(second(i, -2660, 2400 + i * 10, i === 0));
+    traffic.feed(second(3, 0, 0, false, FLAG.gone | FLAG.out));
+    traffic.update(t, 1 / 60, eye, []);
+    const first = traffic.shown[0];
+    expect(first.x).toBeCloseTo(-2660);
+    for (let i = 5; i < 8; i++) traffic.feed(second(i, -2000, 2495 + (i - 5) * 10, i === 5));
+    return { traffic, first };
+  }
+
+  it('keeps the old body on its own line until it leaves, then uses the other entrance', () => {
+    const { traffic, first } = trips();
+    for (let i = 1; i < 3 * 60; i++) {
+      traffic.update(t + i / 60, 1 / 60, eye, []);
+      expect(traffic.shown).toHaveLength(1);
+      expect(traffic.shown[0]).toBe(first);
+      expect(first.x).toBeCloseTo(-2660);
+    }
+    traffic.update(t + 5, 1 / 60, eye, []);
+    expect(traffic.shown).toHaveLength(1);
+    expect(traffic.shown[0]).not.toBe(first);
+    expect(traffic.shown[0].x).toBeCloseTo(-2000);
+    expect(traffic.shown[0].id).toBe(first.id);
+    expect(traffic.shown[0].known).toBe(true);
+  });
+
+  it('can take the first car out of sight before the next one arrives', () => {
+    const { traffic, first } = trips();
+    traffic.drop(first);
+    traffic.update(t + 4, 1 / 60, eye, []);
+    expect(traffic.shown).toHaveLength(0);
+    traffic.update(t + 5.5, 1 / 60, eye, []);
+    expect(traffic.shown).toHaveLength(1);
+    expect(traffic.shown[0].x).toBeCloseTo(-2000);
+    expect(traffic.shown[0].known).toBe(true);
+  });
+
+  it('forgets upcoming arrivals too when the camera jumps', () => {
+    const { traffic } = trips();
+    traffic.clear();
+    traffic.update(t + 5, 1 / 60, eye, []);
+    expect(traffic.shown).toHaveLength(0);
+    expect(traffic.cars.size).toBe(0);
   });
 });
 

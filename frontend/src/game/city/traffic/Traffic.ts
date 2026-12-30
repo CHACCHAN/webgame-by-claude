@@ -232,6 +232,10 @@ export interface Call {
 
 export class Traffic {
   readonly cars = new Map<number, Car>();
+  // The worker tells several seconds ahead. A number leaving the west
+  // edge of the map can already be due at a different entrance. Feed
+  // each trip its own line and switch bodies only when the next is due.
+  private readonly arrivals = new Map<number, { t: number; car: Car }[]>();
   /** those that stand parked near the player (`Parked.ts`) */
   readonly parked = new Set<Car>();
   /** those that are drawn, solid and in the way, for this frame */
@@ -284,17 +288,24 @@ export class Traffic {
     for (let i = 0; i < cars.length; i += FIELDS) {
       const id = cars[i + FIELD.id], key = epoch * 8192 + id, flags = cars[i + FIELD.flags];
       if (!wanted(id, this.share)) continue;
-      let c = this.cars.get(key);
+      const queue = this.arrivals.get(key);
+      let c = queue?.at(-1)?.car ?? this.cars.get(key);
       if (flags & FLAG.gone) {
         if (c) (c.goneAt = Math.min(c.goneAt, t)), (c.out = (flags & FLAG.out) !== 0);
         continue;
       }
       const at = fresh.get(id);
       if (at !== undefined) {
-        // (come back within reach while it was still kept here)
-        if (c) this.drop(c);
-        const type = cars[i + FIELD.type];
-        this.cars.set(key, (c = new Car(key, epoch, id, type, this.fleet[type], this.builds[type])));
+        const type = cars[i + FIELD.type], car = new Car(key, epoch, id, type, this.fleet[type], this.builds[type]);
+        if (queue) {
+          if (!c?.out) queue.pop(); // a refresh of the same upcoming trip
+          queue.push({ t, car });
+        } else if (c?.out) this.arrivals.set(key, [{ t, car }]);
+        else {
+          if (c) this.drop(c);
+          this.cars.set(key, car);
+        }
+        c = car;
         for (let k = 0; k < BACK; k++) {
           const b = at + k * SPOT;
           if (!Number.isNaN(born[b])) this.extend(c, born[b], born[b + 1], born[b + 2], born[b + 3], born[b + 4], born[b + 5], born[b + 6], born[b + 7]);
@@ -305,7 +316,8 @@ export class Traffic {
       if (!c.n || o - Traffic.end(c) >= APART) this.extend(c, o, cars[i + FIELD.x], cars[i + FIELD.z], cars[i + FIELD.dx], cars[i + FIELD.dz], cars[i + FIELD.free], cars[i + FIELD.y], cars[i + FIELD.under]);
     }
     for (let i = 0; i < lines.length; i += 3) {
-      const c = this.cars.get(epoch * 8192 + lines[i]);
+      const key = epoch * 8192 + lines[i];
+      const c = this.arrivals.get(key)?.at(-1)?.car ?? this.cars.get(key);
       if (c) this.stopAt(c, lines[i + 1], lines[i + 2]);
     }
   }
@@ -402,6 +414,14 @@ export class Traffic {
     this.looks = !!camera;
     if (camera) this.frustum.setFromProjectionMatrix(_m.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem);
     const { shown, loose, count } = this;
+    for (const [key, queue] of this.arrivals) {
+      while (queue.length && queue[0].t <= now) {
+        const old = this.cars.get(key);
+        if (old) this.drop(old);
+        this.cars.set(key, queue.shift()!.car);
+      }
+      if (!queue.length) this.arrivals.delete(key);
+    }
     for (const p of players) if (p.put) this.part(p);
     // ---- who is where by the timetable, who comes, who goes
     loose.length = 0;
@@ -1130,6 +1150,7 @@ export class Traffic {
 
   /** Everything away (the player goes elsewhere). */
   clear() {
+    this.arrivals.clear();
     for (const c of [...this.cars.values(), ...this.parked]) this.drop(c);
     (this.shown.length = this.loose.length = this.solid.length = this.horns.length = 0), (this.told = -1), this.eye.set(NaN, 0, 0);
   }
