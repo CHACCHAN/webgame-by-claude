@@ -119,6 +119,22 @@ describe('Kita-dori, six directory bays in the clipped hedge', () => {
     }
   });
 
+  it('seats the three legs inside the cabinet without breaking the front trim', () => {
+    for (const planted of [false, true]) {
+      const { position: p, look } = placed(planted).tall.buffers().attributes;
+      let corners = 0;
+      for (let i = 0; i < p.array.length / 3; i++) {
+        if (look.array[4 * i + 3] !== STUFF.metal || p.array[3 * i + 1] >= 39.1) continue;
+        const x = p.array[3 * i] - 27, z = p.array[3 * i + 2] - 38.93;
+        const v = (z * 2.92 - x * 8.37) / Math.hypot(2.92, 8.37);
+        expect(v).toBeGreaterThan(-.23);
+        expect(v).toBeLessThan(-.12);
+        corners++;
+      }
+      expect(corners).toBe(3 * 4 * 2);
+    }
+  });
+
   it('keeps the adjacent rows and clips the plants below the lowest plate', () => {
     const a = placed(true), b = placed(true, true);
     expect(a.things.length).toBe(b.things.length);
@@ -132,7 +148,11 @@ describe('Kita-dori, six directory bays in the clipped hedge', () => {
       }
       clipped++;
       expect(fromHedge(row[1], row[3])).toBeLessThan(.3);
-      expect(row[2] + row[6] * STREET_TREES[row[5] >> 3].tall).toBeLessThan(39.46);
+      const plant = STREET_TREES[row[5] >> 3];
+      expect(row[2] + row[6] * plant.tall).toBeLessThan(39.46);
+      // The outer bevel starts at v=.26, reserve 2 cm for sway.
+      const v = ((row[3] - 38.93) * 2.92 - (row[1] - 27) * 8.37) / Math.hypot(2.92, 8.37);
+      expect(v + row[6] * row[7] * plant.reach).toBeLessThan(.24);
     }
     expect(clipped).toBeGreaterThan(10);
   });

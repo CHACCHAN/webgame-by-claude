@@ -75,7 +75,9 @@ export function addKitaGarden(o: StreetOut, r: Run, y: (x: number, z: number) =>
       // The second tier is staggered by half a plant. Set both rows
       // in the soil at one level, clear of the bottom of the lettering.
       // Keep the roots on the bend at the north end of the bed.
-      const s = along(x, z), v = .055 + (s < 0 ? .9 : .35) * across(x, z);
+      // Leave room between the leaves and the outside of the stone
+      // edging. One crown used to show through the face of the kerb.
+      const s = along(x, z), v = .013 + (s < 0 ? .9 : .35) * across(x, z);
       things[i + 1] = X(s, v);
       things[i + 3] = Z(s, v);
       things[i + 2] = y(things[i + 1], things[i + 3]) + .045;
@@ -96,10 +98,17 @@ export function addKitaGarden(o: StreetOut, r: Run, y: (x: number, z: number) =>
     if (s < -.7 || s > 3.8 || Math.abs(across(x, z)) > .3) continue;
     const foot = y(x, z);
     o.posts[i + 3] = top - foot;
-    frame(s, -.115, foot - .09, 39.24, .115, .165, shadow, 15);
+    // The upright enters the case behind the bottom trim. A socket
+    // under the case closes the joint without cutting across the front.
+    frame(s, -.175, foot - .09, 39.20, .115, .084, shadow, 15);
+    box(s, -.167, 39.125, 39.185, .158, .12, outer, 47);
   }
   frame(1.55, -.175, 39.18, top, 4.46, .11, body);
-  box(1.55, -.17, top, top + .027, 4.48, .157, trim, 31);
+  box(1.55, -.17, top - .005, top + .027, 4.48, .157, trim);
+  // Rear sheet joints and two folded rails on the side facing the plaza.
+  for (const y of [39.272, 40.459]) box(1.55, -.244, y, y + .064, 4.38, .04, outer, 55);
+  for (let i = 1; i < plates.length; i++)
+    box(left + pitch * i, -.232, 39.19, top, .017, .008, shadow, 7);
   box(1.55, -.109, 39.175, 39.22, 4.464, .036, outer);
   for (let i = 0; i <= plates.length; i++) {
     const s = left + pitch * i;

@@ -60,6 +60,8 @@ C05と合わせた箇所の差なので、別方向の形を保証しない。
 
 ## 実機の明暗
 
+[二塔の新旧比較](../visuals/city/kita-towers.jpg)では輪郭、羽根と夜の壁面を同じ眼点と同じ時刻で見比べられる。
+
 `frontend` から `city-look.cjs` で交差点と二塔を同じ時刻で撮影する。
 `R` を画像の保存先に設定し、撮影は `gpu`、解析は `fit` で行う。WebGL 2 は
 `QUERY='?webgl=1'` を加える。`kita-open` と `kita-head` は手前の車が少ない時刻を使う。

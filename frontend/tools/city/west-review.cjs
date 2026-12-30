@@ -88,13 +88,13 @@ for (const [label, from, at, opt] of views) {
   }
 }
 const html = fs.readFileSync(path.join(__dirname, 'entrance-review.html'), 'utf8')
-  .replaceAll('v3.9.0', base).replaceAll('新宿　駅から歌舞伎町へ', heading)
   .replace("side + '/' + row.key", JSON.stringify(folder) + " + side + '/' + row.key");
 // The slider needs all its times of day available for every place on a page.
 const pages = [[pageName, 1366], [pageName + '-' + supplement, 390]];
 for (const [page] of pages) {
   const list = rows.filter(({ time }) => (time === supplement) === (page !== pageName));
-  fs.writeFileSync(path.join(output, page + '.html'), html.replace('<!--manifest-->', JSON.stringify(list)));
+  const manifest = JSON.stringify({ title: heading, previous: base, rows: list }).replaceAll('<', '\\u003c');
+  fs.writeFileSync(path.join(output, page + '.html'), html.replace('<!--manifest-->', () => manifest));
 }
 fs.writeFileSync(path.join(output, folder + 'cameras.json'), JSON.stringify(cameras));
 console.log(rows.length, 'paired viewpoints on WebGPU', gl2 ? 'also checked against WebGL 2' : '');
@@ -116,7 +116,7 @@ async function sheets() {
       const count = await page.evaluate(async () => {
         const el = id => document.getElementById(id);
         const decode = () => Promise.all([el('before').decode(), el('after').decode()]);
-        const list = JSON.parse(el('images').textContent);
+        const { rows: list } = JSON.parse(el('images').textContent);
         for (const row of list) {
           await decode();
           if (el('place').value !== row.label) {
