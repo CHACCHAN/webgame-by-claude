@@ -31,6 +31,13 @@ function flight(s: Solids, stair: Steps, near: boolean, index: number, lo: numbe
   for (const v of [lo + .056, hi - .056]) fence(s, p(start, v, foot), p(end, v, head), near, true);
 }
 
+// The posts meet the sloped carriage and both level ends. Extending all
+// of them by the same length leaves tips hanging below the landing.
+function movingY(stair: Steps, u: number) {
+  const low = stair.flights[0][1] + .05;
+  return low + (stair.top - low) * Math.max(0, Math.min(1, (u - 1) / 11.68));
+}
+
 // Side-by-side escalator. The two high parts of the cover are measured
 // separately; they are not a roof over the crossing. The arched cap is
 // drawn in strips, with a lining under it visible from street level.
@@ -61,7 +68,7 @@ function canopy(s: Solids, stair: Steps, near: boolean) {
         const u = a + (b - a) * k / n;
         const y = low + (high - low) * k / n;
         const [x, , z] = p(u, v, y);
-        s.box(x, z, Math.max(37.85, y - 3.82), y - .1, .109, .113, dx, dz, F.post);
+        s.box(x, z, movingY(stair, u) - .041, y - .1, .109, .113, dx, dz, F.post);
       }
     }
   }
@@ -79,7 +86,7 @@ function moving(s: Solids, stair: Steps, near: boolean) {
       rail(s, ...edge, .82, .907, .128, F.rubber);
     }
   };
-  const low = stair.flights[0][1] + .05, high = low + (stair.top - low) * (stair.solid - 1) / 11.68;
+  const low = movingY(stair, 0), high = movingY(stair, stair.solid);
   // Box in the low part of the escalator, alongside the open flight.
   for (const [u, v, a, b] of [[-2.08, 1, low, low], [1, stair.solid, low, high]]) {
     s.quad(p(u, 2, 37.62), p(v, 2, 37.62), p(v, 2, b), p(u, 2, a), F.slab);

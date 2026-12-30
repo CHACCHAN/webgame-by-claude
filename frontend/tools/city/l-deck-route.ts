@@ -1,7 +1,7 @@
 // Passenger space and road headroom at the L Tower crossing.
 // bun --smol tools/city/l-deck-route.ts [seconds=240] [clock=1798099792]
-import { BRIDGE, HALF, LEVEL, lDeckBodies } from '../../src/game/city/lDeckPlan';
-import { halcBodies } from '../../src/game/city/lDeckFrontPlan';
+import { BRIDGE, END, HALF, LEVEL, lDeckBodies, threshold, top } from '../../src/game/city/lDeckPlan';
+import { EAST_WALK, SIDE_WALK, halcBodies } from '../../src/game/city/lDeckFrontPlan';
 import { TILE } from '../../src/game/city/format';
 import { Vector3 } from 'three';
 import { FIELD, FIELDS, TICKS } from '../../src/game/city/people/told';
@@ -26,14 +26,26 @@ lDeckBodies(() => {}, p => rings.push(p));
 for (const east of [false, true])
   halcBodies(east, () => {}, p => rings.push(p.map((v, i) => east && i % 2 === 0 ? v + TILE : v)));
 
+// Also check when only the nose or the tail of the vehicle passes under
+// a deck. The lowest crosshead of the span is a conservative bound for
+// the entire walk. Its four feet are tested separately as obstacles.
+type Point = [number, number, number];
+const polygon = (points: Point[], dx = 0) => points.flatMap(([x, , z]) => [x + dx, z]);
+const decks = [polygon([threshold(-HALF), top(END, -HALF), top(END, HALF), threshold(HALF)])];
+for (const walk of [SIDE_WALK, EAST_WALK]) for (let i = 1; i < walk.length; i++) {
+  if (walk === EAST_WALK && i === 3) continue;
+  const [a, d] = walk[i - 1], [b, c] = walk[i];
+  decks.push(polygon([a, b, c, d], walk === EAST_WALK ? TILE : 0));
+}
+
 // Signed distance to the nearest closed footprint, clockwise in plan.
 // A vehicle uses the separating axes of both convex outlines. A person
 // uses the actual radius about the centre, including at each corner.
-function clearance(x: number, z: number, half = 0, end = 0, sn = 0, cs = 1) {
+function clearance(x: number, z: number, half = 0, end = 0, sn = 0, cs = 1, test = rings) {
   x -= ox;
   z -= oz;
   let gap = Infinity;
-  for (const r of rings) {
+  for (const r of test) {
     let outward = -Infinity, nearest = Infinity;
     let lo = Infinity, hi = -Infinity, left = Infinity, right = -Infinity;
     for (let i = 0; i < r.length; i += 2) {
@@ -66,6 +78,7 @@ const schedule = new Schedule(web, roads, fleetOf(FLEET), 20, marks, () => true,
   crossings.length ? new LevelCrossings(crossings) : null);
 const traffic = new Traffic(world.physics, FLEET, shapes.map((m, i) => buildFrom(m, FLEET[i])), roads.controllers);
 const eye = new Vector3(X, 40, Z), cars = new Set<number>();
+let covered = 0, allowance = Infinity;
 let nearest = Infinity, headroom = Infinity, samples = 0, under = 0, who = '';
 const bounds = (x: number, z: number) => x >= -1103 && x <= -975 && z >= 824 && z <= 877;
 for (let k = -2; k < seconds; k++) {
@@ -83,16 +96,20 @@ for (let k = -2; k < seconds; k++) {
       // The inclined vehicles never exceed the level roof plus the
       // vertical contributions of their length and width. Take the lower
       // end of the girder as a bound through the whole central span.
+      const roof = c.y + height + Math.abs(c.pitch) * end + Math.abs(c.roll) * half;
+      if (clearance(c.x, c.z, half, end, Math.sin(c.heading), Math.cos(c.heading), decks) <= 0) {
+        covered++;
+        allowance = Math.min(allowance, LEVEL - 1.92 - roof);
+      }
       if (BRIDGE.u(p) > 9 && BRIDGE.u(p) < 32 && Math.abs(BRIDGE.v(p)) <= HALF) {
         under++;
-        const roof = c.y + height + Math.abs(c.pitch) * end + Math.abs(c.roll) * half;
         headroom = Math.min(headroom, LEVEL - 1.16 - roof);
       }
     }
   }
 }
-console.log({ seconds, start, cars: cars.size, samples, who, least: round(nearest), under, headroom: round(headroom) });
-if (!under || !(nearest > 0 && headroom > 0)) process.exitCode = 1;
+console.log({ seconds, start, cars: cars.size, samples, who, least: round(nearest), under, headroom: round(headroom), covered, allowance: round(allowance) });
+if (!under || covered < under || !(nearest > 0 && headroom > 0 && allowance > 0)) process.exitCode = 1;
 
 // The people worker sends half-second poses after crowd avoidance. Walk
 // every visible segment in steps of at most 5 cm. Keep the same shoulder

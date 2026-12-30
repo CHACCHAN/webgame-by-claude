@@ -39,6 +39,7 @@ for (const east of [false, true]) {
     const reach = ({ w, g }: ReturnType<typeof survey>) =>
       g.front(w.x[q], w.z[q], w.nx[q], w.nz[q], w.hi[q] - .2, w.hi[q] + 20);
     const old = reach(a), current = reach(b);
+    if (Math.abs(old - current) > .001) process.exitCode = 1;
     console.log('door', q, round(d.x + a.g.x0), round(d.z + a.g.z0),
       [round(a.many[q]), round(b.many[q])], 'wall', round(old), round(current),
       'depth', round(d.deep), 'used', b.at.includes(q));

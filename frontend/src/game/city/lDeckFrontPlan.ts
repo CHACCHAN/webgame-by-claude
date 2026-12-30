@@ -98,5 +98,5 @@ export function halcAt(x: number, z: number) {
 // tree species and height, through the two levels of the town.
 export function byStair(trees: Tree[]) {
   return trees.map(t => t.x === 7.38 && t.z === 93.47 && t.p === 22
-    ? { ...t, girth: t.girth * .56, lx: -NEXT.dz * .129, lz: NEXT.dx * .129 } : t);
+    ? { ...t, a: 7 * Math.PI / 16, girth: t.girth * .43, lx: -NEXT.dz * .145, lz: NEXT.dx * .145 } : t);
 }
