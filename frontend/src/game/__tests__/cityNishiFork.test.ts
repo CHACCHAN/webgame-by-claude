@@ -20,6 +20,7 @@ const file = (i: number) => root+i+'_3.bin';
 const raw = (i: number) => decodeSheet(gunzipSync(readFileSync(file(i))));
 const upper = (s: Sheet, k: number) => s.tiles[k]!.floors.find(f => f.id === 8)!;
 const survey: number[] = JSON.parse(readFileSync('tools/city/nishi-fork-sections.json', 'utf8'));
+const outside: number[] = JSON.parse(readFileSync('tools/city/nishi-fork-right.json', 'utf8'));
 const corner: [number,number] = [-2048,1920];
 
 function decks(far: boolean) {
@@ -63,7 +64,8 @@ describe.runIf(existsSync(file(-4)) && existsSync(file(-5)))('西新宿JCT upper
   it('only refits the surveyed viaduct and leaves its height grid and the lower ramps alone', () => {
     for (const i of [-5,-4]) {
       const s = raw(i), before = Buffer.from(encodeSheet(s));
-      const edges = i === -5 ? [upper(s,11).borders[1]] : [upper(s,8).borders[0],upper(s,12).borders[0]];
+      const edges = i === -5 ? [upper(s,11).borders[1],upper(s,15).borders[1]] :
+        [upper(s,8).borders[0],upper(s,12).borders[0],upper(s,12).borders[2]];
       const original = edges.map(b => b.pts);
       fitNishiFork(s);
       const after = Buffer.from(encodeSheet(s));
@@ -103,6 +105,45 @@ describe.runIf(existsSync(file(-4)) && existsSync(file(-5)))('西新宿JCT upper
     });
     expect(Math.max(...misses)).toBeLessThan(.37);
     expect(misses.reduce((sum,v) => sum+v,0) / misses.length).toBeLessThan(.17);
+  });
+
+  it.each([false,true])('joins the outer shoulder at the west tile and follows 251 sections, distant = %s', far => {
+    const tiles = [-5,-4].map(i => {
+      const x = i === -5 ? -2176 : -2048;
+      const t = withStations(raw(i)).tiles[i === -5 ? 15 : 12]!;
+      const list = storeys(t,[x,1920],0,far ? { fine:14, coarse:30, flat:true } : undefined);
+      const f = list.find(q => q.floor.id === 8)!;
+      const r = rims(f.m,a => a === KIND.road,b => b === KIND.air).find(w =>
+        w.x.some((a,j) => x+a === -2048 && w.z[j] === 75.95))!;
+      const points = r.x.map((a,j) => [x+a,1920+r.z[j],r.y[j]]);
+      if (points[0][0]>points.at(-1)![0]) points.reverse();
+      return { x,f,points };
+    });
+    const [x,z,y] = tiles[0].points.at(-1)!, [X,Z,Y] = tiles[1].points[0];
+    expect([x,z]).toEqual([X,Z]);
+    expect(Math.abs(y-Y)).toBeLessThan(.011);
+    const wall = tiles.flatMap(q => q.points);
+    expect(outside).toHaveLength(251);
+    const errors = outside.map((d,i) => {
+      const [a,b] = atUpperFork(i/2-85,d);
+      return distance(wall,corner[0]+a,corner[1]+b);
+    });
+    expect(Math.max(...errors)).toBeLessThan(1.13);
+    expect(errors.reduce((a,b) => a+b,0)/errors.length).toBeLessThan(.65);
+
+    let shoulder = Infinity, gap = Infinity, missing = 0;
+    for (let n=-670;n<=640;n++) {
+      const s = n/10, line = onRamp(towardsSouth,s,inboundWidths(towardsSouth,s)[0]);
+      shoulder = Math.min(shoulder,distance(wall,line.x,line.z));
+      for (const d of [-1.25,0,1.25]) {
+        const p = onRamp(towardsSouth,s,d);
+        gap = Math.min(gap,distance(wall,p.x,p.z));
+        if (!tiles.some(t => floorAt(t.f.cells,p.x-t.x,p.z-1920) !== null)) missing++;
+      }
+    }
+    expect(shoulder).toBeGreaterThan(.50);
+    expect(gap).toBeGreaterThan(1.06);
+    expect(missing).toBe(0);
   });
 
   it.each([false,true])('faces the inbound lanes at the measured heights, distant = %s', far => {

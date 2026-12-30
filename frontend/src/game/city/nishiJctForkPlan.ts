@@ -35,9 +35,33 @@ const rear = [
   ...fork.slice(30),
 ];
 
-function matches(f: Floor, i: number, points: number[]) {
+// Right parapet of the same deck. The last two points before the
+// widened shoulder, and the arc towards the south, stay in place.
+// The new joint on x = -2048 is at z = 1920 + 75.95 on both tiles.
+const approach = [
+  12800,8055, 11217,9293, 9448,10634, 9367,10649, 8933,10601, 8853,10617, 6028,12800,
+];
+const outer = [
+  0,8055, 1335,7010, 1534,6858, 1572,6850, 1928,6553, 2587,6062, 3534,5458, 4546,4916,
+  4898,4768, 5197,4667, 5432,4605, 5825,4547, 6615,4563, 7161,4662, 7455,4765, 7718,4904,
+  8000,5125, 8541,5684, 8990,6185, 9390,6735, 10533,8493, 10663,8762, 10743,8884, 10885,9194,
+  11237,10089, 11537,10939, 11739,11589, 11843,11988, 12010,12800,
+];
+const climb = [
+  12800,7595, 11263,8784, 9270,10297,
+  ...approach.slice(-4),
+];
+const turn = [
+  0,7595, 444,7253, 1312,6574, 1790,6211, 2278,5861, 2692,5581, 3253,5233, 3429,5135,
+  3512,5113, 3716,4988, 3793,4922, 4081,4777, 4371,4669, 4669,4572, 4982,4497, 5270,4439,
+  5523,4400, 5753,4381, 5992,4374, 6236,4375, 6503,4409, 6776,4452, 6933,4504, 7100,4572,
+  ...outer.slice(28),
+];
+
+function matches(f: Floor, i: number, points: number[], right = false) {
   const b = f.borders[i];
-  return f.id === 8 && f.t === FLOOR.viaduct && b?.left === KIND.air && b.right === KIND.road &&
+  return f.id === 8 && f.t === FLOOR.viaduct && b?.left === (right ? KIND.road : KIND.air) &&
+    b.right === (right ? KIND.air : KIND.road) &&
     !b.closed && !b.y && b.pts.length === points.length && points.every((v,j) => b.pts[j] === v);
 }
 
@@ -49,13 +73,17 @@ export function fitNishiFork(s: Sheet) {
   if (s.j !== 3) return;
   if (s.i === -5) {
     const a = s.tiles[11]?.floors.find(f => matches(f,1,north));
-    if (a) a.borders[1].pts = descent.slice();
+    const d = s.tiles[15]?.floors.find(f => matches(f,1,approach));
+    if (!a || !d) return;
+    a.borders[1].pts = descent.slice();
+    d.borders[1].pts = climb.slice();
   }
   if (s.i === -4) {
     const b = s.tiles[8]?.floors.find(f => matches(f,0,bend));
     const c = s.tiles[12]?.floors.find(f => matches(f,0,fork));
-    if (!b || !c) return;
+    if (!b || !c || !matches(c,2,outer,true)) return;
     b.borders[0].pts = curve.slice();
     c.borders[0].pts = rear.slice();
+    c.borders[2].pts = turn.slice();
   }
 }
