@@ -2,8 +2,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 import { buildFar, buildNear, RASTER } from '../city/build';
-import { decodeRoads, decodeSheet, KIND, PROP, TILE, TREE, type CityIndex, type Sheet } from '../city/format';
-import { tileOf, triangulate } from '../city/ground';
+import { decodeRoads, decodeSheet, decodeTops, KIND, PROP, TILE, TREE, type CityIndex, type Sheet } from '../city/format';
+import { tileOf, triangulate, type Mesh2 } from '../city/ground';
 import { letDown } from '../city/kerbDrops';
 import { straightened } from '../city/kerbLines';
 import { STUFF } from '../city/mesh';
@@ -11,6 +11,7 @@ import { decodeParks, withParks } from '../city/parks';
 import { MARK } from '../city/paving';
 import { Places } from '../city/people/places';
 import { Cast } from '../city/people/schedule';
+import { SHINJUKU_LAND } from '../city/shinjuku';
 import { withStations } from '../city/stations';
 import { LevelCrossings, levelCrossings } from '../city/traffic/crossings';
 import { railways } from '../city/traffic/rails';
@@ -53,8 +54,15 @@ describe('pavement and short channel east of the Yotsuya civic centre', () => {
       expect(borders[51].pts.slice(0, 2)).toEqual(borders[52].pts.slice(0, 2));
       expect(borders[49].pts.slice(-2)).toEqual(original.borders[52].pts.slice(0, 2));
     }
-    expect(triangulate(close, h, letDown(close)).lost).toBe(0);
-    expect(triangulate(tile, h, { fine: 14, coarse: 30, flat: true }).lost).toBe(0);
+    const edge = (m: Mesh2) => Array.from(m.x, (x, i) => [x, m.z[i], m.y[i]])
+      .filter(([x, z]) => x === 0 || z === 0 || x === TILE * 100 || z === TILE * 100).sort();
+    const far = { fine: 14, coarse: 30, flat: true };
+    const prior = { ...original, borders: straightened(original.borders) };
+    const near = triangulate(close, h, letDown(close)), distant = triangulate(tile, h, far);
+    expect(near.lost).toBe(0);
+    expect(distant.lost).toBe(0);
+    expect(edge(near)).toEqual(edge(triangulate(prior, h, letDown(prior))));
+    expect(edge(distant)).toEqual(edge(triangulate(original, h, far)));
   });
 
   it('has the same nine crowns in the distant sheet', () => {
@@ -71,8 +79,10 @@ describe('pavement and short channel east of the Yotsuya civic centre', () => {
   });
 
   for (const finer of [false, true]) it('grounds both signs, every hedge, railing and surveyed crown, finer=' + finer, () => {
-    const t = buildNear(sh, 11, () => .3, { tops: null, key: [0, 1, 0], depths: false, finer },
-      undefined, true, true, finer, finer ? { roads } : undefined)!;
+    const dir = finer ? SHINJUKU_LAND.moonDir : SHINJUKU_LAND.dawnSun!;
+    const lighting = { tops: decodeTops(read('tops')), key: dir.map((v) => v / Math.hypot(...dir)), depths: true, finer };
+    const make = () => buildNear(sh, 11, () => .3, lighting, undefined, true, true, finer, finer ? { roads } : undefined)!;
+    const t = make();
     for (const p of signposts) {
       expect(t.kinds[cell(p)] & 127).toBe(KIND.pavement);
       const ids = [];
@@ -145,9 +155,22 @@ describe('pavement and short channel east of the Yotsuya civic centre', () => {
     expect(Math.min(...found)).toBeCloseTo(37.10, 3);
     const skip = vi.spyOn(lot, 'yotsuyaCurb').mockImplementation((t) => t);
     try {
-      const old = buildNear(sh, 11, () => .3, { tops: null, key: [0, 1, 0], depths: false, finer },
-        undefined, true, true, finer, finer ? { roads } : undefined)!;
+      const old = make();
       expect(t.lamps).toEqual(old.lamps);
+      expect(t.sights).toEqual(old.sights);
+      expect(t.light.shade).toEqual(old.light.shade);
+      expect(t.depths?.length).toBeGreaterThan(0);
+      expect(t.depths).toEqual(old.depths);
+      // The raised walk can change the material and the indirect
+      // reflection locally, never the ground outside the approaches.
+      let changes = 0;
+      for (let i = 0; i < t.kinds.length; i++) {
+        if (t.kinds[i] === old.kinds[i] && t.raise[i] === old.raise[i]) continue;
+        const x = (i % RASTER + .5) * TILE / RASTER, z = (Math.floor(i / RASTER) + .5) * TILE / RASTER;
+        if (x < 72 || x > 120 || z < 96 || z > 110) throw Error('unexpected change at ' + [x, z]);
+        changes++;
+      }
+      expect(changes).toBeGreaterThan(0);
       expect(t.loose).toEqual(old.loose);
     } finally {
       skip.mockRestore();
