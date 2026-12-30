@@ -109,7 +109,7 @@ function signals(o: StreetOut, ox: number, oz: number, west: boolean) {
     const [u, , v] = to(0, 0, 0.013);
     rounded(out, u, v, h - 0.207, h + 0.207, 1.18, 0.184, c, -s, 0.07, LACK.box, 0.033);
     out.box(u, v, h - 0.207, h - 0.205, 1.04, 0.11, c, -s, shadow, 32);
-    vehicleLamps(out, to, s, c, controller, phase, 0.21);
+    vehicleLamps(out, to, s, c, controller, phase, 0.21, o.fine);
     const name = o.boards.plates[controller] ?? -1;
     if (outside && name >= 0) {
       const centre = -1.475;
