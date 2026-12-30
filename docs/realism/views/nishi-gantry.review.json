@@ -1,0 +1,78 @@
+{
+  "title": "西新宿JCT　上段の門型案内と北側の表示",
+  "before": "右の遮音壁を合わせた状態（72791cfa）",
+  "views": "nishi-gantry.json",
+  "quality": "high",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "names": {
+    "rising": [
+      "上り坂の区画線"
+    ],
+    "start-arrows": [
+      "分岐の手前"
+    ],
+    "fork-north": [
+      "左車線から北へ"
+    ],
+    "fork-south": [
+      "右車線から南へ"
+    ],
+    "north-nose": [
+      "分岐の北側"
+    ],
+    "south-nose": [
+      "分岐の南側"
+    ],
+    "split-top": [
+      "上空から分岐を見る"
+    ],
+    "fork-plates": [
+      "分岐の予告帯から行先板へ"
+    ],
+    "fork-left": [
+      "分岐の緩衝材を左から"
+    ],
+    "fork-right": [
+      "分岐の緩衝材を右から"
+    ],
+    "fork-back": [
+      "曲がり口から支柱を見返す"
+    ],
+    "fork-bars": [
+      "両側の帯を見下ろす"
+    ],
+    "fork-letter": [
+      "行先の路面標示を見下ろす"
+    ],
+    "fork-thirty": [
+      "北の連絡路から速度標識へ"
+    ],
+    "gantry-photo": [
+      "開通日の写真43の画角から"
+    ],
+    "gantry-boards": [
+      "大宮・西池袋・渋谷の表示面"
+    ],
+    "gantry-rear": [
+      "門型案内を裏から"
+    ],
+    "gantry-joint": [
+      "南の柱と横梁"
+    ],
+    "gantry-thirty": [
+      "北へ向かう速度表示"
+    ]
+  },
+  "sheets": {
+    "nishi-jct-gantry": [
+      "dawn-gantry-photo",
+      "dawn-gantry-boards",
+      "night-fork-south",
+      "dawn-gantry-rear"
+    ]
+  },
+  "sameActors": "sheets"
+}
