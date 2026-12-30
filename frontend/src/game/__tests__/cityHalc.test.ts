@@ -1,6 +1,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { northProfile } from '../../../tools/city/halc-north-shell';
 import { buildNear } from '../city/build';
 import { decodeSheet, KIND, SHEET, TILE, type Building, type CityIndex } from '../city/format';
@@ -14,6 +14,8 @@ import { lifeOf } from '../city/towns';
 import { landmarksOf } from '../city/landmarks';
 import { HALC_DOORS, HALC_RECESS, apronHeight, halcHalf, halcPavement, isHalc } from '../city/halcPlan';
 import { NORTH_BACK, NORTH_ENTRIES } from '../city/halcService';
+import { Round } from '../city/people/round';
+import * as stands from '../city/halcStands';
 import { halcStands } from '../city/halcStands';
 import { AT, KINDS, PUT, type ThingName } from '../city/things/kinds';
 import { edge } from '../city/halcParts';
@@ -161,7 +163,110 @@ describe('station store across the west sheet boundary', () => {
       for (const k of [AT.kind, AT.look, AT.when, AT.share, AT.scale, AT.lift]) expect(a[i + k]).toBe(b[i + k]);
       changed++;
     }
-    expect(changed).toBe(25);
+    // The 25 shop stands, four bicycles, and two bags at the west kerb.
+    expect(changed).toBe(31);
+  });
+
+  it('opens the three east ranks without changing draws, hours or unrelated placements', () => {
+    const s = east(), tile = s.tiles[8]!;
+    const plan = halcStands([-1024, 768], tile)!;
+    expect(halcStands([-1024, 896], tile)).toBeUndefined();
+    expect(halcStands([-1024, 768], { ...tile, borders: [] })).toBeUndefined();
+    const index = JSON.parse(readFileSync(root + 'index.json', 'utf8')) as CityIndex;
+    const towns = index.towns.map(t => lifeOf(t.name));
+    const boards = { ...boardsOf(index), marks: landmarksOf(root) };
+    const draw = () => buildNear(s, 8, t => towns[t] ?? .3, undefined, boards, true, true, true)!.loose!;
+    const current = draw();
+    const skip = vi.spyOn(stands, 'halcStands').mockReturnValue(undefined);
+    let old: Float32Array;
+    try { old = draw(); } finally { skip.mockRestore(); }
+    expect(current.length).toBe(old.length);
+    let moved = 0;
+    for (let i = 0; i < old.length; i += PUT) {
+      const name = KINDS[old[i + AT.kind]].id as ThingName;
+      const dest = plan.move(name, old[i + AT.x], old[i + AT.z]);
+      if (!dest) {
+        if (!old.subarray(i, i + PUT).every((v, k) => v === current[i + k])) throw Error('Moved ' + name);
+        continue;
+      }
+      expect(['bicycle', 'mama']).toContain(name);
+      expect(current[i + AT.x]).toBeCloseTo(dest.x, 4);
+      expect(current[i + AT.z]).toBeCloseTo(dest.z, 4);
+      expect(current[i + AT.turn]).toBeCloseTo(dest.turn!, 5);
+      for (const field of [AT.kind, AT.look, AT.when, AT.share, AT.scale, AT.lift])
+        expect(current[i + field]).toBe(old[i + field]);
+      moved++;
+    }
+    expect(moved).toBe(31);
+  });
+
+  it('uses the building side of a visible cycle and leaves the ordinary route alone elsewhere', () => {
+    let groundKind: number = KIND.pavement, blocked = false;
+    const f = edge(plan, 10), ground = { surface: () => 36.5, kindAt: () => groundKind, closed: () => blocked };
+    const tx = f.x(18, 2.46) - 1152, tz = f.z(18, 2.46) + 768;
+    function shift(side: number, d: number, visible = true, off = false, elsewhere = 0) {
+      const round = new Round(ground);
+      const heading = Math.atan2(f.rx * side, f.rz * side);
+      const turn = Math.atan2(39.09, 7.57) + .475;
+      round.standing = (_, __, out) => {
+        if (visible) out.push(tx + elsewhere, tz, Math.sin(turn), Math.cos(turn), off ? .5 : .28, off ? .5 : .90);
+      };
+      return round.aside((step, to) => {
+        to.x = f.x(18 + side * step * .65, d) - 1152 + elsewhere;
+        to.z = f.z(18 + side * step * .65, d) + 768;
+        to.heading = heading;
+        return true;
+      });
+    }
+    for (const side of [-1, 1]) {
+      const distance = shift(side, 2.62) * side;
+      expect(distance).toBeGreaterThan(.95);
+      expect(distance).toBeLessThanOrEqual(1.25);
+      expect(shift(side, 2.62, false)).toBe(0);
+      const inner = 1.25 - side * shift(side, 1.25);
+      expect(inner).toBeGreaterThan(.5);
+      expect(2.62 - distance - inner).toBeGreaterThan(.4);
+      groundKind = KIND.tiled;
+      const next = 2.105 - side * shift(side, 2.105);
+      const near = 1.372 - side * shift(side, 1.372);
+      expect(next - near).toBeGreaterThan(.5);
+      blocked = true;
+      expect(shift(side, 1.25)).toBe(0);
+      blocked = false;
+      for (groundKind of [KIND.road, KIND.lot, KIND.wall]) expect(shift(side, 1.25)).toBe(0);
+      groundKind = KIND.pavement;
+      // A bike in the next block, or one knocked down here.
+      expect(shift(side, 1.25, true, false, 128)).toBe(0);
+      expect(shift(side, 1.25, true, true)).toBe(0);
+    }
+  });
+
+  it('keeps a second line of walkers by the western signs and uses only standing objects', () => {
+    const f = edge(plan, 10);
+    function depth(side: number, u: number, d: number, centre: number, wide: number, long: number, present = true) {
+      const round = new Round({ surface: () => 36.5, kindAt: () => KIND.pavement });
+      const turn = Math.atan2(-f.rx, -f.rz) + (u > 51 ? .415 : 0);
+      round.standing = (_, __, out) => {
+        if (present) out.push(f.x(u, centre) - 1152, f.z(u, centre) + 768, Math.sin(turn), Math.cos(turn), wide, long);
+      };
+      const by = round.aside((step, to) => {
+        to.x = f.x(u + side * step * .65, d) - 1152;
+        to.z = f.z(u + side * step * .65, d) + 768;
+        to.heading = Math.atan2(f.rx * side, f.rz * side);
+        return true;
+      });
+      return d - side * by;
+    }
+    for (const side of [1, -1]) {
+      const inner = depth(side, 54.73, 1.42, 2.265, .28, .90);
+      const outer = depth(side, 54.73, 2.54, 2.265, .28, .90);
+      expect(inner).toBeGreaterThan(1.05);
+      expect(outer).toBeLessThan(1.46);
+      expect(outer - inner).toBeGreaterThan(.29);
+      expect(depth(side, 54.73, 1.42, 2.265, .28, .90, false)).toBe(1.42);
+      expect(depth(side, 39.41, 2.67, 2.54, .25, .22)).toBeLessThan(2.04);
+      expect(depth(side, 39.41, 2.67, 2.54, .25, .22, false)).toBe(2.67);
+    }
   });
 
   it('leaves the northeast turn open below the first service hood', () => {

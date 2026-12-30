@@ -1,4 +1,4 @@
-// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden | --l-tower | --l-deck | --l-stairs | --halc | --halc-north] [--views] [--webgl] [--sheets]
+// node tools/city/west-review.cjs <private directory> [--cocoon | --chuo | --tocho | --kita | --kita-garden | --l-tower | --l-deck | --l-stairs | --halc | --halc-north | --halc-cycles] [--views] [--webgl] [--sheets]
 // For --halc, add --walk for the medium footway views and --detail for the high doorway views.
 // For --halc-north, --detail checks the six additional high-quality frames.
 // Logs live beside review/{before,after,gl2,ref}. Only the game goes on the sheets.
@@ -24,6 +24,7 @@ const west = {
   ],
 };
 const { views, base, title: heading, stem, folder, names, sheets: plates, checkExtra, detail, pageName = stem, supplement = 'rain' } =
+  process.argv.includes('--halc-cycles') ? require('./halc-cycle-review.cjs') :
   process.argv.includes('--halc-north') ? require('./halc-north-review.cjs') :
   process.argv.includes('--halc') ? require('./halc-review.cjs') :
   process.argv.includes('--l-stairs') ? require('./l-stairs-review.cjs') :
@@ -92,6 +93,7 @@ for (const [label, from, at, opt] of views) {
       assert.deepEqual(a[field], m[field], key + ' ' + field);
     rows.push({
       key, title, label, time, hour: hours[time], fov: b.fov, at: b.at, renderer: 'WebGPU',
+      quality: ['低画質', '中画質', '高画質', '最高画質'][b.detail], second: opt.clock,
       refs: refs.map((id) => 'ref/' + id + '.jpg').filter((f) => fs.existsSync(path.join(output, f))),
     });
     cameras[key] = { fov: b.fov, view: b.view };
@@ -137,6 +139,8 @@ async function sheets() {
           }
           el(row.time).click();
           await decode();
+          if (!row.quality || el('quality').textContent !== row.quality) throw Error('Quality mismatch ' + row.key);
+          if (row.second !== undefined && !el('info').textContent.includes(String(row.second))) throw Error('Clock mismatch ' + row.key);
           for (const side of ['before', 'after']) {
             const image = el(side);
             if (image.naturalWidth !== 1280 || image.naturalHeight !== 720 || !image.src.endsWith('/' + row.key + '.jpg'))
