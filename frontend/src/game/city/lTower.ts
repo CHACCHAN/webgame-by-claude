@@ -22,8 +22,11 @@ function terrace(a: Assembly, b: Building, outline: number[], starts: number[]) 
     if (width < 3 || low > deck - 2.8) slab(a.out, f, 0, width, low, deck, METAL.stone);
     else {
       const seats = Math.max(2, Math.round(width / 1.55));
-      a.pane(f, 0, width, low, deck, seats, 641 + i, -.087, '#354040', low < 37 ? 2 : 1);
-      slab(a.out, f, 0, width, low, low < 37 ? 39.16 : low + .34, METAL.stone);
+      // The survey takes the wall below ground. Let the stone take
+      // that depth. A second room there leaked light below the sill.
+      const floor = Math.max(38.58, low);
+      a.pane(f, 0, width, floor, deck, seats, 641 + i, -.087, '#354040');
+      f.box(a.out.solids, 0, width, low, floor + .72, -.09, 0, METAL.stone, 24);
       f.box(a.out.solids, 0, width, deck - .93, deck, -.093, 0, METAL.stone, 40);
       for (let j = 0; j <= seats; j += a.near ? 1 : seats) {
         const t = width * j / seats;

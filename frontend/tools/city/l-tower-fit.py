@@ -58,15 +58,15 @@ def photo(path):
     return ys[0] - .01 * (left + right)
 
 
-def ribbon(path):
-    """Elevations of the upper west openings in a dawn-elt-ribbon frame."""
+def samples(path, view, x, y, z):
+    """Luminance along a section of the mesh from a fixed game camera."""
     from PIL import Image
     with Image.open(path) as source:
         if source.size != (1280, 720):
-            raise ValueError('Expected dawn-elt-ribbon, 1280 × 720')
+            raise ValueError(f'Expected {view}, 1280 × 720')
         q = np.asarray(source.convert('L'), float)
     views = Path(__file__).resolve().parents[3] / 'docs/realism/views/l-tower.json'
-    _, eye, target, cfg = next(row for row in json.loads(views.read_text()) if row[0] == 'elt-ribbon')
+    _, eye, target, cfg = next(row for row in json.loads(views.read_text()) if row[0] == view)
     eye = np.array(eye, float)
     forward = np.array(target, float) - eye
     forward /= np.linalg.norm(forward)
@@ -74,16 +74,38 @@ def ribbon(path):
     right /= np.linalg.norm(right)
     up = np.cross(right, forward)
     f = 360 / np.tan(np.deg2rad(.5 * cfg['fov']))
+    vectors = np.stack(np.broadcast_arrays(x, y, z), axis=2) - eye
+    depth = vectors @ forward
+    points = [359.5 - f * (vectors @ up) / depth, 639.5 + f * (vectors @ right) / depth]
+    if min(points[0].min(), points[1].min()) < 0 or points[0].max() >= 719 or points[1].max() >= 1279:
+        raise ValueError('Probe outside image')
+    return map_coordinates(q, points, order=1)
+
+
+def sill(path):
+    """Exposed sliver of a lit room at the corner facing the west walk."""
+    # Edge 20, starting at its north end. Probe the old inset pane at
+    # 8.7 cm depth. In the new mesh these rays should meet the stone.
+    us = np.linspace(.22, 4.6, 200)[None, :]
+    dx, dz = np.array([-4.85, 4.76]) / np.hypot(4.85, 4.76)
+    x = -1169.72 + dx * us + dz * .087
+    z = 879.69 + dz * us - dx * .087
+    y = np.linspace(39.12, 39.28, 25)[:, None]
+    peak = samples(path, 'elt-foot', x, y, z).max(axis=0)
+    print(path, 'West corner: %d/%d over 80, brightest %.1f/255' %
+          (np.sum(peak > 80), peak.size, peak.max()))
+
+
+def ribbon(path):
+    """Elevations of the upper west openings in a dawn-elt-ribbon frame."""
     ys = np.arange(98, 159, .02)[::-1]
     zs = np.linspace(41, 50, 49)[None, :]
     angle = -np.arctan(338 / 5027)
     x = -1172.93 - zs * np.sin(angle)
     z = 831.98 + zs * np.cos(angle)
-    vectors = np.stack(np.broadcast_arrays(x, ys[:, None], z), axis=2) - eye
-    depth = vectors @ forward
-    points = [359.5 - f * (vectors @ up) / depth, 639.5 + f * (vectors @ right) / depth]
-    band = gaussian_filter1d(map_coordinates(q, points, order=1).mean(axis=1), 5)
-    i = find_peaks(-band, distance=120, prominence=4)[0]
+    strip = samples(path, 'elt-ribbon', x, ys[:, None], z)
+    band = gaussian_filter1d(strip.mean(axis=1), 5)
+    i, properties = find_peaks(-band, distance=120, prominence=4)
     if not i.size:
         raise ValueError('No dark strips found')
     widths, _, left, right = peak_widths(-band, i)
@@ -94,6 +116,7 @@ def ribbon(path):
     residual = np.min(np.abs(peaks[:, None] - reference), axis=0)
     print(path, 'Highest %.3f m, %d above 152 m, median width %.3f m' %
           (peaks.max(), np.sum(peaks > 152), np.median(widths * .02)))
+    print('Detected %d bands, least prominence %.2f/255' % (len(peaks), properties['prominences'].min()))
     print('Nearest to 13 centres in C05, RMS %.3f m, max %.3f m' %
           (np.mean(residual**2)**.5, residual.max()))
 
@@ -171,6 +194,7 @@ if __name__ == '__main__':
     options.add_argument('--station', type=Path)
     options.add_argument('--bands', type=Path)
     options.add_argument('--ribbon', type=Path, action='append', default=[])
+    options.add_argument('--sill', type=Path, action='append', default=[])
     args = options.parse_args()
     report('C05 (m)', WEST)
     report('KL01 (px)', EAST)
@@ -192,3 +216,5 @@ if __name__ == '__main__':
         np.testing.assert_allclose(station(args.station), EAST, atol=.06)
     for frame in args.ribbon:
         ribbon(frame)
+    for frame in args.sill:
+        sill(frame)

@@ -6,7 +6,7 @@ import { Plane } from './shops';
 import { slab, type Assembly } from './tochoStone';
 
 export const METAL = {
-  panel: paint('#b8bcbf', STUFF.paint),
+  panel: paint('#c4c8ca', STUFF.paint),
   cap: paint('#c0c3c3', STUFF.metal),
   joint: paint('#8a9296', STUFF.paint),
   sill: paint('#9da4a7', STUFF.metal),

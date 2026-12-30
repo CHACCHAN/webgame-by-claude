@@ -12,6 +12,6 @@ module.exports = {
     top: ['南西の屋上'], horizon: ['隣棟による遮蔽'],
   },
   sheets: [
-    ['l-tower', '西新宿　エルタワー', ['dawn-elt-bands', 'dawn-elt-east', 'dawn-elt-atrium', 'night-elt-east']],
+    ['l-tower', '西新宿　エルタワー', ['dawn-elt-bands', 'dawn-elt-east', 'dawn-elt-skylight', 'night-elt-east']],
   ],
 };

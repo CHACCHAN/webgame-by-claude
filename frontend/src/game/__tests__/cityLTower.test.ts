@@ -31,7 +31,7 @@ const build = (b: Building, near: boolean) => {
 
 // Slice a facade along one of its uprights. Use the face winding to
 // discard back faces and compare the outermost depths on either mesh.
-function trace(mesh: Buffers, f: Plane, u: number) {
+function trace(mesh: Buffers, f: Plane, u: number, reach = .05) {
   const p = mesh.attributes.position.array, ix = mesh.index;
   const along = (k: number) => (p[k] - f.bx) * f.rx + (p[k + 2] - f.bz) * f.rz;
   const depth = (k: number) => (p[k] - f.bx) * f.nx + (p[k + 2] - f.bz) * f.nz;
@@ -56,7 +56,7 @@ function trace(mesh: Buffers, f: Plane, u: number) {
     for (const [lo, hi, start, slope] of lines) {
       if (y < lo || y > hi) continue;
       const d = start + slope * (y - lo);
-      if (d <= .05) max = Math.max(max, d);
+      if (d <= reach) max = Math.max(max, d);
     }
     return max;
   };
@@ -176,6 +176,35 @@ describe('Shinjuku L Tower', () => {
       expect(metal(156)).toBeCloseTo(.024, 4);
     }
     for (const pixel of [38.9, 103.7]) expect(trace(m, f, f.L * pixel / 162)(156)).toBeCloseTo(0, 4);
+  });
+
+  it.each([false, true])('ends the west glass at the street floor and caps the sill, near = %s', near => {
+    const out = build(building, near), walls = out.walls.buffers(), solids = out.solids.buffers();
+    // The fold at the right of elt-foot and the adjacent side.
+    for (const f of [edge([-22.57, 116.45], [-17.72, 111.69]), edge([-17.72, 111.69], [-18.42, 101.21])]) {
+      const glass = trace(walls, f, f.L * .47), trim = trace(solids, f, f.L * .47);
+      expect(glass(38.4)).toBeLessThan(-.09);
+      expect(trim(39.22)).toBeCloseTo(0, 4);
+      expect(glass(40.95)).toBeCloseTo(-.087, 4);
+      expect(trim(40.95)).toBeLessThan(-.09);
+    }
+  });
+
+  it('stops the atrium posts at the sides of the eight glazed door panels', () => {
+    const out = build(building, true), solids = out.solids.buffers(), walls = out.walls.buffers();
+    const f = edge([50.98, 89.29], [52.69, 114.73]), centre = f.L * .504, step = 5.47 / 4;
+    for (let i = -4; i < 4; i++) {
+      const left = centre + i * step;
+      const stile = trace(solids, f, left + .025, 1.2);
+      expect(stile(45.8)).toBeGreaterThan(.15);
+      for (const t of [.18, .32, .52, .66, .81]) {
+        const u = left + step * t;
+        const metal = trace(solids, f, u, 1.2), glass = trace(walls, f, u, 1.2);
+        expect(metal(46.4)).toBeLessThan(.06);
+        expect(glass(46.4)).toBeCloseTo(.064, 4);
+        expect(metal(47.08)).toBeLessThan(.06);
+      }
+    }
   });
 
   it.each([false, true])('covers every 2 m roof sample including both low strips, near = %s', near => {

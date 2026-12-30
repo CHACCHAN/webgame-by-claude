@@ -99,20 +99,27 @@ KL01では、最も近い東の面は左上の (392, 118) から右上の (554, 
 屋根の折れ方は2枚の写真の見かけからの推定で、個々の採光窓を測ったものではない。
 
 手元の検査用フォルダーを `P` とする。旧版のWebGPU、新版のWebGPU、WebGL 2の順に
-`name` を `kl-before`、`kl-after`、`kl-gl2` として撮影し、ログを同名で `P` に保存する。
+`name` を `kl-before`、`kl-after`、`kl-gl2` として撮影し、ログを2組に分けて `P` に保存する。
 旧版にも同じ視点ファイルを渡す。APIを無効にしたプレビューを使い、WebGL 2は
-`QUERY='?webgl=1'` を付ける。撮影と比較はGPU、採寸はCPUのゲートを経由し、
+冒頭で `export QUERY='?webgl=1'` とする。撮影と比較はGPU、採寸はCPUのゲートを経由し、
 `frontend` から実行する。最後のコマンドは fit を使用。
+手前に残るタイル数が撮影順で変わるので、14視点と玄関側を含む4視点に分けて同じ順番で撮る。
 
 ```sh
-QUALITY=medium W=1280 H=720 TOD=night,dawn CLOCK=1798099792 \
-  VIEWS=@../docs/realism/views/l-tower.json node tools/city-look.cjs "$P/review/$name"
+set -e
+for group in main entrance; do
+  VIEWS="$(node -e 'const a = require("../docs/realism/views/l-tower.json")
+    console.log(JSON.stringify(process.argv[1] === "main" ? a.slice(0, 14) : a.slice(14)))' "$group")"
+  VIEWS="$VIEWS" QUALITY=medium W=1280 H=720 TOD=night,dawn CLOCK=1798099792 \
+    node tools/city-look.cjs "$P/review/$name" > "$P/$name-$group.log" 2>&1
+done
 node tools/city/west-review.cjs "$P" --l-tower --webgl --sheets
 bun tools/city/l-tower-survey.ts --bands="$P/bands.json"
 shot=dawn-elt-ribbon.jpg
 "$PY" tools/city/l-tower-fit.py --photo "$C05" --station "$KL01" --bands="$P/bands.json" \
   --ribbon="$P/review/kl-before/$shot" --ribbon="$P/review/kl-after/$shot" \
-  --ribbon="$P/review/kl-gl2/$shot"
+  --ribbon="$P/review/kl-gl2/$shot" --sill="$P/review/kl-after/night-elt-foot.jpg" \
+  --sill="$P/review/kl-gl2/night-elt-foot.jpg"
 ```
 
 比較用の画面はログのSHA-256と突き合わせ、撮影時刻とカメラを照合する。
@@ -121,3 +128,8 @@ shot=dawn-elt-ribbon.jpg
 49点を標高98〜159 mの範囲で2 cmごとに追い、日陰や反射も含めた暗い帯を検出する。
 上下に1階分以上の余裕をとったC05の上から13段を基準に、それぞれ最も近い帯までの
 距離を測る。上端にもう1段ある場合は別に数える。
+
+西面を見上げる `elt-foot` では、画面右の折れ点から手前の角へ向かって、
+0.22〜4.60 mの範囲に200本の縦線を置いた。元のガラスの位置を通る
+標高39.12〜39.28 mの線上を25点ずつ調べ、最も明るい点が80/255を
+上回る線の数を数える。窓の下端に地下の部屋の光が細く入ると反応する。
