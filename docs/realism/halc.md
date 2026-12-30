@@ -231,6 +231,7 @@ node tools/city-look.cjs "$R/ha-after" > "$D/ha-after-views.log" 2>&1
 QUERY='?webgl=1' node tools/city-look.cjs "$R/ha-gl2" > "$D/ha-gl2-views.log" 2>&1
 QUALITY=high TOD=night VIEWS=@../docs/realism/views/halc-detail.json node tools/city-look.cjs "$R/ha-high" > "$D/ha-high-views.log" 2>&1
 node tools/city/west-review.cjs "$D" --halc --webgl --walk --detail --sheets
+cp "$R/ha-high/night-hhi-inside.jpg" ../docs/visuals/city/halc-door.jpg
 ```
 
 `fit` の `frontend` で `"$PY" -I tools/city/halc-fit.py --frames "$D/ha-after-views.log"`
@@ -315,5 +316,17 @@ bun --smol tools/city/halc-doors.ts 720 --fade
 1798100325.45に左の人の頭から靴までが画面に収まり、後ろの人との重なりはある。
 店内は欄間と両脇のガラスにも続き、腕や靴だけが開口の手前に残る見え方は消えた。
 変更前と同じ高画質5景で指定した人の位置、胸の投影、表示の有無、描画回数は一致した。
-建物単体では近景の壁が100三角形、部材が74三角形増加し、遠景は同数。
-画面全体ではこの5景で−224～＋174三角形の差があった。
+この後の柱と縦枠まで含め、建物単体では近景の壁が100三角形、部材が80三角形増加し、
+遠景は同数。`ea723485` と比べ、画面全体でも高画質5景の増加は各180三角形だった。
+
+### 西曲面と東口の脇窓
+
+西曲面の `hst-edge` では店内の中央で背景の模様が切れた。元のガラス間口
+8.077 mは `rooms/fronts.ts` の1室の上限7.8 mを超えるため、左右別の部屋が
+背後に並んでいた。両端の柱の仕上げを29 cmから44 cmに延ばした。
+ガラス間口は7.777 m、中央の開口は2.16 mのまま。柱幅は推定寸法で、
+上階の柱や建物の角の位置は動かさない。
+東の北端はガラス面が9.966 mあり、部屋の境が開口より右にある。
+その縦線に幅74 mmの固定の縦枠を足し、寄せた引き戸との間を13 mm空けた。
+地上の開口11か所すべてで左右の端が同じ室内に入ることと、
+東の縦枠の位置を `cityHalc.test.ts` で検査した。

@@ -7,6 +7,7 @@ import { onDoorstep } from '../city/doorSteps';
 import { FRONT } from '../city/fronts';
 import { PANE } from '../city/glazing';
 import { tileOf } from '../city/ground';
+import { partsOf } from '../city/rooms/fronts';
 import { SHOP } from '../city/signs';
 import { HALC_DOORS, HALC_RECESS, apronHeight, halcHalf, halcPavement, isHalc } from '../city/halcPlan';
 import { edge } from '../city/halcParts';
@@ -234,6 +235,35 @@ describe('station store across the west sheet boundary', () => {
     }
     expect(entries.size).toBe(10);
     expect(opened).toEqual(entries);
+  });
+
+  it('puts each open threshold in one room and covers the east join with a mullion', () => {
+    const storeFront = build(store, true), { fronts } = storeFront.walls;
+    const xyz = storeFront.solids.pos.out;
+    let split = 0, checked = 0;
+    for (let i = 0; i < fronts.length; i += 12) {
+      const [x, y, z, rx, rz, w, h, , , , u, width] = fronts.slice(i, i + 12);
+      if (!width || y > 43) continue;
+      const rooms = partsOf(w);
+      expect(Math.floor((u - width / 2) / w * rooms)).toBe(Math.floor((u + width / 2) / w * rooms));
+      for (let j = 1; j < rooms; j++) {
+        const a = j / rooms * w;
+        expect(Math.abs(u - a)).toBeGreaterThan(width / 2 + .037);
+        for (const along of [a - .037, a + .037]) for (const high of [y, y + h]) {
+          let near = Infinity;
+          for (let j = 0; j < xyz.length; j += 3) {
+            const dx = xyz[j] - x - along * rx + .037 * rz;
+            const dz = xyz[j + 2] - z - along * rz - .037 * rx;
+            near = Math.min(near, Math.hypot(dx, xyz[j + 1] - high, dz));
+          }
+          expect(near).toBeLessThan(.0001);
+        }
+        split++;
+      }
+      checked++;
+    }
+    // One additional static doorway on the south side.
+    expect([checked, split]).toEqual([11, 1]);
   });
 
   it('closes the folds of the five street posts all the way to the stone', () => {

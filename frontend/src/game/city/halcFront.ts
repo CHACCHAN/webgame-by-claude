@@ -6,6 +6,7 @@ import { HALC_DOORS, HALC_PORTAL, HALC_RECESS, apronCuts, apronDepth, apronHeigh
 import type { HouseOut } from './houses';
 import { LANDING } from './lDeckPlan';
 import { paint, STUFF } from './mesh';
+import { partsOf } from './rooms/fronts';
 import { Plane, glow } from './shops';
 import { SHOP } from './signs';
 import type { Assembly } from './tochoStone';
@@ -73,6 +74,13 @@ function display(o: HouseOut, f: Plane, a: number, b: number, y: number, head: n
       pane(r, b, 0, HALC_PORTAL.top);
       pane(l, r, HALC_PORTAL.bottom, HALC_PORTAL.top, true);
       vestibule(o, f, side, l, r, y);
+      // The long window on the east has two rooms behind its glass.
+      // Put the mullion behind the parked leaves, between the rooms.
+      const n = partsOf(w);
+      for (let i = 1; i < n; i++) {
+        const x = a + w * i / n;
+        f.box(s, x - .037, x + .037, y, head, .042, .077, M.frame, 11);
+      }
     }
     pane(a, b, open ? HALC_PORTAL.top : 0, h);
     frontRoom(o.walls, f, a, y, .04, w, h, seed, room, light, door ? { u, w: width } : undefined);
@@ -148,8 +156,11 @@ export function shopWindows(building: Assembly, f: Plane, side: number) {
     const seed = 341 + k + side * 17;
     // The end post folds around the corner. Give the adjacent
     // return the larger share at street level for a wider passage.
-    const left = k === 0 && base ? .032 : k === 0 && side === 11 ? .17 : .29;
-    const right = k === n - 1 && side === 3 ? .548 : k === n - 1 && side === 0 ? .41 : .29;
+    // A 44 cm return on the curve keeps its wide storefront below
+    // WIDEST. Otherwise two rooms meet in the middle of the passage.
+    const post = side === 5 ? .44 : .29;
+    const left = k === 0 && base ? .032 : k === 0 && side === 11 ? .17 : post;
+    const right = k === n - 1 && side === 3 ? .548 : k === n - 1 && side === 0 ? .41 : post;
     display(o, f, a + left, b - right, y, 42.73, seed, centre, near, false, side, entry ? halcHalf(side, entry) : 0);
     const upper = k === 1 || k === 6;
     if (base) display(o, f, a + .29, b - .29, LANDING + (upper ? .04 : .237), 47.71,
