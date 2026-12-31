@@ -57,30 +57,31 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 11:14 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 11:24 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
 - **`opus/v310` d7ebdad2（ツリー `opus-perf`）= `main` へ入れる版**。8 候補＋Astra の新宿 4 本＋点検の直し。型 0 件、全テスト 2,807 件、`gpu-errors` 0 件、実 GPU の e2e 31 件（1 つ前の 6538797f）、負荷は `main` と同じ。
   読むだけの点検は 6 観点とも終わり、合流を止めるものは 0 件（「あとで」の指摘は `opus/city-next` で直した）。
 - **`opus/v310-roach` d889af46 = 上＋Astra のゴキブリ**。型 0 件、2,807 件合格、`gpu-errors` WebGPU 3 回と WebGL 2 で 0 件、5 コース × 夜明け・夜の絵も確認済み。返事が「はい」ならこちらを `main` へ。
-- **`opus/city-next` （ツリー `opus-city`）= その次の版**。先端 `34db3155`（全部コミット済み）。詳しくは枝の `docs/PROGRESS.md` の終わり。
+- **`opus/city-next` （ツリー `opus-city`）= その次の版**。先端 `03b2bfa5`（全部コミット済み）。詳しくは枝の `docs/PROGRESS.md` の終わり。
   済み（写真で確認）: 西新宿 JCT の門型、看板と缶の実在名、屋根、木漏れ日、生垣、電車の共通ファイル、点検 8 人分の直し、昼のブレーキ灯と前照灯、道路標示、擁壁の草、落石覆いの植物と雲海（見本送付済み）、側溝の終わり、灯籠、
   タイヤと黒い樹脂、影の縁の歯（ちらつきは前と同じ）、霧降の湖畔の駐車場、E235 系の鋼の映り込みのひび、運転席から見た朧と霧降（画質「最高」と「高」。朧 650 の筋は朝日の光芒で、直すものではなかった）。
   今回の差分は別の目で読み直し、3 つ直した（止めた車の灯の位置、街の車の画像が片付けで残る、雲海の最後の 1 歩）。
-  **直したが写真がまだ（ビルド c27）**: 高速と湖畔の遠くの車が別の車種の写真を着ていた（3.9.0 にもある。`365566f9`）、夜の遠くの街灯が灰色の点に見えた（`34db3155`、`lamp27`）、駐車中の車を無人に・湖畔の車の色・宿の売店の窓（`park27`）、
-  街に車を置くときの 8 cm の落下（`paint-c27`。`roam/showroom.ts` `roadLean`）、天狼のカーブミラー（`edge`）。吹き流し・笠木と側溝の継ぎ目・レールのさび・夜の高速の車の白さは写真で確認済み。
-  検査: `shader-branches` 6 か所 × 3 つの時間帯で 0 件（c25）。型は `34db3155` を順番待ち（`tsc24.out`）。写真と検査の列: `run37`（c24、霧降と天狼の夜と雨 `eyen`）、`run39`（c25: `gpu-errors`）、`run41`・`run42`（c27 のビルドと上の写真）。
+  今日直して写真で確かめたもの: 高速と湖畔の遠くの車が別の車種の写真を着ていた（3.9.0 にもある。`365566f9`）、湖畔の駐車中の車（無人・色）、宿の売店の窓、夜の遠くの街灯が灰色の点に見えた（`34db3155`）、運転席から見た 3 つの峠の夜と雨。
+  **直したが写真がまだ**: 遠くの街灯にも霧のにじみが付く（`03b2bfa5`、ビルド c28、`run43` → `lamp28`）、街に車を置くときの 8 cm の落下（`paint-c27`、`run41`）、天狼のカーブミラー（`edge`、`run41`）。
+  検査: `shader-branches` 6 か所 × 3 つの時間帯で 0 件、`gpu-errors` 1 回で 0 件（どちらも c25）。型は `34db3155` で 0 件、`03b2bfa5` は順番待ち（`tsc24.out`）。
   全テスト・実 GPU の e2e・読み込み時間は、この枝の中身が決まってから。
-- **`opus/together` ef026f33（ツリー `opus-perf` は今ここ）= 試しに全部を合わせた枝**: `city-next`（bd11ee8e まで）＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`。ぶつかったのは docs だけ。型 0 件、2,875 件合格、落ちる 2 件は交通用モデルの作り直し待ち。
-  終わった枝を順に足していく。`main` へ入れるものではない。
+- **`opus/together`（ツリー `opus-perf`）= 試しに全部を合わせた枝**: `city-next`＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`。ぶつかったのは docs だけ。`main` とも、ぶつからない（`merge-tree` で確認）。
+  交通用モデル 5 台（サイバートラック・S15・R34・AE86・U9）は焼き直して入れた（交通の試験は全部合格）。終わった枝を順に足していく。`main` へ入れるものではない。
 - **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
 - **新しく始めたサブエージェント 2 本（08:40）**: `opus/rider`（ツリー `opus-small`、注文 `rider-helmet-and-armour`、`opus/v310-roach` から）と `opus/people-heads`（新しいツリー `opus-people`、注文 `faces-eighteen-heads` → `hair-twelve-cuts` → `neck-throat-and-neckbands`、`opus/city-next` から）。見本はオーナーへ、それまで合流しない。
 - **車輪**: `opus/truck-wheel` 1c2476d3 = サイバートラックの車輪・タイヤ・フェンダーの縁・後ろの角、**完成**（見本 `docs/visuals/cars/wheel-cybertruck.jpg` は 09:23 にオーナーへ送付。全テスト 2,805 件合格、落ちる 2 件は交通用モデルの作り直し待ち）。
   `opus/wheels` 1113a46a = S15 と R34 の車輪、**完成**（見本 `docs/visuals/cars/wheel-s15.jpg` `wheel-r34.jpg` は 09:26 にオーナーへ送付。R34 のキャリパーの文字が左で鏡文字だったのは `1113a46a` で直し、4 輪とも確かめた。`opus-perf` は `opus/v310` に戻してある。試験は交通用モデルの印 1 件のほか合格。どちらも `opus/v310` から）。Astra の担当だが、止まっている間に Opus が進める。
   高速と新宿の車の焼き直し（`traffic-models` `traffic-wrap`）は合流のときに 1 回。見本はオーナーへ。
 - **戦車の足まわり**（サブエージェント、09:30 開始、枝 `opus/tank-tracks`、ツリー `opus-roadside`、注文 `tank-running-gear`: M1A2・レオパルト 2・T-14・10 式の転輪・ゴム・履帯）。見本はオーナーへ。
-- **AE86 の角の灯と U9 のナンバー**（サブエージェント、09:23 開始、枝 `opus/car-details`、ツリー `opus-trains`、注文 `hayate-front-corner` `u9-plate`）。
+- **AE86 の前の角と U9 のナンバー**: `opus/car-details` de21bc11、**完成**（見本 `docs/visuals/cars/details-hayate.jpg` `details-u9.jpg` は 11:09 にオーナーへ送付。後ろのナンバーが隠れていないかの試験を 9 台に追加）。
+- **Su-47 を写真に合わせて作り直す**（サブエージェント、11:10 開始、枝 `opus/su47`、ツリー `opus-trains`、注文 `su47-photo-fit`、`opus/v310-roach` から）。見本 `docs/visuals/jets/su47.jpg` はオーナーへ、それまで合流しない。
 - **交通のタクシー 2 台**（サブエージェント、枝 `opus/traffic-taxis`、ツリー `opus-trainfiles`、`opus/v310-roach` から）: 注文 `taxi-tall` と `cab-older-taxi`。見本はオーナーへ、それまで合流しない。
 - **コースの動画 5 本は全部撮れた**（`d7ebdad2` のビルド、コマを取り出して確認済み。git の外、`opus-perf` の `.devcontainer/data/review/films/frontend/`）。3.10.0 で入れる。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
