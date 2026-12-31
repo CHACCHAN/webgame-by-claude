@@ -57,26 +57,28 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 17:54 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 18:12 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **オーナーの返事（12-31 13:24）「はい」の 2 件は済み**: ①戦車の足まわりを `opus/tank-tracks` 96e4f948 にコミット。②**版 3.10.0 を `main` に合流（`98c63349`、15:11）。push と公開はしていない**（言われたときだけ）。
   合流後の中身は、確かめた `opus/v310-release`（`a660c53f`）と HANDOVER 以外同じ。何を確かめたかは PROGRESS の 12-31「版 3.10.0 をまとめる」。
-- **`opus/city-next`（ツリー `opus-city`、先端 `17f653065`）= その次の版**。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり（12-31 の節）。要点: 濡れた路面の像と霧の縁、擁壁の足もと、トンネルの天井、
-  **トンネルの出入口 全 26 か所**（ゲームの中の朝と雨の写真でも穴なし、試験 `cityMouths.test.ts`）、**道の継ぎ目の段 3 か所**（21・39・8 cm → 0。道具 `tools/city/even-seams.ts`、試験 `citySeams.test.ts`、街のデータ 3 枚を書き直し）。
-  17:44 の全テストは 1 件だけ落ち、直した。**途中**: `bun tools/city/plant-edges.ts --write`（データの印が変わったので要る。`plantEdges.json` をコミットするまで `cityPlantFootprints.test.ts` は落ちる）→ 全テスト → ビルド `c41` → 継ぎ目の写真。
-  道具（git の外、`.devcontainer/data/review/`）: `peek.ts` = ブラウザなしで街の形を描く、`mouths.json` = 全出入口の視点、`seam.ts` = 描かれる道の継ぎ目の段を測る。
-- **`opus/together`（ツリー `opus-roadside`、`2f9efa5ff`）= 試しに全部を合わせた枝**（`city-next` 04726156d まで＋できあがった 11 本）。`main` へ入れるものではない。**型と全テスト（368 ファイル）合格、17:50**。継ぎ目の直しはまだ入っていない。
+- **`opus/city-next`（ツリー `opus-city`、先端 `2da4ff2b8`）= その次の版**。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり（12-31 の節）。済み: 濡れた路面の像と霧の縁、擁壁の足もと、トンネルの天井、
+  トンネルの出入口 全 26 か所（ゲームの中の朝と雨の写真でも穴なし）、道の継ぎ目の段 3 か所（`tools/city/even-seams.ts`）、`plantEdges.json` の作り直し。
+  **途中（WIP でコミット済み）= 橋のたもとの隙間**: `structures.ts` と `rims.ts`。橋台の壁を橋の床まで上げる・低い橋の側面を地面まで下ろす・壁の足もとを縁石の低い側に合わせる。型 0、調べた 4 か所の漏れは 0・0・28・419 cm²（前は 7,900〜43,500）。
+  **残り**: 街全体の一覧（`leak.ts`、6 分割で実行中）→ 大きい所から直す → 穴のある所（street21 (−2695,855)、street12 (336,2209)、street59 (−2068,−1781)・(−2152,−1564)）→ 試験を書く → 全テスト → ビルド `c41` → 写真 → PROGRESS。
+  道具（git の外、`.devcontainer/data/review/`）: `peek.ts` = ブラウザなしで街の形を描く（隙間は桃色）、`leak.ts` = 地面の下へ抜ける視線を探す、`what.ts` = 縁ごとに何を建てるか。
+- **`opus/together`（ツリー `opus-roadside`、`2f9efa5ff`）= 試しに全部を合わせた枝**（`city-next` 04726156d まで＋できあがった 11 本）。`main` へ入れるものではない。**型と全テスト（368 ファイル）合格、17:50。`gpu-errors`（13 台、WebGPU）0 件、18:10**。`tank-check`（16 式）を実行中。継ぎ目と橋のたもとの直しはまだ入っていない。
   負荷は 3.10.0 の候補と同じ（28 か所の平均 9.90 → 9.95 ms、12-31 昼の版で）。
 - **できあがって、オーナーが見本を見るのを待っている枝**（見本は送付済み。返事が「はい」なら `city-next` へ）: `opus/city-machine` 4e44480a（自販機）、`opus/wheels` 1113a46a（S15・R34 の車輪）、`opus/truck-wheel` 1c2476d3（サイバートラック）、
   `opus/car-details` de21bc11（AE86 の角・U9 のナンバー）、`opus/traffic-taxis` 1369334d（タクシー 2 台）、`opus/rider` 1e52ba3f（ライダー）、`opus/tank-tracks` e09668b8a（戦車の足まわり。止まっている間の動きの直しと、家の間の空の光の直しを足した）、`opus/type16-body` 96e69b8af（16 式の車体。15:50 に送付。まだ: 雨・WebGL 2・射撃・負荷・スマホ）、`opus/bike-details` fe6179ba（NSR とハヤブサの字、H2 の尾灯、ヘルメット。14:14 に送付。まだ: 低・対戦・負荷・小さい写真 3 枚）、
   `opus/su47` f8cb2698（Su-47、13:39 に送付。赤い星は入れず自作の印。まだ: 雨・低〜高・WebGL 2・対戦の並び・スマホ・`gpu-errors`）。
   `opus/people-heads` 1fb40d8b（街の人の顔・髪・首、14:43 に送付。まだ: 全テスト・e2e・負荷・低〜中・スマホ）。
   戦車でまだのもの: 小さい写真 4 枚、負荷、対戦相手とリプレイ、エドワーズと新宿、`gpu-errors` 3 回。レオパルトの接地の試験は前後の 1 輪だけ 9 mm に緩めてある。
+  `opus/traffic-bodies` 85066f050 のうち 3 台（ミニバン・セダン・背の高いタクシー。17:58 に送付。まだ: 低・雨・WebGL 2・スマホ・走っているところ・負荷・全テスト）。残りの 2 台は作業中。
 - **サブエージェント 5 本が作業中**（上限で一度止まり、16:45 に続きを頼んだ）（見本ができたらオーナーへ。それまで合流しない）:
-  `opus/traffic-bodies`（ツリー `opus-trainfiles`、交通の乗用車 4 台、背の高いタクシーの窓の白い点線）、`opus/people-hands`（`opus-people`、手）、`opus/type10-armour`（`opus-trains`、10 式の車体。`opus/tank-tracks` から）、`opus/m1a2-armour`（`opus-small`、M1A2 の車体。同じく）、
+  `opus/traffic-bodies`（ツリー `opus-trainfiles`、交通の SUV とハッチバック、続けて残りの車体の窓の白い点線）、`opus/people-hands`（`opus-people`、手）、`opus/type10-armour`（`opus-trains`、10 式の車体。`opus/tank-tracks` から）、`opus/m1a2-armour`（`opus-small`、M1A2 の車体。同じく）、
   `opus/leopard-armour`（`opus-type16`、レオパルト 2A5 の装甲）。人の顔の合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
-- **次の一手**: 上の「途中」を終わらせる → 継ぎ目の写真（地面と道の段）を見て直す → できた見本をオーナーへ → `docs/orders/` の残りから次。
-- **気をつけること**: ディスクの空きは 12 GB ほど（済んだビルドと写真はすぐ消す）。`tsc -b` はいつも `--force` を付ける（作業場所どうしで `.tsbuildinfo` が同じファイルになっていることがある）。
+- **次の一手**: 上の「途中」と「残り」を終わらせる → できた見本をオーナーへ → `docs/orders/` の残りから次。
+- **気をつけること**: ディスクの空きは 11 GB ほど（済んだビルドと写真はすぐ消す）。`tsc -b` はいつも `--force` を付ける（作業場所どうしで `.tsbuildinfo` が同じファイルになっていることがある）。
 - **Astra の分**: 12-30 22:10 で止まっている。未コミット分は `astra/keep-shinjuku` afd3a7b6・`astra/keep-grand-tower` e94beb92・`astra/keep-halc-bikes` ac0f576a に写した。Astra のツリーは触っていない。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。
 - **Astra へ（戻ったとき）**: 上の分は `opus/v310-roach` に入っている。続きは `main`（3.10.0）か `opus/city-next` の先端から新しい枝で始めてほしい（`shinjuku` ツリーの合流途中は `git merge --abort` でよい。中身は `astra/keep-shinjuku` にある）。
 - **Astra へ（ツツジの植え方）**: `city/planting.ts` の `azaleas()` を、帯に沿った向き＋90°刻みの回転、`scale` 0.9〜0.96 くらいにしてもらえると、側面がまっすぐな生垣にできる。やる前に一言ほしい。急ぎではない。
