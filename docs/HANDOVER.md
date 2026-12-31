@@ -57,29 +57,29 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 21:24 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 21:36 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **オーナーの返事（12-31 13:24）「はい」の 2 件は済み**: ①戦車の足まわりを `opus/tank-tracks` 96e4f948 にコミット。②**版 3.10.0 を `main` に合流（`98c63349`、15:11）。push と公開はしていない**（言われたときだけ）。
   合流後の中身は、確かめた `opus/v310-release`（`a660c53f`）と HANDOVER 以外同じ。何を確かめたかは PROGRESS の 12-31「版 3.10.0 をまとめる」。
 - **`opus/city-next`（ツリー `opus-city`、`367fb36f9`）= その次の版。橋のたもとの直しまで出来上がり、WIP なし**（見本 `docs/visuals/city/bridge-ends.jpg` を 21:15 にオーナーへ送付）。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり（12-31 の節）。
   型 0・全テスト 369 ファイル合格（21:09）、亀裂の検査 235 か所 31 m²（誤検出と (2047,2245) だけ）、`shader-branches` 0 件、街の立体の材質は 3.10.0 と同じ 100 レジスタ・10 組。
   **残り**: WebGL 2・低・雨の写真（`g6-*`、撮影中）を見て PROGRESS の「見ていないもの」を直す → 使い終わった写真と道具を `review/` から消す。残る欠点: 線路の間に細い砂利色の段が見える所がある（03n、07n）。
   道具（git の外、`.devcontainer/data/review/`）: `peek.ts` = ブラウザなしで街の形を描く、`leak.ts` = 地面の下へ抜ける視線を探す、`what.ts` = 縁ごとに何を建てるか。
-- **`opus/together`（ツリー `opus-roadside`）= 試しに全部を合わせた枝**（`city-next` fe7b80360 まで＋できあがった 13 本）。オーナーが全部に「はい」なら、この枝ごと `main` へ入れてよい。一部だけなら元の枝から入れ、下の直しは該当のコミットだけ移す。
-  待っている枝のコードを別の目で点検し（21 時ごろ）、15 件のうち 9 件が本物。**直しはこの枝に主題ごとのコミットで入れている**（作業中）: シャッター前の自販機が歩道から浮く（`shops.ts`、直した。中央値 +5.7 → −2.1 cm）、中画質以下の瓶の裏返った三角（`drinksMachine.ts`）、
-  Su-47 の前脚の扉が操縦席の横に突き出る（扉を別の部品 `door_nose` に。`su47_parts.py`・`JetModel.ts`・`jets.ts`、作り直し中）、目の高さ 3.915、戦車の試験の弱い所と覚え書き。眼鏡の縁は `opus/people-feet` が直す。
-  そのあと: `city-next` 367fb36f9 を合わせる → 型・全テスト → ビルド → `gpu-errors` 3 回・負荷・戦車の対戦とリプレイ・エドワーズ・新宿・スマホ・小さい写真。
+- **`opus/together`（ツリー `opus-roadside`、`5fd84cb12`）= 試しに全部を合わせた枝**（`city-next` 367fb36f9 まで＋できあがった 14 本。`traffic-bodies` の新しい分 bee1839cf はまだ）。オーナーが全部に「はい」なら、この枝ごと `main` へ入れてよい。一部だけなら元の枝から入れ、下の直しは該当のコミットだけ移す。
+  **待っている枝のコードの点検（別の目）は済み。15 件のうち 9 件が本物で、8 件をこの枝で直した**: 自販機の足もと `2d8252d9a`、Su-47 の前脚の扉と目の高さ `cd3434033`、戦車の試験 `684cc4d45`。中身は枝の PROGRESS の終わり。残り 1 件（眼鏡の縁）は `opus/people-feet`。
+  直す前の状態で全テスト 371 ファイル合格（21:27）。直したあとの型と全テストは順番待ち（`tcr.sh`）。**ビルド `t2`（`review/t2`）で確認中**（ワークフロー `check-trial-build`: 戦車、Su-47・車・バイク、負荷と読み込み。手順書は scratchpad の `verify-brief.md`）。
+  そのあと: Su-47 の見本の操縦席の段を撮り直す → 人と交通は `people-feet` と `traffic-bodies` を合わせてから、スマホ・低・e2e・負荷。
 - **できあがって、オーナーが見本を見るのを待っている枝**（見本は送付済み。返事が「はい」なら `city-next` へ）: `opus/city-machine` 4e44480a（自販機）、`opus/wheels` 1113a46a（S15・R34 の車輪）、`opus/truck-wheel` 1c2476d3（サイバートラック）、
   `opus/car-details` de21bc11（AE86 の角・U9 のナンバー）、`opus/traffic-taxis` 1369334d（タクシー 2 台）、`opus/rider` 1e52ba3f（ライダー）、`opus/tank-tracks` e09668b8a（戦車の足まわり。止まっている間の動きの直しと、家の間の空の光の直しを足した）、`opus/type16-body` 96e69b8af（16 式の車体。15:50 に送付。まだ: 雨・WebGL 2・射撃・負荷・スマホ）、`opus/bike-details` fe6179ba（NSR とハヤブサの字、H2 の尾灯、ヘルメット。14:14 に送付。まだ: 低・対戦・負荷・小さい写真 3 枚）、
   `opus/su47` f8cb2698（Su-47、13:39 に送付。赤い星は入れず自作の印。まだ: 雨・低〜高・WebGL 2・対戦の並び・スマホ・`gpu-errors`）。
   `opus/people-heads` 1fb40d8b（街の人の顔・髪・首、14:43 に送付。まだ: 全テスト・e2e・負荷・低〜中・スマホ）。
   戦車でまだのもの: 小さい写真 4 枚、負荷、対戦相手とリプレイ、エドワーズと新宿、`gpu-errors` 3 回。レオパルトの接地の試験は前後の 1 輪だけ 9 mm に緩めてある。
   `opus/type10-armour` b3fc552c7（10 式の車体、18:20 に送付。まだ: 負荷・`gpu-errors` 3 回・雨・ほかのコースと新宿・対戦・スマホ・小さい写真）。
-  `opus/traffic-bodies` 85066f050 のうち 3 台（ミニバン・セダン・背の高いタクシー。17:58 に送付。まだ: 低・雨・WebGL 2・スマホ・走っているところ・負荷・全テスト）。残りの 2 台は作業中。
+  `opus/traffic-bodies` bee1839cf（街の車 5 台と、残り 9 車種の窓の縁の白い点線。SUV・ハッチバック・撮り直したセダンとミニバンを 21:40 に送付。`b592aeae0` までが 5 台、最後の 1 コミットが 9 車種の壁。まだ: スマホ・負荷・全テスト）。
 - `opus/people-hands` 432ddff88（街の人の手・上着・マスク・眼鏡・電話、20:20 に送付。まだ: 全テスト・e2e・負荷・低〜中・スマホ・傘を持つ手）。
 - `opus/leopard-armour` 3944c9e56（レオパルト 2A5 の装甲と付属品、21:25 に送付。まだ: 走行・射撃・負荷・対戦・エドワーズと新宿・スマホ・全テスト）。
 - `opus/m1a2-armour` fd9e919ba（M1A2 の車体、19:25 に送付。まだ: 負荷・`gpu-errors` 3 回・雨・対戦・エドワーズと新宿・スマホ・小さい写真）。
 - **サブエージェント 5 本が作業中**（上限で一度止まり、16:45 に続きを頼んだ）（見本ができたらオーナーへ。それまで合流しない）:
-  `opus/traffic-bodies`（ツリー `opus-trainfiles`、交通の SUV とハッチバック、続けて残りの車体の窓の白い点線）、`opus/people-feet`（`opus-people`、靴・ズボンの裾・耳・かばん。`opus/people-hands` から。20:20 ごろ開始）、`opus/t14-armour`（`opus-trains`、T-14 の車体。`opus/tank-tracks` から）、`opus/hayabusa-flank`（`opus-small`、ハヤブサの前の側面。`opus/bike-details` から。注文は `city-next` の `docs/orders/cars.md`）、
+  `opus/traffic-vans`（ツリー `opus-trainfiles`、`traffic-bodies` から。バン・軽・軽バン、続けてトラックとごみ収集車）、`opus/people-feet`（`opus-people`、靴・ズボンの裾・耳・かばん。`opus/people-hands` から。20:20 ごろ開始）、`opus/t14-armour`（`opus-trains`、T-14 の車体。`opus/tank-tracks` から）、`opus/hayabusa-flank`（`opus-small`、ハヤブサの前の側面。`opus/bike-details` から。注文は `city-next` の `docs/orders/cars.md`）、
   `opus/even-streets`（`opus-perf`、道の地面のしわを均す道具と新しいパック。**終わるまで街のパックに触らない**）。人の顔の合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
 - **次の一手**: 上の「途中」と「残り」を終わらせる → できた見本をオーナーへ → `docs/orders/` の残りから次。
