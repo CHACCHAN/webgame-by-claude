@@ -2,7 +2,7 @@
   "name": "touge-nocturne",
   "private": true,
   "packageManager": "bun@1.4.5",
-  "version": "3.9.0",
+  "version": "3.10.0",
   "type": "module",
   "scripts": {
     "dev": "bun --bun vite",
