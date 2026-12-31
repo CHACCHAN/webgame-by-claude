@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 23:06 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 23:23 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **オーナーの返事（12-31 13:24）「はい」の 2 件は済み**: ①戦車の足まわりを `opus/tank-tracks` 96e4f948 にコミット。②**版 3.10.0 を `main` に合流（`98c63349`、15:11）。push と公開はしていない**（言われたときだけ）。
   合流後の中身は、確かめた `opus/v310-release`（`a660c53f`）と HANDOVER 以外同じ。何を確かめたかは PROGRESS の 12-31「版 3.10.0 をまとめる」。
 - **`opus/city-next`（ツリー `opus-city`、`1f106eab7`）= その次の版。橋のたもとの直しと、道の地面のしわ（`opus/even-streets` を 21:49 に合流。街のデータ 129 枚）まで入った**（見本 `docs/visuals/city/bridge-ends.jpg` を 21:15 にオーナーへ送付）。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり（12-31 の節）。
@@ -81,11 +81,12 @@ docker compose ps -a
 - `opus/t14-armour` 0ae5aa2fc（T-14 の装甲、22:03 に送付。まだ: `gpu-errors` 3 回・ほかのコースと新宿・対戦・スマホ・小さい写真）。`opus/together` にはまだ入れていない（点検中のビルド `t2` が済んでから）。
 - `opus/hayabusa-flank` 5c660b947（ハヤブサのひざの前の外板、22:24 に送付。線のずれの平均は 1 cm 未満。まだ: 雨・ほかのコースと新宿・対戦・リプレイ・乗り手の視点・負荷・全テスト。WebGL 2 と低では色の境目に黒い点が少し残る）。`opus/together` にはまだ入れていない。
 - `opus/m1a2-armour` fd9e919ba（M1A2 の車体、19:25 に送付。まだ: 負荷・`gpu-errors` 3 回・雨・対戦・エドワーズと新宿・スマホ・小さい写真）。
-- **自分の作業（ツリー `opus-small`、枝 `opus/closed-seams` ac5e3503e。`opus/hayabusa-flank` と `opus/together` 3523c5f09 を含む）**: バイクの色の境目に散る黒い点（WebGL 2・低）。原因は、境目を共有する部品を別々に間引いて縁が最大 0.5 mm ずれること。`frontend/tools/blender-models.cjs` の `simplify` で、まとめて間引くように直した。
-  3 台とも作り直した。体の向こうが透ける画素の合計（6 方向）: ハヤブサ 982 → 635、H2 1243 → 973、NSR 527 → 443（残りは穴やすき間など本物の形）。バイク・灯り・排気口・塗装の試験 5 ファイル合格。H2 と NSR はまだゲームの画面で見ていない。
-  残り: AE86 で車にも効くか試す（元の形 `hayate.raw.glb` を CPU の順番待ちで書き出し中）→ 良ければ `opus/tyres` の担当に、この版の `blender-models.cjs` を使うように伝える（結果が出たら伝えると約束してある）。写真 `busapic`（WebGL 2 と最高、前と後）。数える道具は `review/dots.cjs`・`dots2.cjs`（git の外、ブラウザ不要）。
-- **次の注文書のための抜き打ち検査**: ビルド `t2` で、峠 5 コース × 朝夜雨（`opus-small/.devcontainer/data/review/sv/road`、エドワーズの雨と朝だけ撮影中）と、街のくじ引き 24 か所（`sv/town`、順番待ち）を撮り、実物の写真と見比べる。峠 4 コースはワークフロー `judge-courses-against-photographs`（w0ljbv1ch、見る人 3・疑う人 3）が見ている。
-  自分で見て気づいた物: 天狼 05 の草の斜面が平らな模様に見える、霧降 05 の湖面の波が大きすぎて縁が硬い。
+- **`opus/closed-seams`（ツリー `opus-small`、634838cac。`opus/hayabusa-flank` と `opus/together` 3523c5f09 を含む）**: バイクの色の境目に散る黒い点（WebGL 2・低）を、部品をまとめて間引くように直した（`frontend/tools/blender-models.cjs` の `simplify`）。バイク 3 台を作り直し、数は 982 → 635、1243 → 973、527 → 443。
+  AE86 でも効くことを確かめ（境目にぴったり乗る点 0 → 366、鼻先の透け 91 → 0）、タイヤの担当に ac5e3503e の道具で車 8 台を作り直すよう伝えた。まだ: H2 と NSR をゲームの画面で見る、写真 `busapic`（順番待ち）、全テスト。中身は枝の PROGRESS の終わり。
+- **自分の作業（新しいツリー `opus-lake`、枝 `opus/lake-water`、`city-next` 504601122 から）**: 霧降の湖の水面。長さ 4〜20 m の波（うねり）で描いていたため、岸の近くで山の映り込みが縁の硬い大きなまだらになっていた。
+  小さな湖で風が立てる長さ 0.1〜2 m の波に替え、1 画素に入りきらない波は映り込みの幅に回す（`render/waterSurface.ts` の `LAKE`・`lakeWaves`）。画面なしの試算（scratchpad の `lake/proto.py`・`v1.py`）では朝の榛名湖の写真と同じ見え方。型 0。ビルド `l1` → 朝・夜・雨の写真（霧降とアウトバーンの川、海は変えない）→ 負荷 → 見本。
+- **次の注文書のための抜き打ち検査**: ビルド `t2` の写真（`opus-small/.devcontainer/data/review/sv/road` = 5 コース × 朝夜雨、`sv/town` = 街のくじ引き 24 か所 × 朝夜雨。どちらも撮影済み）を、ワークフロー 2 本（峠 w0ljbv1ch、街 wt0egcc5u。見る人 3・疑う人 3 ずつ）が実物の写真と見比べている。結果から注文書を書く。
+  自分で見て気づいた物: 天狼 05 の草の斜面が平らな模様に見える、高架の下が昼も真っ暗（街 c0）、街の (−2852,1358) で遠景用の粗い建物が目の前に出る（c7。遊んでいて行ける場所かは確かめ中）。
 - **サブエージェント 5 本が作業中**（見本ができたらオーナーへ。それまで合流しない）:
   `opus/traffic-vans`（ツリー `opus-trainfiles`、`traffic-bodies` から。バン・軽・軽バン、続けてトラックとごみ収集車）、`opus/people-feet`（`opus-people`、靴・ズボンの裾・耳・かばん。`opus/people-hands` から。20:20 ごろ開始）、`opus/tyres`（`opus-trains`、サイバートラック以外の全車のタイヤの側面。`opus/together` 3523c5f09 から、22:03 開始）、
   `opus/yards-doors`（`opus-perf`、擁壁の上の庭や土手が壁へ垂れる所、道から浮いた扉、壁のない崖。見本 `even-ground.jpg` は道の直しの分も一緒に作る。**終わるまで街のパックと `tools/city` に触らない**）、`opus/wall-tops`（`opus-type16`、擁壁の天端の笠と転落防止の柵。新しい `wallTops.ts`）。どちらも `city-next` abd3d74fb から。人の顔の合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
