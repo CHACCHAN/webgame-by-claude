@@ -92,6 +92,7 @@ docker compose ps -a
   （自動の権限確認がサブエージェントのコミットを止めた。オーナーに 11:38 に聞いた、返事待ち）。**このツリーを `clean`・`reset`・削除しないこと。代わりにコミットもしないこと。** 見本 `docs/visuals/tanks/running-gear.jpg` は送付済み。
   サブエージェントの報告では試験 160 件合格、`tank-check` 0 件。まだ: 負荷、対戦相手とリプレイ、エドワーズと新宿、`gpu-errors` 3 回、小さい写真 4 枚。レオパルトの履帯の接地の試験は、前後の 1 輪だけ 1 mm → 9 mm に緩めてある。
   合流のときに直す（コードを読んだだけ、未確認）: `trackDraw.ts` の `run()` は呼ばれるたびに「前の形」を移すので、一時停止と写真モードでは前の形が残り、止まった画に動きが付くはず。`skinPoses.ts` と同じく画の番号（`frameId`）で持ち替える。
+- **16 式の車体**（サブエージェント、12:32 開始、枝 `opus/type16-body`、ツリー `opus-type16`、注文 `type16-body`、`opus/city-next` から）: 共通の `tank_kit.py` には触らない約束（戦車の未コミット分とぶつからないように）。見本 `docs/visuals/tanks/type16.jpg` はオーナーへ、それまで合流しない。
 - **AE86 の前の角と U9 のナンバー**: `opus/car-details` de21bc11、**完成**（見本 `docs/visuals/cars/details-hayate.jpg` `details-u9.jpg` は 11:09 にオーナーへ送付。後ろのナンバーが隠れていないかの試験を 9 台に追加）。
 - **Su-47 を写真に合わせて作り直す**（サブエージェント、11:10 開始、枝 `opus/su47`、ツリー `opus-trains`、注文 `su47-photo-fit`、`opus/v310-roach` から）。見本 `docs/visuals/jets/su47.jpg` はオーナーへ、それまで合流しない。
 - **交通のタクシー 2 台**: `opus/traffic-taxis` 1369334d、**完成**（見本 `docs/visuals/traffic/taxi-tall.jpg` `taxi-older.jpg` は 11:33 にオーナーへ送付。`fleet.bin` 4,398,615 / 4,500,000 バイト。まだ: 画質「中」「低」、スマホ、雨、流れの中、負荷）。
