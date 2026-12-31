@@ -57,21 +57,21 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 14:30 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 14:45 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **オーナーの返事（12-31 13:24）: 「はい」**。聞いたのは 2 つ: ①戦車の足まわりを `opus/tank-tracks` に手元でコミット（push・合流なし）→ **済み `96e4f948`**（ツリー `opus-roadside` に未コミットなし）。
   ②8 候補＋新宿＋ゴキブリ（`opus/v310-roach` d889af46）を `main` へ合流し版 3.10.0 に（**push と公開はしない**。`city-next` や新しい模型は含まない）。
 - **作業中 = ②**。枝 `opus/v310-release`（ツリー `opus-perf`、先端 `ceabe9c9`）= `main`＋`opus/v310-roach`＋版 3.10.0（`frontend/package.json`・`Chart.yaml`・`docs/README.md`）＋動画 5 本＋小さい写真 21 枚＋新宿の絵＋`docs/PROGRESS.md` の節。
   済み: 型 0 件、全テスト 2,807 件、サーバーの試験 63 件、実 GPU の e2e 31 件、`gpu-errors` 1 回目 0 件（コードはビルド `v310` = `7b388153` と同じ）。差分 1,185 コミットの点検（6 観点＋反証）は、止めるもの 0 件・小さい指摘 4 件（直した／直さない理由は PROGRESS）。
   先端 `ceabe9c9` で全部よい: 型 0 件、全テスト 2,807 件、本番イメージの組み立てと起動、`gpu-errors` は WebGPU 3 回・WebGL 2・エドワーズとも 0 件、5 コースの朝夜 80 枚を目で見て異常なし。
-  街の建物のコードの点検（読み残し分）は 21 件、止めるものは 0 件。形の小さい傷（すき間、同じ面の重なり、京王の古い壁が新しい石の前に出る など）を枝 `opus/v310-fixes`（ツリー `opus-small`）で 19 件直した。
-  直さないもの 2 件: 伊勢丹の角の塔屋が歩道の上へ 1.9 m 出る（意図した向き。オーナーに聞く）、四谷の車庫の口の見えない壁（わざと）。いま: 街のテスト（`tsm.out`）、直す前後の写真（`run71` → `review/fixA`・`fixB`）。
-  写真とテストがよければ `opus/v310-fixes` を `opus/v310-release` に入れ、`main` を進める（`git -C /webgame-by-claude merge --no-ff opus/v310-release`）。**`main` のゲームはまだ `9f384d16` のまま。**
+  街の建物のコードの点検（読み残し分）は 21 件、止めるものは 0 件。形の小さい傷を 19 件直し（`8be44cc8`。型 0 件、街のテスト 1,163 件）、`opus/v310-release` も `8be44cc8` まで進めた。ビルド `v310c`。
+  直さないもの 2 件: 伊勢丹の角の塔屋が歩道の上へ 1.9 m 出る（意図した向き。オーナーに聞く）、四谷の車庫の口の見えない壁（わざと）。
+  いま: `8be44cc8` の型と全テスト（`tog.out`）、直す前後の写真 21 か所（`run72` → `review/fixA`・`fixB`）、直しの点検（別の目 3 本）。よければ PROGRESS の節を書き足して（`prog310.py`）、`main` を進める
+  （`git -C /webgame-by-claude merge --no-ff opus/v310-release`）。**`main` のゲームはまだ `9f384d16` のまま。**
 - **`opus/city-next`（ツリー `opus-city`、先端 `a8325412`）= その次の版**。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり。今日足したもの: E5・H5・L0 の法線 11 ビット、日陰の吹付け壁、店の自転車の車輪（店内の焼き直しで絵に入る）。
-  霧と濡れた路面の像を奥行きを見て貼る（`011097a6`。雨の夜、光の霧の前の屋根の縁が階段状だったのが直線になった。前後の写真 8 枚で確認、ほかは前と同じ。まだ: 負荷 `run69`、`review/r32` の街 24 か所）。
-  作業中（未コミット、`render/cityLight.ts`）: 線路の擁壁の足もとが雨の夜に真っ黒になる傷。地面の高さを上の線路敷と混ぜて読み、トンネル扱いになっていた。ビルド `c37` で前後を撮る。
-- **`opus/together`（ツリー `opus-roadside`、先端 `bd99e77a`）= 試しに全部を合わせた枝**（`city-next` 659672bf まで＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`＋`tank-tracks`＋`su47`）。`main` へ入れるものではない。
-  `dfc6eadc`（ビルド `opus-perf` の `review/t35`）は型 0 件、2,898 件、実 GPU の e2e 31 件、`gpu-errors` 3 回 0 件、負荷は 3.10.0 の候補と同じ（28 か所の平均 9.90 → 9.95 ms、逆順の 2 回目 `run67` は 3.10.0 の検査のあと）。
-  そのあと戦車・Su-47・街の新しい分を足して全テスト 2,903 件合格（型は作業ツリーの下書きの 1 件だけ、消して確認し直し中）。履帯の「前の画の形」は画の番号で持ち替えるように直した（`5c2a0654`、試験だけ）。
+  霧と濡れた路面の像を奥行きを見て貼る（`011097a6`。雨の夜、光の霧の前の屋根の縁が階段状だったのが直線になった。前後の写真 8 枚で確認、ほかは前と同じ。街 24 か所の雨と朝の 48 枚は見て、傷は下の 1 つだけ。まだ: 負荷 `run69`）。
+  作業中（未コミット、`render/cityLight.ts`）: 線路の擁壁の足もとが雨の夜に真っ黒になる傷。地面の高さを上の線路敷と混ぜて読み、トンネル扱いになっていた。ビルド `c37` で前後を撮っている（`run73` → `review/wall-c36`・`wall-c37`、トンネル 4 か所も）。
+- **`opus/together`（ツリー `opus-roadside`、先端 `3cf99e00`）= 試しに全部を合わせた枝**（`city-next` a8325412 まで＋`v310-roach`＋できあがった 9 本）。`main` へ入れるものではない。型 0 件、全テスト 2,903 件合格。
+  負荷は 3.10.0 の候補と同じ（28 か所の平均 9.90 → 9.95 ms、逆順の 2 回目 `run67` は 3.10.0 のあと）。`v310-fixes` と `city-next` の次の分はまだ入っていない。
 - **できあがって、オーナーが見本を見るのを待っている枝**（見本は送付済み。返事が「はい」なら `city-next` へ）: `opus/city-machine` 4e44480a（自販機）、`opus/wheels` 1113a46a（S15・R34 の車輪）、`opus/truck-wheel` 1c2476d3（サイバートラック）、
   `opus/car-details` de21bc11（AE86 の角・U9 のナンバー）、`opus/traffic-taxis` 1369334d（タクシー 2 台）、`opus/rider` 1e52ba3f（ライダー）、`opus/tank-tracks` 96e4f948（戦車の足まわり）、`opus/bike-details` fe6179ba（NSR とハヤブサの字、H2 の尾灯、ヘルメット。14:14 に送付。まだ: 低・対戦・負荷・小さい写真 3 枚）、
   `opus/su47` f8cb2698（Su-47、13:39 に送付。赤い星は入れず自作の印。まだ: 雨・低〜高・WebGL 2・対戦の並び・スマホ・`gpu-errors`）。
@@ -80,7 +80,7 @@ docker compose ps -a
   `opus/traffic-bodies`（ツリー `opus-trainfiles`、交通の乗用車 4 台、背の高いタクシーの窓の白い点線）、`opus/people-heads` 567bf067（`opus-people`、顔・髪・首の直し → 続けて `opus/people-hands`）、
   `opus/type16-body`（`opus-type16`、16 式の車体。共通の `tank_kit.py` には触らない）。人の顔の合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
-- **次の一手**: ②を終える → `run65` の街 24 か所の写真を見る → `opus/together` に `bike-details` と街の新しい分を足す → 見本をオーナーへ → `docs/orders/` の残りから次。
+- **次の一手**: ②を終える → 擁壁の光をコミット → `v310-fixes` を `city-next` と `together` に入れる → 見本をオーナーへ → `docs/orders/` の残りから次。
 - **気をつけること**: ディスクの空きは 8 GB ほど（済んだビルドと写真はすぐ消す）。`tsc -b` はいつも `--force` を付ける（作業場所どうしで `.tsbuildinfo` が同じファイルになっていることがある）。
 - **Astra の分**: 12-30 22:10 で止まっている。未コミット分は `astra/keep-shinjuku` afd3a7b6・`astra/keep-grand-tower` e94beb92・`astra/keep-halc-bikes` ac0f576a に写した。Astra のツリーは触っていない。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。
 - **Astra へ（戻ったとき）**: 上の分は `opus/v310-roach` に入っている。続きは `main`（3.10.0 のあと）か `opus/city-next` の先端から新しい枝で始めてほしい（`shinjuku` ツリーの合流途中は `git merge --abort` でよい。中身は `astra/keep-shinjuku` にある）。
