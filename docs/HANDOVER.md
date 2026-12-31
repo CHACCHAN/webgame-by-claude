@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（01-01 07:46 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（01-01 07:53 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **`main` = 版 3.10.0**（`98c63349`、12-31 15:11 に合流。オーナーの「はい」による）。push と公開はしていない（言われたときだけ）。
 - **まだ `main` に入れていない物は、すべてオーナーが見本を見て「はい」と言ってから**。見本は全部送付済み（Su-47 の新しい脚・高架下・庭と扉の足もとも 01-01 朝に送付）:
   `opus/city-next` cd98908f7（橋のたもと・道のしわ・線路の砕石）、`city-machine` 4e44480a、`wheels` 1113a46a、`truck-wheel` 1c2476d3、`car-details` de21bc11、`traffic-taxis` 1369334d、`traffic-bodies` bee1839cf、`rider` 1e52ba3f、`bike-details` fe6179ba、`hayabusa-flank` 5c660b947、
@@ -67,16 +67,17 @@ docker compose ps -a
   **コードの点検が済んだ**（4 組が探し、別の 4 組が確かめた。7 件が本物、1 件は誤り）。全部直した（631d086ec・708ee2714、それぞれ試験つき）: 後退灯の道への映り込みが 5 倍、昼の対向車の灯りが 7 倍、写真モードで雨が震える、
   遠くの 2 つの村の庭木が植わらない、尾灯の絵が届かなかった時の明るさ、橋がタイルの境目で始まる所の見えない壁（街の 2 か所）、AGENTS の雨としぶきの数字。
   ビルド `t4` の点検は合格（gpu-errors 0、脚・ブーツ・サムネイル）。**ビルド `t5` を GPU で点検中**: 写真（街の夜・雨・明け方・高架下、5 コース × 3 つの天候、雨の時速 100 km）は全部見て良好、gpu-errors 0。レジスタは前の版と段が同じ（傘だけ 84 → 100）、`shader-branches` 0。**負荷が目標（+0.3 ms）を超えていた**（`review/t5p/cost.txt`、3.10.0 → t5 の GPU ms）: 街の夜 a0 8.95→10.11・b5 10.40→12.91・高架下 c0 10.26→14.38、雨も同じくらい、明け方は +0.2〜0.7（c0 だけ +2.4）、峠 +0.3〜1.1。
-  **原因をコードで切り分けて直し、WIP でコミット済み（測定はこれから）**: 街灯ごとに 32 方位の「柱があるか」の表（`city/lampShades.ts` `compassOf`、`lightAtlas.ts` `COMPASS_AT`）、対向車の灯りは路面と映り込みでは計算しない（`frontLight.ts`）、消えている街灯・トンネルの街灯は影を調べる前にやめる（`lampFieldNode.ts`）、地面の高さは 1 画素に 1 回（`townLight.ts` `townShareHere`）。
+  **原因をコードで切り分けて直し、WIP でコミット済み（cb0e54d74。測定はこれから）**: 街灯ごとに 32 方位の「柱があるか」の表（`city/lampShades.ts` `compassOf`、`lightAtlas.ts` `COMPASS_AT`）、対向車の灯りは路面と映り込みでは計算しない（`frontLight.ts`）、消えている街灯・トンネルの街灯は影を調べる前にやめる（`lampFieldNode.ts`）、地面の高さは 1 画素に 1 回（`townLight.ts` `townShareHere`）、霧雨は線の上だけ奥行きを読む（`fx/drizzle.ts`、ビルド `t7` から）。
   ビルド `t6`、GPU の仕事 `t6cost`（順番待ち。結果は `review/t6p/{cost,parts,groups}.txt`）。**`render/no.ts` は測定用（`?no=poles.front.soft`）。測り終えたら使っている所ごと消す**。そのあとレジスタ・`shader-branches`・静止画の比較・全テスト。直して測り直すまで見本の「はい」が出ても合流しない。
 - **写真との見比べの直し（`opus/round-3`）**: 51 件の注文と状態は `docs/orders/round-3.md`、済んだ物は PROGRESS の終わり。中身: 雨、柱・看板・庇・木が落とす影、店の前の灯り、夜空、壁の苔、電柱の頭、裏通りの街灯（柱 599 本、`streetLamps.json`）、橋の下の湿った道、前照灯が縁石や人に当たる、雲海。
   ビルド `r7` の写真（街 46 枚、峠・高速、時速 100 km、WebGL 2、中）は良好、`shader-branches` 0。雨は峠で線が束に見えたので直した（815371031、`t5` の走行写真で確認済み）。残り: レジスタ全部（道 84・街の地面 100・近い壁 121 を超えない。前の記録は重い方が切れていた）、負荷、低 → 前後の見本。
 - **霧降の湖（`opus/lake-water` 078a0cf30）**: 完了。負荷は 12.02 → 12.07 ms で差なし。見本は送付済み、オーナーの「はい」待ち。
 - **サブエージェント 3 本**（見本ができたらオーナーへ。それまで合流しない）: `opus/traffic-people`（`opus-trainfiles`、車に乗っている人 → バスの屋根の帯 → 前のウインカーのまぶしさ）、`opus/cyclists`（`opus-trains`、街を走る自転車）、`opus/gardens`（`opus-type16`、注文 streets-1 の庭・houses-missed-1 の入口・town-houses-3。`homes.ts`・`houses.ts`・`relief/relieve.ts`・`shops.ts`・`planting.ts`・`trees.ts` を持つ）。
-- **前庭（`opus/forecourts`、ツリー `opus-city`、Opus 本人、50d3a647e）**: 注文 streets-2。家の前の空き地の道ぎわに鎖・車止め・花壇・金網・鉢、敷地の境に塀、敷地に車 6,279 台分。探す道具 `tools/city/forecourts.ts`（中身は `city/findForecourts.ts`）→ `public/city/shinjuku/forecourts.bin`（街・車・人の 3 つの worker が読む）。`opus/together` を合流済み。
-  **点検は済み**（14 件のうち 13 件が本物。全部直し、街全体を作り直した。中身は PROGRESS の同じ題の節）。**全テスト 3,049 件合格**（50d3a647e）。2 回目の点検（直した所を測り直す）が進行中。コードの側で小さい 4 件が見つかった: 大きな家の近くかどうかを境の線の真ん中だけで聞いている（`findForecourts.ts`）、`crosswalks.ts` とその試験が前庭なしの街を読む、路上駐車の場所が人と車で違うことがある（`people/ground.ts` `shut()`）、鎖の当たり判定が多い（`forecourtKit.ts`）。点検が終わったら直す。写真（`fc1`＝あり、`fc1-bare`＝なし）は 10 か所見て良好、**見本 `docs/visuals/city-forecourts.jpg` は 07:19 に送付済み**。都庁の広場・下げた縁石・夜と雨（`fc1b`）と負荷（`fc1cost`）は GPU で測定中。
-  人が崖を登らない直しはコミット済み（c4f95e206。街全体で 100 % を超える坂 62 → 30 歩）。残り: 2 回目の点検の結果 → `opus/together` へ合流 → `opus/gardens` が入ったら道具をもう一度。交差点の中の 8 本の道筋で車輪が壁に乗る（3.10.0 以前から。`traffic/tracks.ts` の `bend` を直す 2 案は数が変わらず、取り消した）。
-- **次の一手**: `t5` の残り（レジスタ全部・負荷・前の版の写真 `t5q`）→ 前後の見本 → e2e・スマホ・低・`gpu-errors` 3 回。前庭の写真と負荷 → 見本。
+- **前庭（`opus/forecourts`、ツリー `opus-city`、Opus 本人、cff6816d5）**: 注文 streets-2。家の前の空き地の道ぎわに鎖・車止め・花壇・金網・鉢、敷地の境に塀、敷地に車 6,279 台分。探す道具 `tools/city/forecourts.ts`（中身は `city/findForecourts.ts`）→ `public/city/shinjuku/forecourts.bin`（街・車・人の 3 つの worker が読む）。見本 `docs/visuals/city-forecourts.jpg` は 07:19 に送付済み。
+  1 回目の点検の 13 件は直して作り直し済み（全テスト 3,049 件合格、50d3a647e）。**2 回目の点検のコード側 4 件も直してコミット済み**（6953c2a77: 柱と鎖の当たり判定を 1 タイル 1 つに（`city/postMesh.ts`、1 歩 0.62 → 0.024 ms）、路上駐車の場所を車と人で同じに、横断歩道をふさぐ境を外す、大きな家の近くを点ごとに聞く）。負荷は最高画質で 9.36 → 9.44 ms。
+  **残り**: データ側の点検（workflow `wf_45c34818-91d`）が終わる → 街全体で `forecourts.ts`（8 分）→ `crosswalks.ts`（1 分、必ず最後）→ テスト（`forecourts`・`crosswalks` は道具のあとでないと落ちる）→ 写真 `fc1b`（GPU の順番待ち）→ `opus/together` へ合流 → `opus/gardens` が入ったら道具をもう一度。
+  交差点の中の 8 本の道筋で車輪が壁に乗る（3.10.0 以前から。`traffic/tracks.ts` の直し 2 案は数が変わらず取り消した。曲がり方をやめて直るのは 12632・7640・7641・7743・7932・8317。6353・9719・8360 は出口が 1 つなので、車線の置き方の話）。
+- **次の一手**: `t6cost` の結果を読む → まだ重ければ続けて直す → `t7` で雨も測る → `no.ts` を消す・レジスタ・`shader-branches`・全テスト → 前の版の写真 `t5q`（`t5c.sh`）→ 前後の見本 → e2e・スマホ・低・`gpu-errors` 3 回。
 - **店の窓の奥の人（`opus/shop-people`、ツリー `opus-people`、`opus/together` から）**: 顔・手・靴が変わったので 48 部屋を焼き直している（`$S/shopbake.sh`、2〜5 部屋ずつ gate を通す。素材は `opus-people/.devcontainer/data/browser/rooms/`、済んだ組は `done-*`）。焼けたら `shop_pack.py`・`rooms_pack.py`、手順は `docs/realism/round-2.md`。
 - **計算機**: 2 GB を超える仕事は、テストも道具も必ず `tools/gate/run.sh` を通す（12-31 23:52 から 36 分、メモリ切れで止まった）。`even-streets.ts` は 11 GB 使うので、ほかと同時に回さない。`shop-names.ts` は `--tiles=` で変わった区画だけ（全体に回すと街じゅうの店名が入れ替わる）。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
