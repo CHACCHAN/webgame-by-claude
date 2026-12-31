@@ -57,24 +57,24 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 15:12 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 15:30 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **オーナーの返事（12-31 13:24）「はい」の 2 件は済み**: ①戦車の足まわりを `opus/tank-tracks` 96e4f948 にコミット。②**版 3.10.0 を `main` に合流（`98c63349`、15:11）。push と公開はしていない**（言われたときだけ）。
   合流後の中身は、確かめた `opus/v310-release`（`a660c53f`）と HANDOVER 以外同じ。何を確かめたかは PROGRESS の 12-31「版 3.10.0 をまとめる」。
-- **`opus/city-next`（ツリー `opus-city`、先端 `a8325412`）= その次の版**。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり。今日足したもの: E5・H5・L0 の法線 11 ビット、日陰の吹付け壁、店の自転車の車輪（店内の焼き直しで絵に入る）。
+- **`opus/city-next`（ツリー `opus-city`、先端 `6280c6bf0`）= その次の版**。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり。今日足したもの: E5・H5・L0 の法線 11 ビット、日陰の吹付け壁、店の自転車の車輪（店内の焼き直しで絵に入る）。
   霧と濡れた路面の像を奥行きを見て貼る（`011097a6`。雨の夜、光の霧の前の屋根の縁が階段状だったのが直線になった。前後の写真 8 枚で確認、ほかは前と同じ。街 24 か所の雨と朝の 48 枚は見て、傷は下の 1 つだけ。まだ: 負荷 `run69`）。
-  作業中（未コミット、`render/cityLight.ts`・`render/townLight.ts`）: 線路の擁壁の足もとが雨の夜に真っ黒になる傷。帯は消えた（`c37`）。残った四角 2 つは、壁の真下（上の線路敷）の高さを読む所が 1 か所残っていたため。壁の前の地面を読むように直し、`c38` で撮り直す（`run76` → `review/wall-c38`）。
-- **`opus/together`（ツリー `opus-roadside`、先端 `3cf99e00`）= 試しに全部を合わせた枝**（`city-next` a8325412 まで＋`v310-roach`＋できあがった 9 本）。`main` へ入れるものではない。型 0 件、全テスト 2,903 件合格。
+  今日の続き: 擁壁の足もとが雨の夜に真っ黒になる傷を直した（コミット済み、`c38` の写真 16 枚でトンネルも変わらないのを確認）。御苑トンネルの天井から家の壁が最大 0.94 m 垂れていたのを直し、試験も足した（前後の写真は `run77` → `review/poke-c38`・`poke-c39`）。3.10.0 を取り込み済み（`6280c6bf0`）。いま: 全テスト（`tcy.out`）、シェーダーと負荷（`run78`）。
+- **`opus/together`（ツリー `opus-roadside`）= 試しに全部を合わせた枝**（`city-next` 6280c6bf0 まで＋できあがった 10 本、人の顔も）。`main` へ入れるものではない。型と全テストをこれから（`tcr.out`）。前の合わせ（`3cf99e00`）では 2,903 件合格。
   負荷は 3.10.0 の候補と同じ（28 か所の平均 9.90 → 9.95 ms、逆順の 2 回目 `run67` を測っている）。`main` の街の直し（`8be44cc8`・`8393f3ba`）と `city-next` の次の分はまだ入っていない。
 - **できあがって、オーナーが見本を見るのを待っている枝**（見本は送付済み。返事が「はい」なら `city-next` へ）: `opus/city-machine` 4e44480a（自販機）、`opus/wheels` 1113a46a（S15・R34 の車輪）、`opus/truck-wheel` 1c2476d3（サイバートラック）、
   `opus/car-details` de21bc11（AE86 の角・U9 のナンバー）、`opus/traffic-taxis` 1369334d（タクシー 2 台）、`opus/rider` 1e52ba3f（ライダー）、`opus/tank-tracks` 96e4f948（戦車の足まわり）、`opus/bike-details` fe6179ba（NSR とハヤブサの字、H2 の尾灯、ヘルメット。14:14 に送付。まだ: 低・対戦・負荷・小さい写真 3 枚）、
   `opus/su47` f8cb2698（Su-47、13:39 に送付。赤い星は入れず自作の印。まだ: 雨・低〜高・WebGL 2・対戦の並び・スマホ・`gpu-errors`）。
   `opus/people-heads` 1fb40d8b（街の人の顔・髪・首、14:43 に送付。まだ: 全テスト・e2e・負荷・低〜中・スマホ）。
   戦車でまだのもの: 小さい写真 4 枚、負荷、対戦相手とリプレイ、エドワーズと新宿、`gpu-errors` 3 回。レオパルトの接地の試験は前後の 1 輪だけ 9 mm に緩めてある。
-- **サブエージェント 4 本が作業中**（見本ができたらオーナーへ。それまで合流しない）:
-  `opus/traffic-bodies`（ツリー `opus-trainfiles`、交通の乗用車 4 台、背の高いタクシーの窓の白い点線）、`opus/people-hands`（`opus-people`、手）、`opus/type10-armour`（`opus-trains`、10 式の車体。`opus/tank-tracks` から）、
+- **サブエージェント 5 本が作業中**（見本ができたらオーナーへ。それまで合流しない）:
+  `opus/traffic-bodies`（ツリー `opus-trainfiles`、交通の乗用車 4 台、背の高いタクシーの窓の白い点線）、`opus/people-hands`（`opus-people`、手）、`opus/type10-armour`（`opus-trains`、10 式の車体。`opus/tank-tracks` から）、`opus/m1a2-armour`（`opus-small`、M1A2 の車体。同じく）、
   `opus/type16-body`（`opus-type16`、16 式の車体。共通の `tank_kit.py` には触らない）。人の顔の合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
-- **次の一手**: 擁壁の光をコミット（`opus/city-next`）→ `main`（3.10.0）を `city-next` と `together` に入れる → できた見本をオーナーへ → `docs/orders/` の残りから次。
+- **次の一手**: 上の検査を見る → `opus/city-next` の PROGRESS に書く → できた見本をオーナーへ → `docs/orders/` の残りから次。
 - **気をつけること**: ディスクの空きは 12 GB ほど（済んだビルドと写真はすぐ消す）。`tsc -b` はいつも `--force` を付ける（作業場所どうしで `.tsbuildinfo` が同じファイルになっていることがある）。
 - **Astra の分**: 12-30 22:10 で止まっている。未コミット分は `astra/keep-shinjuku` afd3a7b6・`astra/keep-grand-tower` e94beb92・`astra/keep-halc-bikes` ac0f576a に写した。Astra のツリーは触っていない。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。
 - **Astra へ（戻ったとき）**: 上の分は `opus/v310-roach` に入っている。続きは `main`（3.10.0）か `opus/city-next` の先端から新しい枝で始めてほしい（`shinjuku` ツリーの合流途中は `git merge --abort` でよい。中身は `astra/keep-shinjuku` にある）。
