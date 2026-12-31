@@ -99,12 +99,13 @@ function glass(out: HouseOut,f: Plane,a: number,b: number,h: number,near: boolea
   plate(s,f,a,b,h-.68,h,-.115,silver);
   // (at the wall's own corners the neighbour's return is the end)
   f.box(s,a,b,toe,h,-.115,0,head,(a ? 2 : 0) | (b<f.L ? 1 : 0));
-  f.box(s,a,b,h-.02,h,-.115,0,head,40);
+  f.box(s,a,b,h-.02,h,-.115,0,head,32);
+  f.box(s,a || .025,b<f.L ? b : b-.025,h-.02,h,-.115,0,head,8);
   if (!near) return;
   const bays = Math.round((b-a)/1.45);
   for (let i=0; i<=bays; i++) {
     const u = a+.042+(b-a-.084)*i/bays;
-    f.box(s,u-.041,u+.041,y,h,-.115,-.038,head,11);
+    f.box(s,u-.041,u+.041,y,h,-.115,-.038,head,8 | (i || a ? 2 : 0) | (i<bays || b<f.L ? 1 : 0));
   }
   f.box(s,a,b,h-.725,h-.652,-.115,-.027,sill,56);
 }

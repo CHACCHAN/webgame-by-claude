@@ -552,7 +552,7 @@ function east(o: HouseOut, sides: Plane[], near: boolean) {
     }
     // The cool underside and the tube below each landing can be
     // seen through the bracing, even from the head of the fork.
-    for (const [l, r, q, h, d, v] of [[0, end.L - .11, y, .26, -2.71, .038], [.59, end.L - .41, mid, .22, -1.57, -.26]]) {
+    for (const [l, r, q, h, d, v] of [[0, end.L - .15, y, .26, -2.71, .038], [.59, end.L - .41, mid, .22, -1.57, -.26]]) {
       end.box(s, l, r, q, q + h, d, v, truss, 31);
       end.box(bulbs(o), l, r, q, q + h, d, v, litCeiling, 32);
       if (j || q === mid) end.box(bulbs(o), 1.38, 3.25, q - .14, q - .05, v - .49, v - .34, lamp, 40);

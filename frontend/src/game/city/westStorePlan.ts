@@ -28,6 +28,16 @@ export function storeFace(p: number[], zero: number, i: number) {
   return new Plane(ax,az,bx,bz,zero,Math.hypot(bx-ax,bz-az));
 }
 
+/** how far a wall that comes from inside along (dx, dz) and ends at (x, z) in one of the new fronts must end before it, not to stand out of the stone (m) */
+export function storeEnd(p: number[], x: number, z: number, dx: number, dz: number) {
+  for (const i of STORE_SIDES) {
+    const f = storeFace(p,0,i), ex = x-f.bx, ez = z-f.bz;
+    const u = ex*f.rx+ez*f.rz, d = ex*f.nx+ez*f.nz, out = dx*f.nx+dz*f.nz;
+    if (Math.abs(d)<.1 && u>-.1 && u<f.L+.1 && out>.7) return .15/out;
+  }
+  return 0;
+}
+
 export function panel(s: Solids, f: Plane, a: number, b: number, bottom: number, top: number, d: number, c: Paint) {
   s.quad(f.p(a,bottom,d),f.p(b,bottom,d),f.p(b,top,d),f.p(a,top,d),c);
 }

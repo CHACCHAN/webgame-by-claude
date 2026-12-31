@@ -47,7 +47,7 @@ import { southFacade, southOpening } from './southStation';
 import { addWestStation, isWestStation, WEST_SIDES } from './westStation';
 import { addWestLink, LINK_SOFFIT, westLink } from './westStationLink';
 import { addWestStore } from './westStore';
-import { isWestStore, STORE_CLAD, STORE_SIDES } from './westStorePlan';
+import { isWestStore, STORE_CLAD, storeEnd, STORE_SIDES } from './westStorePlan';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
 import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
 import { addDepartment, departmentSide, departmentStands, isDepartment } from './department';
@@ -817,12 +817,24 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
         beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f];
       // The roof pieces reach up to 7 cm over the outline the west store's new fronts are laid on: behind those the
       // surveyed wall steps back, or it stands before the stone here and fights with it there. Over them it stays.
-      const clad = zero + STORE_CLAD;
-      if (westStore && beside === undefined && best < 0.6 && STORE_SIDES.some((k) => k === f) && Math.min(y[i], y[j]) > clad) {
-        const g = new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), D = -0.15;
-        out.walls.add(g.x(L, D), g.z(L, D), g.x(0, D), g.z(0, D), bottom, clad, clad, zero, 0, L, face);
-        out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], clad - 0.1, y[i] + rim, y[j] + rim, zero, 0, L, face);
-        continue;
+      // (the lower part reaches up behind the upper one, or a corner lets one see in between them)
+      if (westStore && beside === undefined) {
+        const clad = zero + STORE_CLAD, high = Math.min(y[i], y[j]), g = new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L);
+        if (best < 0.6 && STORE_SIDES.some((k) => k === f) && high > clad + 0.4) {
+          // (the outline's corner by the station is an acute one: there the wall would come out through the next)
+          const n0 = (f + 1) % n, e = f === 4 && Math.hypot(Q[2 * j] - P[2 * n0], Q[2 * j + 1] - P[2 * n0 + 1]) < 0.1 ? 0.06 : 0, D = -0.15;
+          out.walls.add(g.x(L, D), g.z(L, D), g.x(e, D), g.z(e, D), bottom, clad + 0.4, clad + 0.4, zero, e, L, face);
+          out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], clad - 0.1, y[i] + rim, y[j] + rim, zero, 0, L, face);
+          continue;
+        }
+        // … and so does the end of a wall that runs inwards from there
+        const e0 = best > 0.6 ? storeEnd(P, Q[2 * j], Q[2 * j + 1], dx, dz) : 0, e1 = best > 0.6 ? storeEnd(P, Q[2 * i], Q[2 * i + 1], -dx, -dz) : 0;
+        if ((e0 || e1) && L > e0 + e1 + 0.05) {
+          const over = high > clad + 0.4, h = over ? clad + 0.4 : 0;
+          out.walls.add(g.x(L - e1), g.z(L - e1), g.x(e0), g.z(e0), bottom, h || y[i] + rim, h || y[j] + rim, zero, e0, L, face);
+          if (over) out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], clad - 0.1, y[i] + rim, y[j] + rim, zero, 0, L, face);
+          continue;
+        }
       }
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], bottom, y[i] + rim, y[j] + rim, zero, 0, L, face);
     }

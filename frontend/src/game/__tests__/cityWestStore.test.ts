@@ -101,6 +101,21 @@ describe('west forecourt to Koshu-kaido', () => {
     }
   });
 
+  it('keeps the surveyed walls behind the new fronts, their ends too, up to where they show over them', () => {
+    const [solids,walls] = distant, all = tile!.walls.attributes.position.array, one = walls.geometry.attributes.position.array;
+    for (const at of [one,all]) for (const f of faces) for (let i=0;i<at.length;i+=3) {
+      const x = at[i]-f.bx, z = at[i+2]-f.bz, u = x*f.rx+z*f.rz, d = x*f.nx+z*f.nz, y = at[i+1]-37.5;
+      // (near by the halls have their own panes in the lowest storeys)
+      if (u<.1 || u>f.L-.1 || y>33.3 || (at===all && y<11.9) || d<-.03 || d>.2) continue;
+      expect([+u.toFixed(2),+y.toFixed(2),+d.toFixed(3)]).toEqual('nothing');
+    }
+    for (const f of faces) for (const y of [2.1,8.3,20.2,33.2,33.7]) for (let u=.4;u<f.L-.3;u+=.73) {
+      expect(depth([solids],f,u,y)).toBeGreaterThan(depth([walls],f,u,y) || -9);
+    }
+    // the lifts' housing over the south front
+    for (const u of [3.4,8,13]) expect(depth([solids],south,u,41.3)).toBeGreaterThan(depth([walls],south,u,41.3)+.15);
+  });
+
   it('leaves every collision plane in place, including the two short sides', () => {
     const {stops,posts} = tile!;
     expect(posts.length/4).toBe(57);

@@ -196,6 +196,7 @@ export function southStore(out: HouseOut, south: Plane, corner: Plane, west: Pla
   bevel(out,corner,near);
 
   housing(s,west,190.81,201.58,36,46.5,-11.22,near);
-  housing(s,south,3.09,13.31,36,46.5,-.387,near);
+  // (the surveyed tower's wall is flush with the front below)
+  housing(s,south,3.09,13.31,36,46.5,.181,near);
   letters(near ? tall : s,west,NAME,191.419,200.886,43.386,45.73,-11.092,near ? CLEAR : WHITE,SIGNS,.618);
 }
