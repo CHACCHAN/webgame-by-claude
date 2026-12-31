@@ -1,11 +1,10 @@
 """
-Roof equipment of the JR East E235 series 0 (Yamanote Line): the AU737 air conditioner, the single-arm pantograph
+Roof equipment of the JR East E235 series: the AU737 air conditioner, the single-arm pantograph
 of the モハE235 with its gear, the antennas on the cab car's roof. A part module for the Blender model (train_kit.Part,
-the game's car frame, material prefix `er_`). The mesh helpers and the pantograph are roof_n1000's (Keikyu model),
-used as they are; the pantograph is lowered by 0.10 m so it folds to the E235's 3,950 mm.
+the game's car frame, material prefix `er_`). The PS33H is in e235_panto. The mesh helpers are shared with roof_n1000.
 
   air_conditioner(part, zc)          AU737 on the centre line at zc
-  pantograph(part, zc, knee)         single arm (PS33H-like), raised to the contact wire, with its gear
+  pantograph(part, zc, knee)         PS33H, raised to the contact wire, with its gear
   cab_roof_details(part)             antennas on a cab car (its cab at +z)
   add_materials(m)
 
@@ -20,22 +19,18 @@ Figures and where they come from:
 - "JR East mohaE235-2 20150419" (Rsa, CC BY-SA 3.0): the モハE235's AC off-centre along the car, the pantograph at
   the other end; the AC is a long silver-grey hood with rounded ends, a row of dark slots on its top, louvres along
   the sides' foot. Commons 3/4 views from above (Series-E235-20, E235系0番台): the hood's section is a low dome.
-- Estimates: AC 4.1 × 2.2 m; the モハE235's AC at z +1.0 and the pantograph's main shaft at z −7.4 with the knee
-  towards the car end; the pantograph's arms and head are the PT7117-A's of roof_n1000 (no PS33H drawing found).
+- fitdata/e235/gear: the measured length of the cooler is 4.094 m. Its width (2.2 m) and the depths
+  of its louvers are estimates. The cab / motor car positions and the arms use the side scans there.
 """
 import math
 import os
 import sys
 
 sys.dont_write_bytecode = True
-try:
-    import train_kit as K
-except ImportError:
-    sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
-    import train_kit as K
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import roof_n1000 as RF  # noqa: E402
 import roof_sheet as S  # noqa: E402
+from e235_panto import pantograph  # noqa: E402,F401
 
 AC = 'er_ac'
 GRILLE = 'er_grille'
@@ -48,7 +43,8 @@ MATS = {
     'rf_metal': ('#8d9093', 0.5, 0.45),  # the pantograph: JR East's light grey (taken before roof_n1000 adds its own)
 }
 
-PANTO_DROP = 0.10       # roof_n1000's pantograph folds to 4.05; the E235's to 3.95
+PANTOGRAPH = (-7.200, -1)  # モハE235: shaft z, knee towards the car end
+AC_Z = {'cab': -.81, 'middle': .815}
 AC_LEN = 4.10
 AC_HW = 1.10
 AC_SIDE = 3.714          # the hood's vertical side ends here
@@ -60,26 +56,6 @@ def add_materials(m):
         if name not in m.mats:
             m.add(name, col, metallic=met, roughness=rough)
     RF.add_materials(m)
-
-
-def _tris(part):
-    return sum(len(f.verts) - 2 for f in part.bm.faces)
-
-
-def _moved(part, build, dy=0.0):
-    """run build(tmp_part) and copy its faces into part, raised by dy"""
-    tmp = K.Part('tmp')
-    build(tmp)
-    vmap = {}
-    for v in tmp.bm.verts:
-        co = v.co.copy()
-        co.z += dy
-        vmap[v] = part.bm.verts.new(co)
-    for f in tmp.bm.faces:
-        nf = part.bm.faces.new([vmap[v] for v in f.verts])
-        nf.material_index = part.slot(tmp.slots[f.material_index])
-        nf.smooth = f.smooth
-    tmp.bm.free()
 
 
 # ---------------------------------------------------------------- air conditioner
@@ -194,17 +170,6 @@ def roof_sheet(part, cab, zc, end, cab_join):
                   (.093, .121), (.0, .121)], seg=14, cap0=False)
         RF.box(mm, 'e_roof', x - .216, x + .216, base + .065, base + .081, z - .109, z + .109)
     return mm.tris
-
-
-# ---------------------------------------------------------------- pantograph
-def pantograph(part, zc, knee=-1, height=5.0):
-    t0 = _tris(part)
-
-    def build(p):
-        RF.pantograph(p, zc, height=height + PANTO_DROP, knee=knee)
-        RF.pantograph_gear(p, zc, knee=knee, side=-1, z_end=zc + knee * 2.3, z_mid=0.0)
-    _moved(part, build, dy=-PANTO_DROP)
-    return _tris(part) - t0
 
 
 # ---------------------------------------------------------------- cab roof

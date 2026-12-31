@@ -1,0 +1,128 @@
+{
+  "title": "西新宿JCT　山手トンネルから四号下りへ",
+  "before": "ランプの補正前（feffd68e）",
+  "views": "nishi-jct.json",
+  "quality": "high",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "names": {
+    "gate": [
+      "南側の坑口と側道"
+    ],
+    "lift": [
+      "切り通しから登り始める"
+    ],
+    "lip": [
+      "擁壁の終端と地上の歩道"
+    ],
+    "climb": [
+      "高架へ上がる手前"
+    ],
+    "span": [
+      "南側の長い登り"
+    ],
+    "high": [
+      "左カーブの手前"
+    ],
+    "left-board": [
+      "左カーブの予告"
+    ],
+    "left-sight": [
+      "曲がり始めの視界"
+    ],
+    "left-red": [
+      "左カーブの舗装"
+    ],
+    "left-arc": [
+      "左カーブを上から"
+    ],
+    "left-end": [
+      "左カーブの出口"
+    ],
+    "north-back": [
+      "北側の出口を振り返る"
+    ],
+    "north-rise": [
+      "北側から初台へ"
+    ],
+    "north-join": [
+      "床の継ぎ目"
+    ],
+    "north-run": [
+      "北からの登り"
+    ],
+    "north-tower": [
+      "高層棟の間から初台へ"
+    ],
+    "north-board": [
+      "右カーブの予告"
+    ],
+    "north-curve": [
+      "曲がり始めと防音壁"
+    ],
+    "right-red": [
+      "右カーブの舗装"
+    ],
+    "right-arc": [
+      "右カーブから合流へ"
+    ],
+    "right-air": [
+      "右カーブを上から"
+    ],
+    "right-end": [
+      "右カーブの出口"
+    ],
+    "west": [
+      "二本のランプが並んだ先"
+    ],
+    "west-main": [
+      "四号下りと床がつながる地点"
+    ],
+    "traffic": [
+      "二組の車列が並ぶ区間"
+    ],
+    "over": [
+      "合流部を直上から"
+    ],
+    "under": [
+      "四号下りと並走"
+    ],
+    "exit-a": [
+      "合流の内側から"
+    ],
+    "west-fork": [
+      "二つのカーブと上の高架"
+    ],
+    "merge": [
+      "合流の先端から"
+    ],
+    "stream": [
+      "二車線から下り本線へ"
+    ],
+    "fork-air": [
+      "西新宿ジャンクション全景"
+    ]
+  },
+  "sheets": {
+    "nishi-jct-south": [
+      "dawn-lift",
+      "dawn-left-board",
+      "dawn-left-red",
+      "night-left-red"
+    ],
+    "nishi-jct-north": [
+      "dawn-north-rise",
+      "dawn-north-board",
+      "dawn-right-red",
+      "night-right-red"
+    ],
+    "nishi-jct-merge": [
+      "dawn-merge",
+      "dawn-west-main",
+      "dawn-over",
+      "night-traffic"
+    ]
+  }
+}

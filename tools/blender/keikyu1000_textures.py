@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Signage textures for the Keikyu New 1000 (1st batch) Blender model.
 
-Host python3 + PIL only (no numpy).  Deterministic: no random numbers, same bytes every run.
-    python3 frontend/tools/blender/keikyu1000_textures.py [outdir]
-Default output: frontend/tools/blender/textures/keikyu1000/
+In the models container (PIL and Noto Sans CJK JP):
+    python3 -I ../tools/blender/keikyu1000_textures.py --rolls [outdir]
+Default output: tools/blender/textures/keikyu1000/
+The original cars have roller blinds (fitdata/keikyu k06/k07).
+Keep the previous LED and painted front artwork reproducible separately
+by omitting --rolls. The first-lot model uses the rolls and cab_numbers.json.
 
 Physical mapping (all images: u to the right, v down, pixel density given per image):
 
@@ -33,7 +36,8 @@ import sys
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(HERE, 'textures', 'keikyu1000')
+ARGS = [a for a in sys.argv[1:] if a != '--rolls']
+OUT = ARGS[0] if ARGS else os.path.join(HERE, 'textures', 'keikyu1000')
 
 FONT_CJK = '/usr/share/fonts/opentype/noto/NotoSansCJK-Medium.ttc'  # index 0 = Noto Sans CJK JP
 
@@ -686,6 +690,43 @@ def lamp_unit(emit=False):
     return img
 
 
+def roll_board(text, w, h, ink=(236, 239, 232), field=(17, 21, 22), fill=.89, height=.73):
+    """A printed destination blind (2002), light lettering on dark fabric.
+    The route is the Keikyu Main Line. Only the type is on a green field.
+    The horizontal rolls above and below the sightline shade the margins.
+    """
+    S = 3
+    target_w, target_h = w*S, h*S
+    panel = Image.new('RGB', (target_w, target_h), field)
+    pitch = target_w*fill/len(text)
+    for i, ch in enumerate(text):
+        cw = pitch*(.84 if ord(ch) > 127 else .79)
+        glyph = _glyph_em(ch, cw, target_h*height, 1)
+        x = target_w*.5 + pitch*(i-(len(text)-1)/2)
+        panel.paste(ink, (round(x-glyph.width/2), (target_h-glyph.height)//2,
+                         round(x-glyph.width/2)+glyph.width, (target_h-glyph.height)//2+glyph.height), glyph)
+    panel = panel.resize((w, h), Image.Resampling.LANCZOS)
+    shade = Image.new('L', (1, h))
+    shade.putdata([round(251-56*abs((i+.5)*2/h-1)**5-3*math.sin(i*2.85)) for i in range(h)])
+    return ImageChops.multiply(panel, shade.resize((w, h)).convert('RGB'))
+
+
+def roll_blinds():
+    os.makedirs(OUT, exist_ok=True)
+    signs = {
+        'runno': roll_board('13H', 480, 284, fill=.75, height=.77),
+        'type': roll_board('快特', 416, 290, field=(0, 132, 82), fill=.96, height=.70),
+        'dest': roll_board(LINE, 986, 294),
+    }
+    side = Image.new('RGB', (1312, 192), (14, 16, 17))
+    side.paste(roll_board('快特', 353, 174, field=(0, 132, 82), height=.81), (20, 9))
+    side.paste(roll_board(LINE, 855, 174, fill=.83, height=.78), (437, 9))
+    signs['side_wide'] = side
+    for name, board in signs.items():
+        board.save(os.path.join(OUT, 'roll_'+name+'.png'), optimize=True)
+        print(name, board.size)
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
 
@@ -724,4 +765,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if '--rolls' in sys.argv:
+        roll_blinds()
+    else:
+        main()

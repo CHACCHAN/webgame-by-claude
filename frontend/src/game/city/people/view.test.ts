@@ -29,6 +29,22 @@ const records = (view: PeopleView, name: string) => {
 const LEVELS = ['people-0', 'people-1', 'people-2', 'people-3'];
 
 describe('how the people are drawn', () => {
+  it('puts a figure and its shadows on the service step without moving the traveller or a passer-by', () => {
+    const view = made(), door = at(-1520.20,322.14,{ y: 35.65, far: 4 }), lane = at(-1521,322,{ y: 35.4, far: 4 });
+    view.update([door,lane], 1000, 1/60, undefined);
+    expect(records(view, 'people-0')[0][1]).toBeCloseTo(door.y, 4);
+    door.x = -1519.65;
+    view.update([door,lane], 1000 + 1/60, 1/60, undefined);
+    for (const name of ['people-0','people-shadow','people-ground']) {
+      const [p,q] = records(view, name);
+      expect(p[1]).toBeCloseTo(35.78, 4);
+      expect(p[17]).toBeCloseTo(35.65, 4);
+      expect(q[1]).toBeCloseTo(lane.y, 4);
+    }
+    expect(door.y).toBe(35.65);
+    view.dispose();
+  });
+
   it('shows all of somebody at any distance: what one level leaves out the next one has', () => {
     const view = made();
     for (let z = 1.5; z < 149; z += 0.37) {

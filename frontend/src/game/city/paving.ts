@@ -13,7 +13,7 @@ export const MARK = {
   joint: 13,
   /** a track, u across from its middle, v along: sleepers and rails in the ballast (shade ≥ 0.5), or the rails alone with their grooves in a road; + 0.25: the trams' wider gauge (`railway.ts`) */
   track: 14,
-  /** a coloured piece of the carriageway (`laneColours.ts`), only where the ground is laid from photographs */
+  /** a coloured piece of the carriageway (`laneColours.ts` on photographed floors, `southPaving.ts` also on plain floors) */
   colour: 15,
   /** a crossing, all of its stripes in one piece (stripes thinner than a row of the picture would join into bands that swim): u across them from its middle; `shade`: over 0.5, a gap in the middle */
   zebra: 16,
@@ -22,10 +22,17 @@ export const MARK = {
   /** a stretch of the carriageway laid in one go (`roadJobs.ts`): u across from the street's line, v along it; `shade`: how old it is */
   job: 18,
 } as const;
+/** The atlas uses 32 of the 64 glyph values. A deck uses the high
+ * half so the space between strokes gets the same asphalt as the
+ * bare deck. A tunnel already carries its own daylight flag. */
+export const GLYPH_CELLS = 8 * 4;
+export const glyphShade = (id: number, level: number) => (id / GLYPH_CELLS + (level === LEVEL.deck ? 1 : 0)) / 2;
 /** what a tree's pit shows (its `shade`): bare soil, or an iron grate with a round opening in its middle (`planting.ts`) */
 export const PIT_SOIL = 0.25, PIT_GRATE = 0.75;
 /** what a coloured piece of the carriageway shows (its `shade`) */
-export const LANE_RED = 0.25, LANE_ARROW = 0.75;
+export const LANE_BLUE = 0.125, LANE_RED = 0.25, LANE_ARROW = 0.75;
+/** Linear colours of the aggregate in the two kinds of resin. */
+export const RESIN = { red: [0.235,0.062,0.04], blue: [0.032,0.185,0.421] } as const;
 /** how a kerb is painted yellow (the `shade` of its top and of its face): a metre on, a metre off; all along */
 export const KERB_DASHED = 0.5, KERB_SOLID = 0.7;
 
@@ -398,7 +405,7 @@ export function paintRoad(l: Layer, t: Pick<Tile, 'lines' | 'bars' | 'glyphs'>, 
   for (const g of t.glyphs) {
     if (g.level !== level) continue;
     const [w, len] = GLYPH_SIZE[g.g] ?? [1.5, 4];
-    l.rect(g.x, g.z, (g.a / 128) * Math.PI, w * 100, len * 100, ROAD, MARK.glyph, g.g / 64, 0.5, true);
+    l.rect(g.x, g.z, (g.a / 128) * Math.PI, w * 100, len * 100, ROAD, MARK.glyph, glyphShade(g.g, level), 0.5, true);
   }
 }
 /** cuts a line (cm) into its painted dashes */

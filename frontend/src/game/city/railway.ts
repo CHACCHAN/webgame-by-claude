@@ -10,6 +10,7 @@ import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
 import { MARK, type Layer } from './paving';
 import { rims, runs, sweep, type Rim } from './rims';
 import { bar, type StreetOut } from './street';
+import { SOFFIT, TSUNO_RAIL } from './tsunohazuPassage';
 
 export interface RailwayOut {
   solids: Solids;
@@ -34,10 +35,16 @@ const BALLAST = 1 << KIND.ballast, OTHER = [KIND.road, KIND.pavement, KIND.islan
 
 /** The sleepers in the ballast, and the rails as a line one sees from afar; before the layers are put together. */
 export function beds(parts: readonly Part[], ground: Layer, floors: readonly Storey[]) {
+  const deck = floors.find(f => f.floor.id === TSUNO_RAIL)?.layer;
   for (const { t, p, pts } of parts) {
     if (t !== PART.rails) continue;
     const way = pts.filter((_, i) => i % 3 !== 2), half = halfOf(p[0]), wide = p[0] < 120 ? 0 : 0.25, on: Layer[] = [];
-    if (!p[1]) on.push(ground);
+    if (!p[1]) {
+      on.push(ground);
+      // The ordinary surface rails continue over the narrow opening.
+      // Their sleepers are on the deck, clear of the tiled walk below.
+      if (deck) on.push(deck);
+    }
     else for (const f of floors) {
       if (f.floor.t !== FLOOR.rail || !f.layer) continue;
       for (let i = 0; i < pts.length; i += 3) {
@@ -48,7 +55,8 @@ export function beds(parts: readonly Part[], ground: Layer, floors: readonly Sto
       }
     }
     const rails = Math.round((half + 0.12) * 100);
-    for (const layer of on) layer.strip(way, false, -130, 130, BALLAST, MARK.track, 0.5 + wide, 0.5), layer.strip(way, false, -rails, rails, OTHER, MARK.track, wide, 0.5);
+    const other = deck ? OTHER & ~(1 << KIND.tiled) : OTHER;
+    for (const layer of on) layer.strip(way, false, -130, 130, BALLAST, MARK.track, 0.5 + wide, 0.5), layer.strip(way, false, -rails, rails, other, MARK.track, wide, 0.5);
   }
 }
 
@@ -61,7 +69,7 @@ function rails(low: Solids, { p, pts }: Part) {
   }
 }
 
-function mast(street: StreetOut, { p, pts }: Part) {
+function mast(street: StreetOut, { p, pts }: Part, deck?: Storey) {
   const x = pts[0] / 100, z = pts[1] / 100, y = pts[2] / 100, H = p[1] / 10, out = street.tall, a = (p[0] / 128) * Math.PI, s = Math.sin(a), c = Math.cos(a);
   if (!p[2]) out.tube(x, z, y, y + H, 0.165, 0.12, 9, POLE);
   else {
@@ -74,7 +82,10 @@ function mast(street: StreetOut, { p, pts }: Part) {
       bar(out, at(i, 0), at(i, H), 0.034, 0.034, 4, STEEL);
       for (let k = 0; k < n; k++) bar(out, at(k % 2 ? i : (i + 1) % 4, (H * k) / n), at(k % 2 ? (i + 1) % 4 : i, (H * (k + 1)) / n), 0.016, 0.016, 3, STEEL);
     }
-    out.box(x, z, y - 0.3, y + 0.35, 0.75, 0.75, s, c, FACE);
+    // The heel at the seam would otherwise hang 12 cm through the
+    // lining of 角筈ガード. Keep the top, axis and bearing on the deck.
+    const bottom = deck && floorAt(deck.cells,x,z) !== null ? Math.max(y-.3,SOFFIT+.06) : y-.3;
+    out.box(x, z, bottom, y + 0.35, 0.75, 0.75, s, c, FACE);
   }
   street.posts.push(x, z, p[2] ? 0.36 : 0.18, H);
 }
@@ -234,7 +245,7 @@ function burrow(o: RailwayOut, { p, pts }: Part) {
 /** how near a fence comes to the middle of a track, and how high it is (m) */
 const CLEAR = 2.3, FENCE = 1.45;
 /** The fence along the line, where its ballast ends at a street or a yard: posts, a rail and a net. */
-function fences(o: RailwayOut, m: Mesh2, parts: readonly Part[]) {
+function fences(o: RailwayOut, m: Mesh2, parts: readonly Part[], deck?: Storey) {
   const ways: number[] = [], stands: Part[] = parts.filter((q) => q.t === PART.platform);
   for (const { t, p, pts } of parts) if (t === PART.rails && !p[1]) for (let i = 0; i + 5 < pts.length; i += 3) ways.push(pts[i] / 100, pts[i + 1] / 100, pts[i + 3] / 100, pts[i + 4] / 100);
   if (!ways.length) return;
@@ -263,6 +274,7 @@ function fences(o: RailwayOut, m: Mesh2, parts: readonly Part[]) {
     const n = r.x.length;
     for (const { what, from, to } of runs(r, (i) => {
       const j = (i + 1) % n, x = (r.x[i] + r.x[j]) / 2, z = (r.z[i] + r.z[j]) / 2;
+      if (deck && floorAt(deck.cells, x, z) !== null) return false;
       return off(x, z) > CLEAR && !under(x, z);
     })) {
       if (!what) continue;
@@ -291,16 +303,17 @@ function fence(o: RailwayOut, r: Rim, from: number, to: number) {
 }
 
 /** Builds a tile's railway. `m`: the ground; `put` tells the posts since the last call how high they stand. */
-export function addRailway(o: RailwayOut, street: StreetOut, parts: readonly Part[], m: Mesh2, put: (y: number) => void) {
+export function addRailway(o: RailwayOut, street: StreetOut, parts: readonly Part[], m: Mesh2, put: (y: number) => void, floors?: readonly Storey[]) {
+  const deck = floors?.find(f => f.floor.id === TSUNO_RAIL);
   for (const part of parts) {
     if (part.t === PART.rails) rails(o.low, part);
-    else if (part.t === PART.mast) mast(street, part), put(part.pts[2] / 100);
+    else if (part.t === PART.mast) mast(street, part, deck), put(part.pts[2] / 100);
     else if (part.t === PART.span) span(street.tall, part);
     else if (part.t === PART.wire) wire(street, part);
     else if (part.t === PART.platform) platform(o, part, false);
     else if (part.t === PART.burrow) burrow(o, part);
   }
-  fences(o, m, parts);
+  fences(o, m, parts, deck);
 }
 /** … as one sees it from afar: the platforms, and the tunnels' fronts */
 export function addRailwayFar(solids: Solids, parts: readonly Part[]) {

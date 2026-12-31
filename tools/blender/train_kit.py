@@ -535,6 +535,15 @@ def finalize_train(roots, rays=14):
         em_bm, ao_bm, src = bmesh.new(), bmesh.new(), bmesh.new()
         src.from_mesh(me)
         suv = src.loops.layers.uv.active
+        crease = src.verts.layers.float.get('crease_ao')
+        if crease is not None:
+            shadow = ao_bm.verts.layers.float.new('crease_ao')
+        panel = src.faces.layers.float.get('panel_ao')
+        if panel is not None:
+            finish = ao_bm.faces.layers.float.new('panel_ao')
+        paint = src.faces.layers.int.get('panel_rgb')
+        if paint is not None:
+            tint = ao_bm.faces.layers.int.new('panel_rgb')
         for dst, want_em in ((em_bm, True), (ao_bm, False)):
             duv = dst.loops.layers.uv.new('UVMap')
             vmap = {}
@@ -546,6 +555,8 @@ def finalize_train(roots, rays=14):
                 for v in f.verts:
                     if v not in vmap:
                         vmap[v] = dst.verts.new(v.co)
+                        if crease is not None and not want_em:
+                            vmap[v][shadow] = v[crease]
                     vs.append(vmap[v])
                 try:
                     nf = dst.faces.new(vs)
@@ -553,6 +564,10 @@ def finalize_train(roots, rays=14):
                     continue
                 nf.material_index = f.material_index
                 nf.smooth = f.smooth
+                if panel is not None and not want_em:
+                    nf[finish] = f[panel]
+                if paint is not None and not want_em:
+                    nf[tint] = f[paint]
                 if suv is not None:
                     for l0, l1 in zip(f.loops, nf.loops):
                         l1[duv].uv = l0[suv].uv
@@ -636,11 +651,45 @@ def finalize_train(roots, rays=14):
                 c = max(0.0, 1.0 - hit / rays)
                 c = cache[key] = low + (1.0 - low) * (c ** power)
             cols[li, :3] = c
-        attr = me.color_attributes.get('Col') or me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
-        attr.data.foreach_set('color', cols.ravel())
-        me.color_attributes.active_color = attr
-        me.color_attributes.render_color_index = me.color_attributes.find('Col')
-        me.update()
+        _write_train_ao(me, cols)
+
+
+def _write_train_ao(me, cols):
+    # The sky rays start 15 mm off the face. A 6-9 mm fold's own
+    # shadow is lost there. Only explicitly marked vertices carry
+    # that extra occlusion. It is folded into Col, no extra GLB map.
+    crease = me.attributes.get('crease_ao')
+    if crease is not None:
+        shade = np.empty(len(me.vertices), np.float32)
+        indices = np.empty(len(me.loops), np.int32)
+        crease.data.foreach_get('value', shade)
+        me.loops.foreach_get('vertex_index', indices)
+        cols[:, :3] *= 1-shade[indices, None]
+    # The two sides of a finish boundary can share all their vertices.
+    # Apply the panel finish to face corners before exporting Col.
+    panel = me.attributes.get('panel_ao')
+    if panel is not None:
+        shade = np.empty(len(me.polygons), np.float32)
+        counts = np.empty(len(me.polygons), np.int32)
+        panel.data.foreach_get('value', shade)
+        me.polygons.foreach_get('loop_total', counts)
+        cols[:, :3] *= 1-np.repeat(shade, counts)[:, None]
+    # Small painted fittings share the surrounding material. Three
+    # linear factors, 8 bits each. Zero leaves the face untouched.
+    paint = me.attributes.get('panel_rgb')
+    if paint is not None:
+        rgb = np.empty(len(me.polygons), np.int32)
+        counts = np.empty(len(me.polygons), np.int32)
+        paint.data.foreach_get('value', rgb)
+        me.polygons.foreach_get('loop_total', counts)
+        rgb[rgb == 0] = 0xffffff
+        factor = ((rgb[:, None] >> [16, 8, 0]) & 255).astype(np.float32) / 255
+        cols[:, :3] *= np.repeat(factor, counts, axis=0)
+    attr = me.color_attributes.get('Col') or me.color_attributes.new('Col', 'FLOAT_COLOR', 'CORNER')
+    attr.data.foreach_set('color', cols.ravel())
+    me.color_attributes.active_color = attr
+    me.color_attributes.render_color_index = me.color_attributes.find('Col')
+    me.update()
 
 
 def export_glb(path, roots):

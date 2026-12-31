@@ -30,7 +30,7 @@ Linux ホストの Docker Engine と Compose を使います。VS Code で開き
 
 ```bash
 cd /webgame-by-claude
-tools/gate/run.sh cpu docker compose up -d --build --wait
+docker compose up -d
 docker compose ps
 ```
 
@@ -122,5 +122,5 @@ helm upgrade --install touge-nocturne oci://ghcr.io/<owner>/charts/touge-nocturn
 ## ライセンス・クレジット
 
 コース・車両・3D モデル・地形・効果音は本プロジェクトの自作です。
-フリーモードの街は、国土交通省 PLATEAU・国土地理院 標高タイル・© OpenStreetMap contributors のデータを加工して作っています（`frontend/public/city/` の派生データは ODbL）。
+フリーモードの街は、国土交通省 PLATEAU・国土地理院 標高タイル・© OpenStreetMap contributors・東京都デジタルツイン実現プロジェクト 区部点群データ（CC BY 4.0）のデータを加工して作っています（`frontend/public/city/` の派生データと `frontend/src/game/city/plantEdges.json` は ODbL）。
 路面・地面・岩等の写真テクスチャは ambientCG（CC0）、VVVF 合成は VVVF-Simulator の移植（非商用利用規約準拠）、ライバル音声は Supertonic 3（OpenRAIL-M）、フォントやライブラリの詳細ライセンスは [docs/ASSETS.md](./docs/ASSETS.md) を参照してください。

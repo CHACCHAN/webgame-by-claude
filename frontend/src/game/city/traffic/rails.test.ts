@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { saloon, saloonEnds } from '../../render/trainInterior';
 import { GROUP_CAR, GROUP_PROXY, PHYSICS_DT, RAPIER, groups, initRapier } from '../../vehicle/PhysicsWorld';
 import type { Track } from '../format';
 import { BOGIES, CAR, JR, LOCAL, STEP, Steady, leaves, railways, run, sew, spot, trains, type Line, type Way } from './rails';
@@ -210,7 +211,7 @@ describe('the trains\' cars', () => {
 
   it('have a mesh each near by and one from afar, of a car\'s size, inside their square of the picture', () => {
     const cars = read(), models = [...new Set(cars.liveries.map((l) => l.model))];
-    expect(cars.meshes.map((m) => m.name).sort()).toEqual([...models.flatMap((m) => [`${m}-head-near`, `${m}-mid-near`]), 'head-far', 'mid-far'].sort());
+    expect(cars.meshes.map((m) => m.name).sort()).toEqual([...models.map((m) => `${m}-head-near`), ...new Set(models.map((m) => `${m.split('-')[0]}-mid-near`)), 'head-far', 'mid-far'].sort());
     for (const m of cars.meshes) {
       const faces = m.index.length / 3, far = m.name.endsWith('far');
       expect(faces, m.name).toBeLessThan(far ? 90 : 5600);
@@ -226,6 +227,33 @@ describe('the trains\' cars', () => {
     for (const [k, [x, y, w, h]] of Object.entries(CHARTS)) expect(x + w <= BLOCK && y + h <= BLOCK, k).toBe(true);
     // (a middle car's right side is its left one turned round)
     expect(onChart('mid', 1.4, 2, 5)).toEqual(onChart('mid', -1.4, 2, -5));
+  });
+
+  it('have each lamp as one whole face on either side, as large as the model\'s lamp', () => {
+    const cars = read();
+    for (const { name, position: p, normal, index } of cars.meshes.filter((m) => m.name.endsWith('head-near'))) {
+      const lamps = cars.lamps[name.replace('-head-near', '')];
+      for (const [part, [x, , , half]] of [[PART.head, lamps.head], [PART.tail, lamps.tail]] as const) {
+        // cm² facing ahead, on the left and on the right; how far out they reach
+        const area = [0, 0];
+        for (let i = 0; i < index.length; i += 3) {
+          const [a, b, c] = [0, 1, 2].map((k) => index[i + k] * 3);
+          if (normal[(a / 3) * 4 + 3] !== part) continue;
+          area[p[a] + p[b] + p[c] > 0 ? 0 : 1] += ((p[b] - p[a]) * (p[c + 1] - p[a + 1]) - (p[b + 1] - p[a + 1]) * (p[c] - p[a])) / 200;
+        }
+        const where = `${name} ${part === PART.head ? 'head' : 'tail'}: ${area.map((v) => v.toFixed(0))} cm², x ${x}`;
+        expect(Math.abs(area[0] - area[1]), where).toBeLessThan(0.06 * area[0]);
+        // (the longer side of the lamp is 2 · half: no lamp is thinner than a quarter of it)
+        expect(area[0], where).toBeGreaterThan((200 * half) ** 2 / 4);
+        expect(area[0], where).toBeLessThan((200 * half) ** 2 * 1.02);
+      }
+    }
+  });
+
+  it('look into a saloon whose doors stand where the train of the private line has them', () => {
+    const doors = /'head': \(([\d.]+),/.exec(readFileSync(new URL('../../../../../tools/blender/traffic/commuter.py', import.meta.url), 'utf8'))!, pitch = 1 / saloon(LOCAL.model, 0, 2.85).x, { y: wall, z: stretch } = saloonEnds(LOCAL.model, 0);
+    expect(pitch / (1 + stretch) + pitch / 2).toBeCloseTo(Number(doors[1]), 2);
+    expect(wall).toBeGreaterThan(Number(doors[1]) + 0.65);
   });
 
   it('of the private line are our own, as their script is now (else run it: tools/blender/traffic/commuter.py)', () => {

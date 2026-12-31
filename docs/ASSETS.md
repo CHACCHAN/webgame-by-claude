@@ -94,11 +94,12 @@ wide, brought to which mean colour). All sources CC0 1.0.
 | `creeper` | Poly Haven [Brown Mud Leaves 01](https://polyhaven.com/a/brown_mud_leaves_01), Rob Tuytel | planted ground, banks |
 | `covers`, `masks` | own, drawn by `node tools/surfaces/floors-own.cjs` (no source images) | iron covers with invented patterns, gutter grates; cracks, chewing gum, stains, wear, fallen leaves |
 
-Our own, drawn in code by the same tool (no source images): `blockwall_c/n` (32 split-faced concrete blocks laid on the
-diagonal; the weather on the walls, their weep holes and joints are drawn by `render/weatheredConcrete.ts`, before and
-after in [the courses' sheet](visuals/courses/look-1.jpg)), `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
+Our own, drawn in code (no source images): `blockwall_c/n` (`tools/textures/block_wall.py`: 48 concrete blocks with a rough
+face of 400 × 250 mm, laid as a herring-bone after a makers' drawing; how they lie: `render/blockWall.ts`; the weather on the walls, their weep holes and joints are drawn by `render/weatheredConcrete.ts`, before and
+after in [the courses' sheet](visuals/courses/look-1.jpg)); by the same tool as the photo sets `shotcrete_n` (the sprayed concrete's lumps), `cracks` (fatigue cracks, their pieces, grit for the road's wear),
 `roadmarks` (the same in wider cells: quality low's roads, the town's streets),
-`terrain/macro.webp` (slow noises), `terrain/wiremesh.webp` (the rockfall fence's net).
+`terrain/macro.webp` (slow noises). `terrain/wiremesh.webp` (the rockfall net's cut-out up to v3.9.0)
+is asked for by no code of v3.10.0; it stays for one version, for pages of v3.9.0 left open over the update (without it they draw the passes plain). Delete it with the next.
 Edwards at quality ultra has two of its own, worked out from numbers alone (no source images; fetched for that course
 only): `terrain/desert_ground.webp` (1024 px, 168 kB: cracked clay, desert pavement, blown sand; `frontend/tools/desert-ground.ts`)
 and `terrain/desert_ranges.webp` (2048 px, 329 kB: the far ranges' normals and washes after running water has worn the
@@ -225,8 +226,15 @@ Since 2026-11-03 every scenery model is our own: built from numbers by Python sc
 (meshopt, WebP) into `frontend/public/models/props/*.glb`; size, facing and origin are set in `PROPS`
 (`src/game/render/props.ts`), placement in `TrackScenery.ts`. The original props fall back to procedural shapes when
 they fail to load. No third-party geometry or textures. Dimensions from public figures and photos (used for measuring
-only). Street light, wind turbine (rotor turns), curve mirror, vending machine (front lit at night; generic drinks,
-no brands or logos), torii, stone lantern, bus stop, traffic cone.
+only). Street light, wind turbine (rotor turns), curve mirror, vending machines (below), torii, stone lantern, bus stop,
+traffic cone.
+The drinks machines of the passes (2026-12-30; `vending_plan.py` = the measures and their sources, `paint_vending.py` = the
+pictures, `vending_machine.py` = the build; set into the game by `render/vendingMachines.ts`): three machines of invented makers
+(夜霧珈琲, 山彦茶, 朧サイダー) with invented drinks, one model of 27,450 triangles, two atlases (`vending_body`; `vending_lit`: what the
+case's light strips light, worked out with Cycles) and the pane. Outer size from a maker's published sheet, the places of the parts
+measured on photographs from Wikimedia Commons; no photograph and nothing drawn after a real label is in them.
+Quality low loads `vending_machine.lite.glb` instead: the same shape, its pictures at half the side, 914 kB for 2,094 kB
+(`tools/lite-props.cjs` writes it, `blender-models.cjs props vending_machine` calls that by itself, `--check` compares the two).
 Re-modelled 2026-11-12 (all thirteen, the AUTOBAHN's five included): real construction (footings, base plates and
 anchor bolts, brackets, hinges, gutters, wedges, window reveals) and used surfaces. The surfaces are made in the
 scripts too: `prop_bake.py` describes each material as a procedural node graph (paint, galvanised steel, concrete,
@@ -263,8 +271,10 @@ water and gas tanks, duct and outdoor units) is generated in `render/villageYard
 
 The roadside's modules (2026-11-11; `tools/blender/roadside/<id>.py` → `node tools/blender-models.cjs roadside`
 → `frontend/public/models/roadside/*.glb`, laid along the road by `render/roadside.ts`): guardrail span (W-beam, splice,
-post), its end terminal, delineator, gutter grating, rockfall fence bay. Own geometry, no textures; dimensions from the
-published standard sections (used for measuring only). `render/tougeStructures.ts` (v3.4.0, cut down to what such a road
+post), the same span run into by a car (`guardrail_dent`), its end terminal, delineator, gutter grating, rockfall fence bay and its end post (`rockfall_fence_end`). Own geometry,
+no textures; dimensions from the published standard sections (used for measuring only; the guardrail, 2026-12-30: Gr-C-4E after Aomori
+prefecture's standard drawing VIII-0101, its joints on the posts, laid with small differences from post to post; the rockfall fence, 2026-12-30: type RF-7 after Tokyo Rope's catalogue
+https://www.tokyorope.co.jp/product/catalog/pdf/rakuseki_s.pdf, its ropes drawn by the game as lit ribbons, `render/wireMaterial.ts`). `render/tougeStructures.ts` (v3.4.0, cut down to what such a road
 really has in v3.4.1, 2026-12-03) adds, procedurally with a 1024×1024 canvas sign atlas: the start/finish gates, the
 summit's vending shelter, one LED road information board, the rock sheds' name plates (扁額) and pier boards, the
 bridges' posts (親柱) with name plates in kanji and kana, Tenrou's crosswind sock; zero external fetches. Oboro's
@@ -400,20 +410,20 @@ the species' proportions are from botanical descriptions and photographs used fo
 |---|---|---|
 | `sugi` | Japanese cedar (杉) | the three passes |
 | `hinoki` | hinoki cypress (檜) | the three passes |
-| `buna` | beech (ブナ; stands for the European beech on the autobahn) | all courses |
+| `buna` | beech (ブナ; stands for the European beech on the autobahn); near stem with roots, eyes and dead stubs by `timber.py` since 2026-12-30 | all courses |
 | `akamatsu` | Japanese red pine (赤松) | the three passes |
 | `fichte` | Norway spruce | autobahn |
 | `birke` | silver birch | autobahn |
 | `yabu` | an evergreen thicket shrub | all courses |
 | `sasa` | bamboo grass (笹) | the three passes (thickets and undergrowth) |
 | `kuzu` | creepers: kudzu (葛) over the passes' cuttings, as bramble under the motorway's trees (quality ultra) | all but Edwards |
-| `zoki` | a coppice of hornbeam, oak and maple (雑木) that leans out of the bank over the road (quality high and ultra; 2026-12-26) | the three passes |
+| `zoki` | a coppice of hornbeam, oak and maple (雑木) that leans out of the bank over the road (quality high and ultra; 2026-12-26; 3–6 stems from one old stool by `timber.py` since 2026-12-30) | the three passes |
 | `shida` | fern | the three passes |
 | `kusa` | grass tufts | all courses |
 | `susuki` | pampas grass / tall weeds | all courses |
 | `iwa` | four boulders (`iwa.py`: the shape, its three levels and its octahedral colour / normal map all come from one function; no bake) | the three passes |
 | `icho`, `keyaki`, `suzukake`, `sakura`, `kusu`, `shirakashi` | the street trees of Tokyo in summer leaf, pruned as beside a road: ginkgo (イチョウ), zelkova (ケヤキ), plane (プラタナス), cherry (ソメイヨシノ), camphor (クスノキ), evergreen oak (シラカシ); sheets: `docs/visuals/city-trees/` | Shinjuku: its streets, and since 2026-12-26 its parks, groves and yards (`city/parkGreen.ts`) |
-| `tsutsuji` | clipped azalea (ツツジ) of the planting strips | Shinjuku |
+| `tsutsuji` | clipped azalea (ツツジ) of the planting strips: tufts laid in the shears' cut, level top, upright sides (12-30) | Shinjuku |
 
 The old procedural cedar (`treeGeometry`, `makeFoliageTexture`) and the bush / rock lumps (with the ambientCG
 `rock_albedo` / `rock_normal` above) remain for the low quality only.
@@ -432,6 +442,13 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | Buildings, road surfaces, bridges | 国土交通省 PLATEAU 3D都市モデル 新宿区 (2025年度), and 33 squares of the wards around it by the public catalogue (`api.plateauview.mlit.go.jp`) | PDL 1.0 (公共データ利用規約) | source and "加工して作成": the free mode's map, the About screen |
 | Streets, lanes, signals, crossings, rails, names | OpenStreetMap contributors | ODbL 1.0 | "© OpenStreetMap contributors" in the same places; **the files under `public/city/` are a database derived from it and stay under the ODbL** |
 | Heights of the ground | 国土地理院 標高タイル (DEM5A, DEM5B) | 国土地理院コンテンツ利用規約 | source and "加工して作成", same places |
+| Measures of single buildings, bridges, kerbs, lines and signs (in the code, not in the files here; each place's record: `docs/realism/`) | 東京都デジタルツイン実現プロジェクト 区部点群データ (2024年度) | CC BY 4.0 | source, licence and "加工して作成": the same places and every photograph of the town (`CLOUD_CREDIT`) |
+
+The [planting boundaries](../frontend/src/game/city/plantEdges.json) are a small extract of this same city
+database under ODbL 1.0. [plant-edges.ts](../frontend/tools/city/plant-edges.ts) selects PLATEAU building
+outlines crossing a 512 m sheet boundary where shrubs or grass would meet a wall. It converts their coordinates
+to centimetres from the receiving tile. The selection also reflects the street, park and height data
+above. The file carries the same source credit as the map and About screen. [Rebuild and checks](realism/plant-footprints.md).
 
 **Pictures** (`frontend/public/textures/city/`, each also at half its size, `-1k`; all own work, invented names, no brands)
 
@@ -445,7 +462,7 @@ and junctions. No model, texture or photograph of any survey is in the game.
 | `glass.webp` | what the businesses upstairs have on their windows: printed film, cut letters, frosted bands, sheets of flats to let; the alpha says how much of the pane is covered | same (`tools/city/signs/glass.js`), same dishes |
 | `public/city/shops/*` | 16 shops and 8 halls with baked lighting, customers, staff and two window displays per shop, on WebGPU ultra. `rooms.bin.gz` describes the faces. `goods.webp` and `prints.webp` are 2048². The surface layers are in `surfaces.webp`, `surfaces-2.webp` and `people.webp` in that order (16 + 5 + 12 layers of 512²). | Own Blender models lit in Cycles by `tools/blender/city/shop_models.py` and packed by `shop_pack.py`. The people come from the town. `tools/city/room-people.ts` poses them and `room_people.py` paints them. |
 | `big.webp` | the avenues' big boards: 16 for roofs, 8 as tall as two storeys, 2 bands along a front, 8 square ones; every firm and drink invented | same (`tools/city/signs/big.js`), same dishes, two with the game's own course pictures (`public/img/courses`) |
-| `boards.webp` | the blue guide signs and the junctions' names, from the data's own index | `tools/city/boards.cjs` |
+| `boards.webp` | the guide signs and junction plates from the city's index, and the ten lane arrows at 青梅街道ガード drawn by hand | `tools/city/boards.cjs` |
 | `rooms.webp`, `rooms-1k.webp` | 16 shops, 8 offices, 16 homes, 8 halls and 32 window displays with alpha. Rows of 208 or 128 pixels, respectively. | Own Blender models rendered in Cycles by `tools/blender/city/interiors.py`, with the people above. [Contact sheet](visuals/city/rooms.jpg) and [views through windows](visuals/city/rooms-oblique.jpg). |
 | `rooms-upper.webp` | 8 offices and 16 homes for ultra, in four rows of 352 pixels. | The same interiors at 28 samples. `rooms_pack.py` uses the full renders and skips this sheet if any source is too small. |
 | `leaves.webp` | the hedges' leaves | `tools/city/leaves.cjs` |
@@ -473,7 +490,7 @@ tiles 45 × 95 mm), `longs` (60 × 227 mm), `spray` and `stucco` (sprayed mortar
 but numbers: where rain has run, cracks, clouds, spots).
 
 **Its picture** `frontend/public/img/courses/shinjuku.webp` (About, the list of courses): an in-game picture of our own
-build of 2026-12-24, the R34 on 靖国通り before セントラルロード's gate in the rain (quality ultra, WebGPU, 1920×1080 →
+build of 2026-12-31 (v3.10.0), the R34 on 靖国通り before セントラルロード's two posts in the rain (quality ultra, WebGPU, 1920×1080 →
 1600×900 WebP q84). To take it again: `game.spy` from (−766.6, 713.6), 0.55 m above the ground, to (−763.9, 690), 4.3 m;
 the car at (−763.7, 706.8), heading 3.42; the shared clock held at 1798100180 for the traffic.
 
@@ -578,8 +595,8 @@ for commercial use.
 `frontend/public/video/courses/<course id>.mp4` (+ `.jpg` still, `.json` track of the car's progress): the game
 itself, recorded frame by frame on the GPU with `tools/course-clip.cjs` (the AI driver in the hayate, chase view,
 no HUD; 30 pictures a second of game time) and encoded with `tools/course-clip-encode.sh` (1280×720, H.264 CRF 34,
-no sound, 7–16 MB each). Nothing third-party in them. oboro-downhill night, kirifuri-lakeside dawn, tenrou-skyline
-night, autobahn dawn, edwards dawn; all five recorded again on 2026-12-25 (v3.7.0). To be made again after a change of a course's design or of the look.
+no sound, 6–19 MB each). Nothing third-party in them. oboro-downhill night, kirifuri-lakeside dawn, tenrou-skyline
+night, autobahn dawn, edwards dawn; all five recorded again on 2026-12-31 (v3.10.0). To be made again after a change of a course's design or of the look.
 
 ### Generated by Claude through the owner's browser (ChatGPT for images, Gemini for music / video)
 The owner's instruction of 2026-11-11: generate assets freely, images with ChatGPT, both services opened in the
@@ -601,12 +618,19 @@ numpy / PIL, Noto Sans CJK for the LED displays and car numbers, no photo pixels
 trains [ids]` builds and optimises `frontend/public/models/trains/<id>.glb` and each line variant
 (`--variant <name>` → `<id>-<name>.glb`: the same train painted and signed for another line). Dimensions and layout
 from public figures (Japanese Wikipedia) and photos, used for measuring only; no drawings. Company marks and service
-logos (JR mark, KEIKYU logotype, the Hayabusa and H5 logos) are drawn by our scripts as shapes, never cut from photos
+logos (JR mark, KEIKYU logotype, TOBU mark, the TOBU URBAN PARK LINE wordmark, the Hayabusa and H5 logos) are drawn by our scripts as shapes, never cut from photos
 (owner's choice, 2026-11-04; to be removed if a rights holder objects). The displays show the line's name, not a station.
 
 In v3.6.0 the production build splits each family with repeated geometry into one shared file and its line
 variants (`frontend/build/train-files.ts`). The 25 source GLBs are still the inputs. A line gets all its original
 binary data back before glTF decoding. The build writes the common files alongside the lines in `models/trains/`.
+
+Remodelled 2026-12-28…30 from solved photographs (the photographs are only measured and looked at, never stored; what was measured, the errors
+left and how to check again: `tools/blender/fitdata/{e233,e235,keikyu,jr-face,tobu-early-face,tobu-face,l0,roofs}/README.md`): the cabs of all
+commuter trains have real panes with a desk, bulkhead and door behind them, coolers with pierced sheets, gangways and jumper cables, the 80000's and
+90000's faces of 20.47 m cars, the L0's nose and front bogie. 157,000–216,000 triangles and 3.2–4.0 MB a train (the E5 / H5 unchanged). After a
+change of a cab: `TrainInfo.lamps` in `vehicle/trains.ts` follows the model (`trainLamps.test.ts` measures it), and the lines that run in Shinjuku
+are baked again (`bun tools/traffic-trains.ts`, 90 s).
 
 Night windows share `textures/train-interior.webp` (512 × 1024, 37,446 bytes). Run
 `python3 tools/blender/train_interior.py` at the root with Pillow and NumPy. The script draws original commuter and
@@ -681,7 +705,7 @@ player's browser downloads it only after they said yes.
 ### Cockroach model (joke entry; own, Blender; rebuilt 2026-11-26 v3.0.0)
 Our own model since 2026-11-04 (`tools/blender/creatures/roach.py`: body, legs and antennae from numbers,
 skinned, with a scuttle cycle; the texture painted by the script) built by `node tools/blender-models.cjs creatures`
-into `frontend/public/models/roach/roach.glb` (46 k tris, 3.6 MB); scaled and tinted at runtime (`render/RoachModel.ts`). The Sketchfab
+into `frontend/public/models/roach/roach.glb` (69 k tris, 3.2 MB; measured on photographs of specimens on 12-28, `tools/blender/creatures/fitdata/roach/README.md`); scaled and tinted at runtime (`render/RoachModel.ts`). The Sketchfab
 model used before (CK / xcellf, CC BY 4.0) was removed. 2026-11-18: the back under the wings (`roach_dorsum.py`:
 nota, tergites, wing roots), the hind wings' venation, bristles on cerci, tarsi and the supra-anal plate; all from
 numbers and painted by the script, no outside mesh, texture or image. 2026-11-26: upgraded to 2048 px PBR maps with

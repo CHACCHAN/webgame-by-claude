@@ -4,7 +4,8 @@ import type { Track } from '../track/Track';
 import { SHOULDER, type classifySides } from '../track/roadGeometry';
 import { clamp } from '../util/math';
 import { prop, type PropModel } from './props';
-import { cableMesh, catenary, type Cable } from './townWires';
+import { catenary } from './townWires';
+import { cableMesh, type Cable } from './wireMaterial';
 import { rootingPoint } from './vegetationPlanting';
 
 /**

@@ -6,7 +6,7 @@ import { findCorners } from '../track/corners';
 import { SHOULDER, classifySides } from '../track/roadGeometry';
 import { buildTerrain } from '../track/terrain';
 import { retroOf } from './retroreflect';
-import { lampFootings, layBridges, layRocksheds, Roadside, Shape } from './roadside';
+import { lampFootings, layBridges, layRoadside, layRocksheds, Roadside, Shape } from './roadside';
 import { buildTougeStructures, vendingSite } from './tougeStructures';
 import { LED, placeLamps, SODIUM } from './TrackScenery';
 
@@ -184,6 +184,22 @@ describe('pass structures', () => {
       const foot = new THREE.Raycaster(q, up, 0, 0.2).intersectObject(metal)[0];
       expect(foot.point.y - top).toBeCloseTo(-0.01, 4);
     }
+  });
+
+  it.each(passes)('leaves the way from the road to the three drinks machines open on %s', (id) => {
+    const { track, terrain, sides, rs } = scene(id, 2, true);
+    layRoadside(rs, sides);
+    const group = new THREE.Group();
+    rs.finish(group);
+    group.updateMatrixWorld(true);
+    const { i, side } = vendingSite(track, terrain, sides);
+    const barred = (s: number, h: number) => {
+      const p = rs.at(s, side, -0.5, h), q = rs.at(s, side, 0.4, h);
+      return new THREE.Raycaster(p, q.clone().sub(p).normalize(), 0, 0.9).intersectObject(group, true).length > 0;
+    };
+    for (let k = 0; k < 3; k++) for (const x of [-0.5, 0, 0.5]) for (const h of [0.45, 0.6, 0.75]) expect(barred(i + k * 1.3 + x, h), `machine ${k}, ${x} m, ${h} m`).toBe(false);
+    // the ridge has a rail on both sides: it goes on past the shelter
+    if (id === 'tenrou-skyline') expect([0.6, 0.65, 0.7].some((h) => barred(24, h))).toBe(true);
   });
 
   it.each(passes)('keeps the foot clear of both gutter lips on the uphill side in %s', (id) => {

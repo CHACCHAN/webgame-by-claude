@@ -20,7 +20,7 @@ import { roadGlyphs } from './glyphs';
 import { SEAM_LEVEL, WAY_LEVEL, YARD_LEVEL } from './mounds';
 import { NEAR_WINDOW } from './NearnessMap';
 import { REACH } from './nearness';
-import { LANE_ARROW, LANE_RED, MARK } from './paving';
+import { GLYPH_CELLS, LANE_ARROW, LANE_BLUE, LANE_RED, MARK, RESIN } from './paving';
 
 type N = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** upright faces (`ground.ts`): a kerb's; a wall's beside a street, over water, beside a railway */
@@ -133,7 +133,9 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
     };
     const slow: N = wide(61).toVar(), mid: N = wide(13, 0.6).toVar();
     // what is near: metres on the carriageway (+) or off it, to a house, to the middle of a lane; the street's age
-    const road: N = kind.equal(KIND.road).toVar(), known: N = step(dark, 0.002).mul(float(1).sub(step(0.9, shade).mul(step(mark, 0.5)))).mul(smoothstep(330, 250, cameraPosition.xz.sub(p).length())).toVar();
+    // A deck does not inherit the wheel paths or age of the street below it.
+    const deck: N = select(mark.equal(MARK.glyph), step(0.5, shade), step(0.9, shade).mul(step(mark, 0.5)));
+    const road: N = kind.equal(KIND.road).toVar(), known: N = step(dark, 0.002).mul(float(1).sub(deck)).mul(smoothstep(330, 250, cameraPosition.xz.sub(p).length())).toVar();
     const M: N = (texture(nearMap, p.div(NEAR_WINDOW)) as N).level(0).toVar();
     const kerb: N = mix(select(road, float(3), float(-3)), M.r.sub(128 / 255).mul(2 * REACH.edge), known).toVar(), wall: N = mix(float(REACH.house), M.g.mul(REACH.house), known).toVar();
     const lane: N = mix(float(2), M.b.mul(REACH.lane), known).toVar(), age: N = mix(float(0.5), M.a, known).toVar();
@@ -367,14 +369,15 @@ export function streetFloor(set: SurfaceArray, nearMap: THREE.Texture, planted: 
         joint.assign(max(joint, lines(abs(a.sub(0.052)), 0.004, pu, 10).mul(0.85)));
         dirt.assign(smoothstep(0.045, 0.06, a).mul(0.35).add(wear.mul(0.12)));
       }).ElseIf(mark.equal(MARK.glyph), () => {
-        const id: N = floor(shade.mul(64).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
+        const id: N = floor(fract(shade.mul(2)).mul(GLYPH_CELLS).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
         // (speed limits are yellow, the rest is white)
         painted(smoothstep(0.35, 0.65, (texture(glyphs, g) as N).grad(uvx.div(vec2(8, 4)), uvy.div(vec2(8, 4))).r), select(id.greaterThan(GLYPH.limit20 - 0.5).and(id.lessThan(GLYPH.limit60 + 0.5)), amber, white), 0.2);
       }).ElseIf(mark.equal(MARK.colour), () => {
-        // the red anti-skid layer: resin with fine stones in it; a blue arrowhead, its two edges at 1 : 1.6
+        // anti-skid resin with fine stones in it; a blue arrowhead, its two edges at 1 : 1.6
         const d: N = v.add(abs(u).mul(1.6)).toVar(), pd: N = pv.add(pu.mul(1.6)), arrow: N = step((LANE_ARROW + LANE_RED) / 2, shade).toVar();
         const head: N = clamp(float(0.75).sub(d).div(pd).add(0.5), 0, 1).mul(clamp(d.add(0.15).div(pd).add(0.5), 0, 1)).mul(clamp(float(0.375).sub(abs(u)).div(pu).add(0.5), 0, 1));
-        painted(mix(float(1), head, arrow), mix(vec3(0.235, 0.062, 0.04), vec3(0.035, 0.13, 0.33), arrow), 0.3);
+        const resin = select(shade.lessThan((LANE_BLUE + LANE_RED) / 2), vec3(...RESIN.blue), vec3(...RESIN.red));
+        painted(mix(float(1), head, arrow), mix(resin, vec3(0.035, 0.13, 0.33), arrow), 0.3);
         paintRough.assign(0.82), beads.assign(0.12), thin.assign(thin.mul(mix(float(0.8), float(1), arrow)));
       }).ElseIf(mark.equal(MARK.kerb), () => {
         // the kerb's top: its edge worn round, grey from tyres, dirt in the joint behind it

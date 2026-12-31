@@ -73,7 +73,7 @@ export const LOW = 110;
  */
 const MIRRORED = 150;
 const COPY = { near: 72, far: 260 };
-const bytesOf = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, 0) + b.index.byteLength;
+const bytesOf = (b: Buffers) => Object.values(b.attributes).reduce((s, a) => s + a.array.byteLength, 0) + (b.drawIndex ?? b.index).byteLength;
 
 /**
  * What hangs under `group` goes for good. three.js (0.186) keeps what it knows of every object it has drawn, its arrays
@@ -99,7 +99,7 @@ export function geometryOf(b: Buffers, middle: THREE.Vector3): THREE.BufferGeome
     const at = new THREE.BufferAttribute(a.array, a.size, a.normalized);
     g.setAttribute(name, at);
   }
-  const index = new THREE.BufferAttribute(b.index, 1);
+  const index = new THREE.BufferAttribute(b.drawIndex ?? b.index, 1);
   g.setIndex(index);
   const p = b.attributes.position.array;
   let most = 0;
@@ -332,8 +332,10 @@ export class CityStream {
     const group = new THREE.Group(), { low, high } = data, M = this.materials;
     group.name = `tile ${job.key}`;
     group.position.set(x, 0, z);
+    // (the solid parts before the walls: the landmarks are built of them, and what stands behind one is then not worked out in vain. The
+    // other way round cost 0.6 ms on the average of ten places at ultra in 1080p, 1.7–1.9 ms before the station; tile by tile, the nearest first, won less)
     for (const m of [
-      this.mesh(data.walls, M.walls, 'city-walls', -9.2, low, high, TILE, true), this.mesh(data.solids, M.solids, 'city-solids', -9.15, low, high, TILE, true),
+      this.mesh(data.solids, M.solids, 'city-solids', -9.21, low, high, TILE, true), this.mesh(data.walls, M.walls, 'city-walls', -9.2, low, high, TILE, true),
       this.mesh(data.tall, M.street, 'city-street', -9.12, low, high, TILE, true), this.mesh(data.little, M.low, 'city-street-low', -9.1, low, high, TILE, true),
       this.mesh(data.ground, M.ground, 'city-ground', -9, low, high, TILE, false), this.wires(data.wires, low, high),
     ]) if (m) group.add(m);

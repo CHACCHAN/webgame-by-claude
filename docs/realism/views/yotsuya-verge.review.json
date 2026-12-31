@@ -1,0 +1,31 @@
+{
+  "title": "四谷四丁目　御苑トンネル前の高木と歩道",
+  "before": "d1bb2174",
+  "quality": "ultra",
+  "views": "yotsuya-verge.json",
+  "names": {
+    "cross": ["新宿通りから四谷四丁目を横断"],
+    "curve": ["外苑西通りからの右折"],
+    "slope": ["下り左車線の運転席","n-tokyo-9"],
+    "approach": ["下り右車線の運転席"],
+    "ramps": ["下り左車線から規制板へ"],
+    "align": ["写真に合わせた坑口と路肩","n-tokyo-9"],
+    "gate": ["横断歩道の手前から"],
+    "light": ["30 m先の信号と樹冠"],
+    "focus": ["15 m先の信号と樹冠"],
+    "eight": ["手前の庇と点灯面"],
+    "walk": ["横断中の歩行者用信号"],
+    "front": ["路肩の標識と足元","n-tokyo-9"],
+    "stem": ["植え込みから幹へ"],
+    "paving": ["西へ回り込む歩道"],
+    "turn": ["側道に曲がる手前"],
+    "lane": ["側道から新宿通りに向かう"],
+    "west": ["坑口側からの角の見通し"],
+    "corner": ["高木と交差点を北から"],
+    "plan": ["上空からの歩道の角と横断"]
+  },
+  "sheets": {
+    "yotsuya-verge": ["dawn-slope","dawn-align","dawn-gate","night-focus"],
+    "yotsuya-paving": ["dawn-front","dawn-stem","dawn-west","night-lane"]
+  }
+}

@@ -11,7 +11,12 @@ prefix `cp_`).
 Each returns the number of triangles it added. Run directly with Blender it renders test images:
   blender -t 4 --background --factory-startup --python parts/coupler_n1000.py -- <outdir> [--views a,b,...] [--clay]
 
-Figures and where they come from. Photo 02 (c02_meas.png, head-on, 1:1 crop of the original) is the main source:
+The survey in fitdata/keikyu supersedes the initial estimates for the skin.
+With the skin 20 cm further in, the stays now attach at the return of the
+bottom bar. The side vents are set back so the flange clears the apron.
+The air ports were measured at 1.005 and 0.750. Keep their 880 mm centre.
+
+Original figures and where they come from. Photo 02 (c02_meas.png, head-on, 1:1 crop of the original) is the main source:
 its scale is ≈ 253 px/m (front width 2.83 m over x 20…735); pixels are square, so 253 px/m vertically as well.
 Heights are anchored on the coupler axis (Japanese standard coupler height 880 mm), every other height is an offset
 from the axis measured on photo 02 (axis = middle between the two air ports, crop y 738.8):
@@ -391,7 +396,7 @@ def _draft_gear(part, zf, Y0):
 def _electric_coupler(part, zf, Y0):
     st, dk, cv = 'cp_steel', 'cp_dark', 'cp_cover'
     ef = zf - 0.035                     # front of the cover
-    ya, yb = Y0 - 0.453, Y0 - 0.262     # 0.427 … 0.618 at the standard height
+    ya, yb = Y0 - 0.441, Y0 - 0.259     # 0.439 … 0.621 at the standard height
     r = 0.085
     prof = [(ya, ef - 0.20)]
     for k in range(7):                  # bottom front round
@@ -436,7 +441,7 @@ def _electric_coupler(part, zf, Y0):
     _emit(part, pc)
 
 
-def _cross_bar(part, Y0):
+def _cross_bar(part, Y0, *, inset=False):
     st = 'cp_steel'
     ya, yb = Y0 - 0.242, Y0 - 0.152          # 0.638 … 0.728
     zb, zfr = 8.71, 8.79
@@ -451,7 +456,10 @@ def _cross_bar(part, Y0):
     # bottom corners; photo 02: faint, rising towards the middle)
     pc = _Piece()
     for s in (-1, 1):
-        pc.beam('cp_grime', (s * 0.47, Y0 - 0.47, 8.80), (s * 0.20, Y0 - 0.38, 8.36), 0.04, 0.03)
+        # E235 uses the bar at the original depth. Only the Keikyu
+        # return moved in when the apron was fitted from photographs.
+        drop, z = (.534, 8.624) if inset else (.47, 8.80)
+        pc.beam('cp_grime', (s * 0.47, Y0 - drop, z), (s * 0.20, Y0 - 0.38, 8.36), 0.04, 0.03)
     _emit(part, pc)
     pc = _Piece()
     for s in (-1, 1):
@@ -465,10 +473,10 @@ def _cross_bar(part, Y0):
             _bolt(part, xb, (ya + yb) / 2 - 0.007, zfr + 0.008)
 
 
-def _vent_box(part, xc, Y0):
+def _vent_box(part, xc, Y0, *, inset=False):
     st, cv, dk = 'cp_steel', 'cp_cover', 'cp_dark'
-    w, ya, yb = 0.125, Y0 - 0.123, Y0 + 0.094
-    zf = 8.75
+    w = .125
+    ya,yb,zf = (Y0-.133,Y0+.068,8.637) if inset else (Y0-.123,Y0+.094,8.75)
     pc = _Piece()
     pc.box('cp_grime', xc - w / 2, xc + w / 2, ya, yb, 8.40, zf, ch=0.008)
     _emit(part, pc)
@@ -503,7 +511,7 @@ def _vent_box(part, xc, Y0):
     pc.recalc = False
     _emit(part, pc)
     # oval louvre: a dark stadium with a raised rim and 6 slats
-    yc, ow, oh = Y0 + 0.005, 0.059, 0.112
+    yc, ow, oh = Y0 + (-.028 if inset else .005), 0.059, 0.112
     rr = ow / 2
     stad = []
     for k in range(9):
@@ -602,15 +610,15 @@ def front_coupler(part, z_face=9.0, y_axis=0.88, horn=0.10):
     _head(part, z_face, y_axis, horn)
     _draft_gear(part, z_face, y_axis)
     _electric_coupler(part, z_face, y_axis)
-    _cross_bar(part, y_axis)
+    _cross_bar(part, y_axis, inset=True)
     for s in (-1, 1):
-        _vent_box(part, s * 0.5035, y_axis)
+        _vent_box(part, s * 0.5104, y_axis, inset=True)
     _hoses(part, z_face, y_axis)
     return _tris(part) - t0
 
 
 # ---------------------------------------------------------------- between the cars
-def intercar_coupler(part, z_mid, y_axis=0.88):
+def intercar_coupler(part, z_mid, y_axis=0.88, *, jumpers=False):
     """the semi-permanent bar coupler between two cars, centred on z_mid; returns the triangles added"""
     t0 = _tris(part)
     Y0, zm = y_axis, z_mid
@@ -645,6 +653,25 @@ def intercar_coupler(part, z_mid, y_axis=0.88):
         pc = _Piece(angle=50)
         pc.tube('cp_rubber', _catmull(ctrl, 2), 0.02, n=8)
         _emit(part, pc)
+    if not jumpers:
+        return _tris(part) - t0
+    # Lower jumper leads are outside the centre pair. Their droop and
+    # unequal spans are visible on c1017a/c1018a. Carry the loops on
+    # the same car as the coupler to keep the pair together on curves.
+    for side in (-1, 1):
+        for i in (0, 1):
+            x = side*(1.224-i*.099)
+            span, low = .307+i*.043, .604-i*.119
+            pc = _Piece(angle=48)
+            for direction in (-1, 1):
+                z = zm+span*direction
+                pc.box('cp_dark', x-.042, x+.042, .863, .964, z-.047, z+.047)
+                pc.cyl(st, (x, .824, z), (x, .864, z), .031, n=8)
+                pc.cyl('cp_rubber', (x, .801, z), (x, .837, z), .024, n=8)
+            pts = [(x+side*.026*math.cos(t), .808-(.808-low)*math.cos(t), zm+span*math.sin(t))
+                   for t in [math.pi*(j/13-.5) for j in range(14)]]
+            pc.tube('cp_rubber', pts, .018 if i else .014, n=7)
+            _emit(part, pc)
     return _tris(part) - t0
 
 
@@ -666,7 +693,7 @@ def _harness():
 
     p = K.Part('coupler')
     nf = front_coupler(p)
-    ni = intercar_coupler(p, -9.0)
+    ni = intercar_coupler(p, -9.0, jumpers=True)
     print('TRIS front', nf, 'intercar', ni)
     p.build(root, m.mats)
 

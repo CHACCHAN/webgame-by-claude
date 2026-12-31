@@ -2,7 +2,9 @@
 measure.py: where pixels of a photo land on the fitted shell (ray from the solved camera to the first hit), to
 read the livery off the photos in the train frame.
 
-  py measure.py <cams.json> <photo> <shape.json> u,v [u,v ...] [--plane x=1.45]
+  py measure.py <cams.json> <photo> <shape.json|-> u,v [u,v ...] [--plane x=1.45]
+  py measure.py <cams.json> <photo> <shape.json|-> --marks <marks.json>
+      '-' uses the shipped l0_shape table, without a separate fit output.
       -> per pixel: x y z (train frame) and d (distance from car0's nose tip); with --plane, the hit on that
          plane instead (e.g. the flat body side)
 """
@@ -50,17 +52,29 @@ def main():
     a = sys.argv[1:]
     cams = json.load(open(a[0]))['cams']
     photo = a[1]
-    sh = json.load(open(a[2]))
-    S.load_shape(sh)
+    if a[2] != '-':
+        S.load_shape(json.load(open(a[2])))
     plane = None
     if '--plane' in a:
         k, val = a[a.index('--plane') + 1].split('=')
         plane = ('xyz'.index(k), float(val))
-    pts = [tuple(map(float, t.split(','))) for t in a[3:] if ',' in t and not t.startswith('x=')]
+    if '--marks' in a:
+        groups = json.load(open(a[a.index('--marks') + 1]))[photo]
+    else:
+        groups = {'': [tuple(map(float, t.split(','))) for t in a[3:] if ',' in t]}
     c = cams[photo]
     W, H = c[7]
     V, F = S.train_mesh()
+    for name, pts in groups.items():
+        if name:
+            print(f'[{photo} {name}]')
+        measure(c, W, H, V, F, plane, pts)
+
+
+def measure(c, W, H, V, F, plane, pts):
     for u, v in pts:
+        if not (0 <= u < W and 0 <= v < H):
+            raise ValueError(f'point {u},{v} outside {W}x{H}')
         o, w = ray(c[:7], W, H, u, v)
         if plane:
             i, val = plane

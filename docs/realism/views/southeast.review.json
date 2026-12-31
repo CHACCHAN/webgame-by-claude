@@ -1,0 +1,36 @@
+{
+  "title": "新宿三丁目、追分の道標と南東の角",
+  "before": "bd3b0805",
+  "views": "southeast.json",
+  "names": {
+    "southfit": ["明治通りを南に向き銀行と店舗を見る","southeast-1"],
+    "eastfit": ["西側から新宿通りの両側と交番を見る","southeast-2"],
+    "glass": ["ガラスに映る店舗と角","southeast-2"],
+    "slats": ["上階の縦縞と水平の窓","southeast-1"],
+    "turn": ["明治通りへ折れる軒先","southeast-1"],
+    "signs": ["石壁と縦長の六つの枠","southeast-2"],
+    "entrance": ["ガラスと光が続く入口","southeast-2"],
+    "westwall": ["銀行側から明治通りの側面を見る","southeast-1"],
+    "eastwall": ["東から新宿通りの角を見る","southeast-1"],
+    "plate": ["歩道の道標","n-marker-0"],
+    "pillar": ["傾いた石柱と円盤","n-marker-0"],
+    "across": ["道標のある角から百貨店の正面へ","n-marker-0"],
+    "above": ["角の上空から交差点の縁へ"],
+    "inscription": ["円盤を見下ろす","n-marker-1"],
+    "toEast": ["新宿駅側から新宿通りを東へ"],
+    "toNorth": ["南から明治通りを北へ"],
+    "toSouth": ["北から明治通りを南へ"],
+    "west": ["新宿御苑側から新宿通りを西へ"],
+    "eastLine": ["新宿駅と交差点の間を東へ進む"],
+    "eastAt": ["新宿通りの東進車線から三丁目に入る"],
+    "southLine": ["百貨店に沿い明治通りを南へ進む"],
+    "southNear": ["三丁目に北から入る"],
+    "southExit": ["角の店舗を見上げて明治通りを南へ"],
+    "eastExit": ["交番の前を東に抜ける"]
+  },
+  "sheets": {
+    "southeast-store": ["dawn-southfit","night-eastfit","dawn-slats","night-glass"],
+    "southeast-road": ["night-eastLine","night-eastAt","night-southNear","night-southExit"],
+    "southeast-marker": ["dawn-across","dawn-plate","night-pillar","dawn-inscription"]
+  }
+}

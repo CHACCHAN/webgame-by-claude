@@ -1,0 +1,62 @@
+{
+  "title": "西新宿JCT　二つの合流と本線の白線",
+  "before": "区画線の補正前（e8f632c7）",
+  "views": "nishi-merge.json",
+  "quality": "high",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "names": {
+    "tips": [
+      "合流の先端から二つのランプを見る"
+    ],
+    "chevron": [
+      "山形の導流標示と高欄"
+    ],
+    "right-out": [
+      "右カーブから南のランプへ"
+    ],
+    "left-out": [
+      "左カーブから北のランプへ"
+    ],
+    "main-join": [
+      "ランプの右車線から4号へ"
+    ],
+    "island": [
+      "二つの床をつなぐ導流帯"
+    ],
+    "four": [
+      "四列が並ぶ位置"
+    ],
+    "slip": [
+      "ランプの左から本線へ"
+    ],
+    "taper": [
+      "四車線から二車線へ"
+    ],
+    "beside": [
+      "合流する本線の側から"
+    ],
+    "tail": [
+      "合流後の左車線"
+    ],
+    "back": [
+      "本線の下り側から望む"
+    ]
+  },
+  "sheets": {
+    "nishi-jct-hatching": [
+      "dawn-tips",
+      "dawn-chevron",
+      "dawn-island",
+      "night-main-join"
+    ],
+    "nishi-jct-taper": [
+      "dawn-four",
+      "dawn-taper",
+      "dawn-back",
+      "night-beside"
+    ]
+  }
+}

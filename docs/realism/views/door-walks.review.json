@@ -1,0 +1,49 @@
+{
+  "title": "西新宿八丁目　入口の足元",
+  "before": "bc8eb64f",
+  "quality": "ultra",
+  "times": [
+    "dawn"
+  ],
+  "sameActors": true,
+  "views": "door-walks.json",
+  "names": {
+    "enter": [
+      "保守扉前の上段"
+    ],
+    "oblique": [
+      "保守扉前を斜めから"
+    ],
+    "outside": [
+      "保守扉に近づく人"
+    ],
+    "step": [
+      "シャッター前の段"
+    ],
+    "side": [
+      "段差を坂の上側から"
+    ],
+    "pair": [
+      "二人が坂に出るところ"
+    ],
+    "away": [
+      "段を下りた二人"
+    ],
+    "along": [
+      "店先を横切る人"
+    ],
+    "phone": [
+      "携帯店の窓側"
+    ]
+  },
+  "sheets": {
+    "door-walks": [
+      "dawn-enter",
+      "dawn-oblique",
+      "dawn-step",
+      "dawn-side",
+      "dawn-pair",
+      "dawn-along"
+    ]
+  }
+}

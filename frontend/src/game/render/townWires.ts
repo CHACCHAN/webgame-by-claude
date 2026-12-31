@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { KIRIFURI_TOWN as town } from '../track/kirifuriTown';
 import { placeProp, prop } from './props';
 import { SIDEWALK } from './townStreets';
-import { wireMaterial } from './wireMaterial';
+import { cableMesh, type Cable } from './wireMaterial';
 
 /**
  * The outer edge of the footway. The run takes a slight turn by the junction. Orient each
@@ -67,30 +67,6 @@ export function townCables() {
     cables.push({ points: catenary(attachment(post, 0.454, 7.181, 0.164), p, 64), radius: 0.017 });
   });
   return cables;
-}
-
-export interface Cable { points: THREE.Vector3[]; radius: number }
-
-/** One mesh, no per-frame tessellation: ribbons (`wireMaterial`). */
-export function cableMesh(cables: Cable[]) {
-  const xyz: number[] = [], paths: number[] = [], index: number[] = [];
-  const tangent = new THREE.Vector3();
-  for (const { points, radius } of cables) {
-    for (let i = 0; i < points.length; i++) {
-      tangent.subVectors(points[Math.min(points.length - 1, i + 1)], points[Math.max(0, i - 1)]).normalize();
-      const j = xyz.length / 3;
-      for (const r of [-radius, radius]) {
-        xyz.push(points[i].x, points[i].y, points[i].z);
-        paths.push(tangent.x, tangent.y, tangent.z, r);
-      }
-      if (i) index.push(j - 2, j, j + 1, j + 1, j - 1, j - 2);
-    }
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3));
-  g.setAttribute('wire', new THREE.Float32BufferAttribute(paths, 4));
-  g.setIndex(index);
-  return new THREE.Mesh(g, wireMaterial());
 }
 
 export function wireMesh() {

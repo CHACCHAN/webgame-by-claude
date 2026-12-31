@@ -1,0 +1,80 @@
+{
+  "title": "西新宿JCT　並んで走る床版の継ぎ目",
+  "before": "元の路面（cebb44cb）",
+  "views": "nishi-ends.json",
+  "quality": "high",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "names": {
+    "east-in": [
+      "4号の分岐手前"
+    ],
+    "east-left": [
+      "4号の左車線"
+    ],
+    "east-right": [
+      "4号の右車線"
+    ],
+    "east-above": [
+      "4号の接合部"
+    ],
+    "east-return": [
+      "分岐を振り返る"
+    ],
+    "east-next": [
+      "4号線の出口側"
+    ],
+    "east-curve": [
+      "カーブ終わりを振り返る"
+    ],
+    "east-exit": [
+      "分離帯の始まり"
+    ],
+    "north-lower": [
+      "北行きの下り"
+    ],
+    "north-front": [
+      "北行きの継ぎ目"
+    ],
+    "north-turnback": [
+      "北行きの外壁"
+    ],
+    "north-over": [
+      "北の接合部"
+    ],
+    "north-away": [
+      "北側の終端寄り"
+    ],
+    "south-lower": [
+      "南行きの下り"
+    ],
+    "south-front": [
+      "南行きの継ぎ目"
+    ],
+    "south-turnback": [
+      "南行きの外壁"
+    ],
+    "south-over": [
+      "南の接合部"
+    ],
+    "south-away": [
+      "閉鎖口の手前"
+    ]
+  },
+  "sheets": {
+    "nishi-jct-ends-drive": [
+      "dawn-east-left",
+      "dawn-north-front",
+      "dawn-south-front",
+      "night-east-left"
+    ],
+    "nishi-jct-ends": [
+      "dawn-east-above",
+      "dawn-north-over",
+      "dawn-south-over",
+      "night-east-next"
+    ]
+  }
+}

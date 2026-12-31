@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Signage textures for the Tobu 30000 series Blender model (tools/blender/tobu30000.py).
 
-Host python3 + PIL only (no numpy). Deterministic: no random numbers, same bytes every run.
-    python3 frontend/tools/blender/tobu30000_textures.py [outdir]
-Default output: frontend/tools/blender/textures/tobu30000/
+models: python3 + PIL only (no numpy). Deterministic: no random numbers, same bytes every run.
+    python3 tools/blender/tobu30000_textures.py [outdir]
+Default output: tools/blender/textures/tobu30000/
 
 Two variants (tobu30000.py --variant): the Tojo Line today, 急行 東上線 / TOJO LINE (the display shows the line name),
 and the Isesaki Line era (1996-2011), 急行 伊勢崎線 on 3-colour LEDs (files *_isesaki.png, the same pixel sizes so the atlas
@@ -14,10 +14,11 @@ carry today (photos 2024-2026: "Tobu-Series30000 31612.jpg", "Tobu railway 31613
   led_type.png / _off   0.600 x 0.170 m (1400 px/m; the side display 2000 px/m: the atlas stays within 4096 px)  front type display behind the left windscreen: red field, 急行 + EXPRESS
   led_dest.png / _off   0.770 x 0.200 m  front destination display over the gangway door: 東上線 + TOJO LINE, white on black
   led_side.png / _off   0.980 x 0.160 m  side display: red type block 急行 / EXPRESS, then 東上線 / TOJO LINE
-  numbers.json          car numbers as outlines (metres, cap height 0.130 m; the sides scale them to 0.093 m), traced
-                        from a 4000 px/m raster of the digits (pixel-edge loops, Douglas-Peucker 1.6 px)
+  numbers.json          car numbers as outlines (metres, cap height 0.130 m; the sides scale them to 0.101 m), traced
+                        from handmade glyphs at 4000 px/m (pixel-edge loops, Douglas-Peucker 1.6 px)
+  labels.png            service lettering, blank stickers and safety pictograms
 LED matrices: Matrix from keikyu1000_textures (dark panel, unlit dots visible, lit dots with a glow).
-Fonts: Noto Sans CJK JP (SIL OFL 1.1), Medium for the LED characters and the car numbers.
+Fonts: Noto Sans CJK JP (SIL OFL 1.1), Medium for the LED characters and equipment labels.
 """
 import json
 import math
@@ -201,12 +202,87 @@ def _dp(pts, tol):
     return first[:-1] + second[:-1]
 
 
-def number_contours(text, cap=0.130, ppm=4000, track=0.10):
+def _round_digits(text, cap, ppm):
+    """a47 and a21: a plain stem for 1, round 3 and 6, a low cross
+    stroke on 4. Only the digits used on the 30000 set."""
+    def u(t):
+        return round(cap*ppm*t/100)
+    im = Image.new('1', (u(580), u(100)))
+    d = ImageDraw.Draw(im)
+    x = 0.
+
+    def stroke(points):
+        d.line([(u(x+a), u(b)) for a, b in points], fill=1, width=u(14), joint='curve')
+
+    def arc(a, b, rx, ry, start, end):
+        return [(a+rx*math.cos(t), b+ry*math.sin(t))
+                for t in (math.radians(start+(end-start)*j/57) for j in range(58))]
+
+    for c in text:
+        if c == '1':
+            stroke([(7, 0), (7, 101)])
+            x += 14
+        elif c == '2':
+            stroke(arc(38, 33, 30, 26, 177, 414)+[(11, 82), (9, 93), (75, 93)])
+            x += 75
+        elif c == '3':
+            stroke(arc(37, 27, 28, 20, 198, 450)+[(28, 47)])
+            stroke(arc(38, 70, 31, 23, -90, 165))
+            x += 76
+        elif c == '4':
+            stroke([(55, 0), (55, 101)])
+            stroke([(55, 6), (8, 67), (8, 71), (79, 71)])
+            x += 79
+        elif c == '6':
+            stroke(arc(41, 50, 33, 43, 321, 162))
+            stroke(arc(41, 67, 31, 26, 0, 365))
+            x += 79
+        else:
+            raise ValueError(c)
+        x += 24
+    return im.crop(im.getbbox())
+
+
+def labels():
+    """Draw labels on a sheet, using the format in tobu35_paint."""
+    im = Image.new('RGB', (512, 256), '#c6c5c0')
+    d = ImageDraw.Draw(im)
+
+    def centered(x, y, text, size, colour):
+        f = ImageFont.truetype(FONT_NUM, size)
+        a, b, c, e = d.textbbox((0, 0), text, font=f)
+        d.text((x-(c+a)/2, y-(b+e)/2), text, fill=colour, font=f)
+
+    d.rounded_rectangle((4, 5, 392, 83), 5, fill='#a7a69f', outline='#777570', width=2)
+    centered(198, 42, '連結器格納箱', 54, '#303133')
+    d.rectangle((0, 88, 511, 171), fill='#c6c7ca')
+    d.line((22, 125, 88, 125), width=5, fill='#273776')
+    d.line((76, 114, 76, 141), width=5, fill='#273776')
+    centered(158, 124, 'TOBU', 48, '#273776')
+    centered(381, 126, '乗務員室', 48, '#3c3d43')
+    # Red and blue direction markers on the centre edges of the windows.
+    d.rectangle((0, 172, 511, 255), fill='#f1efde')
+    d.rectangle((10, 183, 181, 245), outline='#273776', width=3)
+    d.rectangle((133, 183, 181, 245), fill='#b21c34')
+    d.rectangle((41, 192, 115, 236), outline='#283975', width=4)
+    d.line((78, 192, 78, 236), fill='#283975', width=4)
+    d.line((49, 198, 112, 229), fill='#b21c34', width=6)
+    d.rectangle((217, 230, 376, 245), fill='#283975')
+    d.polygon([(263, 198), (310, 198), (310, 187), (343, 205), (310, 223),
+               (310, 213), (263, 213)], fill='#b11f33')
+    return im
+
+
+def number_contours(text, cap=0.130, ppm=4000, track=0.10, *, rounded=False):
     """outlines (metres, y up, origin at the ink's bottom-left) of the dark digits; even-odd fill"""
-    m = _mask(text, cap, ppm, track)
+    m = _round_digits(text, cap, ppm) if rounded else _mask(text, cap, ppm, track)
     H = m.size[1]
     out = []
     for loop in _loops(m):
+        # At a rounded line junction the raster can leave a single
+        # white dot less than a GLB position quantisation step wide.
+        if rounded and len(loop) < 6:
+            continue
         pts = _dp(loop, 1.6)
         if len(pts) >= 3:
             out.append([[round(x / ppm, 5), round((H - y) / ppm, 5)] for x, y in pts])
@@ -226,9 +302,10 @@ def main():
         m = fn()
         save(m.render(True, ppm), name + '.png')
         save(m.render(False, ppm), name + '_off.png')
+    save(labels(), 'labels.png')
     res = {}
     for n in NUMBERS:
-        cont, size = number_contours(n)
+        cont, size = number_contours(n, rounded=True)
         res[n] = {'size': [round(size[0], 5), round(size[1], 5)], 'contours': cont}
         print(f'numbers {n}: {len(cont)} contours, {sum(len(c) for c in cont)} points, {size[0]:.3f} x {size[1]:.3f} m')
     with open(os.path.join(OUT, 'numbers.json'), 'w') as f:

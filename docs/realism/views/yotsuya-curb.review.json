@@ -1,0 +1,33 @@
+{
+  "title": "四谷四丁目　区民センター東の歩道と短い横断歩道",
+  "before": "0a72c011",
+  "views": "yotsuya-curb.json",
+  "quality": "ultra",
+  "names": {
+    "divide": ["交差点に近づく","n-tokyo-247"],
+    "ramp": ["交差点の中から"],
+    "station": ["新宿通りの左車線","n-tokyo-road"],
+    "zebra": ["短い横断歩道の北"],
+    "tip": ["歩道と規制標識"],
+    "centre": ["区民センター前","e-navi8"],
+    "inner": ["新宿通りの右車線"],
+    "north": ["南から左折"],
+    "cross": ["北から右折"],
+    "wall": ["トンネル東口から"],
+    "lane": ["擁壁の脇"],
+    "strip": ["分岐の中央"],
+    "turn": ["北へ曲がる途中"],
+    "approach": ["反対車線から"],
+    "guide": ["駅東口への案内板","n-tokyo-12"],
+    "paving": ["短い横断歩道から","n-tokyo-13"],
+    "toward": ["区民センターから東へ"],
+    "planted": ["トンネルに沿う植え込み","n-tokyo-9"],
+    "foot": ["待避場所の周囲"],
+    "fork": ["交差点からの全景","n-tokyo-11"],
+    "above": ["短い横断歩道と交差点"]
+  },
+  "sheets": {
+    "yotsuya-curb": ["dawn-guide","dawn-paving","dawn-above","night-ramp"],
+    "yotsuya-hedge": ["dawn-lane","dawn-planted","dawn-toward","night-fork"]
+  }
+}

@@ -5,6 +5,11 @@
 //
 // Lengths are whole centimetres (decimetres where said), places are measured from their tile's north-west corner
 // (+x east, +z south, as everywhere in the game).
+import { fitEastRoads } from './eastRoads';
+import { fitHatsudai } from './hatsudai';
+import { fitNarukoRoads } from './narukoRoads';
+import { fitNishiMerge } from './nishiJct';
+import { fitNishiSplit } from './nishiJctSplit';
 
 /**
  * The number the pack carries (`index.json` and the first byte of every file). One more with every pack that a game of
@@ -138,6 +143,9 @@ export interface Prop {
   /** by kind: see PROP */
   p: number;
   level: number;
+  /** Only after unpacking. Keep a prop's seed when removing a neighbour, and mark the four junction lamps carrying the sign ring. */
+  slot?: number;
+  ring?: true;
 }
 /** the stairs down to the underground, from their mouth (`PROP.subway`): how long and how wide (m) */
 export const STAIRS = { long: 6.4, wide: 2.7 };
@@ -748,7 +756,20 @@ export function encodeRoads(g: Roads): Uint8Array {
   }
   return w.bytes;
 }
+
+/** The map used by the town and all its workers, with local junction corrections. */
 export function decodeRoads(b: Uint8Array): Roads {
+  const roads = readRoadSurvey(b);
+  fitEastRoads(roads);
+  fitHatsudai(roads);
+  fitNishiMerge(roads);
+  fitNishiSplit(roads);
+  fitNarukoRoads(roads);
+  return roads;
+}
+
+/** The network as stored. The packer and the round-trip check need the original lines. */
+export function readRoadSurvey(b: Uint8Array): Roads {
   const r = new Reader(b);
   if (r.u8() !== FORMAT) throw new Error(OTHER_FORMAT);
   const names = many(r, () => r.text());

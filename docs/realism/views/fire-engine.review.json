@@ -1,0 +1,19 @@
+{
+  "title": "四谷消防署　車庫と屋内の静置車",
+  "before": "3c847bc1",
+  "quality": "ultra",
+  "views": "fire-engine.json",
+  "names": {
+    "yard": ["車庫前の歩道","fm-town35"],
+    "doors": ["斜めの玄関","fm-walk"],
+    "aircraft": ["展示の操縦席","fm-copter"],
+    "corner": ["四谷三丁目交差点","fm-town63"],
+    "steel": ["頂部の鉄骨の下から"],
+    "vista": ["角と両翼の高さ","fm-box1"],
+    "rear": ["北面の屋上"],
+    "museum": ["新宿通りの館名","fm-tab"]
+  },
+  "sheets": {
+    "fire-engine": ["dawn-yard","night-yard","dawn-corner","dawn-vista"]
+  }
+}

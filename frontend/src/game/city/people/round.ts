@@ -7,6 +7,7 @@
  * this is each machine's own, as the giving way to vehicles is. No renderer in here.
  */
 import { KIND } from '../format';
+import { halcAisle } from '../halcAisle';
 import { AT, KINDS } from '../things/kinds';
 import type { Things } from '../things/Things';
 import type { Footing } from './aside';
@@ -66,11 +67,13 @@ export class Round {
       const dx = list[i] - here.x, dz = list[i + 1] - here.z, [along, across] = this.half(i, s, c), a = Math.abs(dx * s + dz * c) - along - PASSING;
       if (a > A_STEP) continue;
       const b = dx * c - dz * s, room = across + BODY;
+      const aisle = halcAisle(here.x, here.z, s, c, list[i], list[i + 1], list[i + 4], list[i + 5], b, room, MOST, this.ground);
       // (beside it already, with room to spare)
-      if (Math.abs(b) > room) continue;
-      const side = this.side(i, way);
+      if (!aisle && Math.abs(b) > room) continue;
+      const side = aisle || this.side(i, way);
       if (!side) continue;
-      const f = a <= 0 ? 1 : 1 - (a / A_STEP) * (a / A_STEP) * (3 - 2 * (a / A_STEP)), by = side > 0 ? (room + b) * f : -(room - b) * f;
+      const f = a <= 0 ? 1 : 1 - (a / A_STEP) * (a / A_STEP) * (3 - 2 * (a / A_STEP));
+      const by = aisle ? aisle * f : side > 0 ? (room + b) * f : -(room - b) * f;
       any = true;
       if (side > 0) least = Math.max(least, by);
       else most = Math.min(most, by);

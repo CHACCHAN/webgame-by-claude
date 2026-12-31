@@ -140,6 +140,12 @@ const SQUARES = {
 } as const;
 export const squareUv = (k: keyof typeof SQUARES): Uv => { const [x, y, w, h] = SQUARES[k], e = 1.5; return [SECOND + (x + e) / 2048, 1 - (y + h - e) / 2048, SECOND + (x + w - e) / 2048, 1 - (y + e) / 2048]; };
 export const plateUv = (k: number) => third((k % 12) * 170, 1332 + Math.floor(k / 12) * 42, 170, 42);
+/** On 青梅街道ガード. The name and the arrow take 108 × 36 px each in the last row. */
+export type OmePlate = keyof typeof drawn.lanes;
+export const omePlateUv = (name: OmePlate, lower: boolean) => {
+  const k = drawn.lanes[name] + Number(lower);
+  return third((k % 12) * 170 + 31, 1332 + Math.floor(k / 12) * 42 + 3, 108, 36);
+};
 /** the last plate: the board over the stairs to the underground */
 export const SUBWAY = 203;
 /** what the third picture shows for this city: per guide sign of its index, and per controller the junction's plate (−1: none) */

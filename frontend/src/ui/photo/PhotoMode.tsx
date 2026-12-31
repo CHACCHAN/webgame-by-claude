@@ -333,7 +333,7 @@ function Fading({ text, long }: { text: string; long?: boolean }) {
 
 /** what will be printed on the picture, as it will be */
 function Letters({ print, lettered }: { print: Print; lettered: boolean }) {
-  const canvas = useRef<HTMLCanvasElement>(null), said = [...(lettered ? [print.title, print.facts] : []), print.credit ?? ''].join('　').trim();
+  const canvas = useRef<HTMLCanvasElement>(null), said = [...(lettered ? [print.title, print.facts] : []), print.credit?.replace('\n', '　') ?? ''].join('　').trim();
   useEffect(() => {
     const el = canvas.current!, dpr = window.devicePixelRatio || 1;
     let turn = 0;

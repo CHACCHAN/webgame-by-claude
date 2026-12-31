@@ -4,6 +4,7 @@
 // rounded, and the ways across the junctions bent to meet them. Nothing here changes what a vehicle does
 // (`timetable.ts` counts metres along the lane), only where it is seen.
 import { KIND, PER, PROP, SHEET, TILE, type Roads, type Sheet, type Street } from '../format';
+import { alignYamate, PaintedJoins, throughJoin } from './paintedJoins';
 import type { Ranked } from './parking';
 import { courseOf, lanesOf, placeOn, type Course, type Spot, type Web } from './paths';
 
@@ -250,7 +251,44 @@ export class Tracks {
   /** per way across a junction: m it keeps to the right of its curve because of the kerbs, a place every 1.6 m or so */
   private readonly bent = new Map<number, Float64Array>();
 
+  private readonly joins: PaintedJoins;
+  private readonly bridgeEnd = new Set<number>();
+  private readonly levelAt = { street: -1, deck: NaN, under: 0 };
+
+  // At the westbound mouth of the underpass the kerb starts only two
+  // metres past the joint. The normal sideways move after the join would
+  // put the left wheels on the pavement. Bring both lanes over together
+  // inside the tunnel and keep their timetable and rights of way.
+  private readonly mouth = new Map<number, number>();
+  private into = -1;
+  private past = -1;
+
   constructor(private readonly web: Web, private readonly roads: Roads, private readonly marks: Marks) {
+    this.joins = new PaintedJoins(web);
+    for (let e = web.lanes; e < web.n; e++) {
+      // Shin-Mejiro-dori. The last 11 m over the river are classified
+      // as a junction. The kerbs on the bank are a floor below the car.
+      if (web.length[e] > 10 && web.length[e] < 11.1) {
+        const a = web.from[e], b = web.to[e], r = web.runs[web.runOf[a]], t = web.runs[web.runOf[b]];
+        const p = r.pieces.at(-1)!, q = t.pieces[0];
+        if (p.street === 4950 && q.street === 4947 && !p.back && !q.back && r.lanes === 2 && t.lanes === 2 &&
+            web.slotOf[a] === web.slotOf[b] && Math.hypot(t.from[0] - 99.9, t.from[1] + 1613) < .2) {
+          const s = roads.streets[p.street];
+          if (s.level === 1 && s.mb === 110 && s.y.length > 1 && !roads.streets[q.street].level) this.bridgeEnd.add(e);
+        }
+      }
+      if (web.length[e] > .3) continue;
+      const a = web.from[e], b = web.to[e], r = web.runs[web.runOf[a]], t = web.runs[web.runOf[b]];
+      const p = r.pieces.at(-1)!, q = t.pieces[0];
+      if (p.street !== 14136 || q.street !== 14118 || p.back || q.back || r.lanes !== 2 || t.lanes !== 2 ||
+          web.slotOf[a] !== web.slotOf[b] || Math.hypot(t.from[0] + 1390.7, t.from[1] - 1012.9) > .5) continue;
+      this.mouth.set(b, e);
+    }
+    if (this.mouth.size === 2) {
+      const [b, e] = this.mouth.entries().next().value!;
+      this.into = web.runOf[web.from[e]];
+      this.past = web.runOf[b];
+    } else this.mouth.clear();
     const driven = new Set<number>();
     for (const r of web.runs) for (const p of r.pieces) if (roads.streets[p.street].level === 0) driven.add(p.street);
     for (const i of driven) {
@@ -404,7 +442,60 @@ export class Tracks {
     if (close) more.forEach((m, u) => round(m, Math.max(1, Math.round(5 / step))).forEach((by, i) => (o[u][i] += by)));
     // off the taxis that wait at its kerb (all along it: nobody weaves in and out between them)
     if (ranks.some((v) => v)) smooth(ranks, 2).forEach((by, i) => o.forEach((q) => (q[i] += by)));
+    this.joins.align(run, r.length, step, o);
+    alignYamate(r, step, o);
+    if (run === this.into || run === this.past) {
+      // Relative to the surveyed centre at the mouth: kerb at −1.31 m,
+      // divider at +3.84 m, two tracks 2.50 m apart. Ease into this gap
+      // over the last 28 m and return to the paint 16 m beyond it.
+      for (let i = 0; i < n; i++) {
+        const d = run === this.into ? r.length - i * step : i * step;
+        const q = Math.min(1, Math.max(0, (d - 4) / (run === this.into ? 24 : 12)));
+        if (q === 1) continue;
+        const w = q * q * (3 - 2 * q);
+        for (let k = 0; k < 2; k++) o[k][i] = o[k][i] * w + (k ? 2.47 : -.03) * (1 - w);
+      }
+    }
     this.laid.set(run, (l = { step, x: sx, z: sz, dx, dz, o }));
+    return l;
+  }
+
+  /** Shift onto the lane after this specific join, from its actual entry point. */
+  entry(e: number, by: number) {
+    if (by !== this.web.aside[e]) return by;
+    return this.mouth.get(this.web.to[e]) === e ? 0 : this.joins.shifts.get(e) ?? by;
+  }
+
+  /** Street and surveyed bridge/underpass height. The result is reused
+   * on the next call. A turn usually takes its destination's surface. */
+  deckAt(e: number, s: number) {
+    const { web, roads, levelAt: out } = this, lane = e < web.lanes, tail = !lane && this.bridgeEnd.has(e);
+    const r = web.runs[web.runOf[lane ? e : tail ? web.from[e] : web.to[e]]];
+    const at = lane ? Math.min(r.length, Math.max(0, s)) : tail ? r.length : 0;
+    let p = r.pieces[0];
+    for (const q of r.pieces) if (q.at <= at) p = q;
+    const { y, level } = roads.streets[p.street];
+    out.street = p.street;
+    out.under = y.length > 1 && level < 1 ? 1 : 0;
+    out.deck = NaN;
+    if (y.length < 2) return out;
+    const L = this.long(p.street), start = p.skip + at - p.at;
+    const d = tail ? start + (L - start) * Math.min(1, Math.max(0, s / web.length[e])) : start;
+    const q = Math.min(1, Math.max(0, (p.back ? L - d : d) / L)) * (y.length - 1), i = Math.min(y.length - 2, Math.floor(q));
+    out.deck = (y[i] + (y[i + 1] - y[i]) * (q - i)) / 100;
+    return out;
+  }
+
+  private readonly longs = new Map<number, number>();
+  /** m of a street's line */
+  private long(street: number) {
+    let l = this.longs.get(street);
+    if (l === undefined) {
+      const { line } = this.roads.streets[street];
+      l = 0;
+      for (let i = 2; i < line.length; i += 2) l += Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1]) / 10;
+      this.longs.set(street, (l = Math.max(1, l)));
+    }
     return l;
   }
 
@@ -412,7 +503,23 @@ export class Tracks {
   pose(e: number, s: number, shift: number, out: Spot): Spot {
     const { web } = this;
     if (e < web.lanes) return this.onLane(e, s, shift, out);
+    if (this.mouth.get(web.to[e]) === e) {
+      const a = web.from[e], p = this.onLane(a, web.length[a], shift, out);
+      const q = this.onLane(web.to[e], 0, shift, [0, 0, 0, 1]);
+      const w = Math.max(0, Math.min(1, s / (web.length[e] || 1)));
+      for (let k = 0; k < 4; k++) p[k] += (q[k] - p[k]) * w;
+      const len = Math.hypot(p[2], p[3]);
+      p[2] /= len;
+      p[3] /= len;
+      return p;
+    }
     const { way } = web, a = way.at[e], b = way.at[e + 1], L = web.length[e], A = this.end(web.from[e], 1), B = this.end(web.to[e], 0);
+    const by = this.joins.shifts.get(e);
+    if (by !== undefined) {
+      const d = by - web.aside[e], r = web.runs[web.runOf[web.to[e]]].from;
+      B[0] -= r[3] * d;
+      B[1] += r[2] * d;
+    }
     const at = (q: number): [number, number] => {
       const t = Math.min(L, Math.max(0, q));
       let i = a;
@@ -425,7 +532,7 @@ export class Tracks {
       let dx = v[0] - u[0], dz = v[1] - u[1];
       const m = Math.sqrt(dx * dx + dz * dz);
       // (hardly any way: straight on)
-      if (m < 0.2) {
+      if (m < 0.2 || throughJoin(web, e)) {
         const r = web.runs[web.runOf[web.to[e]]];
         (dx = r.from[2]), (dz = r.from[3]);
       } else (dx /= m), (dz /= m);
@@ -444,7 +551,7 @@ export class Tracks {
   /** what a way across a junction must keep to the right of its curve so that no wheel climbs a kerb; nothing at its ends, where the lanes are clear */
   private bend(e: number, L: number, curve: (s: number) => Spot) {
     const { web } = this, up = (lane: number) => web.runs[web.runOf[lane]].pieces.some((p) => this.roads.streets[p.street].level !== 0);
-    if (L < 4 || (up(web.from[e]) && up(web.to[e]))) return NOTHING;
+    if (L < 4 || this.bridgeEnd.has(e) || (up(web.from[e]) && up(web.to[e]))) return NOTHING;
     const n = Math.ceil(L / 1.6) + 1, need = new Float64Array(n);
     let any = false;
     for (let i = 1; i < n - 1; i++) {

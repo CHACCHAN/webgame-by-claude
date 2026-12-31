@@ -41,9 +41,9 @@ BODY = dict(top=ROOF, yw=1.80, hw=HW, bot=0.42, nt=3.6, nb=3.4, lean=0.035, tuck
 _KEYS = ('top', 'yw', 'hw', 'bot', 'nt', 'nb', 'lean', 'tuck')
 
 NOSE_LEN = 16.0
-# the snout's face: a blunt cap. Sections nearer the tip than df are the section at df shrunk towards the face's centre
-# (x 0, y yc) by s = (1 − (1 − d/df)^m)^(1/m): a superellipse in profile and plan (m 2 round, higher flatter).
-CAP = dict(df=0.40, yc=0.405, m=2.684)        # fit
+# Close the face towards (0, yc) smoothly on both axes. The taper tends to 1
+# without the old join at df. Keep df for the older fit tools and their files.
+CAP = dict(df=0.40, yc=0.6126, m=2.5168, fall=0.1903)
 # d, then the section's parameters (see half_section): the nose's top line, widest line and its half width, keel,
 # the upper and lower superellipses' exponents, the upper side's lean in and the lower side's tuck.
 # fit: top, yw, hw (and bot, nt, nb for d <= 1.8), the face's cap and the tip's z from the silhouettes of photos c04,
@@ -51,19 +51,24 @@ CAP = dict(df=0.40, yc=0.405, m=2.684)        # fit
 # round gC: IoU 0.951 / 0.963 / 0.939); the other exponents, lean and tuck are estimates and the keel further back is
 # hidden by the guideway walls on every photo. The photos put the face 0.17 m behind the published length (the fixed
 # tip gave c07 twice the residual): the model keeps the photos' tip (NOSE_TIP), the livery keeps REF_TIP's frame.
+# From 0 to 3.2 m, fit_cap.py refines the earlier solution against the exposed
+# lip and shoulder on c07/c12/c09. These are full sections before tapering.
+# fit_rise.py adjusts the heights at 5.2–14.2 m from the exposed
+# outline, the points of the chevron and the edges of the seven stripes.
+# The hidden underside remains an estimate.
 _NOSE = [
-    # d      top    yw     hw     bot    nt   nb    lean   tuck   (the rows nearer than CAP['df'] are not used)
-    (0.00, 1.478, 0.718, 1.223, 0.625, 2.680, 2.186, 0.020, 0.020),
-    (0.40, 1.478, 0.718, 1.223, 0.625, 2.680, 2.186, 0.020, 0.020),
-    (0.60, 1.474, 0.767, 1.261, 0.613, 2.357, 2.397, 0.030, 0.030),
-    (0.90, 1.471, 0.845, 1.290, 0.587, 2.726, 2.500, 0.040, 0.040),
-    (1.80, 1.462, 1.028, 1.288, 0.479, 2.284, 2.702, 0.060, 0.060),
-    (3.20, 1.545, 1.264, 1.291, 0.360, 2.500, 2.900, 0.070, 0.080),
-    (5.20, 1.657, 1.401, 1.450, 0.380, 2.600, 3.100, 0.080, 0.090),
-    (7.60, 1.807, 1.516, 1.450, 0.400, 2.800, 3.200, 0.070, 0.100),
-    (10.00, 2.233, 1.626, 1.450, 0.410, 3.000, 3.300, 0.060, 0.100),
-    (12.40, 2.580, 1.762, 1.450, 0.420, 3.300, 3.400, 0.045, 0.100),
-    (14.20, 3.116, 1.796, 1.450, 0.420, 3.500, 3.400, 0.038, 0.100),
+    # d    top     yw      hw      bot     nt      nb      lean    tuck
+    (0.00, 1.4592, 0.8993, 1.3000, 0.3472, 1.6658, 1.9800, 0.0120, 0.0100),
+    (0.40, 1.4592, 0.8993, 1.3210, 0.3032, 1.6658, 3.1794, 0.0120, 0.0100),
+    (0.60, 1.4596, 0.8994, 1.3370, 0.2860, 1.7342, 3.8996, 0.0150, 0.0120),
+    (0.90, 1.4602, 0.9036, 1.3497, 0.2973, 1.8108, 4.8623, 0.0200, 0.0170),
+    (1.80, 1.4782, 1.0028, 1.3567, 0.3411, 2.0568, 4.9916, 0.0400, 0.0410),
+    (3.20, 1.5443, 1.2255, 1.3574, 0.3640, 2.4780, 3.3581, 0.0700, 0.0800),
+    (5.20, 1.6928, 1.4010, 1.4500, 0.3800, 2.6000, 3.1000, 0.0800, 0.0900),
+    (7.60, 1.8672, 1.516, 1.450, 0.400, 2.800, 3.200, 0.070, 0.100),
+    (10.00, 2.2241, 1.626, 1.450, 0.410, 3.000, 3.300, 0.060, 0.100),
+    (12.40, 2.6138, 1.762, 1.450, 0.420, 3.300, 3.400, 0.045, 0.100),
+    (14.20, 3.1000, 1.796, 1.450, 0.420, 3.500, 3.400, 0.038, 0.100),
     (16.00, 3.100, 1.800, 1.450, 0.420, 3.600, 3.400, 0.035, 0.100),
 ]
 
@@ -131,6 +136,16 @@ class Nose:
         if d >= NOSE_LEN:
             return dict(self.body)
         d = max(d, 0.0)
+        if CAP.get('fall'):
+            # A single continuous taper lets the shoulder keep growing
+            # through the old cap joint instead of levelling out twice.
+            p = {k: float(np.interp(d, self.grid, v)) for k, v in self.g.items()}
+            sc = (-math.expm1(-d / CAP['fall'])) ** (1.0 / CAP['m'])
+            yc = CAP['yc']
+            for k in ('top', 'yw', 'bot'):
+                p[k] = yc + sc * (p[k] - yc)
+            p['hw'] *= sc
+            return p
         df = CAP['df']
         if d < df:
             # the snout's blunt face: the section at df shrunk towards the face's centre
@@ -163,7 +178,36 @@ def set_nose(table=None, body=None, cap=None, tip=None):
 
 def load_shape(sh):
     """a fit's shape file (dict): nose table, body, cap, tip"""
+    if 'df' in sh.get('cap', {}) and 'fall' not in sh['cap']:
+        CAP.pop('fall', None)  # reproduce a saved fit with the finite cap
     set_nose(sh.get('nose'), sh.get('body'), sh.get('cap'), sh.get('tip'))
+
+
+# Blue side bands in physical d. The tip and the fork are the
+# joint solution of the fixed camera rays constrained to this skin.
+# side_ink.py compares all four points of view. Preserve the heights
+# on the constant-section cars. The curves in between are estimates.
+BAND = (2.40, 2.63)
+LINE = (2.20, 2.285)
+SWOOSH_TIP = (12.069, 2.197)
+FORK = (13.506, 2.282)
+SIDE_INK = (
+    (SWOOSH_TIP, (13.25, 2.394), (14.45, 2.54), (15.65, 2.623), (16.4, BAND[1])),
+    (FORK, (14.50, 2.365), (15.65, BAND[0]), (16.4, BAND[0])),
+    (FORK, (14.50, 2.29), (15.65, LINE[1]), (16.4, LINE[1])),
+    (SWOOSH_TIP, (13.50, 2.231), (14.50, 2.220), (15.65, LINE[0]), (16.4, LINE[0])),
+)
+
+
+def side_ink(knots):
+    curves = []
+    for edge in knots:
+        x, y = zip(*edge)
+        curves.append((_pchip_table(x, y), x[0], x[-1]))
+    return lambda d: [f(np.clip(d, first, last)) for f, first, last in curves]
+
+
+side_lines = side_ink(SIDE_INK)
 
 
 # ---------------------------------------------------------------- the lamp panel on the snout's face
@@ -174,14 +218,15 @@ def load_shape(sh):
 # head lamps in the outer part of each (c12, lit: x ±0.407, ±0.540, y 0.80); the inner one reads red behind the glass on
 # c07 (a red element seen at x 0.35–0.43 on the glass from above and to the side: behind it, further out and lower, at
 # the inner lamp), so a white/red lamp; a camera window on the centre line 0.150 × 0.115 m at the windows' height, and
-# a smaller one below it, 0.125 × 0.082 m at y 0.57 (c07).
-LAMP_WIN = (0.20, 0.62, 0.745, 0.868, 0.03)            # x0, x1, y0, y1, corner radius
+# a smaller one below it (c07). Leave room for the 4 mm seal outside the
+# headlight glass. On the refitted lip the lower camera spans y .519–.608.
+LAMP_WIN = (0.204, 0.616, 0.749, 0.864, 0.018)         # x0, x1, y0, y1, corner radius
 HEAD_X = (0.407, 0.542)
 HEAD_Y = 0.80
 HEAD_R = 0.036
 TAIL_X = HEAD_X[0]                                     # the inner lamp shows red too (c07; white when lit on c12)
 CAM_WIN = (0.0, 0.807, 0.150, 0.115)                   # x, y, w, h
-CAM_LOW = (0.0, 0.570, 0.125, 0.082)
+CAM_LOW = (0.0, 0.564, 0.140, 0.089)
 
 
 # ---------------------------------------------------------------- the half section
@@ -225,10 +270,46 @@ def half_section(p):
     return np.array(pts)
 
 
+# Rows of fasteners over the running gear, read on c07 (rail, sill),
+# checked on c09 and c12. y interpolated between the visible sections.
+# Depth of the return behind the folded lip is an estimate.
+BAY = (5.935, 12.545)
+BAY_JOINTS = (6.84, 8.10, 9.36, 10.62, 11.88)
+BAY_TOP = _pchip_table([BAY[0], 6.84, 8.1, 10.62, BAY[1]], [1.46, 1.50, 1.48, 1.455, 1.411])
+BAY_LOW = _pchip_table([BAY[0], 6.84, 8.1, 10.62, BAY[1]], [1.278, 1.255, 1.23, 1.186, 1.127])
+
+
+def grille_d(y):
+    """Slant of the four inlets, measured near the top and bottom."""
+    return 11.795 - .696*(y-1.623)
+
+
+def reveal(pts, d):
+    """Recess the lower side of the moulding so the long sill and
+    the covers have real returns, leaving the belly and shoulder alone."""
+    def ease(t):
+        t = np.clip(t, 0., 1.)
+        return t*t*(3.-2.*t)
+
+    a, b = BAY
+    y = pts[:, 1]
+    w = ease((d-a+.48)/.56) * ease((b+.41-d)/.48)
+    h = ease((y-.645)/.32) * ease((BAY_TOP(d)+.127-y)/.285)
+    pts[:, 0] -= .104*w*h
+    # Leave the opening behind the sloping grille inset. The lip
+    # returns to the original surface, within the half width of 1.45 m.
+    if 11.1 < d < 12.25:
+        du = np.abs(d-grille_d(y))
+        pts[:, 0] -= .034*ease((.265-du)/.154)*ease((y-1.49)/.14)*ease((2.06-y)/.13)
+
+
 def section(d, kind='end'):
     """half section at distance d from the nose tip ('end' cars), or the body's ('mid')"""
     p = NOSE.params(d) if kind == 'end' else dict(BODY)
-    return half_section(p)
+    pts = half_section(p)
+    if kind == 'end' and BAY[0]-.48 < d < BAY[1]+.41:
+        reveal(pts, d)
+    return pts
 
 
 def top_y(d):
@@ -270,6 +351,11 @@ def stations(kind, step=0.5, nose_steps=None):
         if s[0] - out[-1][0] > 1e-4:
             out.append(s)
     return out
+
+
+def cap_stations():
+    """Production nose grid, dense in radius near the cameras, then in z."""
+    return [0.46 * (i / 21) ** 2.42 for i in range(1, 21)] + list(np.linspace(0.46, 2.4, 29))
 
 
 def nose_ds():

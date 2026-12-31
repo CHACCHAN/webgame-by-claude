@@ -3,21 +3,47 @@
 import { RELEASED } from '../release';
 import { bands, looksBy } from './bands';
 import { addBanks } from './banks';
+import { fitIron, stationIron, type Railing } from './eastRailings';
+import { addKitaGarden, kitaGarden } from './kitaGarden';
+import { addNarukoBed, narukoBed } from './narukoBed';
+import { addFlowerBed, flowerBed } from './tochoBeds';
+import { plazaPaving } from './tochoPaving';
+import { keioStairFoot } from './keioPortico';
+import { addWestRotary, westPaving, westShelter } from './westRotary';
 import { FLOOR, KIND, LATTICE, LEVEL, PER, POINTS, PROP, RUN, SHEET, TILE, TREE, type Border, type Prop, type Roads, type Run, type Sheet, type Tile, type Tops } from './format';
 import { addParts, addPartsFar, joints } from './bridges';
 import { feetOf } from './covers';
+import { eastPaving } from './eastSquare';
 import { Floors, storeys, type FloorCells } from './floors';
 import { addLandmarks, screened } from './landmarks';
 import { shineOf } from './lampLevel';
 import { lampDepths, lampSights, roofsRound, tileLight, type TileLight } from './light';
 import { KERB, RAISE, groundMesh, overCells, standing, tileOf, triangulate, upAt, type GroundMesh, type GroundOptions, type Mesh2, type Relief } from './ground';
 import { Walls, addBuilding, lookFor, type HouseOut } from './houses';
+import { yanagiAt } from './yanagiPlan';
+import { addYanagi } from './yanagi';
+import { levelApron, pavedBank, paveVerge } from './tsunohazuPlan';
+import { yamateGate } from './yamateGate';
+import { clearYamateLip, seatYamateJoint } from './yamateRamp';
+import { clearRamp, gradeTsunohazu, hasPassage, paveTsunohazu } from './tsunohazuPassage';
+import { addTsunohazu } from './tsunohazuUnderpass';
+import { arcadeOf } from './omoidePlan';
+import { addArcade } from './omoide';
 import { kerbPaint, laneColours } from './laneColours';
 import { redLamps } from './redlamps';
 import { Layer, covers, digs, kerbs, paintRoad, tactile } from './paving';
 import { letDown } from './kerbDrops';
+import { addLDeck } from './lDeck';
+import { halcStands } from './halcStands';
+import { addHalcWalk } from './lDeckFront';
+import { byStair, hasHalcWalk } from './lDeckFrontPlan';
+import { hasLDeck } from './lDeckPlan';
 import { straightened } from './kerbLines';
 import { bankShrubs, parkShrubs } from './bankGreen';
+import { layNarukoWalk } from './doorApron';
+import { doorBeds } from './doorBeds';
+import { gradeNarukoVerge } from './narukoVerge';
+import { plantFootprints, type PlantGround } from './plantFootprints';
 import { moundsOf, tellSeams, tellYards } from './mounds';
 import { nearness } from './nearness';
 import { layWays, tread } from './parks';
@@ -35,8 +61,29 @@ import { addNotices } from './notices';
 import { addHoardings, addNoses, addStations, hoarded } from './squares';
 import { LAMP, addRun, addThing, type StreetOut } from './street';
 import { addStructures } from './structures';
+import { omePavement } from './omePlan';
+import { nishiRampGround } from './nishiJctPaint';
+import { omePaint } from './omeLanes';
+import { narukoCrossings } from './narukoCrossings';
+import { gradeGallery, inEastMouth } from './omePassage';
+import { addOmeGuard } from './omeGuard';
+import { addSignRing } from './signRing';
 import { Spots } from './things/spots';
 import { strew } from './things/strew';
+import { markerLevel, oiwakePosts } from './southeastLot';
+import { addGyoenGate } from './gyoen';
+import { gyoenRuns } from './gyoenLot';
+import { splitGrade, splitRail, yotsuyaSplit } from './yotsuyaSplitLot';
+import { splitStops, yotsuyaBollard } from './yotsuyaSplit';
+import { yotsuyaCurb } from './yotsuyaCurbLot';
+import { crown as cornerTree, yotsuyaVerge } from './yotsuyaVergeLot';
+import { vergeFixture, vergeWalk } from './yotsuyaVerge';
+import { civicFixtures, civicTrees, civicWalk } from './yotsuyaCurb';
+import { displayLot } from './gyoenDisplayLot';
+import { addGyoenDisplay } from './gyoenDisplay';
+import { gyoenIsland } from './gyoenIslandLot';
+import { layIsland, railIsland } from './gyoenIsland';
+import { GYOEN_GRADE_POINTS, gradeGyoenMouth, gyoenApproach, gyoenLimit, joinGyoenCut } from './gyoenTunnelLot';
 import { lightFacts, type LightFacts } from './transport';
 import { INDOORS, addClosed, addLights, addPortals, daylightOf, frontsOf, roofUnder, roofsOf } from './tunnels';
 
@@ -58,7 +105,7 @@ export interface NearTile {
   raise: Int16Array;
   /** the floors over and under the ground, as the wheels find them (`floors.ts`) */
   floors: FloorCells[];
-  /** the ceilings of its tunnels, which keep the rain off (`tunnels.ts` `roofsOf`) */
+  /** the ceilings of tunnels, passageways and the station square, which keep the rain off (`tunnels.ts` `roofsOf`) */
   roofs: number[];
   /** which quarter each piece of `QUARTERS` × `QUARTERS` belongs to: that of the house nearest to it (index into the city's names, 0: no house) */
   towns: Uint16Array;
@@ -127,28 +174,52 @@ function outlines(sheet: Sheet, k: number): number[][] {
  * `strewn`: with what stands loosely before its houses; without it the lit stands and the pots there are part of the walls.
  * `relieved`: what sticks out of its houses comes as parts (`relief/`), not as plain boxes in the walls' own meshes.
  * `near`: with what each place of its ground is near to, by the town's streets.
+ * `survey`: collect roots before checking the neighbouring sheets for the offline index (tools/city/plant-edges.ts).
  */
-export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, relieved = false, near?: { roads: Roads | null }): NearTile | null {
-  const { tile: told, h } = tileOf(sheet, k);
-  if (!told) return null;
-  const tile: Tile = { ...told, borders: straightened(told.borders) };
-  const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
+export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = { tops: null, key: [0, 1, 0], depths: false }, boards: Boards = { guides: [], plates: [] }, planted = RELEASED.citytrees, strewn = RELEASED.citythings, relieved = false, near?: { roads: Roads | null }, survey?: PlantGround['survey']): NearTile | null {
+  const { tile: original, h } = tileOf(sheet, k);
+  if (!original) return null;
   const corner: [number, number] = [sheet.i * SHEET + (k % PER) * TILE, sheet.j * SHEET + Math.floor(k / PER) * TILE];
+  const split = yotsuyaSplit(original, corner[0], corner[1]), civic = yotsuyaCurb(split, corner[0], corner[1]);
+  const told = yotsuyaVerge(sheet, k, civic, true);
+  const lanes = yanagiAt(told);
+  const seed = Math.imul(sheet.i * 4096 + sheet.j * 64 + k, 0x9e3779b1);
+  const surveyed = omePavement(told, corner[0], corner[1]);
+  const portal = joinGyoenCut(sheet, k, surveyed);
+  const tile: Tile = { ...portal, borders: straightened(portal.borders) };
   const laid = letDown(tile), m = triangulate(tile, h, laid), yellow = near?.roads ? kerbPaint(near.roads, corner[0], corner[1]) : undefined;
+  if (surveyed.borders !== told.borders) gradeGallery(m);
+  gradeNarukoVerge(m, corner[0], corner[1]);
+  if (portal !== surveyed) gradeGyoenMouth(m);
   // (where the kerb is let down for those who cross it bears no paint)
   const paint = yellow && ((x: number, z: number) => (laid.drops && laid.drops.at(x, z) > 0.15 ? 0 : yellow(x, z)));
+  if (lanes?.railSide && !lanes.above) levelApron(m);
+  const passage = hasPassage(tile);
+  if (passage) gradeTsunohazu(m, k === 8);
   const g = groundMesh(m, h, false, corner, paint, near?.roads ? looksBy(near.roads, corner[0], corner[1]) : undefined), { kinds, raise } = rasterOf(m, h), trodden = tread(kinds, RASTER, STEPS, tile);
+  if (lanes?.railSide) paveVerge(g,!!lanes.above);
+  if (passage) paveTsunohazu(g, k === 8);
   const layer = new Layer(m, (x, z) => upAt(h, x, z)), cell = (TILE * 100) / RASTER;
   digs(layer, tile.borders, seed, tile.glyphs);
-  covers(layer, tile, seed), layWays(layer, tile);
+  covers(layer, tile, seed), layWays(layer, tile, !!near);
   kerbs(layer, laid.drops?.borders ?? tile.borders, seed, paint);
+  if (passage && k === 8) clearRamp(layer);
   const kindAt = (x: number, z: number) => (x < 0 || z < 0 || x >= TILE * 100 || z >= TILE * 100 ? -1 : kinds[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] & 127);
   if (near) bands(layer, tile.borders, g.seams);
-  tactile(layer, tile, kindAt);
-  paintRoad(layer, tile);
-  if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1]), layJobs(layer, near.roads, corner[0], corner[1]);
+  const crossing = narukoCrossings(layer, tile, corner);
+  const walk = split === civic ? crossing?.walk ?? tile : civicWalk(tile, layer);
+  tactile(layer, told === civic ? walk : vergeWalk(walk, layer, k === 11), kindAt);
+  const markings = portal === surveyed ? omePaint(sheet, k, crossing?.road ?? tile, layer) : gyoenApproach(tile);
+  paintRoad(layer, nishiRampGround(layer, markings, corner));
+  const limit = gyoenLimit(sheet, k, tile);
+  if (limit) paintRoad(layer, { lines: [], bars: [], glyphs: [limit] });
+  if (near?.roads) laneColours(layer, near.roads, corner[0], corner[1], crossing?.arrow), layJobs(layer, near.roads, corner[0], corner[1]);
+  const island = gyoenIsland(corner[0], corner[1], told);
+  if (island) layIsland(layer, !!near);
   const floors = storeys(tile, corner, seed), lies = new Floors(floors), fronts = frontsOf(tile.parts), daylight = daylightOf(fronts);
 
+  clearYamateLip(corner, told.borders, floors, kinds, RASTER, STEPS);
+  seatYamateJoint(corner, told.borders, floors, h, kinds, raise, RASTER);
   const over = (x: number, z: number) => {
     const X = x * 100, Z = z * 100;
     if (kindAt(X, Z) < 0) return h.at(X, Z) / 100;
@@ -161,67 +232,130 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
     for (let i = feet.length; i < street.posts.length / 4; i++) feet.push(y(street.posts[4 * i], street.posts[4 * i + 1]));
   };
   const trees = planted ? rooted(treesOf(sheet, k), lies, over, (x, z) => kindAt(x * 100, z * 100)) : [];
+  if (planted && split !== civic) trees.push(...civicTrees());
+  if (planted && told !== civic && k === 15) trees.push(cornerTree);
   // (two tiles by two: a quarter has its pits alike)
   if (planted) beds(layer, tile, trees, hash(Math.floor(corner[0] / (2 * TILE)), Math.floor(corner[1] / (2 * TILE)), 77) < 0.5, kindAt, over, street.low);
-  treeRows(trees, over, things);
+  const halc = hasHalcWalk(corner[0], corner[1], tile);
+  treeRows(halc ? byStair(trees) : trees, over, things);
   for (const t of trees) street.posts.push(t.x, t.z, STREET_TREES[t.species].stem * t.scale * t.girth, t.species === TREE.shrub ? 0.5 : 2.5);
   put(over);
   joints(tile.parts, layer, floors), trackBeds(tile.parts, layer, floors);
+  eastPaving(layer, corner);
+  westPaving(layer, corner);
+  layNarukoWalk(layer, g, corner);
   // (all that is laid on the ground lies on it now)
   const ground = joined([{ g, layer }, ...floors.map(({ g: own, layer: laid, floor }) => ({ g: own, layer: laid, aloft: true, dark: floor.t === FLOOR.tunnel ? (x: number, z: number) => 1 - daylight(x, z) : undefined }))]);
+  westShelter(ground.buffers, corner);
 
   const spots = strewn ? new Spots() : undefined, relief = relieved ? new Parts(corner[0], corner[1]) : undefined, hooks: number[] = [], ties: number[] = [];
   const out: HouseOut = { relief, hooks, ties, roof: roofsRound(sheet, k, lit.tops), walls, solids: new Solids(plain), low: street.low, stops: [], glows: [], names: new Map(), corner: [corner[0], corner[1]], street, spots, drape: (P, lift) => layer.drape(P, lift), taken: boards.marks && ((f) => screened(boards.marks!, corner[0], corner[1], f)) }, land = { kind: (x: number, z: number) => kindAt(x * 100, z * 100), y: over };
-  for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), land);
+  const arcade = arcadeOf(told);
+  if (hasLDeck(corner[0], corner[1], tile)) out.lDeck = true;
+  for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), land);
+  if (out.lDeck) addLDeck(out, true);
+  if (out.lDeck || halc) addHalcWalk(out, true, halc);
+  if (arcade) addArcade(out, arcade, over);
+  if (lanes) addYanagi(out,lanes,over,passage);
+  addGyoenGate(out, tile, over, true);
   // (the lamps that hang over a bridge or in a tunnel)
   const aloft: number[] = [], hung = (from: number) => {
     for (let l = from / LAMP; l < street.lamps.length / LAMP; l++) aloft.push(l);
   };
   const alive = tile.buildings.length ? tile.buildings.reduce((n, b) => n + life(b.town), 0) / tile.buildings.length : 0.2;
   for (const [i, p] of (tile.props.length ? tile.props : standIns(tile, kindAt)).entries()) {
-    if (p.t === PROP.tree) continue;
+    if (p.t === PROP.tree || p.ring) continue;
     const x = p.x / 100, z = p.z / 100, y = p.level === LEVEL.ground ? over(x, z) : lies.standing(p.level, x, z), a = (p.a / 128) * Math.PI;
     if (y === null || (p.level === LEVEL.ground && land.kind(x, z) === KIND.void) || (lies.above(x, z, y + 1.5) ?? Infinity) < y + 1.2 + tall(p)) continue;
     const lamps = street.lamps.length;
-    addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ (i * 7919), alive), put(() => y);
+    addThing(street, { t: p.t, x, y, z, a, p: p.p }, seed ^ ((p.slot ?? i) * 7919), alive), put(() => y);
+    if (p.t === PROP.subway) keioStairFoot(out, tile, p, y, over);
     if (p.level !== LEVEL.ground) hung(lamps);
   }
-  for (const [i, r] of tile.runs.entries()) {
-    const on = r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
-    for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, seed ^ (i * 104729));
-    if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, seed ^ (i * 104729), things);
+  addSignRing(street.tall, tile, corner[0], corner[1], over, street);
+  put(over);
+  const iron: Railing[] = [];
+  for (const [i, r] of gyoenRuns(corner[0], corner[1], tile).entries()) {
+    const on = r === splitRail ? splitGrade(over) : r.level === LEVEL.ground ? over : (x: number, z: number) => lies.standing(r.level, x, z) ?? over(x, z);
+    const runSeed = seed ^ (i * 104729);
+    if (flowerBed(r, corner)) addFlowerBed(street, r, on, runSeed);
+    else if (kitaGarden(r, corner)) addKitaGarden(street, r, on, runSeed, things);
+    else if (narukoBed(r, corner)) addNarukoBed(street, on, runSeed, things);
+    else {
+      for (const q of r.t === RUN.wires ? clear(r, lies, over) : [r]) addRun(street, { ...q, level: LEVEL.ground }, on, runSeed, stationIron(q, corner) ? iron : undefined);
+      if (planted && (r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2))) azaleas(r, on, runSeed, things);
+    }
     put(on);
   }
-  addHoardings(street, tile.borders, over, out.stops, tile.borders.some(hoarded) ? outlines(sheet, k) : []), addNoses(street, tile.borders, over), addStations(street, corner, TILE, over, out.stops), addCarParks(street, corner, TILE, over), addNotices(street, tile.borders, over, (x, z) => new Dice(seed ^ (Math.round(x) * 7919 + Math.round(z) * 104729))), put(over);
+  // The Yotsuya ends have a post and a hedge in place of flexible bollards.
+  const noses = original === told ? tile.borders : tile.borders.slice(0, original.borders.length);
+  addHoardings(street, tile.borders, over, out.stops, tile.borders.some(hoarded) ? outlines(sheet, k) : []), addNoses(street, noses, over), addStations(street, corner, TILE, over, out.stops), addCarParks(street, corner, TILE, over), addNotices(street, tile.borders, over, (x, z) => new Dice(seed ^ (Math.round(x) * 7919 + Math.round(z) * 104729))), put(over);
   if (relief) {
     const strung = tile.runs.flatMap((r) => (r.t === RUN.wires && r.level === LEVEL.ground ? clear(r, lies, over) : [])), poles = tile.props.filter((p) => p.t === PROP.pole && p.level === LEVEL.ground).map((p) => [p.x / 100, over(p.x / 100, p.z / 100), p.z / 100]);
     drops(relief, street.wires, hooks, poles, tile.buildings), lines(relief, street.wires, strung, poles, trees, tile.buildings, over), tangle(relief, street.wires, ties, tile.buildings);
   }
   const above = (x: number, z: number) => (land.kind(x, z) === KIND.void ? null : over(x, z)), roof = roofUnder(above), at = (y: number) => put(() => y);
-  addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof), addClosed(out, street, tile.parts, at);
+  addStructures(out, { m, at: above }, floors, tile.parts, daylight), addPortals(out, fronts, roof);
+  if (!yamateGate(out, sheet, k)) addClosed(out, street, tile.parts, at);
+  const bridgeParts = addOmeGuard(out, corner[0], corner[1], tile, floors);
   const lamps = street.lamps.length;
-  addParts(out, street, tile.parts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at), addBanks(out, m, lies, tile.buildings);
+  addParts(out, street, bridgeParts, land.kind, seed, at), addRailway(out, street, tile.parts, m, at, floors), addBanks(out, m, lies, tile.buildings);
   const halls = addLights(street, tile.parts, roof, (x, z, y) => {
     for (const v of lies.at(x, z, (t) => t === FLOOR.tunnel)) if (Math.abs(v - y) < 1) return v;
     return y;
   });
+  const roofs = roofsOf(tile.parts, roof);
+  if (passage) addTsunohazu(out, k === 8, halls, roofs);
   hung(lamps);
   const under = feetOf(street.lamps, LAMP, aloft, lies);
   for (const [l, hall] of halls) under.get(l)!.hall = hall;
   walled(tile.borders, out.stops, lies);
+  if (out.covers) roofs.push(...out.covers);
+  addWestRotary(out, corner, tile.borders, fronts, tile.props, roofs);
   if (boards.marks) addLandmarks(street, out.glows, boards.marks, corner[0], corner[1], TILE, over), put(over);
+  const occupied = planted || near ? plantFootprints(tile.buildings, sheet, k, survey && []) : undefined;
   const mound = near && moundsOf(sheet, k);
-  if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, spots);
+  const frontsOfBeds = doorBeds(corner, spots, tile.buildings);
+  if (mound) tellYards(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, ground.buffers.index, g.kind.length, mound, frontsOfBeds);
   tellSeams(ground.buffers.attributes.area.array, ground.buffers.attributes.position.array, g.kind.length);
   if (planted) {
     // (a park's way is no yard: beside it stand shrubs, on it none)
     const walked = !trodden ? kindAt : (x: number, z: number) => { const k = kindAt(x, z); return k >= 0 && trodden[Math.floor(z / cell) * RASTER + Math.floor(x / cell)] ? KIND.island : k; };
-    const place = { h, houses: tile.buildings, kindAt: walked, y: over, corner, spots, posts: street.posts, mound };
+    // The bank's lattice still runs over the passage. Its old slope
+    // must not sprout shrubs down on the new paving.
+    const plantedKind = surveyed.borders === told.borders ? walked :
+      (x: number, z: number) => inEastMouth(x / 100, z / 100) ? KIND.island : walked(x, z);
+    const kind = lanes?.railSide ? pavedBank(!!lanes.above, plantedKind) : plantedKind;
+    const place = { h, houses: tile.buildings, occupied, survey, kindAt: kind, y: over, corner, spots: frontsOfBeds, posts: street.posts, mound };
     bankShrubs(place, things), parkShrubs(place, things);
   }
-  if (near) weeds({ houses: tile.buildings, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low), atRoots({ kindAt, y: over, corner }, trees, street.low);
-  const loose = spots && strew(spots, { tile, seed, m, layer, stops: out.stops, posts: street.posts, alive, open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
+  if (near) weeds({ houses: tile.buildings, occupied, survey, stops: out.stops, posts: street.posts, feet, kindAt, y: over, corner, alive, spots: frontsOfBeds }, street.low), fringe({ tile, kindAt, y: over, corner }, street.low), atRoots({ kindAt, y: over, corner }, trees, street.low);
+  // The marker belongs to the paving. Keep the numbering of posts
+  // used for vegetation, then reserve both footprints for loose props.
+  const markers = oiwakePosts(corner[0], corner[1], tile);
+  if (markers) for (const p of markers) {
+    street.posts.push(p.x, p.z, p.r, p.h);
+    feet.push(markerLevel(p.x, p.z));
+  }
+  if (original !== split) yotsuyaBollard(street, over, out.stops), put(over);
+  if (split !== civic) civicFixtures(street, over, out.stops, things), put(over);
+  if (portal !== surveyed && k === 15) {
+    const other = tileOf(sheet, 11);
+    if (other.tile && yotsuyaSplit(other.tile, corner[0], corner[1] - TILE) !== other.tile)
+      splitStops(out.stops, (x, z) => other.h.at(x * 100, z * 100) / 100 + RAISE[KIND.island], true);
+  }
+  if (island) railIsland(street, over), put(over);
+  // Preserve the order of the tunnel rail stops on the neighbouring tile.
+  if (told !== civic) vergeFixture(street, over, k === 11, out.stops), put(over);
+  const display = displayLot(corner[0], corner[1], told);
+  if (display) addGyoenDisplay(street, display, over, out.stops, things), put(over);
+  const looseTile = noses === tile.borders ? tile : { ...tile, borders: noses };
+  const loose = spots && strew(spots, { tile: looseTile, seed, m, layer, stops: out.stops, posts: street.posts, alive,
+    rearrange: halcStands(corner, tile), open: (x, z, y) => (lies.above(x, z, y + 1.5) ?? Infinity) > y + 3.5 });
+  fitIron(iron, street.posts, feet, out.stops);
   let low = Infinity, high = -Infinity;
+  out.well?.(ground.buffers);
+  plazaPaving(ground.buffers, corner, g.kind.length);
   const position = ground.buffers.attributes.position.array;
   for (let i = 1; i < position.length; i += 3) (low = Math.min(low, position[i])), (high = Math.max(high, position[i]));
   for (const p of [out.walls.pos, out.solids.pos, street.tall.pos]) for (let i = 1; i < p.n; i += 3) (low = Math.min(low, p.a[i])), (high = Math.max(high, p.a[i]));
@@ -232,7 +366,7 @@ export function buildNear(sheet: Sheet, k: number, life: Life, lit: Lighting = {
   return {
     facts: lit.finer ? lightFacts(sheet, k, h, kinds, RASTER, out.glows, street.lamps.filter((_, i) => street.lamps[i - (i % LAMP) + 3] !== INDOORS), houses) : null, shine: lit.finer ? shineOf(out.glows) : null,
     light: tileLight(sheet, k, h, out.glows, lit.tops, lit.key), sights: lampSights(sheet, k, h, lit.tops, street.lamps, under), depths: lit.depths ? lampDepths(sheet, k, h, street.lamps, under) : null,
-    ground: ground.buffers, floors: floors.map((f) => f.cells), ...(near && { nearness: nearness(sheet, k, kinds, near.roads) }), roofs: roofsOf(tile.parts, roof),
+    ground: ground.buffers, floors: floors.map((f) => f.cells), ...(near && { nearness: nearness(sheet, k, kinds, near.roads) }), roofs,
     walls: out.walls.buffers(), solids: out.solids.buffers(), stops: Float32Array.from(out.stops), kinds, raise, towns: quartersOf(tile), tall: street.tall.buffers(), little: street.low.buffers(), wires: street.wires.buffers(), lamps: Float32Array.from(street.lamps), posts: Float32Array.from(street.posts), feet: Float32Array.from(feet), gates: Float32Array.from(street.gates ?? []), things: Float32Array.from(things), fronts: Float32Array.from(out.walls.fronts), solid: ground.solid, points: ground.points, low, high,
     ...(loose && { loose }), ...relief?.finish(),
   };
@@ -386,23 +520,53 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
   const parts: { ground: ReturnType<typeof groundMesh>; out: HouseOut; k: number; dark?: boolean }[] = [], things: number[] = [], reds: number[] = [];
   let low = Infinity, high = -Infinity;
   for (let k = 0; k < PER * PER; k++) {
-    const { tile, h } = tileOf(sheet, k);
-    if (!tile) continue;
-    const m = triangulate(tile, h, AFAR), out: HouseOut = { walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
-    for (const b of tile.buildings) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    const { tile: original, h } = tileOf(sheet, k);
+    if (!original) continue;
+    const x = sheet.i * SHEET + (k % PER) * TILE, z = sheet.j * SHEET + Math.floor(k / PER) * TILE;
+    const split = yotsuyaSplit(original, x, z), civic = yotsuyaCurb(split, x, z);
+    const told = yotsuyaVerge(sheet, k, civic);
+    const surveyed = omePavement(told, x, z);
+    const tile = joinGyoenCut(sheet, k, surveyed);
+    const options = tile === surveyed ? AFAR : { ...AFAR, points: GYOEN_GRADE_POINTS };
+    const m = triangulate(tile, h, options), out: HouseOut = { corner: [x, z], walls: new Walls(), solids: new Solids(), low: new Solids(), stops: [], glows: [], names: new Map() };
+    if (surveyed.borders !== told.borders) gradeGallery(m, true);
+    if (tile !== surveyed) gradeGyoenMouth(m);
+    const arcade = arcadeOf(tile), lanes = yanagiAt(tile);
+    if (hasLDeck(x, z, tile)) out.lDeck = true;
+    const halc = hasHalcWalk(x, z, tile);
+    if (lanes?.railSide && !lanes.above) levelApron(m);
+    if (hasPassage(tile)) gradeTsunohazu(m, k === 8);
+    for (const b of tile.buildings) if (b !== arcade?.house && !lanes?.above?.includes(b)) addBuilding(out, b, h, life(b.town), null), redLamps(b, reds, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    if (out.lDeck) addLDeck(out, false);
+    if (out.lDeck || halc) addHalcWalk(out, false, halc);
+    if (arcade) addArcade(out, arcade, null);
+    if (lanes) addYanagi(out,lanes,null);
     const floors = storeys(tile, [0, 0], 0, AFAR);
     const kinds = floors.length ? rasterOf(m, h).kinds : null, cell = (v: number) => Math.min(RASTER - 1, Math.max(0, Math.floor((v * RASTER) / TILE)));
     const kind = (x: number, z: number) => (kinds ? kinds[cell(z) * RASTER + cell(x)] & 127 : -1);
     if (floors.length) {
       const above = (x: number, z: number) => (kind(x, z) === KIND.void ? null : h.at(x * 100, z * 100) / 100);
-      addStructures(out, { m, at: above }, floors, tile.parts, undefined, true), addPartsFar(out.solids, tile.parts), addPortals(out, frontsOf(tile.parts), roofUnder(above), true);
+      addStructures(out, { m, at: above }, floors, tile.parts, undefined, true);
+      const parts = addOmeGuard(out, x, z, tile, floors, true);
+      if (hasPassage(tile)) addTsunohazu(out, k === 8);
+      addPartsFar(out.solids, parts), addPortals(out, frontsOf(tile.parts), roofUnder(above), true);
     }
+    yamateGate(out, sheet, k, true);
     addRailwayFar(out.solids, tile.parts);
-    parts.push({ ground: groundMesh(m, h, true), out, k });
+    const g = groundMesh(m, h, true);
+    if (lanes?.railSide) paveVerge(g,!!lanes.above);
+    parts.push({ ground: g, out, k });
     for (const f of floors) parts.push({ ground: f.g, out: { ...out, walls: new Walls(), solids: new Solids() }, k, dark: f.floor.t === FLOOR.tunnel });
     // (as high as a pavement stands: from afar nobody sees which ground it is)
     const over = (x: number, z: number) => h.at(x * 100, z * 100) / 100 + 0.12;
-    if (planted) treeRows(rooted(treesOf(sheet, k), new Floors(floors), over, kind).filter((t) => t.species !== TREE.shrub), over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    addSignRing(out.solids, tile, x, z, over);
+    addGyoenGate(out, tile, over, false);
+    if (planted && split !== civic) treeRows(civicTrees(), over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    if (planted && told !== civic && k === 15) treeRows([cornerTree], over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    if (planted) {
+      const trees = rooted(treesOf(sheet, k), new Floors(floors), over, kind).filter((t) => t.species !== TREE.shrub);
+      treeRows(halc ? byStair(trees) : trees, over, things, (k % PER) * TILE, Math.floor(k / PER) * TILE);
+    }
   }
   const shift = (k: number) => [(k % PER) * TILE, Math.floor(k / PER) * TILE];
   const merge = (of: (p: (typeof parts)[0]) => Buffers): Buffers => {
@@ -422,10 +586,16 @@ export function buildFar(sheet: Sheet, life: Life, planted = RELEASED.citytrees)
     attributes.tile = { array: tile, size: 4, normalized: true };
     return { attributes, index: small(index, n) };
   };
-  const ground = merge(({ ground: g, dark }) => {
+  const ground = merge(({ ground: g, dark, k }) => {
     const n = g.kind.length, area = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) (area[4 * i] = g.kind[i]), (area[4 * i + 3] = dark ? 255 : 0);
-    return { attributes: { position: { array: g.position, size: 3 }, normal: { array: g.normal, size: 3 }, area: { array: area, size: 4, normalized: true } }, index: g.index };
+    const b: Buffers = { attributes: { position: { array: g.position, size: 3 }, normal: { array: g.normal, size: 3 }, area: { array: area, size: 4, normalized: true } }, index: g.index };
+    if (dark === undefined) {
+      const [x, z] = shift(k);
+      plazaPaving(b, [sheet.i * SHEET + x, sheet.j * SHEET + z], n);
+      if (b.drawIndex) b.index = b.drawIndex;
+    }
+    return b;
   });
   return { ground, walls: merge((p) => p.out.walls.buffers()), solids: merge((p) => p.out.solids.buffers()), things: Float32Array.from(things), reds: Float32Array.from(reds), tiles: sheet.tiles.reduce((m, t, k) => (t ? m | (1 << k) : m), 0), low, high };
 }

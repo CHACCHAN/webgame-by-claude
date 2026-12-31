@@ -31,7 +31,7 @@ export function loadSaloon() {
 // Measure each bay in the car frame used by the Blender body scripts. Negative
 // width selects seat rows in place of benches.
 const pitchByLine: Record<string, number> = {
-  jr209: 4.8, e231: 4.94, e233: 4.94, e235: 4.93, keikyu1000: 5.405,
+  jr209: 4.94, e231: 4.94, e233: 4.94, e235: 4.93, keikyu1000: 5.405, commuter: 4.94,
   tobu30000: 4.82, tobu50000: 4.835, tobu80000: 4.82, tobu90000: 4.82,
 };
 export function saloon(id: string, k: number, width: number) {
@@ -46,15 +46,16 @@ export function saloon(id: string, k: number, width: number) {
 
 // End bulkheads truncate a view down the aisle. The leading bogie is at a
 // different distance from the origin on each family, especially the maglev.
+// (`commuter`: the town's private line, as tools/blender/traffic/commuter.py builds it)
 export function saloonEnds(id: string, k: number, key = id) {
   const suburban = key === 'e231-kinkou';
   const [end, driving] = id === 'l0' ? [k === 1 ? 11.85 : 6.83, 2.22] :
     id === 'e5' ? [12.04, -1.05] : id === 'keikyu1000' ? [8.58, 6.64] :
-    [9.56, id === 'e235' || suburban ? 7.16 : 7.94];
+    [9.56, id === 'e233' || id === 'e235' || suburban ? 7.16 : 7.94];
   // The bay adjoining the driving cab can be shorter than the others.
   // Extend the texture by the missing fraction on just that bay. Reverse
   // the correction on the last car, whose cab faces backwards.
-  const lastDoor = suburban ? 6 : id === 'e235' ? 6.08 : id === 'e231' || id === 'e233' ? 6.96 : 0;
+  const lastDoor = suburban || id === 'e235' ? 6.08 : id === 'e233' ? 6.09 : id === 'e231' || id === 'commuter' ? 6.96 : 0;
   const pitch = pitchByLine[id];
   const stretch = lastDoor ? pitch / (lastDoor - pitch / 2) - 1 : 0;
   return new THREE.Vector4(k === 2 ? -driving : -end, k === 0 ? driving : end, k === 0 ? stretch : 0, k === 2 ? stretch : 0);

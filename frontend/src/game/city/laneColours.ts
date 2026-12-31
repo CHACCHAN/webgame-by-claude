@@ -48,8 +48,8 @@ export function kerbPaint(roads: Roads, x: number, z: number): (px: number, pz: 
   };
 }
 
-/** `x`, `z`: the tile's corner (m, from the city's origin) */
-export function laneColours(l: Layer, roads: Roads, x: number, z: number) {
+/** `x`, `z`: the tile's corner (m). A local marking plan can move an arrow centre (cm in the tile). */
+export function laneColours(l: Layer, roads: Roads, x: number, z: number, place?: (x: number, z: number, heading: number) => [number, number] | undefined) {
   const side = TILE * 100;
   for (const i of streetsBy(roads, x, z, 150)) {
     const s = roads.streets[i], arrows = cycled(s, i), red = [false, true].map((back) => reddened(s, i, back));
@@ -67,7 +67,8 @@ export function laneColours(l: Layer, roads: Roads, x: number, z: number) {
         const n = at[q] - at[q - 1] || 1, tx = (pts[2 * q] - pts[2 * q - 2]) / n, tz = (pts[2 * q + 1] - pts[2 * q - 1]) / n, f = d - at[q - 1];
         const px = pts[2 * q - 2] + tx * f - tz * off, pz = pts[2 * q - 1] + tz * f + tx * off;
         if (px < -LONG || pz < -LONG || px > side + LONG || pz > side + LONG) continue;
-        l.rect(px, pz, Math.atan2(tx, tz) + (k ? Math.PI : 0), WIDE + 4, LONG + 4, ON, MARK.colour, LANE_ARROW, 0.44);
+        const heading = Math.atan2(tx, tz) + (k ? Math.PI : 0), p = place?.(px, pz, heading);
+        l.rect(p?.[0] ?? px, p?.[1] ?? pz, heading, WIDE + 4, LONG + 4, ON, MARK.colour, LANE_ARROW, 0.44);
       }
     }
     for (const h of s.holds) {

@@ -156,6 +156,14 @@ export function trainCars(t: Pick<TrainInfo, 'carLength' | 'bogies' | 'consist'>
 }
 
 /**
+ * Tobu's 80000 and 90000: end cars of 20.47 m, the raked face standing 0.47 m further ahead of the leading bogie than
+ * the coupler end does (middle car 20 m, bogies 13.8 m apart).
+ */
+const LONG_FACED: TrainCar[] = [
+  { length: 20.47, bogies: 13.8, front: 3.57 }, { length: 20, bogies: 13.8, front: 3.1 }, { length: 20.47, bogies: 13.8, front: 3.1 },
+];
+
+/**
  * Where each car runs, as distances back along the driven path from the leading bogie (the simulated vehicle): its
  * leading and trailing bogie. Cars meet at their couplers.
  */
@@ -196,7 +204,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
       { name: '房総色（2100番台）', band: '#ffd400', band2: '#0067c0', swatch: '#0067c0' },
       { name: '南武線（2200番台）', band: '#ffd400', band2: '#f26622', swatch: '#f26622', variant: 'nambu', series: '209系2200番台（南武線）', control: 'GTO-VVVFインバータ（3レベル・三菱電機 SC41A・1C4M）', vvvf: JR209_MITSUBISHI_GTO },
     ],
-    lamps: { head: { x: 0.695, y: 1.37, w: 0.19, h: 0.12 }, tail: { x: 0.91, y: 1.37, w: 0.16, h: 0.12 }, windows: [1.92, 2.86], windowLum: 0.06 },
+    lamps: { head: { x: 0.67, y: 1.45, w: 0.19, h: 0.13 }, tail: { x: 0.91, y: 1.45, w: 0.161, h: 0.126 }, windows: [1.92, 2.86], windowLum: 0.06 },
     vvvf: JR209_BOSO_IGBT,
     model: { title: 'JR東日本209系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
@@ -244,7 +252,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
       { name: '京葉線（5000番台）', band: '#d81c42', variant: 'keiyo', series: 'E233系5000番台（京葉線）' },
       { name: '埼京線（7000番台）', band: '#009944', variant: 'saikyo', series: 'E233系7000番台（埼京線）' },
     ],
-    lamps: { head: { x: 0.94, y: 3.32, w: 0.16, h: 0.10 }, tail: { x: 0.745, y: 3.32, w: 0.15, h: 0.10 }, windows: [1.93, 2.86], windowLum: 0.06 },
+    lamps: { head: { x: 0.94, y: 3.32, w: 0.13, h: 0.13, round: true }, tail: { x: 0.697, y: 3.325, w: 0.1, h: 0.138 }, windows: [1.93, 2.86], windowLum: 0.06 },
     vvvf: E233_MITSUBISHI,
     model: { title: 'JR東日本E233系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
@@ -281,9 +289,9 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
     // gear 83:14; wheel and bogie centres are our estimates (not published)
     gearRatio: 5.93, wheel: 0.86, body: 'painted', width: 2.83, carLength: 18, bogies: 12, front: 'tobu50000',
     liveries: [{ name: '京急レッド＋窓まわり白', body: '#d2192b', band: '#d2192b', band2: '#efeee8' }],
-    // our own model (tools/blender/keikyu1000.py, parts/body_n1000.py): head lamps high in the windscreen (HEADLAMP),
-    // the tail lamp the inner half of each lamp unit low on the nose (express lamp outside), side windows WIN
-    lamps: { head: { x: 1.085, y: 3.16, w: 0.1, h: 0.1, round: true }, tail: { x: 0.844, y: 1.39, w: 0.17, h: 0.12 }, windows: [1.93, 2.81], windowLum: 0.06 },
+    // our own model (tools/blender/keikyu1000.py, parts/cab_n1000.py): one square head lamp a side high in the windscreen,
+    // the tail lamp the inner half of each unit low on the nose (the amber passing lamp outside), side windows
+    lamps: { head: { x: 1.1, y: 3.201, w: 0.166, h: 0.113 }, tail: { x: 0.833, y: 1.354, w: 0.17, h: 0.12 }, windows: [1.944, 2.86], windowLum: 0.06 },
     // the in-train sound calculated from the inverter's control pattern (vehicle/vvvf.ts, audio/vvvf): the scale is the
     // asynchronous carrier stepping through F G A B♭ C D E♭ F at the start
     vvvf: KEIKYU_N1000_GTO,
@@ -304,11 +312,14 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
     // swatches differ by a hair so they stay apart
     liveries: [
       { name: '東上線', band: '#b91848' },
-      { name: '伊勢崎線', band: '#b91848', swatch: '#b9184a', variant: 'isesaki' },
+      {
+        name: '伊勢崎線', band: '#b91848', swatch: '#b9184a', variant: 'isesaki',
+        lamps: { head: { x: 0.824, y: 1.455, w: 0.089, h: 0.089, round: true }, tail: { x: 1.055, y: 1.455, w: 0.13, h: 0.087 }, windows: [1.949, 2.94], windowLum: 0.06 },
+      },
     ],
     // our own model (tools/blender/tobu30000.py): one chrome-framed unit per side in the red band, the LED head lamp
-    // inside, the tail lamp outside; side windows
-    lamps: { head: { x: 0.825, y: 1.435, w: 0.196, h: 0.116 }, tail: { x: 1.065, y: 1.435, w: 0.2, h: 0.14 }, windows: [1.98, 2.91], windowLum: 0.06 },
+    // inside (a round one on the Isesaki Line's cars), the tail lamp outside; side windows
+    lamps: { head: { x: 0.824, y: 1.455, w: 0.12, h: 0.095 }, tail: { x: 1.055, y: 1.455, w: 0.13, h: 0.087 }, windows: [1.949, 2.94], windowLum: 0.06 },
     vvvf: TOBU30000_HITACHI,
     model: { title: '東武30000系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
@@ -325,7 +336,7 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
       { name: '50050型（伊勢崎線）', band: '#f26522', swatch: '#e85a1c', variant: 'isesaki', series: '50050型（伊勢崎線・半蔵門線直通）' },
       { name: '50090型（TJライナー）', band: '#f26522', band2: '#1c47a3', swatch: '#1c47a3', variant: 'tj', series: '50090型（東上線 TJライナー）' },
     ],
-    lamps: { head: { x: 0.80, y: 1.335, w: 0.14, h: 0.11, round: true }, tail: { x: 1.02, y: 1.335, w: 0.16, h: 0.11 }, windows: [1.90, 2.92], windowLum: 0.06 },
+    lamps: { head: { x: 0.846, y: 1.331, w: 0.095, h: 0.095, round: true }, tail: { x: 1.066, y: 1.331, w: 0.128, h: 0.071 }, windows: [1.931, 2.889], windowLum: 0.06 },
     vvvf: TOBU50000_HITACHI,
     model: { title: '東武50000系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
@@ -336,8 +347,9 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
     accel: 2.23, vmax: 120, brake: [3.7, 4.5],
     mass: 88.5, massEstimated: true, motor: 'TM24 250kW×4（三相同期リラクタンスモータ SynTRACS）', control: 'フルSiC-VVVFインバータ（2レベル・三菱電機 MAP-204-15V369・1C1M）', sound: 'sic',
     gearRatio: 6.53, wheel: 0.86, body: 'aluminium', width: 2.77, carLength: 20, bogies: 13.8, front: 'tobu60000',
+    consist: LONG_FACED,
     liveries: [{ name: '東武アーバンパークライン', band: '#0063d9', band2: '#6ec421' }],
-    lamps: { head: { x: 0.94, y: 3.235, w: 0.16, h: 0.11 }, tail: { x: 0.74, y: 3.235, w: 0.16, h: 0.11 }, windows: [1.94, 2.90], windowLum: 0.06 },
+    lamps: { head: { x: 1.035, y: 3.321, w: 0.09, h: 0.09, round: true }, tail: { x: 0.83, y: 3.321, w: 0.163, h: 0.064 }, windows: [1.944, 2.944], windowLum: 0.06 },
     vvvf: TOBU80000_SIC,
     model: { title: '東武80000系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },
@@ -348,8 +360,10 @@ export const TRAIN_INFO: Record<TrainId, TrainInfo & { name: string; tagline: st
     accel: 3.3, vmax: 120, brake: [3.7, 4.5],
     mass: 90.0, massEstimated: true, motor: 'TM-25 215kW×4（全閉外扇式かご形三相誘導電動機）', control: 'フルSiC-VVVFインバータ（2レベル・日立製作所 VFI-HR4420G）', sound: 'sic',
     gearRatio: 6.53, wheel: 0.86, body: 'aluminium', width: 2.77, carLength: 20, bogies: 13.8, front: 'tobu50000',
+    consist: LONG_FACED,
     liveries: [{ name: '東上線（わたし舟）', band: '#0c187a', band2: '#eaedf0' }],
-    lamps: { head: { x: 0.19, y: 3.358, w: 0.22, h: 0.055 }, tail: { x: 0.89, y: 3.358, w: 0.26, h: 0.055 }, windows: [1.46, 2.90], windowLum: 0.06 },
+    // rows of small round LEDs along the brow: the inner four a side white, the outer four red
+    lamps: { head: { x: 0.122, y: 3.353, w: 0.038, h: 0.038, round: true, n: 4, gap: 0.055 }, tail: { x: 0.852, y: 3.353, w: 0.037, h: 0.037, round: true, n: 4, gap: 0.056 }, windows: [1.716, 2.944], windowLum: 0.06 },
     vvvf: TOBU90000_SIC,
     model: { title: '東武90000系', author: 'TOUGE NOCTURNE', url: '', license: '自作', own: true },
   },

@@ -1,14 +1,18 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
+import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three';
+import { geometryOf } from '../city/CityStream';
 import { RASTER, buildNear, latticeAt } from '../city/build';
 import { FORMAT, GLYPH_SIZE, KIND, PER, PROP, SHEET, TILE, USE, decodeRoads, decodeSheet, type Border, type Building, type Sheet } from '../city/format';
 import { heading } from '../city/people/ground';
 import { openRoof } from '../city/roofPlan';
+import { cellsOf, signCell, signUv } from '../city/signs';
 import { addHoardings, addNoses, hoarded } from '../city/squares';
 import { CROSSED, HEDGES, PAINTED, STATIONS, WAITING, WRITTEN, onSquare, placeOf, queueOf, postsOf, stationBodies, withStations } from '../city/stations';
-import { Walls } from '../city/houses';
-import { Solids, Wires } from '../city/mesh';
+import { Walls, type HouseOut } from '../city/houses';
+import { eastStair } from '../city/eastStation';
+import { Solids, STUFF, Wires } from '../city/mesh';
 import type { StreetOut } from '../city/street';
 import { CLOSED, NIGHT, TOWN } from '../city/traffic/fleet';
 import { BUS, STAND, STEEP, park, rank } from '../city/traffic/parking';
@@ -102,6 +106,227 @@ describe.skipIf(!packed)('the squares before the stations', () => {
       for (const u of postsOf(s)) expect(FOOT, `${s.name} ${u}`).toContain(kindAt(...placeOf(s, u, s.deep - 0.4)));
       expect(onSquare(s.x, s.z) || Math.hypot(s.x - s.open[0], s.z - s.open[1]) < s.open[2] + 5).toBe(true);
     }
+  });
+  it('aligns the station screen to the measured east wall, with 45 continuous courses of fins on the left', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!;
+    const x = Math.floor(s.x / TILE) * TILE, z = Math.floor(s.z / TILE) * TILE;
+    const { solids, walls } = tileAt(s.x, s.z), pos = solids.attributes.position.array, levels = new Set<number>();
+    for (let k = 0; k < pos.length; k += 3) {
+      const a = pos[k] + x - s.x, b = pos[k + 2] + z - s.z;
+      const u = a * s.dx + b * s.dz, v = b * s.dx - a * s.dz;
+      if (Math.abs(u + 13.47) < 0.04 && Math.abs(v - 0.62) < 0.07 && pos[k + 1] > 46)
+        levels.add(Math.round(pos[k + 1] * 1000));
+    }
+    const edges = [...levels].sort((a, b) => a - b);
+    expect(edges).toHaveLength(2 * 45);
+    for (let i = 0; i < edges.length; i += 2) {
+      expect(edges[i + 1] - edges[i]).toBeCloseTo(106, 0);
+      if (i) expect(edges[i] - edges[i - 2]).toBeCloseTo(500, 0);
+    }
+    // The square advertisement sits in its own opening (no fin across it).
+    const p = walls.attributes.position.array;
+    const corners: number[][] = [];
+    for (let k = 0; k < p.length; k += 3) {
+      const a = p[k] + x - s.x, b = p[k + 2] + z - s.z;
+      const u = a * s.dx + b * s.dz, v = b * s.dx - a * s.dz;
+      if (Math.abs(v - 0.52) < 0.06 && Math.abs(u - 2.2) < 5.1 && p[k + 1] > 49.4 && p[k + 1] < 59.6)
+        corners.push([u, p[k + 1]]);
+    }
+    expect(corners).toHaveLength(4);
+    const span = (i: number) => Math.max(...corners.map((p) => p[i])) - Math.min(...corners.map((p) => p[i]));
+    expect(span(0)).toBeCloseTo(10, 1);
+    expect(span(1)).toBeCloseTo(10, 1);
+  });
+
+  it('joins the strokes without folds and carries the fine roof rails in the line batch', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!, { solids, tall, wires } = tileAt(s.x, s.z);
+    const x = Math.floor(s.x / TILE) * TILE, z = Math.floor(s.z / TILE) * TILE;
+    const rails = wires.attributes.position.array;
+    let posts = 0, runs = 0;
+    for (let i = 0; i < rails.length; i += 12) {
+      const v = (rails[i + 2] + z - s.z) * s.dx - (rails[i] + x - s.x) * s.dz;
+      if (rails[i + 1] < 70.90 || Math.abs(v + 0.43) > 0.06) continue;
+      if (rails[i + 1] === rails[i + 7]) runs++;
+      else posts++;
+    }
+    expect([posts, runs]).toEqual([10, 5]);
+
+    // At each bend, both triangles in the stroke must still point out
+    // towards the square, including the short bevels in 駅 and S.
+    for (const [batch, depth, base] of [[solids, 0.945, 65], [tall, 0.49, 45]] as const) {
+      const p = batch.attributes.position.array, ix = batch.index;
+      const v = (i: number) => (p[i + 2] + z - s.z) * s.dx - (p[i] + x - s.x) * s.dz;
+      let count = 0;
+      for (let i = 0; i < ix.length; i += 3) {
+        const a = ix[i] * 3;
+        if (p[a + 1] < base || p[a + 1] > base + 3.2 || Math.abs(v(a) - depth + 0.027) > 0.034) continue;
+        const b = ix[i + 1] * 3, c = ix[i + 2] * 3;
+        if (Math.abs(v(b) - v(a)) > 0.01 || Math.abs(v(c) - v(a)) > 0.01) continue;
+        const along = (i: number) => (p[i] - p[a]) * s.dx + (p[i + 2] - p[a + 2]) * s.dz;
+        expect(along(b) * (p[c + 1] - p[a + 1]) - along(c) * (p[b + 1] - p[a + 1])).toBeGreaterThan(0);
+        count++;
+      }
+      expect(count).toBeGreaterThan(50);
+    }
+  });
+
+  it('shows the six lit panes through the fins, with the painted letters further out', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!, { solids, tall, walls } = tileAt(s.x, s.z);
+    const corner = new Vector3(Math.floor(s.x / TILE) * TILE, 0, Math.floor(s.z / TILE) * TILE);
+    const material = new MeshBasicMaterial();
+    const metal = new Mesh(geometryOf(solids, new Vector3()), material);
+    const room = new Mesh(geometryOf(tall, new Vector3()), material);
+    const building = new Mesh(geometryOf(walls, new Vector3()), material);
+    const ray = (u: number, y: number) => {
+      const [x, z] = placeOf(s, u - 13.47, 1.2);
+      const origin = new Vector3(x, 37.3 + y, z).sub(corner);
+      return new Raycaster(origin, new Vector3(s.dz, 0, -s.dx).normalize(), 0, 2)
+        .intersectObjects([room, metal, building], false)[0];
+    };
+    for (let i = 0; i < 6; i++) {
+      const u = 10.33 + 1.64 * i, gap = ray(u, 26.80), blade = ray(u, 27.05);
+      expect(gap.object).toBe(room);
+      expect(tall.attributes.look.array[gap.face!.a * 4 + 3]).toBe(STUFF.board);
+      expect(blade.object).toBe(metal);
+      expect(gap.distance - blade.distance).toBeCloseTo(0.436, 2);
+    }
+    const first = ray(3.17, 29.4);
+    expect(first.object).toBe(metal);
+    expect(first.distance).toBeLessThan(0.32);
+    // The outer roof is 1.3 m above the height used for the building
+    // as a whole. Its parapet used to show generic windows at the top.
+    for (const u of [1, 14.5, 29.6, 34.9]) {
+      for (const y of [32.35, 33.55, 34.05]) expect(ray(u, y).object).toBe(metal);
+      expect(ray(u, 34.2)).toBeUndefined();
+    }
+    for (const u of [4.12, 16.55, 22.69]) expect(ray(u, 36.8).object).toBe(metal);
+    metal.geometry.dispose();
+    room.geometry.dispose();
+    building.geometry.dispose();
+    material.dispose();
+  });
+
+  it('puts the green strokes of all three station letters in the lit street batch', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!;
+    const x = Math.floor(s.x / TILE) * TILE, z = Math.floor(s.z / TILE) * TILE;
+    const { position, look } = tileAt(s.x, s.z).tall.attributes;
+    const strokes = [0, 0, 0], p = position.array;
+    for (let i = 0; i < p.length / 3; i++) {
+      if (look.array[4 * i + 3] !== STUFF.board) continue;
+      const a = p[3 * i] + x - s.x, b = p[3 * i + 2] + z - s.z;
+      const u = a * s.dx + b * s.dz, v = b * s.dx - a * s.dz;
+      if (Math.abs(v - 0.47) > 0.06 || Math.abs(p[3 * i + 1] - 46.36) > 0.9) continue;
+      const letter = 1 + Math.round((u - 2.21) / 1.96);
+      if (letter >= 0 && letter < 3) strokes[letter]++;
+    }
+    for (const count of strokes) expect(count).toBeGreaterThan(4 * 10);
+  });
+
+  it('uses the measured stair outline alone, retaining exactly the four surveyed collision edges', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!, [cx, cz] = placeOf(s, -2.35, 22.525);
+    const x = Math.floor(cx / TILE) * TILE, z = Math.floor(cz / TILE) * TILE;
+    const out: HouseOut = { solids: new Solids(), low: new Solids(), walls: new Walls(), stops: [], names: new Map(), glows: [], corner: [x, z] };
+    const sheet = sheetAt(cx, cz), tile = sheet.tiles[x / TILE - sheet.i * PER + (z / TILE - sheet.j * PER) * PER]!;
+    const candidates = tile.buildings.filter((b) => eastStair(out, b.ring.map((u) => u / 100), b.base / 10, b.height / 10));
+    expect(candidates).toHaveLength(1);
+    expect(out.stops).toHaveLength(24);
+    expect(out.solids.count).toBeGreaterThan(100);
+    const stairs = candidates[0], p = stairs.ring.map((u) => u / 100);
+    // Storeys in the painted directory must match the floors printed
+    // on its sixteen plates, even if the shop atlas is rearranged.
+    const wall = out.walls.wall.out, pos = out.walls.pos.out, tenants = [0, 0, 0, 0];
+    const ids = new Set<number>(), signs = Array.from({ length: cellsOf('N') }, (_, id) => signUv('N', id));
+    for (let v = 0; v < out.walls.count; v += 4) {
+      const i = 4 * v, tile = signs.findIndex(([u0, v0, u1, v1]) =>
+        wall[i] === u0 && wall[i + 1] === v0 && wall[i + 8] === u1 && wall[i + 9] === v1);
+      if (tile < 0) continue;
+      const y = pos[3 * v + 1] - stairs.base / 10, floor = 1 + Math.round(y / 0.523);
+      expect(signCell('N', tile).floor).toBe(floor);
+      ids.add(tile);
+      tenants[floor - 1]++;
+    }
+    expect(ids.size).toBe(16);
+    expect(tenants).toEqual([4, 4, 4, 4]);
+    expect(eastStair(out, p.map((v, i) => i & 1 ? v : v + 1), stairs.base / 10, stairs.height / 10)).toBe(false);
+    expect(eastStair(out, p, stairs.base / 10, 4)).toBe(false);
+    const { stops } = tileAt(cx, cz);
+    let found = 0;
+    for (let i = 0; i < stops.length; i += 6)
+      if ([0, 6, 12, 18].some((o) => out.stops.slice(o, o + 6).every((v, k) => Math.abs(stops[i + k] - v) < 0.0001))) found++;
+    expect(found).toBe(4);
+  });
+  it('shows all sixteen treads below grade but keeps the collision mesh continuous', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!, [cx, cz] = placeOf(s, -2.35, 22.525);
+    const x = Math.floor(cx / TILE) * TILE, z = Math.floor(cz / TILE) * TILE;
+    const { ground, solids, points, solid } = tileAt(cx, cz);
+    const at = (u: number, v: number) => new Vector3(cx - x + s.dx * u - s.dz * v, 38.5, cz - z + s.dz * u + s.dx * v);
+    const material = new MeshBasicMaterial({ side: DoubleSide });
+    const ray = new Raycaster(at(0, 0), new Vector3(0, -1, 0), 0, 6);
+    const paving = new Mesh(geometryOf(ground, at(0, 0)), material);
+    const terrain = new Mesh(geometryOf({ attributes: ground.attributes, index: ground.index.slice(-solid) }, at(0, 0)), material);
+    const stairs = new Mesh(geometryOf(solids, at(0, 0)), material);
+    expect(ground.drawIndex).toBeDefined();
+    expect(ground.index.subarray(ground.index.length - solid).every((i) => i < points)).toBe(true);
+    expect(tileAt(s.x, s.z).ground.drawIndex).toBeUndefined();
+    for (const u of [-2.34, -0.52, 1.26, 2.21]) {
+      let last = 0;
+      for (let i = 0; i < 16; i++) {
+        ray.ray.origin.copy(at(u, 2.46 - (i + 0.5) * 0.305));
+        expect(ray.intersectObject(terrain).length).toBeGreaterThan(0);
+        expect(ray.intersectObject(paving)).toHaveLength(0);
+        const hit = ray.intersectObject(stairs)[0];
+        expect(hit).toBeDefined();
+        if (i) expect(last - hit.point.y).toBeCloseTo(0.158, 3);
+        last = hit.point.y;
+      }
+      for (const v of [-3.09, 2.70, 3.60]) {
+        ray.ray.origin.copy(at(u, v));
+        const surface = ray.intersectObject(paving)[0], contact = ray.intersectObject(terrain)[0];
+        expect(surface.point.y).toBeCloseTo(contact.point.y, 2);
+      }
+    }
+    material.dispose();
+    for (const m of [paving, terrain, stairs]) m.geometry.dispose();
+  });
+  it('carries the east forecourt across the tile boundary and stops at the kerb and planters', () => {
+    const s = STATIONS.find((s) => s.name === 'east')!, angle = Math.atan2(s.dz, s.dx);
+    const material = new MeshBasicMaterial({ side: DoubleSide });
+    const ray = new Raycaster(new Vector3(), new Vector3(0, -1, 0), 0, 5);
+    const check = (u: number, v: number, style?: number) => {
+      const [x, z] = placeOf(s, u, v), { ground, points, solid } = tileAt(x, z);
+      const at = new Vector3(x - Math.floor(x / TILE) * TILE, 39.6, z - Math.floor(z / TILE) * TILE);
+      const mesh = new Mesh(geometryOf(ground, at), material);
+      ray.ray.origin.copy(at);
+      const hits = ray.intersectObject(mesh), { area, at: uv } = ground.attributes;
+      const laid = hits.filter((p) => {
+        const i = p.face!.a;
+        return i >= points && area.array[4 * i] === KIND.tiled && Math.abs(uv.array[2 * i] - angle) < 1e-5;
+      });
+      if (style === undefined) {
+        expect(laid).toHaveLength(0);
+      } else {
+        expect(laid[0]).toBe(hits[0]);
+        // An edge clipped for the staircase can give a ground triangle
+        // new vertices. Trace the original contact surface separately.
+        const road = new Mesh(geometryOf({ attributes: ground.attributes, index: ground.index.slice(-solid) }, at), material);
+        const top = laid[0], under = ray.intersectObject(road)[0];
+        expect(under).toBeDefined();
+        expect(hits.some((p) => Math.abs(p.point.y - under.point.y) < 1e-5)).toBe(true);
+        expect(uv.array[top.face!.a * 2 + 1]).toBe((style + 0.5) / 8);
+        expect(top.point.y - under.point.y).toBeCloseTo(style ? 0.0018 : 0.0044, 4);
+        road.geometry.dispose();
+      }
+      mesh.geometry.dispose();
+    };
+    for (const side of [-0.08, 0.08]) for (const u of [-6.85, -6.35]) {
+      const boundary = (Math.floor(s.z / TILE) * TILE - s.z - u * s.dz) / s.dx;
+      check(u, boundary + side, u < -6.5 ? 0 : 4);
+    }
+    check(-6.35, 27.4, 0);
+    check(-6.35, 28.3, 4);
+    check(-16.1, 3);
+    check(-15.6, 38.2);
+    material.dispose();
   });
   it('have nothing on a carriageway or in a wall', () => {
     const wrong: string[] = [];

@@ -141,9 +141,10 @@ export const byNight = (c: N, much = 1): N => (mix(c, vec3((c as N).dot(vec3(0.3
 /**
  * How much of it what grows on the ground takes: whole up to quality high; where the ground itself is a photograph (ultra) a
  * third: under a lamp the tufts stood grey on the ground they grow out of, which keeps its colour by night. In a town hardly any:
- * its crowns stand among signs, not in one's own headlights, and were black cut-outs before them.
+ * its crowns stand among signs, not in one's own headlights, and were black cut-outs before them. (Its hedges stand in the headlights, and on
+ * photographs of its nights they are dull: blue 0.4 to 0.8 of their green, where the leaf by day has a third.)
  */
-const lowGrowth = (tree: boolean, town: boolean) => (town ? 0.2 : !tree && naturePhotos() ? 0.35 : 1);
+const lowGrowth = (tree: boolean, town: boolean) => (town ? (tree ? 0.2 : 0.6) : !tree && naturePhotos() ? 0.35 : 1);
 // (a leaf's wax throws back the sky as it is, blue and all: on photographs a wood's green has half as much blue as green, and the
 // models' leaves, painted as one looks by itself, had a quarter: every wood was a shade too rich)
 const foliageTint = (t: N): N => mix(vec3(0.74, 0.82, 1.14), vec3(1.24, 1.1, 1.36), t).mul(kin.tint);
@@ -413,12 +414,26 @@ export function stemOf(g: THREE.BufferGeometry, height: number): StemRing[] {
   return rings;
 }
 
+/** what a clump's stems have in their flutter channel at most (`timber.py`: ASIDE, 3 of 255; a leaf has 38 and more) */
+export const WOOD_ASIDE = 0.05;
+/** the stems of a coppiced clump below `height`, as triangles: there is no one axis to them (`timber.py` marks them by that channel) */
+function clumpOf(g: THREE.BufferGeometry, height: number): number[] {
+  const pos = g.getAttribute('position'), veg = g.getAttribute('veg'), at = g.index, out: number[] = [];
+  if (!veg || !at) return out;
+  const wood = (i: number) => veg.getZ(i) > 0.004 && veg.getZ(i) < WOOD_ASIDE && veg.getY(i) + veg.getW(i) < 0.004;
+  for (let t = 0; t < at.count; t += 3) {
+    const v = [0, 1, 2].map((k) => at.getX(t + k));
+    if (v.every(wood) && Math.min(...v.map((i) => pos.getY(i))) < height) out.push(...v);
+  }
+  return out;
+}
+
 /**
  * A tree's shadow shape: rings around the trunk's axis, each as wide as the tree reaches at that height in that
  * direction (the stem a little less: the cards' corners are air). `veg.a` says where it is crown (the shadow material cuts
  * its holes there), the other channels as the wind wants them for a stiff part. Under the crown it is the stem itself (`model`, the finest
  * level there is: `stemOf`), its foot and all: by a low sun the shade of a stem lies on the road from its foot to where the crown's begins,
- * and it was a goblet twice as wide as the tree that threw it.
+ * and it was a goblet twice as wide as the tree that threw it. A coppiced clump has its own few stems there (`clumpOf`), not one post in their middle.
  */
 export function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame, model: THREE.BufferGeometry = src) {
   const BANDS = 9, SECTORS = 7, SIDES = 6;
@@ -472,7 +487,14 @@ export function hullOf(src: THREE.BufferGeometry, frame: ImpostorFrame, model: T
     }
   }
   for (let k = 0; k < SECTORS; k++) index.push(tip - SECTORS + k, tip, tip - SECTORS + ((k + 1) % SECTORS));
-  if (first) {
+  const clump = first ? clumpOf(src, middle(first)) : [];
+  if (clump.length) {
+    const seat = new Map<number, number>();
+    for (const i of clump) {
+      if (!seat.has(i)) seat.set(i, p.length / 3), p.push(pos.getX(i), pos.getY(i), pos.getZ(i)), veg.push(255, 0, 0, 0);
+      index.push(seat.get(i)!);
+    }
+  } else if (first) {
     const up = middle(first), rings = [stem[0].y, 0, 0.14, 0.4, up * 0.5, up].filter((y, i, all) => i === 0 || y > all[i - 1] + 0.05);
     rings.forEach((y, ring) => {
       const q = stemAt(y), from = tip + 1 + ring * SIDES;
@@ -1108,9 +1130,15 @@ function plantNodes(span: Span, undergrowth: boolean, tree: boolean, first = fal
 }
 
 /** the signs' and shops' light as it comes through the leaves from their other side: a street's crowns are green beside a lit front, not black */
-const amongLeaves = (albedo: N, leaf: N, glow: N): N => albedo.mul(leaf).mul(glow).mul(crownGlow);
+const amongLeaves = (albedo: N, leaf: N, glow: N, tree: boolean): N => albedo.mul(leaf).mul(glow).mul(tree ? crownGlow : hedgeGlow);
 /** … how much of it (live) */
 export const crownGlow = uniform(8).setGroup(renderGroup);
+/**
+ * … and of what is planted low, a hedge at a kerb. It hangs before no lit front, and nobody sees it against one: with a crown's share it
+ * was nine times as light as the pavement at its foot, a green lamp before a dark house, where photographs of Shinjuku by night have it a
+ * dark green of 0.35 to 0.7 of the road beside it, and twice it only right before a shop.
+ */
+export const hedgeGlow = uniform(2.4).setGroup(renderGroup);
 /** m: how a crown in a town takes the lamp whose head it grows round (`LampFieldNode`) */
 const LAMP_SOFT = 3.5;
 /** the share of the sky that is seen between a town's houses at `h` m (of the model) up an instance's stem, and the light of its signs there */
@@ -1179,14 +1207,14 @@ function plantMaterial(normals: boolean, span: Span, second: boolean, sway: bool
     // from pale grey to black where they changed level. Each half way: `gathering` is 1 at ultra, whose surroundings are pictures of the place)
     // (a stem stands upright under its own crown: less than half the sky, or from the second level on the trunks of a park were white)
     const open: N = canopySky(albedo, town, single).mul(mix(town && tree && !compact ? mix(0.62, 0.4, gathering) : 0.4, 1, leaf));
-    (mat as N).emissiveNode = sky ? open.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)).mul(through) : open.mul(through);
+    (mat as N).emissiveNode = sky ? open.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow, tree)).mul(through) : open.mul(through);
     if (mat instanceof ThinLeafMaterial) mat.throughNode = glow;
     return mat;
   }
   // (the nearest level, whose light has the reflection environment in it, got a quarter of the sky the levels behind it get: in the shade the tree one
   // stood before was the blackest of its row, median 9 of 255 where the next had 21 and photographs 45)
   const near: N = undergrowth ? null : canopySky(albedo, town, single).mul(mix(town && tree ? mix(0.13, 0.4, gathering) : 0.4, 1, leaf)).mul(float(1).sub(night)).mul(nearSky).mul(tree ? (town ? 1 : 0.65) : 0.3);
-  if (sky) (mat as N).emissiveNode = (near ? near.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow)) : amongLeaves(albedo, leaf, sky.glow)).mul(through);
+  if (sky) (mat as N).emissiveNode = (near ? near.mul(sky.seen).add(amongLeaves(albedo, leaf, sky.glow, tree)) : amongLeaves(albedo, leaf, sky.glow, tree)).mul(through);
   else if (near && !compact) (mat as N).emissiveNode = near.mul(through);
   mat.metalness = 0;
   mat.envMapIntensity = 0.3;
@@ -1446,7 +1474,7 @@ function impostorMaterial(normals: boolean, span: Span, pass: 'first' | 'second'
   // (in the shade of a mountain there is the sky's light only, and that falls on the tops of the leaf masses and not under them: without
   // it every crown of such a slope was one smooth grey dab)
   const tops: N = normals && !town ? n.y.sub(0.54).mul(1.7).add(1).clamp(0.3, 1.5) : null;
-  (mat as N).emissiveNode = sky ? canopySky(albedo, true).mul(sky.x).mul(mix(0.4, 1, smoothstep(0.1, 0.34, uv().y))).add(amongLeaves(albedo, float(0.7), signs)) : tops ? canopySky(relief ? albedo.mul(relief) : albedo).mul(tops) : canopySky(albedo);
+  (mat as N).emissiveNode = sky ? canopySky(albedo, true).mul(sky.x).mul(mix(0.4, 1, smoothstep(0.1, 0.34, uv().y))).add(amongLeaves(albedo, float(0.7), signs, true)) : tops ? canopySky(relief ? albedo.mul(relief) : albedo).mul(tops) : canopySky(albedo);
   if (sky) (mat.aoNode = sky.y), (mat.userData.lampSoft = LAMP_SOFT);
   else if (tops) mat.aoNode = tops;
   const own: N = vec3(basis.x.mul(n.x).add(basis.z.mul(n.z)), n.y, basis.y.mul(n.x).add(basis.w.mul(n.z)));

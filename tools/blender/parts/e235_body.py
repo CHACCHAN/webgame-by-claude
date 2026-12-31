@@ -1,6 +1,6 @@
 """
 Body shell of the JR East E235 series 0 (Yamanote Line, sustina stainless body): the wide body with its tucked-in
-lower side and the gutter built into the side, the roof, the gangway ends, the flat "smartphone" cab face, the
+lower side and the gutter built into the side, the roof, the gangway ends, the wraparound cab surround with an open windscreen, the
 recessed door openings with curved door leaves, and the painted textures (stainless panels with their weld lines,
 windows, the line colour on the door leaves and the frieze above each door, the cab face's black glass and display
 band with the dot gradient below the windscreen, the car numbers) drawn here with numpy so their edges stay sharp.
@@ -9,13 +9,8 @@ Figures (ja.wikipedia JR東日本E235系電車, read 2026-11-03): body length 19
 20,000 mm between the coupler faces; body width 2,950 mm; height 3,620 mm; four pairs of double sliding doors per side;
 sides vertical above the waist with the gutter inside the profile; the doors and the frieze above them painted in the
 line colour 黄緑6号 with a dot gradient fading towards the door pockets; the face's line colour fades upwards in dots.
-Measured on Commons photos (list.json in the scratch folder; see LAYOUT for the side): the cab face head-on
-("(JPN-Tokyo) … 23 @ Shibuya", S5A-0043, CC BY 4.0, 626 px/m from the 2.95 m width, heights from the coupler
-centre): green frame 0.10 wide at the sides, 0.08 on top; black display band 3.53…3.21 with the LED display
-x −0.52…+0.55, y 3.25…3.41, the tail lamps beside it (|x| 0.57…0.67, y 3.27…3.43) and the head lamps outboard
-(centre |x| 0.914, y 3.36); the glass divider bar 3.21…3.12; windscreen 3.12…2.15 (|x| ≤ 1.35); wiper band to 1.97;
-dots 1.97…1.44 (rows growing downwards), solid green below, the panel's lower edge at 1.33 with corners r 0.27, a
-groove to the bumper's lip at 1.163, the face's lower edge at 0.924, the coupler notch x ±0.37 up to 1.063.
+Face measurements, camera solutions, and limits of this reconstruction: fitdata/e235/README.md.
+The thicknesses of the glazing, folded plates and seals, and the contours between measurements are estimates.
 The doors and frieze on "JR East mohaE235-2 20150419" (Rsa, CC BY-SA 3.0): the frieze a solid green panel about as
 wide as the doorway's stainless surround, its ends fading over a short distance; the leaves green right to the edge.
 Our estimates: the tuck-in of the lower side (half width 1.405 at the bottom edge), the shoulder radius, the face's
@@ -33,6 +28,10 @@ from mathutils import Vector
 
 import train_kit as K
 import body_n1000 as BD
+import e235_cab as cab
+import e235_side as trim
+import jr_lettering as lettering
+from jr_lettering import jr_mark_sd  # also used by the older shared side painters
 
 UVPart = BD.UVPart
 _sd_rr = BD._sd_round_rect
@@ -58,9 +57,7 @@ FRIEZE = (3.02, 3.29)           # the green panel above each door: bottom, top (
 FRIEZE_W = 1.40
 
 # cab end
-CAB_R_SIDE = 0.30       # plan rounding between the face and the sides
-CAB_R_TOP = 0.26        # rounding between the face and the roof
-CAB_JOIN = FACE - CAB_R_SIDE - 0.02     # side sweep ends here on a cab car, the nose starts
+CAB_JOIN = 9.50          # leave the roof shell and the sweep's join fixed
 FACE_BOTTOM = 0.924     # the face's lower edge (lower than the sides)
 GREEN_Z = FACE - 0.40   # the line colour wraps round onto the side to here
 END_R = 0.06            # rounding of a gangway end
@@ -135,6 +132,10 @@ def half_profile(bottom=BOTTOM):
     for y in ys:
         if not clean or y - clean[-1] > 0.012:
             clean.append(y)
+    if bottom < BOTTOM:
+        # Exact break points at both cuts through the nose and on the rolled lip below the dots.
+        clean = sorted(set(clean + [1.058, 1.083, 1.177, 1.19, 1.203, 1.232, 1.272, 1.323, 1.344,
+                                    1.356, cab.BOTTOM, cab.TOP]))
     for y in clean:
         x = _tuck_x(y)
         if y < TUCK_Y:
@@ -166,57 +167,67 @@ def ring(bottom=BOTTOM):
 
 # ---------------------------------------------------------------- the cab face as a height field
 
-FACE_PROFILE = [      # centre line (y, z − FACE)
-    (FACE_BOTTOM, -0.035), (0.95, 0.010), (1.00, 0.028), (1.10, 0.032), (1.163, 0.030),
-    (1.40, 0.0), (2.15, -0.012), (3.12, -0.040), (3.53, -0.060), (3.70, -0.075)]
+FACE_PROFILE = [      # centre line before the pocket (y, z − FACE)
+    (FACE_BOTTOM, -.042), (.95, -.014), (1.02, .002), (1.12, .006), (1.19, .008),
+    (1.35, .001), (2.15, -.010), (3.12, -.032), (3.53, -.043), (3.70, -.052)]
 _ZC = BD._pchip(FACE_PROFILE)
-PANEL_X = 1.39          # the black panel's half width; its lower corners r 0.27 round up from y 1.245 (groove)
-GROOVE_Y = 1.245
-GROOVE_R = 0.27
-BULGE = 0.035           # plan bulge of the face's centre over its edges
-
-
-def _groove_dist(x, y):
-    """distance from (x, y) to the groove's line: the panel's bottom edge with its rounded corners"""
-    xc = PANEL_X - GROOVE_R
-    ax = abs(x)
-    if ax <= xc:
-        return y - GROOVE_Y, 1.0
-    cy = GROOVE_Y + GROOVE_R
-    d = math.hypot(ax - xc, y - cy)
-    if y > cy:
-        return (PANEL_X - ax), 0.0 if ax < PANEL_X else 1.0
-    return GROOVE_R - d, 1.0
+PANEL_X = 1.39
+GROOVE_Y = 1.19
+GROOVE_R = .35
+# The edge at 1.35 overhangs a shadowed pocket. It returns to a narrow lip, then the bumper.
+_STEP = BD._pchip([(-.035, 0.), (-.013, .001), (0., .008), (.013, .027), (.042, .072),
+                   (.082, .092), (.133, .092), (.145, .052), (.154, .004), (.166, .0)])
 
 
 def face_z(x, y):
-    """the cab face before its rounding: profile, bulge, and the groove along the panel's bottom edge"""
-    z = FACE + _ZC(y) - BULGE * (x / HW) ** 2
-    # the groove: below the panel the surface steps back 0.025 and comes forward again at the bumper's lip
-    s, w = _groove_dist(x, y)
-    if w > 0 and -0.09 < s < 0.10:
-        if s >= 0:      # above the line: the panel's underside curves back into the groove
-            z -= 0.028 * math.exp(-(s / 0.035) ** 2)
-        else:           # below: the lip comes forward sharply
-            z -= 0.028 * math.exp(-(s / 0.022) ** 2)
+    """unrolled face. The lateral radius starts just outside the windscreen"""
+    z = FACE + _ZC(y) - .013 * (x / HW) ** 2
+    s = y - GROOVE_Y
+    if -.035 < s < .166:
+        # The upper fold runs straight. The opening dies into the rounded cheek on either side.
+        edge = 1.26 + .08*K.smoothstep(.005, .155, s)
+        z -= _STEP(s) * (1.0 - K.smoothstep(1.05, edge, abs(x)))
     return z
 
 
 def corner_radius(y):
-    return CAB_R_SIDE + (CAB_R_TOP - CAB_R_SIDE) * K.smoothstep(3.25, 3.50, y)
+    # Broad rounding low on the bumper, almost rectangular folded edge beside the cab glass.
+    return .109 + .101 * (1.0 - K.smoothstep(1.04, 1.74, y))
+
+
+# Radius estimated from four independent views of the upper shoulder, see
+# fitdata/e235/outline.py --tune. A single radius is close to the ellipse fit.
+CAP_R = .414
+CAP_HALF = HW - CAP_R
+
+
+def cap(i, n, x, y, nx, ny):
+    """Flatten the lip over the sign. Transition from the crown of the roof over the last 15 cm."""
+    k = 16 - abs(i - n // 2)            # 7 shoulder segments, 8 across the crown
+    if k < 1:
+        # Preserve the extra cross-section between the glass cut and the new tangent.
+        return x, (cab.TOP+.016 if k == 0 else y), nx, ny
+    side = 1 if x >= 0 else -1
+    if k <= 8:
+        a = math.pi * (k - 1) / 14
+        u, v = math.cos(a), math.sin(a)
+        return side * (CAP_HALF + CAP_R*u), ROOF - .006 + CAP_R*(v-1.), side*u, v
+    t = (16 - k) / 8
+    return CAP_HALF * side * t, ROOF - .006 * t*t, 0., 1.
 
 
 class Nose(BD.Nose):
     """the Keikyu module's nose (columns through a quarter-round into a height-field face) on our section"""
 
-    def __init__(self, steps=9, across=34):
+    def __init__(self, steps=9, across=42):
         self.ring = ring(FACE_BOTTOM)
         n = len(self.ring)
         self.half = (n + 1) // 2
         self.steps = steps
         self.cols = []
         self.radius = []
-        for x, y, nx, ny in self.ring:
+        for i, rec in enumerate(self.ring):
+            x, y, nx, ny = cap(i, n, *rec)
             r = corner_radius(y)
             col = []
             for k in range(steps + 1):
@@ -226,8 +237,14 @@ class Nose(BD.Nose):
                 col.append((px, py, face_z(px, py) - r * (1 - math.sin(phi))))
             self.cols.append(col)
             self.radius.append(r)
+        # Stitch the shallow arch above the display to the actual lip vertices. A fan across
+        # its last 6 mm produced nearly zero-area triangles and an oblique line in the highlight.
+        self.crown = self.half - 9
         self.rows = []
         for i in range(self.half):
+            if i == self.crown:
+                self.rows.append([self.cols[k][-1] for k in range(i, n-i)])
+                continue
             a, b = self.cols[i][-1], self.cols[n - 1 - i][-1]
             if abs(a[0] - b[0]) < 1e-6:
                 self.rows.append([a])
@@ -237,6 +254,12 @@ class Nose(BD.Nose):
                 t = k / across
                 x = a[0] + (b[0] - a[0]) * t
                 y = a[1] + (b[1] - a[1]) * t
+                if y <= cab.NOTCH + 1e-6:
+                    # Keep the centre ten spans exactly inside the real opening.
+                    m = k - across // 2
+                    r = cab.notch(y)
+                    x = math.copysign(r * abs(m) / 5 if abs(m) <= 5 else
+                                      r + (b[0]-r) * (abs(m)-5) / (across//2-5), m)
                 row.append((x, y, face_z(x, y)))
             self.rows.append(row)
 
@@ -248,7 +271,9 @@ class Nose(BD.Nose):
         u_row = [None] * self.half
         for i in range(self.half):
             pts = self.full_row(i)
-            u = self.row_u(pts)
+            # On the roof return a column goes up and back at constant x. Its distance
+            # from the row centre is ambiguous at x=0, where both half rows coincide.
+            u = [p[0] for p in pts] if i >= self.crown else self.row_u(pts)
             k = self.steps + 1
             u_col[i] = list(u[:k])
             if i != n - 1 - i:
@@ -267,16 +292,17 @@ class Nose(BD.Nose):
                 uvs = [(u_col[i][k], pts[0][1]), (u_col[i + 1][k], pts[1][1]), (u_col[i + 1][k + 1], pts[2][1]),
                        (u_col[i][k + 1], pts[3][1])]
                 yield pts, uvs, True
-        for i in range(self.half - 1):
+        for i in range(self.crown):
             ra, rb = self.rows[i], self.rows[i + 1]
             ua, ub = u_row[i], u_row[i + 1]
             for k in range(len(ra) - 1):
-                if len(rb) > 1:
-                    pts = [ra[k], ra[k + 1], rb[k + 1], rb[k]]
-                    uvs = [(ua[k], ra[k][1]), (ua[k + 1], ra[k + 1][1]), (ub[k + 1], rb[k + 1][1]), (ub[k], rb[k][1])]
-                else:
-                    pts = [ra[k], ra[k + 1], rb[0]]
-                    uvs = [(ua[k], ra[k][1]), (ua[k + 1], ra[k + 1][1]), (0.0, rb[0][1])]
+                j = round(k*(len(rb)-1)/(len(ra)-1))
+                q = round((k+1)*(len(rb)-1)/(len(ra)-1))
+                pts = [ra[k], ra[k+1]]
+                uvs = [(ua[k], ra[k][1]), (ua[k+1], ra[k+1][1])]
+                for t in range(q, j-1, -1):
+                    pts.append(rb[t])
+                    uvs.append((ub[t], rb[t][1]))
                 yield pts, uvs, False
 
 
@@ -385,12 +411,12 @@ class Body:
         part.face_uv([(-HW_BOT, BOTTOM, zs[0]), (HW_BOT, BOTTOM, zs[0]), (HW_BOT, BOTTOM, zs[-1]), (-HW_BOT, BOTTOM, zs[-1])],
                      'e_under', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         self.gangway_end(part, -END, -1)
-        bellows(part, -END, -1)
+        trim.gangway(part, -END, -1)
         if self.cab:
             self.cab_end(part)
         else:
             self.gangway_end(part, END, 1)
-            bellows(part, END, 1)
+            trim.gangway(part, END, 1)
         for zd in self.doors:
             for s in (1, -1):
                 self.door(part, zd, s)
@@ -465,6 +491,10 @@ class Body:
 
         out_c = Vector((0.0, 2.0, FACE - 2.5))
         for pts, uvs, on_column in nose.quads():
+            if not on_column:
+                x, y, _ = (sum(a) / len(pts) for a in zip(*pts))
+                if cab.BOTTOM < y < cab.TOP or (y < cab.NOTCH and abs(x) < cab.notch(y)):
+                    continue
             m = mat_for(pts)
             fuv = [self.face_uv(u, v) for u, v in uvs] if m == 'e_face' else [(0, 0)] * len(pts)
             if on_column:
@@ -479,55 +509,42 @@ class Body:
         prev = (nring[0][0], yb, GREEN_Z)
         for p in bottom + [(nring[n - 1][0], yb, GREEN_Z)]:
             q = (p[0], yb, p[2])
-            if Vector(q) != Vector(prev):
+            if Vector(q) != Vector(prev) and abs((prev[0]+q[0])*.5) > cab.notch(yb):
                 part.face_uv([c, prev, q], 'e_under', [(0, 0)] * 3, smooth=False, out=(0, -1, 0))
             prev = q
+        cab.throat(part, nose.rows, face_z, c)
 
     def door(self, part, zd, side):
         """a door opening on side +1 (left) or −1: jambs into the side, the leaves set back (they follow the tuck)"""
         za, zb = zd - DOOR_W / 2, zd + DOOR_W / 2
         prof = [(x, y) for x, y, nx, ny in self.ring[self.half - 1:] if nx > 0.5 and SILL - 1e-6 <= y <= DOOR_TOP + 1e-6]
+        # The jambs and leaves are straight above the tuck. Retain every
+        # curved row, but only the two ends of that long, vertical span.
+        prof = [(x, y) for x, y in prof if y <= TUCK_Y+1e-6 or y >= DOOR_TOP-1e-6]
         prof.sort(key=lambda p: p[1])
         sx = side
 
         def P(x, y, z, inset=0.0):
             return (sx * (x - inset), y, z)
 
+        seal = DOOR_DEPTH - .006
         for zj, facing in ((za, 1), (zb, -1)):
             for (xa, ya), (xb, yb) in zip(prof[:-1], prof[1:]):
-                part.face_uv([P(xa, ya, zj), P(xb, yb, zj), P(xb, yb, zj, DOOR_DEPTH), P(xa, ya, zj, DOOR_DEPTH)], 'e_stain',
+                part.face_uv([P(xa, ya, zj), P(xb, yb, zj), P(xb, yb, zj, seal), P(xa, ya, zj, seal)], 'e_stain',
                              [(0, 0)] * 4, smooth=False, out=(0, 0, facing))
         xt, xs = prof[-1][0], prof[0][0]
         part.face_uv([P(xt, DOOR_TOP, za), P(xt, DOOR_TOP, zb), P(xt, DOOR_TOP, zb, DOOR_DEPTH), P(xt, DOOR_TOP, za, DOOR_DEPTH)],
                      'e_stain', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
         part.face_uv([P(xs, SILL, za), P(xs, SILL, zb), P(xs, SILL, zb, DOOR_DEPTH), P(xs, SILL, za, DOOR_DEPTH)],
                      'e_sill', [(0, 0)] * 4, smooth=False, out=(0, 1, 0))
-        # the leaves, split at the centre seam
+        # Both pocket rubbers and the meeting stile are actual metal-free
+        # strips, continuous with the doors. A dark line painted on e_bay
+        # is interpreted as luminous saloon glass by the game.
         for (xa, ya), (xb, yb) in zip(prof[:-1], prof[1:]):
-            for z0, z1 in ((za, zd), (zd, zb)):
-                pts = [P(xa, ya, z0, DOOR_DEPTH), P(xb, yb, z0, DOOR_DEPTH), P(xb, yb, z1, DOOR_DEPTH), P(xa, ya, z1, DOOR_DEPTH)]
-                part.face_uv(pts, 'e_bay', [self.bay_uv(p[2] - zd, p[1]) for p in pts], smooth=True, out=(sx, 0, 0))
-
-
-def bellows(part, z_end, sign, half_gap=0.25, w=1.10, y0=1.16, y1=3.15, folds=4, depth=0.035):
-    """the car's half of the gangway bellows: a folded rubber box from the end wall to the middle of the gap"""
-    zf = z_end + sign * 0.012
-    part.box('e_frame', -w / 2 - 0.05, w / 2 + 0.05, y0 - 0.05, y1 + 0.05, min(z_end, zf), max(z_end, zf))
-    n = folds * 2
-    zs = [z_end + sign * (0.012 + (half_gap - 0.012) * k / n) for k in range(n + 1)]
-    for k in range(n):
-        za, zb = zs[k], zs[k + 1]
-        ea = depth if k % 2 else 0.0
-        eb = depth if (k + 1) % 2 else 0.0
-        ra = [(-w / 2 - ea, y0 - ea), (w / 2 + ea, y0 - ea), (w / 2 + ea, y1 + ea), (-w / 2 - ea, y1 + ea)]
-        rb = [(-w / 2 - eb, y0 - eb), (w / 2 + eb, y0 - eb), (w / 2 + eb, y1 + eb), (-w / 2 - eb, y1 + eb)]
-        for i in range(4):
-            j = (i + 1) % 4
-            pts = [(ra[i][0], ra[i][1], za), (ra[j][0], ra[j][1], za), (rb[j][0], rb[j][1], zb), (rb[i][0], rb[i][1], zb)]
-            c = Vector([sum(p[q] for p in pts) / 4 for q in range(3)])
-            part.face_uv(pts, 'e_bellows', [(0, 0)] * 4, smooth=False, out=(c.x, c.y - (y0 + y1) / 2, 0))
-    zl = zs[-1]
-    part.box('e_frame', -w / 2 - depth, w / 2 + depth, y0 - depth, y1 + depth, min(zl, zl - sign * 0.02), max(zl, zl - sign * 0.02))
+            for z0, d0, z1, d1, mat in trim.leaves(zd, DOOR_W/2, DOOR_DEPTH):
+                pts = [P(xa, ya, z0, d0), P(xb, yb, z0, d0), P(xb, yb, z1, d1), P(xa, ya, z1, d1)]
+                uv = [self.bay_uv(p[2]-zd, p[1]) for p in pts] if mat == 'e_bay' else [(0,0)]*4
+                part.face_uv(pts, mat, uv, smooth=mat == 'e_bay', out=(sx,0,0))
 
 
 def build(part, kind, name=None):
@@ -544,10 +561,10 @@ WINDOWS_CAB = ((-9.20, 0.71, None), (-4.93, 2.05, 0.36), (0.02, 2.07, 0.36), (4.
 DOORS_CAB = (-7.39, -2.46, 2.47, 6.08)
 DOORS_MID = (-7.395, -2.465, 2.465, 7.395)
 WIN_Y = (1.915, 2.865)          # glass of the side windows (the bright frame round it adds 0.025)
-WIN_R = 0.12
-CAB_WINDOW = (8.565, 9.375, 2.36, 2.95)   # z0, z1, y0, y1 (two panes)
-CREW_DOOR = (7.737, 8.374, 1.18, 2.96)
-CREW_WINDOW = (7.96, 8.30, 2.10, 2.95)
+WIN_R = 0.15
+CAB_WINDOW = (8.58, 9.375, 2.39, 2.98)   # z0, z1, y0, y1 (two panes)
+CREW_DOOR = (7.759, 8.396, 1.16, 2.991)
+CREW_WINDOW = (7.896, 8.259, 2.116, 2.88)
 SOBU_TOP_END = 8.22                        # E235-1000: the top band ends over the crew door (d689b5)
 WAIST = 1.83                    # the panel joint along the side at the windows' foot
 SIDE_SIGN = (0.0, 3.085, 0.54, 0.13)      # side destination display: z, y, width, height (centre of the car)
@@ -636,41 +653,8 @@ def _sample_text(path):
     return 1.0 - a
 
 
-JR_MARK = (3.055, 0.22, 0.08)     # the JR mark above the cab's side window: foot y, height, set back from the window's front edge
+JR_MARK = (3.065, 0.20, 0.08)     # the JR mark above the cab's side window: foot y, height, set back from the window's front edge
 JR_GREY = (0.34, 0.35, 0.37)      # dark grey on the stainless (photos 1d3bc9 / e63727 / d689b5)
-
-
-def _seg(px, py, ax, ay, bx, by):
-    """distance from (px, py) to the segment a–b"""
-    dx, dy = bx - ax, by - ay
-    t = np.clip(((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy), 0.0, 1.0)
-    return np.hypot(px - ax - t * dx, py - ay - t * dy)
-
-
-def jr_mark_sd(x, y):
-    """signed distance of our drawing of the JR mark (letter height 1, J from x = 0, the R ending at x ≈ 1.62):
-    bold strokes 0.2 thick with rounded inner bends, proportions measured on the cab car photos (about 1.65 : 1)"""
-    t = 0.20
-    h = t / 2
-    # J: the stem on its right, a round hook at the foot ending in a short upturn on the left
-    d = _seg(x, y, 0.62, 0.36, 0.62, 1.0 - h) - h
-    d = np.maximum(d, y - 1.0)
-    cx, cy, rm = 0.36, 0.36, 0.26          # the hook's centre line radius
-    ring = np.abs(np.hypot(x - cx, y - cy) - rm) - h
-    d = np.minimum(d, np.where(y < cy, ring, 1e3))
-    d = np.minimum(d, np.maximum(np.abs(x - (cx - rm)) - h, np.maximum(y - 0.44, cy - y)))
-    d = np.minimum(d, np.maximum(np.abs(x - 0.62) - h, np.maximum(y - 1.0, cy - y)))
-    # R: the stem, the bowl (two bars into a half ring), the leg running out to the right at the foot
-    d = np.minimum(d, np.maximum(np.abs(x - 0.92) - h, np.abs(y - 0.5) - 0.5))
-    bx, by, br = 1.22, 0.71, 0.19
-    bowl = np.abs(np.hypot(x - bx, y - by) - br) - h
-    d = np.minimum(d, np.where(x > bx, bowl, 1e3))
-    for yb in (by + br, by - br):
-        d = np.minimum(d, np.maximum(np.abs(y - yb) - h, np.maximum(0.92 - x, x - bx)))
-    leg = _seg(x, y, 1.20, by - br, 1.54, 0.08) - h
-    leg = np.maximum(leg, -y)
-    d = np.minimum(d, leg)
-    return np.maximum(d, np.maximum(-y, y - 1.0))
 
 
 def paint_side(kind, side, number_path=None, w=4096, h=560):
@@ -717,23 +701,26 @@ def paint_side(kind, side, number_path=None, w=4096, h=560):
         window(zc, ww, mul)
     if cab:
         z0, z1, y0, y1 = CAB_WINDOW
-        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0 + 0.03, y1 - y0 + 0.03, 0.06)
+        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0 + 0.03, y1 - y0 + 0.03, 0.106)
         cv.paint(cv.cover(sd), (0.03, 0.03, 0.035), 0.5, 0.0)
-        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0, y1 - y0, 0.05)
+        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0, y1 - y0, 0.096)
         cv.paint(cv.cover(sd), GLASS, 0.05, 0.0)
-        zm = z0 + 0.42 * (z1 - z0) if side < 0 else z1 - 0.42 * (z1 - z0)
+        zm = z0 + 0.47 * (z1 - z0) if side < 0 else z1 - 0.47 * (z1 - z0)
         cv.paint(cv.cover(np.maximum(np.abs(U - zm) - 0.012, sd)), (0.03, 0.03, 0.035), 0.5, 0.0)
         # crew door: its outline, the window, the step plate at the foot
         z0, z1, y0, y1 = CREW_DOOR
-        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0, y1 - y0, 0.04)
-        cv.paint(cv.cover(np.abs(sd) - 0.005), (0.10, 0.10, 0.11), 0.5, 0.3)
+        # The dark return under the projecting stainless jambs. Seam at the
+        # lower edge of the glazing band stops short of the swinging leaf.
+        sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0 - .118, y1 - y0, .018)
+        cv.paint(cv.cover(sd), (.52, .534, .55), .36, .82)
+        cv.paint(cv.cover(np.abs(sd) - .011), (.075, .08, .09), .46, .30)
+        cv.paint(cv.cover(np.maximum(sd, V-1.368)), (.24, .254, .269), .45, .76)
         z0, z1, y0, y1 = CREW_WINDOW
         sd = _sd_rr(U, V, (z0 + z1) / 2, (y0 + y1) / 2, z1 - z0, y1 - y0, 0.03)
-        cv.paint(cv.cover(sd + 0.012), (0.05, 0.05, 0.055), 0.5, 0.0)
+        cv.paint(cv.cover(sd - 0.012), (0.05, 0.05, 0.055), 0.5, 0.0)
         cv.paint(cv.cover(sd), GLASS, 0.05, 0.0)
         cz = (CREW_DOOR[0] + CREW_DOOR[1]) / 2
-        for yy in (1.27, 1.30, 1.33):
-            cv.paint(cv.cover(np.maximum(np.abs(U - cz) - 0.10, np.abs(V - yy) - 0.006)), (0.25, 0.25, 0.26), 0.5, 1.0)
+        cv.paint(cv.cover(_sd_rr(U, V, cz, 1.244, .241, .104, .006)), (.065, .069, .077), .55, .42)
         # the line colour wraps round the cab corner onto the side
         cv.paint(cv.cover(GREEN_Z - U), LINE, 0.32, 0.0)
     if VARIANT == 'sobu':
@@ -756,11 +743,12 @@ def paint_side(kind, side, number_path=None, w=4096, h=560):
         # from outside, so on the left side (+x, seen with +z to the left) it is drawn mirrored before the flip
         y0, hh, back = JR_MARK
         zf = CAB_WINDOW[1] + 0.015 - back
-        wid = 1.62 * hh
+        wid = lettering.WIDTH * hh
         gx = (U - (zf - wid)) / hh if side < 0 else (zf - U) / hh
         gy = (V - y0) / hh
-        near = (gx > -0.2) & (gx < 1.9) & (gy > -0.2) & (gy < 1.2)
-        sd = np.where(near, jr_mark_sd(np.where(near, gx, 0.0), np.where(near, gy, 0.0)) * hh, 1.0)
+        near = (gx > -0.2) & (gx < lettering.WIDTH+.2) & (gy > -0.2) & (gy < 1.2)
+        sd = np.ones_like(gx)
+        sd[near] = jr_mark_sd(gx[near], gy[near]) * hh
         cv.paint(cv.cover(sd), JR_GREY, 0.45, 0.0)
     # car number below the big window at the car's centre (z ≈ 0; on the left side it reads from +z to −z)
     if number_path:
@@ -825,36 +813,19 @@ def paint_bay(w=1024, h=1440):
     # the opening's rounded top corners (the trim shows there)
     sd = _sd_rr(U, V, 0.0, (SILL + DOOR_TOP) / 2 - 0.05, DOOR_W, DOOR_TOP - SILL + 0.1, 0.075)
     cv.paint(cv.cover(-sd) * (V > DOOR_TOP - 0.1) * (V < DOOR_TOP + 0.002), (0.80, 0.81, 0.82), 0.18, 1.0)
-    # door windows, gaskets, the centre seam and the edge rubbers
+    # Door windows only. The gaskets and seals are on separate solids.
     for s in (-1, 1):
         zc = s * DOOR_W / 4
         sd = _sd_rr(U, V, zc, (1.94 + 2.85) / 2, 0.39, 2.85 - 1.94, 0.04)
-        cv.paint(cv.cover(sd - 0.012), GASKET, 0.5, 0.0)
         g = np.array(SIDE_GLASS, np.float32)[None, None, :] * (1.0 - 0.3 * np.clip((V - 1.94) / 0.91, 0, 1))[..., None]
         a = cv.cover(sd)[..., None]
         cv.rgb = cv.rgb * (1 - a) + g * a
         cv.rough = cv.rough * (1 - a[..., 0]) + 0.05 * a[..., 0]
         cv.metal = cv.metal * (1 - a[..., 0])
-    for zl, wl in ((0.0, 0.022), (-hw + 0.006, 0.012), (hw - 0.006, 0.012)):
-        sd = np.maximum(np.abs(U - zl) - wl / 2, np.maximum(SILL - V, V - DOOR_TOP))
-        cv.paint(cv.cover(sd), (0.05, 0.05, 0.055), 0.6, 0.0)
     # the leaves' foot: a darker kick strip
     sd = np.maximum(np.abs(U) - hw, np.abs(V - (SILL + 0.012)) - 0.012)
     cv.paint(cv.cover(sd), (0.30, 0.31, 0.32), 0.5, 1.0)
     return cv
-
-
-def _cab_interior(V):
-    top = np.array((0.05, 0.053, 0.058), np.float32)
-    wall = np.array((0.30, 0.32, 0.33), np.float32)
-    desk = np.array((0.06, 0.063, 0.07), np.float32)
-
-    def ss(e0, e1):
-        t = np.clip((V - e0) / (e1 - e0), 0, 1)
-        return (t * t * (3 - 2 * t))[..., None]
-    a = ss(2.36, 2.48)
-    b = ss(2.96, 3.06)
-    return (desk * (1 - a) + wall * a) * (1 - b) + top * b
 
 
 def _face_x(nose, cv):
@@ -885,17 +856,11 @@ def _face_x(nose, cv):
     return hit, X
 
 
-def _roof_y(x):
-    """the roof arc's height over |x| (the head-on outline above the shoulders)"""
-    rr, _ = _roof_geometry()
-    return ROOF - rr + np.sqrt(np.maximum(rr * rr - np.asarray(x) ** 2, 0.0))
-
-
 HEADLAMP = (0.914, 3.37, 0.135, 0.12)     # |x|, y, width, height of the lamp unit
 TAILLAMP = (0.620, 3.35, 0.10, 0.16)
 LED_FRONT = (0.015, 3.33, 1.07, 0.16)     # centre x, y, width, height
 LED_RUNNO = (-0.94, 3.04, 0.42, 0.12)
-LED_SETNO = (-1.18, 2.22, 0.11, 0.06)
+LED_SETNO = (-1.18, 2.281, 0.12, 0.066)
 TOP_BAND = 0.08         # the line colour's band across the top of the face, head-on (61f8ab 0.088, 524875 0.07)
 TOP_R = 0.34            # the black area's upper inner corners, head-on (61f8ab 0.34, 524875 ≈ 0.40)
 
@@ -931,8 +896,8 @@ def paint_face(body, w=2048, h=1456):
     # the black panel: display band, windscreen, wiper band, then the dots into the green. The line colour frames it
     # on all four sides: across the top a band TOP_BAND below the outline (parallel to the roof arc, measured in the
     # head-on view, v = y), its inner corners rounded TOP_R (photos 524875 / 61f8ab head-on)
-    top, bot = ROOF - TOP_BAND, GROOVE_Y + 0.09
-    Vf = V - (_roof_y(X) - ROOF)            # the roof arc straightened out
+    top, bot = ROOF - TOP_BAND, 1.351
+    Vf = V + .006 * (X / CAP_HALF) ** 2
     sd_panel = _sd_rr(X, Vf, 0.0, (top + bot) / 2, 2 * PANEL_X, top - bot, TOP_R)
     sd_bottom = _sd_rr(X, V, 0.0, (top + bot) / 2, 2 * PANEL_X, top - bot, GROOVE_R)
     sd_panel = np.where(V < 2.4, sd_bottom, sd_panel)
@@ -953,16 +918,7 @@ def paint_face(body, w=2048, h=1456):
     else:
         cv.paint(band, BLACK_PANEL, 0.25, 0.0)
         cv.paint(band * _halftone(X, V, t_face, 0.031, aa), LINE, 0.30, 0.0)
-    # glass divider bar between the display band and the windscreen
-    sd = np.maximum(np.abs(X) - 1.37, np.abs(V - 3.165) - 0.045)
-    cv.paint(cv.cover(sd, aa) * inside, (0.07, 0.072, 0.075), 0.3, 0.3)
-    cv.paint(cv.cover(np.maximum(np.abs(X) - 1.37, np.abs(V - 3.209) - 0.003), aa) * inside, (0.30, 0.31, 0.32), 0.2, 0.5)
-    # windscreen: the cab behind the glass
-    sd = _sd_rr(X, V, 0.0, (2.15 + 3.12) / 2, 2.70, 3.12 - 2.15, 0.05)
-    a = cv.cover(sd, aa)
-    cv.paint(a, (0.0, 0.0, 0.0), 0.04, 0.0)
-    a3 = a[..., None]
-    cv.rgb = cv.rgb * (1 - a3) + _cab_interior(V) * 0.55 * a3
+    # The windscreen is an opening with a separate moulding and pane.
     # lamp housings in the display band
     for s in (-1, 1):
         cx, cy, ww, hh = HEADLAMP
@@ -971,11 +927,6 @@ def paint_face(body, w=2048, h=1456):
         cx, cy, ww, hh = TAILLAMP
         sd = _sd_rr(X, V, s * cx, cy, ww + 0.02, hh + 0.02, 0.01)
         cv.paint(cv.cover(sd, aa), (0.12, 0.12, 0.125), 0.3, 0.3)
-    # the coupler notch in the face's lower edge and the small slot above it
-    sd = _sd_rr(X, V, 0.0, 0.95, 0.74, 0.226, 0.05)
-    cv.paint(cv.cover(sd, aa), (0.02, 0.02, 0.022), 0.8, 0.0)
-    sd = _sd_rr(X, V, 0.025, 1.100, 0.17, 0.018, 0.004)
-    cv.paint(cv.cover(sd, aa), (0.02, 0.02, 0.022), 0.6, 0.0)
     return cv, X
 
 
@@ -988,7 +939,7 @@ PREFIX = ''             # 'sobu_' / 'chuosobu/' for the other lines' signs (e235
 
 def set_variant(name):
     """'yamanote' (0番台, the default), 'sobu' (1000番台) or 'chuosobu' (0番台 on the Chūō-Sōbu local, the Yamanote
-    pattern in yellow): colours and signs only, the geometry stays the same"""
+    pattern in yellow): body colours and signs. e235.py selects the coupler separately"""
     global VARIANT, LINE, PREFIX
     if name not in ('yamanote', 'sobu', 'chuosobu'):
         raise ValueError(f'unknown variant {name}')
@@ -1017,6 +968,7 @@ def add_materials(m, tex_dir, cars=(('car0', 'cab'), ('car1', 'middle'), ('car2'
     m.add('e_tail', '#4a0f12', roughness=0.15)
     m.add('e_chrome', '#d0d3d6', metallic=1.0, roughness=0.2)
     m.add('e_speaker', '#c9cbcc', metallic=0.4, roughness=0.4)
+    cab.materials(m)
     m.add('e_sidelamp', '#d0b080', roughness=0.25)
     for name, kind in cars:
         num = os.path.join(SIGNS, PREFIX + NUMBERS[name])
@@ -1072,48 +1024,8 @@ def _quad_on_face(part, mat, x0, x1, y0, y1, uv, lift, nx=4, ny=2):
             part.face_uv(pts, mat, [uvp(xa, ya), uvp(xb, ya), uvp(xb, yb), uvp(xa, yb)], out=(0, 0.1, 1))
 
 
-def _box_on_face(part, mat, cx, cy, w, h, depth, lift=0.0):
-    """a shallow block standing on the face (its front follows the face)"""
-    x0, x1, y0, y1 = cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2
-    f = [_on_face(x0, y0, lift + depth), _on_face(x1, y0, lift + depth), _on_face(x1, y1, lift + depth), _on_face(x0, y1, lift + depth)]
-    b = [_on_face(x0, y0, lift - 0.01), _on_face(x1, y0, lift - 0.01), _on_face(x1, y1, lift - 0.01), _on_face(x0, y1, lift - 0.01)]
-    part.face_uv(f, mat, [(0, 0)] * 4, smooth=False, out=(0, 0.1, 1))
-    for k in range(4):
-        l = (k + 1) % 4
-        c = Vector(((x0 + x1) / 2, (y0 + y1) / 2, face_z(cx, cy)))
-        q = [b[k], b[l], f[l], f[k]]
-        m = Vector([sum(p[i] for p in q) / 4 for i in range(3)])
-        part.face_uv(q, mat, [(0, 0)] * 4, smooth=False, out=m - c)
-
-
-WIPERS = (((0.212, 2.066), (-0.347, 2.274)), ((0.803, 2.066), (0.244, 2.274)), ((0.979, 2.066), (1.267, 2.578)))
-
-
 def cab_fittings(part, boxes):
-    """displays, lamps and wipers on the cab face"""
-    for key, (cx, cy, w, h), lift in (('led_front', LED_FRONT, 0.003), ('led_runno', LED_RUNNO, 0.002),
-                                      ('led_setno', LED_SETNO, 0.002)):
-        if key in boxes:
-            _quad_on_face(part, 'e_led', cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2, boxes[key], lift)
-    for s in (-1, 1):
-        cx, cy, w, h = HEADLAMP
-        cx *= s
-        _box_on_face(part, 'e_frame', cx, cy, w, h, 0.004)
-        # the lamp: an upper lens and a row of LED cells below it
-        _box_on_face(part, 'e_lamp', cx, cy + 0.022, w - 0.02, 0.06, 0.007)
-        for k in range(4):
-            xx = cx + (k - 1.5) * 0.027
-            _box_on_face(part, 'e_lamp', xx, cy - 0.035, 0.019, 0.019, 0.007)
-        cx, cy, w, h = TAILLAMP
-        _box_on_face(part, 'e_frame', s * cx, cy, w + 0.01, h + 0.01, 0.003)
-        _box_on_face(part, 'e_tail', s * cx, cy, w, h, 0.006)
-    # wipers parked on the windscreen's foot: arm (thicker) to the pivot, blade along the glass
-    for (xa, ya), (xb, yb) in WIPERS:
-        for sx in (1,):
-            a = Vector(_on_face(sx * xa, ya, 0.012))
-            b = Vector(_on_face(sx * xb, yb, 0.012))
-            part.beam('e_dark', tuple(a), tuple(b), 0.012, 0.012)
-            part.cylinder('e_dark', _on_face(sx * xa, ya, 0.01), 0.018, 0.02, axis='z', segments=10)
+    cab.build(part, boxes, face_z, _quad_on_face, HEADLAMP, TAILLAMP, LED_FRONT, LED_RUNNO, LED_SETNO)
 
 
 def _side_decal(part, mat, side, zc, yc, w, h, uv, lift=0.004, nz=4):
@@ -1136,7 +1048,14 @@ def side_fittings(part, boxes, kind):
     cab = kind == 'cab'
     windows = WINDOWS_CAB if cab else WINDOWS_MID
     for side in (-1, 1):
-        sz = -1 if side > 0 else 1         # point symmetry: the right side mirrors z
+        for z, width, mullion in windows:
+            trim.moulding(part, side, HW, z, width, *WIN_Y, WIN_R)
+            if mullion:
+                trim.upright(part, side, HW, z + side*(.5-mullion)*width, *WIN_Y)
+        for z in (DOORS_CAB if cab else DOORS_MID):
+            trim.doorway(part, side, side_x, z, DOOR_W/2, SILL, DOOR_TOP, DOOR_DEPTH)
+        if cab:
+            trim.crew(part, side, side_x, CREW_DOOR, CREW_WINDOW, CAB_WINDOW)
         zc, yc, w, h = SIDE_SIGN
         if 'led_side' in boxes:
             part.box('e_dark', *sorted((side * (HW - 0.01), side * (HW + 0.004))), yc - h / 2 - 0.018, yc + h / 2 + 0.018,
@@ -1150,21 +1069,5 @@ def side_fittings(part, boxes, kind):
         y, bw, bh = SPEAKERS
         for zw, ww, _ in windows:
             if ww > 1.0 and abs(zw) > 1.0 or (cab and ww < 1.0 and abs(zw) < 6.0):
-                zz = zw if side > 0 else (zw if not cab else zw)
                 part.box('e_speaker', *sorted((side * (HW - 0.005), side * (HW + 0.022))), y - bh / 2, y + bh / 2,
-                         zz - bw / 2, zz + bw / 2, bevel=0.01, segments=2)
-        del sz
-    if not cab:
-        return
-    z0, z1, y0, y1 = CREW_DOOR
-    for side in (-1, 1):
-        x = side * HW
-        for zr in (z0 - 0.045, z1 + 0.045):
-            part.cylinder('e_chrome', (x + side * 0.045, 1.80, zr), 0.0125, 1.10, axis='y', segments=10)
-            for yy in (1.27, 2.33):
-                part.cylinder('e_chrome', (x + side * 0.022, yy, zr), 0.009, 0.045, axis='x', segments=8)
-        part.box('e_frame', *sorted((x, x + side * 0.008)), 2.02, 2.16, z0 + 0.05, z0 + 0.10, bevel=0.003, segments=1)
-        # the step under the crew door
-        part.box('e_frame', *sorted((x - side * 0.22, x + side * 0.02)), 0.82, 0.85, z0 + 0.08, z1 - 0.08)
-        for zs in (z0 + 0.10, z1 - 0.10):
-            part.box('e_frame', *sorted((x - side * 0.02, x + side * 0.01)), 0.82, BOTTOM + 0.02, zs - 0.015, zs + 0.015)
+                         zw - bw / 2, zw + bw / 2, bevel=0.01, segments=2)

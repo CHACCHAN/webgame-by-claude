@@ -2,7 +2,8 @@
 // No photograph of a lane in Tokyo is without them, and none of a shopping street has many: the livelier a house's quarter, the
 // fewer. Leaves of a few triangles in the mesh of what matters only close by, so they cost no draw call and no texture. From the
 // place alone, so everybody has the same (DOM-free: the city's workers).
-import { KIND, TILE, fill, type Building, type Tile } from './format';
+import { KIND, TILE, type Tile } from './format';
+import { plantFootprints, type PlantGround } from './plantFootprints';
 import { STUFF, hash, paint, type Paint, type Solids } from './mesh';
 import { GREENS, offWays } from './parks';
 import type { Spots } from './things/spots';
@@ -13,8 +14,7 @@ const EVERY = 0.22, OFF = 0.045, SPREAD = 0.05;
 const SEEN = [0.7, 1.6, 2.6, 3.8];
 /** m free beside a door's way and before it */
 const WAY = 0.35, OUT = 1.6;
-/** cells of the houses' raster (cm) */
-const CELL = 25, CELLS = (TILE * 100) / CELL;
+
 const STREET = (1 << KIND.road) | (1 << KIND.pavement), HARD = STREET | (1 << KIND.lot) | (1 << KIND.tarred) | (1 << KIND.tiled) | (1 << KIND.earth) | (1 << KIND.dirt) | (1 << KIND.gravel) | (1 << KIND.site) | (1 << KIND.island) | (1 << KIND.green);
 /** most of it dark green, some fresh, some dry */
 const GREEN = ['#3f5424', '#4c6229', '#34481f', '#5d6d31', '#6e7335'].map((c) => paint(c, STUFF.leaf)), DRY = ['#8d7f4d', '#a08f60'].map((c) => paint(c, STUFF.leaf));
@@ -82,8 +82,7 @@ function tuft(t: Solids, x: number, y: number, z: number, free: number, r: (n: n
   }
 }
 
-export interface WeedPlace {
-  houses: readonly Pick<Building, 'ring' | 'build'>[];
+export interface WeedPlace extends PlantGround {
   /** the walls of houses and yards: from x, z to x, z, from y to y (m), six numbers each */
   stops: readonly number[];
   /** poles, trees …: x, z, radius, how high; and how high their feet are (m) */
@@ -101,8 +100,7 @@ export interface WeedPlace {
 
 /** lets the weeds of a tile grow into `out` and says how many they are */
 export function weeds(o: WeedPlace, out: Solids): number {
-  const [x0, z0] = o.corner, { kindAt } = o, built = new Uint8Array(CELLS * CELLS);
-  for (const b of o.houses) if (b.build !== 3) fill(b.ring, CELL, CELLS, CELLS, (i, j) => (built[j * CELLS + i] = 1), 0.01);
+  const [x0, z0] = o.corner, { kindAt } = o, built = o.occupied ?? plantFootprints(o.houses);
   const is = (set: number, x: number, z: number) => {
     const k = kindAt(x * 100, z * 100);
     return k >= 0 && ((set >> k) & 1) === 1;
@@ -124,7 +122,8 @@ export function weeds(o: WeedPlace, out: Solids): number {
     if (hash(X, Z, 83) > 0.7) return;
     const wide = clump(x0 + x, z0 + z, 6.5, 81) * 0.6 + more;
     if (wide + 0.4 < least || wide + clump(x0 + x, z0 + z, 1.7, 82) * 0.4 < least) return;
-    if (!is(HARD, x, z) || built[Math.floor((z * 100) / CELL) * CELLS + Math.floor((x * 100) / CELL)] || walked(x, z)) return;
+    if (!is(HARD, x, z) || built(x, z) || walked(x, z)) return;
+    o.survey?.('grass', x, z);
     tuft(out, x, o.y(x, z) - 0.008, z, free, (k) => hash(X + 7 * k, Z - 13 * k, 84)), n++;
   };
   const { stops, posts } = o;

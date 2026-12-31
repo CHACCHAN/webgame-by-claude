@@ -38,7 +38,7 @@ WHERE THE PICTURES LIE: ours under /tmp/claude-1000/s/209548736370/scratchpad/re
 | [t14-armour](#t14-armour) | t14 | second |
 | [type16-body](#type16-body) | type16 | second |
 | [f15-skin-nozzles-gear](#f15-skin-nozzles-gear) | f15j, f15j-dj, f15c, f15c-d | second |
-| [roach-legs-shell](#roach-legs-shell) | roach | later |
+| [roach-legs-shell](#roach-legs-shell) | roach | done |
 
 ### train-roofs
 
@@ -55,7 +55,7 @@ WHERE THE PICTURES LIE: ours under /tmp/claude-1000/s/209548736370/scratchpad/re
 - **Done when**: Blender view 'roof' and a cam: view 15 m behind the leading bogie and 7.5 m up, beside the photograph at the same angle, for each changed type: ribs, hood ends, gutter and joints can be counted in both. At 1920 x 1080 from that camera the ribs do not break into moire (if they do, make them lower towards the far end in the texture, or say so). Hood measures within the figures above. Train tests pass. Sheet before / after for the owner. In HANDOVER section 0 write '要焼き直し' for E235 and E233.
 - **Seen from**: The player's own train in the chase view, all race long: hood about 8 to 12 m from the camera, roof about 550 px wide in a 1920 px picture. Also from every bridge and from above in the town (E235, E233 pass there).
 - **Weight**: first
-- **State**: Nobody is on it. It lies wholly inside what Astra holds (branch astra/trains), but the present order list there does not name roofs. Astra is on the E5 nose since 12-26 23:54; do the E5's roof joints in the same go, since roof and nose share one shell and one texture. On real/cars the game lays a stain over roofs (13133216); that is a shader and stays with Opus.
+- **State**: DONE by Astra: E5, H5, E235 and Keikyu in v3.9.0, the Tobu trains (ccfc99f6) and JR's (7afa63de) after it (docs/PROGRESS.md, the sections on the trains). What was written on 12-26: it lies wholly inside what Astra holds (branch astra/trains), but the present order list there does not name roofs. Astra is on the E5 nose since 12-26 23:54; do the E5's roof joints in the same go, since roof and nose share one shell and one texture. On real/cars the game lays a stain over roofs (13133216); that is a shader and stays with Opus.
 
 ### e5-h5-nose
 
@@ -70,7 +70,7 @@ WHERE THE PICTURES LIE: ours under /tmp/claude-1000/s/209548736370/scratchpad/re
 - **Done when**: Outline within 2 cm of at least six photographs through solved cameras (the figure of MODEL_ORDERS.md); if not reached, write the real one. Reflection stripes run over tip, cover and cheek without a kink except at the cusp line. The pair e5-front34.jpg / same camera: tip, loop, glass and cheek cannot be told apart at first glance. Border straight at 1280 px in the game. Train tests pass.
 - **Seen from**: Garage and waiting room (full screen width), replay and photo mode, other players' trains. The driver himself does not see the nose: the front camera shows no part of the train.
 - **Weight**: first
-- **State**: BEING DONE by Astra since 12-26 23:54 (branch astra/trains, worktree .claude/worktrees/astra-trains, no own commit yet at 00:00; HANDOVER section 0 says shape scripts still unchanged, next step solving cameras from at least six photographs). The two modified GLBs in that tree are Opus' trial build and may be thrown away. Take this order as a list of what to check, not as a second job.
+- **State**: DONE by Astra, in v3.9.0; the outline is off by 3.92 cm on average, not the 2 cm asked for. What was written on 12-26: begun by Astra at 23:54 (branch astra/trains, worktree .claude/worktrees/astra-trains, no own commit yet at 00:00; HANDOVER section 0 says shape scripts still unchanged, next step solving cameras from at least six photographs). The two modified GLBs in that tree are Opus' trial build and may be thrown away. Take this order as a list of what to check, not as a second job.
 
 ### f15-cockpit
 
@@ -222,7 +222,7 @@ WHERE THE PICTURES LIE: ours under /tmp/claude-1000/s/209548736370/scratchpad/re
 - **Done when**: Views leg, head and top beside the photographs: colour changes along the leg, spines dark, rim and blotch on the pronotum, veins to be seen at 1280 px. roachFlight and roachLivery tests pass.
 - **Seen from**: Chase view all race, the back and hind legs; garage near. A joke entry, chosen seldom.
 - **Weight**: later
-- **State**: Free for Astra now (branch astra/trains, creatures/ is on Astra's list; MODEL_ORDERS.md 2-5). Nobody has begun. Model last changed 11-26 (f36028db).
+- **State**: DONE by Astra on 12-28 (branch `astra/roach`, 349203f9; `docs/PROGRESS.md`, sheet `docs/visuals/roach/01-legs-shell.jpg`). Open: in flight a hind wing's down stroke still meets a leg in 102 of 256 poses.
 
 ## Commands
 

@@ -153,8 +153,9 @@ export class Schedule {
    */
   advance(now: number, x: number, z: number, ms = 1e9, { keep = false, again = false, mute = false } = {}): Second[] {
     const until = Math.floor(now) + AHEAD, epoch = Math.floor(until / EPOCH), t0 = performance.now(), out: Second[] = [], late = () => performance.now() - t0 > ms, { told } = this;
-    // (a clock that was set anew, or a machine that slept)
-    if (told.some((q) => q.T.t > until + 30 || q.epoch > epoch)) told.length = 0;
+    // A fresh observer needs the same seconds and odometer history
+    // as on first arrival. A short rewind can leave both in the future.
+    if (told.some(q => q.T.t > until + (again ? 0 : 30) || q.epoch > epoch)) told.length = 0;
     while (told.length && told[0].epoch < epoch - 1) told.shift();
     // an epoch is begun when its first second is due
     if (!told.length || told[told.length - 1].epoch < epoch) told.push(this.begin(epoch));
@@ -265,38 +266,32 @@ export class Schedule {
     }
     const s = T.trailS[i] + o - T.trailOdo[i], L = T.shiftLen[c], q = (o - T.shiftAt[c]) / L;
     // (moving over into its lane; before it began to it was in the middle of the other)
-    const over = q >= 0 && q < 1, shift = over ? T.shiftBy[c] * (1 - q * q * (3 - 2 * q)) : 0, slope = over ? (-T.shiftBy[c] * 6 * q * (1 - q)) / L : 0;
+    const over = q >= 0 && q < 1, by = over ? this.offset(T, c) : 0;
+    const shift = over ? by * (1 - q * q * (3 - 2 * q)) : 0, slope = over ? (-by * 6 * q * (1 - q)) / L : 0;
     this.tracks.pose(e, s, shift, out);
     if (slope) {
       const dx = out[2] - out[3] * slope, dz = out[3] + out[2] * slope, m = Math.hypot(dx, dz);
       (out[2] = dx / m), (out[3] = dz / m);
     }
     this.free = this.web.speed[e];
-    return this.height(e, s);
+    const level = this.tracks.deckAt(e, s);
+    this.under = level.under;
+    return level.deck;
   }
 
-  /** the street's own height where it does not lie on the ground */
-  private height(e: number, s: number) {
-    const { web, roads } = this, lane = e < web.lanes, r = web.runs[web.runOf[lane ? e : web.to[e]]], at = lane ? Math.min(r.length, Math.max(0, s)) : 0;
-    let p = r.pieces[0];
-    for (const q of r.pieces) if (q.at <= at) p = q;
-    const { y, level } = roads.streets[p.street];
-    this.under = y.length > 1 && level < 1 ? 1 : 0;
-    if (y.length < 2) return NaN;
-    const L = this.long(p.street), d = p.skip + at - p.at, q = (Math.min(1, Math.max(0, (p.back ? L - d : d) / L)) * (y.length - 1)), i = Math.min(y.length - 2, Math.floor(q));
-    return (y[i] + (y[i + 1] - y[i]) * (q - i)) / 100;
-  }
-  private readonly longs = new Map<number, number>();
-  /** m of a street's line */
-  private long(street: number) {
-    let l = this.longs.get(street);
-    if (l === undefined) {
-      const { line } = this.roads.streets[street];
-      l = 0;
-      for (let i = 2; i < line.length; i += 2) l += Math.hypot(line[i] - line[i - 2], line[i + 1] - line[i - 1]) / 10;
-      this.longs.set(street, (l = Math.max(1, l)));
+  /** Distance still to move over at the beginning of this transition.
+   * The move can outlast a short run. Look up the join where it began
+   * so a subsequent lane change on the same street keeps its own width. */
+  private offset(T: State, c: number) {
+    const by = T.shiftBy[c], oldest = Math.max(1, T.trail[c] - TRAIL + 1);
+    for (let j = T.trail[c]; j > oldest; j--) {
+      const n = c * TRAIL + j % TRAIL, start = T.trailOdo[n] - T.trailS[n] - T.shiftAt[c];
+      if (start > 1e-5) continue;
+      const from = T.trailEl[c * TRAIL + (j - 1) % TRAIL];
+      if (start > -1e-5 && from >= this.web.lanes) return this.tracks.entry(from, by);
+      break;
     }
-    return l;
+    return by;
   }
 
   private flags(T: State, c: number) {
@@ -314,7 +309,10 @@ export class Schedule {
         break;
       }
       if (t !== TURN.ahead && line - T.s[c] < 34) f |= t === TURN.left ? FLAG.left : FLAG.right;
-      else if (q >= 0 && q < 0.7 && Math.abs(T.shiftBy[c]) > 1.8) f |= T.shiftBy[c] > 0 ? FLAG.left : FLAG.right;
+      else if (q >= 0 && q < 0.7) {
+        const by = this.offset(T, c);
+        if (Math.abs(by) > 1.8) f |= by > 0 ? FLAG.left : FLAG.right;
+      }
     }
     return f;
   }

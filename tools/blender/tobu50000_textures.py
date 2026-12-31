@@ -130,7 +130,7 @@ def main():
             for on, tail in ((True, '.png'), (False, '_off.png')):
                 im = m.render(on, ppm)
                 im.save(os.path.join(OUT, f'{name}{suf}{tail}'), optimize=True)
-    for num in ('51007', '52007', '51051', '52051', '50092', '52092'):
+    for num in NUMBERS:
         _side_orange_panel(num, os.path.join(OUT, f'side_num_{num}.png'))
     _side_orange_panel('TOBU', os.path.join(OUT, 'side_tobu.png'), is_tobu=True)
     res = {}

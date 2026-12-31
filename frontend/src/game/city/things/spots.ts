@@ -60,6 +60,9 @@ export class Spots {
   readonly houses: HouseSpot[] = [];
   readonly yards = new Map<Plane, Yard>();
   readonly kept: Kept[] = [];
+  /** Shop windows with clear pavement. These are not entrances:
+   * unlike kept, they should not influence the yard surface or weeds. */
+  displays?: Plane[];
   /** pots that the houses would else have made themselves: their places along the wall */
   readonly pots: { f: Plane; u: number; o: number }[] = [];
   /** drinks machines (their middle along the wall) */

@@ -11,16 +11,71 @@ import { FRONT, GALLERY, HAS, SHEETING, SKIN } from './fronts';
 import type { Heights } from './ground';
 import type { Drape } from './glazing';
 import { Dice, Floats, Fours, Ints, STUFF, Solids, area2, ears, hash, linear, paint, small, type Buffers, type Paint, type V3 } from './mesh';
+import { plainService } from './doorThresholds';
 import { relieve, ageOf } from './relief/relieve';
 import type { Relief } from './relief/parts';
 import { coping, guardrail, eaves, rooftop, type Pitch } from './relief/roofs';
-import { buried, dress, homely, machineAt, planHome, vending, type Land, type Side } from './homes';
+import { buried, dress, groundUnits, homely, machineAt, planHome, vending, type HomeOut, type Land, type Side } from './homes';
 import { addMasts } from './redlamps';
+import { addHalc } from './halc';
+import { escapeLanding } from './halcService';
+import { isHalc } from './halcPlan';
+import { addLTower } from './lTower';
+import { isLTower } from './lTowerPlan';
+import { addNomura } from './nomura';
+import { isNomura } from './nomuraPlan';
+import { addSompo } from './sompo';
+import { isSompo } from './sompoPlan';
+import { isCocoon } from './cocoonShape';
+import { addCocoon } from './cocoon';
+import { addTochoDeck } from './tochoDeck';
+import { isTochoDeck } from './tochoLink';
+import { eastLink } from './eastLinkPlan';
+import { addEastLink } from './eastLinks';
+import { assemblyHall } from './tochoPlan';
+import { addAssembly } from './tochoAssembly';
+import { isKeio, keioScreen, keioWing, oldKeio } from './keioPlan';
+import { addKeioWing } from './keioWing';
+import { addKeioScreen } from './keioPortico';
+import { addKeio } from './keio';
+import { addWing, wingOf } from './tochoWings';
+import { addChuoWall, chuoTower } from './chuo';
+import { addPavilionEaves, isChuoPavilion, pavilionPane, pavilionRoof } from './chuoPavilion';
 import { crown, glassStrip, seenFrom, sideBoard } from './bigBoards';
+import { eastFacade, eastStair } from './eastStation';
+import { southFacade, southOpening } from './southStation';
+import { addWestStation, isWestStation, WEST_SIDES } from './westStation';
+import { addWestLink, LINK_SOFFIT, westLink } from './westStationLink';
+import { addWestStore } from './westStore';
+import { isWestStore, STORE_CLAD, storeEnd, STORE_SIDES } from './westStorePlan';
+import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
+import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
+import { addDepartment, departmentSide, departmentStands, isDepartment } from './department';
 import { addHut, hutOf } from './huts';
+import { addMarue, marueLot } from './marue';
+import { addSoutheast, southeastFaces } from './southeast';
+import { addCornerStore, isCornerStore } from './oiwake';
+import { addCentre } from './gyoen';
+import { gyoenCentre } from './gyoenLot';
+import { addGyoenCrossing, gyoenCrossing } from './gyoenCrossing';
+import { addNarukoFront } from './narukoFront';
+import { isNarukoFront } from './narukoFrontPlan';
+import { addFrontTower } from './frontTower';
+import { isFrontTower } from './frontTowerPlan';
+import { addGrandTower } from './grandTower';
+import { grandLot } from './grandTowerPlan';
+import { addNichome } from './nichome';
+import { nichome } from './nichomeLot';
+import { addYotsuya } from './yotsuya';
+import { yotsuya } from './yotsuyaLot';
+import { addFireMuseum } from './fireMuseum';
+import { fireMuseum } from './fireMuseumLot';
 import { boxOf, openRoof, roofPlan, type RoofPart } from './roofPlan';
 import { CASE, MAKE } from './signs';
-import { Plane, frontSigns, hasFront, streetFront } from './shops';
+import { guardWest } from './guardWest';
+import { entranceShops } from './omoidePlan';
+import { firstCounter } from './omoideShops';
+import { Plane, frontSigns, hasFront, streetFront, type FrontOut } from './shops';
 import type { Spots } from './things/spots';
 
 export class Walls {
@@ -79,6 +134,12 @@ export class Walls {
       this.wall.push4(along[i] - from, y[i] - zero, L, H), this.face.push4(f.front, f.seed, bays, storeys), this.grid.push4(f.ground, f.storey, f.has, f.colour);
     }
     for (let q = 0; q < t.length; q += 3) this.index.push3(o + t[q], o + t[q + 2], o + t[q + 1]);
+  }
+  /** A panel on a curved wall. Keep the bays and the storeys of the
+   * whole wall across changes of normal between adjoining panels. */
+  panel(p: readonly V3[], u0: number, v0: number, u1: number, v1: number, L: number, H: number, f: Face) {
+    const [bays, storeys] = packed(f);
+    this.plate(p, [[u0, v0, L, H], [u1, v0, L, H], [u1, v1, L, H], [u0, v1, L, H]], [f.front, f.seed, bays, storeys], [f.ground, f.storey, f.has, f.colour]);
   }
   /** a cell (u0, v0, u1, v1) of the signs' pictures, lit by `lit`, built as `s` says (`boardLook.ts` draws it) */
   board(a: V3, b: V3, c: V3, d: V3, [u0, v0, u1, v1]: readonly [number, number, number, number], lit: number, s: Board = {}) {
@@ -331,6 +392,8 @@ const asFront = (face: Face, l: Look) => {
 };
 
 export interface HouseOut {
+  /** The public footbridge meets the terrace in this tile. */
+  lDeck?: true;
   walls: Walls;
   solids: Solids;
   /** small parts that matter close by only */
@@ -340,6 +403,10 @@ export interface HouseOut {
   /** the light its shops and signs throw on the street (`shops.ts`, GLOW numbers each) */
   glows: number[];
   names: Map<string, number[]>;
+  /** The tile's original shop-name slots still count when bespoke
+   * cladding replaces a whole wall of posters. Reuse the small set of
+   * temporary streams on those few tiles only. */
+  replaced?: FrontOut;
   corner?: readonly [number, number];
   /** how high the houses round it stand (m over the sea; 0: open) */
   roof?: (x: number, z: number) => number;
@@ -355,6 +422,18 @@ export interface HouseOut {
   ties?: number[];
   /** the street's own streams (a roof on posts has its lamps, and what stands under it) */
   street?: StreetOut;
+  /** A stairwell inside the surveyed outline. Applied after the streets
+   * have taken their samples from the uncut survey. */
+  well?: (ground: Buffers) => void;
+  /** Exposed passages whose ceilings keep rain off the road. */
+  covers?: number[];
+}
+
+// Count the original draws in shopNames. Replacing even a single sign
+// without reserving its slot changes the names of shops on other blocks.
+function reserve(o: HouseOut): FrontOut {
+  return o.replaced ??= { walls: new Walls(), solids: new Solids(true), low: new Solids(true),
+    glows: [], names: o.names, corner: o.corner, spots: o.spots, drape: o.drape };
 }
 
 /**
@@ -362,9 +441,68 @@ export interface HouseOut {
  * body, without the walls nobody can see from further off.
  */
 export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number, near: Land | null) {
-  const n = b.ring.length / 2, P = b.ring.map((v) => v / 100), A = Math.abs(area2(P)) / 2, posts = openRoof(b, P, A);
+  const P = b.ring.map((v) => v / 100);
+  if (out.corner?.[0] === -1152 && out.corner[1] === 768 && isHalc(b)) {
+    if (near) {
+      // Retain the mapped stops and the names and street slots drawn
+      // by this shop. Only replace the proxy walls, signs and rooms.
+      const main: FrontOut = out;
+      const old: HouseOut & FrontOut & HomeOut = { ...reserve(out), fronts: main.fronts, taken: out.taken,
+        stops: out.stops, roof: out.roof,
+        escape: { solids: out.solids, low: out.low, landing: (f, u, y) => escapeLanding(out, f, u, y) } };
+      house(old, b, P, h, life, near);
+      main.fronts = old.fronts;
+    }
+    return addHalc(out, b, P, near !== null, pack565);
+  }
+  const annex = keioWing(b), hotel = isKeio(b);
+  if (hotel || annex || keioScreen(b)) {
+    // The original podium had several shop signs. Run just that
+    // building's old draws off-screen to leave the next lots' names and
+    // window choices independent of the hotel.
+    if (near) {
+      const main: FrontOut = out;
+      const old: HouseOut & FrontOut = { ...reserve(out), fronts: main.fronts, taken: out.taken,
+        spots: undefined, drape: undefined, stops: [] };
+      const source = hotel ? oldKeio(b) : b;
+      house(old, source, source.ring.map(v => v / 100), h, life, near);
+      main.fronts = old.fronts;
+    }
+    if (annex) return addKeioWing(annex, out, b, P, near !== null, pack565, h);
+    return (hotel ? addKeio : addKeioScreen)(out, b, P, near !== null, pack565);
+  }
+  const link = eastLink(b);
+  if (link) {
+    if (near && b.use === USE.shop) {
+      // Both former 'shops' took two name slots. Run their old draws in
+      // isolation so subsequent shops keep their names and room choices.
+      // Nothing from either shop can spill onto the newly opened road.
+      const main: FrontOut = out;
+      const old: HouseOut & FrontOut = { ...reserve(out), fronts: main.fronts, taken: out.taken,
+        spots: undefined, drape: undefined, stops: [] };
+      house(old, { ...b, build: 1 }, P, h, life, near);
+      main.fronts = old.fronts;
+    }
+    return addEastLink(out.solids, link, P, near !== null, near ? out.covers ??= [] : undefined);
+  }
+  house(out, b, P, h, life, near);
+}
+
+function house(out: HouseOut, b: Building, P: number[], h: Heights, life: number, near: Land | null) {
+  const n = P.length / 2, A = Math.abs(area2(P)) / 2, posts = openRoof(b, P, A);
+  if (b.build === 3 && isTochoDeck(b)) return addTochoDeck(out.solids, P);
+  if (assemblyHall(b)) return addAssembly(out, b, P, near !== null, pack565);
+  const wing = wingOf(b);
+  if (wing) return addWing(wing, out, P, near !== null, pack565);
+  if (isNomura(b)) return addNomura(out, b, P, near !== null, pack565);
+  if (isSompo(b)) return addSompo(out, b, P, near !== null, pack565);
+  if (isCocoon(b)) return addCocoon(out, b, P, near !== null, pack565);
+  if (near && eastStair(out, P, b.base / 10, b.height / 10, near.y)) return;
   if (posts) return addRoof(out, b, posts, b.base / 10, near !== null);
+  if (gyoenCentre(out.corner, b)) return addCentre(out, P, b.base / 10, near !== null);
   const seed = seedOf(b), l = lookOf(b, seed, life, A);
+  const crossing = gyoenCrossing(out.corner, b);
+  if (crossing) return addGyoenCrossing(out, crossing, P, b, l, near !== null);
   const zero = b.base / 10, top = zero + b.height / 10, d = new Dice(seed ^ 0x51ed);
   // (what is no house: a shaft, a shed, a pump room …)
   const hut = hutOf(b, A, b.height / 10, seed);
@@ -377,6 +515,9 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const alone = b.use !== USE.house && A < 90 && b.walls.every((w) => w.gap >= 5);
   const pitched = !alone && !b.roofs.length && l.storeys <= 3 && b.height < 115 && (l.front === FRONT.siding || l.front === FRONT.mortar);
   const parapet = pitched || b.roofs.length ? 0 : l.storeys <= 2 ? 0.35 : 0.9;
+  const cinema = l.high && hasDisplay(b, A);
+  if (cinema) displayTower(out, new Plane(RECESS.ax, RECESS.az, RECESS.bx, RECESS.bz, zero, RECESS.w));
+  const lTower = isLTower(b), west = guardWest(out, b, P, l, near !== null, lTower);
   const faces: Face[] = [], len: number[] = [];
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, L = Math.hypot(P[2 * j] - P[2 * i], P[2 * j + 1] - P[2 * i + 1]);
@@ -391,9 +532,22 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (station >= 0) for (let i = 0; i < n; i++) if (i === station || (b.walls[i].street >= 1 && b.walls[i].set <= 2 && b.walls[i].gap >= 2 && len[i] > 6)) faces[i].has = (faces[i].has & ~(HAS.home | HAS.shutter | HAS.lobby)) | HAS.shop;
   // near the player the ground floors along the streets are built, not drawn: the wall starts over them
   const starts: number[] = Array(n).fill(foot), planes: Plane[] = [], shops: boolean[] = Array(n).fill(false), tops = near ? wallTops(b, P, len, zero, top) : [], masts: Side['mast'][] = [], signs: Side['signs'][] = [];
+  const lot = yasukuniLot(out.corner, b), department = isDepartment(out.corner, b), cornerStore = isCornerStore(out.corner, b);
+  let southGate = -1;
+  const southwest = marueLot(out.corner, b), southeast = southeastFaces(out.corner, b);
+  const westStation = isWestStation(out.corner, b);
+  const westStore = isWestStore(out.corner, b);
+  const cafe = nichome(out.corner, b), civic = yotsuya(out.corner, b), museum = fireMuseum(out.corner, b);
+  const tower = out.corner?.[0] === -2048 && out.corner[1] === 384 && isNarukoFront(b);
+  const frontTower = out.corner?.[0] === -1920 && out.corner[1] === 384 && isFrontTower(b);
+  const grand = grandLot(out.corner,b);
+  const tailored = tower || frontTower || grand || cafe || civic || museum ? b.walls.map((_, i) => i) : southwest?.faces ?? southeast ?? (westStation ? WEST_SIDES : westStore ? STORE_SIDES : null);
   if (near) for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, Math.max(0.01, len[i]));
     planes.push(f);
+    const south = f.L > 120 && southFacade(out, f, tops[i]);
+    if (south && f.rx > 0) southGate = i;
+    const signed = south || west?.includes(i) || (i === station && eastFacade(out, f, tops[i] - zero)) || (cinema && cinemaFront(out, f));
     // (a hall on a square: where the square is level with its floor)
     if (faces[i].has & HAS.lobby && !(b.walls[i].street && b.walls[i].set <= 2) && [0.1, 0.5, 0.9].some((k) => Math.abs(near.y(f.x(f.L * k, 0.4), f.z(f.L * k, 0.4)) - zero) > 1)) faces[i] = { ...faces[i], has: (faces[i].has & ~HAS.lobby) | HAS.home };
     if (!hasFront(b, l, i === station ? { ...b.walls[i], street: 6, set: 0 } : b.walls[i], len[i], faces[i])) continue;
@@ -403,21 +557,56 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
       continue;
     }
     shops[i] = true;
-    streetFront(out, f, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
+    const row = (i === 4 || i === 0) && entranceShops(b) ? firstCounter(out, f, i, l.ground, foot - zero) : f;
+    const shop: FrontOut = (department && departmentSide(i)) || (cornerStore && i < 3) || tailored?.includes(i) ? reserve(out) : out;
+    const main: FrontOut = out;
+    if (shop !== out) shop.fronts = main.fronts;
+    streetFront(shop, row, b, l, b.walls[i], faces[i], foot - zero, (x, z) => h.at(x * 100, z * 100) / 100 + 0.15, near.y);
+    if (shop !== out) main.fronts = shop.fronts;
     const o = out.walls.count;
-    if (b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
+    if (!signed && b.walls[i].street && b.walls[i].set <= 2 && !out.taken?.(f)) {
+      if (shop !== out || lot?.faces.includes(i)) {
+        const reserved = reserve(out);
+        reserved.fronts = main.fronts;
+        frontSigns(reserved, f, l, b.walls[i], tops[i] - zero, A);
+        main.fronts = reserved.fronts;
+      } else frontSigns(out, f, l, b.walls[i], tops[i] - zero, A);
+    }
     if (out.relief) (masts[i] = standsOut(out.walls, o, f)), (signs[i] = hangs(out.walls, o, f));
     // (roof pieces do not quite follow the outline: a ledge closes the slit between the two)
     // (its part inside the house ends before the flanks: it lay in their plane, a black bar seventy centimetres long on every side wall)
-    if (b.roofs.length) {
+    if (shop === out && b.roofs.length) {
       const c = paint(l.colour, STUFF.concrete, 0.8), y0 = l.ground - 0.04, y1 = l.ground + 0.1;
       f.box(out.solids, 0, len[i], y0, y1, 0, 0.06, c), f.box(out.solids, 0.02, len[i] - 0.02, y0, y1, -0.7, 0, c, 48);
     }
     starts[i] = zero + l.ground, faces[i] = { ...faces[i], has: faces[i].has & ~(HAS.shop | HAS.shutter | HAS.lobby) };
   }
   if (near) buried(planes, faces, near);
+  if (tower || frontTower || grand || cafe || civic || museum) {
+    // Keep the survey's contacts and the next shop's name and street
+    // furniture in their original order. Model the complete envelopes.
+    if (tower) addNarukoFront(out, P, near !== null);
+    else if (frontTower) addFrontTower(out, near !== null);
+    else if (grand) addGrandTower(out, grand, P, near !== null);
+    else if (cafe) addNichome(out, cafe, P, zero, near !== null);
+    else if (museum) addFireMuseum(out, b, P, near !== null);
+    else addYotsuya(out, P, zero, near !== null);
+    if (near) {
+      for (const f of planes) out.stops.push(f.ax, f.az, f.bx, f.bz, foot, top);
+      // The walk signal stands just 36 cm from the chamfer. Leave the
+      // paving clear from there to the double door, as before.
+      if (cafe === 'chamfer') out.spots?.keep(planes[1], 0, planes[1].L, 1.25);
+      // The north plant room still has its three clear servicing bays.
+      if (grand === 'tower' && out.spots) for (const u of groundUnits(b,l,planes[10],b.walls[10],shops[10]))
+        out.spots.keep(planes[10],u-.6,u+.6,.7);
+      if (museum) for (const i of [0, 1, 10, 11, 12, 13, 14, 15, 16]) out.spots?.keep(planes[i], 0, planes[i].L, 1.25);
+      out.spots?.houses.push({ b, l, planes, shops, plan: null });
+    }
+    return;
+  }
   // (what a side wall shows over the neighbour's roof, seen along the avenue)
   if (near && !over && !pitched && out.roof) for (let i = 0; i < n; i++) {
+    if (lot?.faces.includes(i) || west?.includes(i) || (department && departmentSide(i)) || (cornerStore && i < 3) || tailored?.includes(i)) continue;
     const w = b.walls[i];
     if (!shops[i] && w.gap >= 5 && (faces[i].front === FRONT.blank || faces[i].front === FRONT.store)) {
       const o = out.walls.count;
@@ -437,7 +626,31 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   const plan = near && homely(b, l) ? planHome(b, l, planes, faces, near) : null, sides: Side[] = [];
   const relief = near ? out.relief : undefined, age = ageOf(b, l);
   const pitches: Pitch[] = [];
-  if (b.roofs.length) pieces(out, b, P, faces, len, zero, starts, near !== null, l, shops, sides, masts);
+  if (lot) {
+    if (near) addYasukuni(out, lot.front, planes);
+    else distantSigns(out, lot.front, P);
+  }
+  // The old shops still reserve their names. Keep their signs,
+  // crates and trolleys away from the new full-length displays.
+  if (near && tailored && out.spots) {
+    const displays = out.spots.displays ??= [];
+    for (const i of tailored) displays.push(planes[i]);
+  }
+  if (southwest) addMarue(out, southwest, P, zero, near !== null);
+  if (westStation) addWestStation(out, P, zero, near !== null);
+  if (westStore) addWestStore(out, P, zero, near !== null);
+  if (southeast) {
+    // Close the masonry above the inset doors, under their cornice.
+    if (near) for (const i of southeast) starts[i] = zero + 3.59;
+    addSoutheast(out, P, zero, near !== null);
+  }
+  if (cornerStore) addCornerStore(out, P, zero, near !== null);
+  if (department) {
+    addDepartment(out, P, zero, near !== null);
+    if (near) departmentStands(out, planes);
+  }
+  if (lTower) addLTower(out, b, P, starts, near !== null, pack565);
+  else if (b.roofs.length) pieces(out, lot?.front === 'arcade' ? arcadeDeck(b) : b, P, faces, len, zero, starts, near !== null, l, shops, sides, masts, southGate);
   else {
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
@@ -466,12 +679,23 @@ export function addBuilding(out: HouseOut, b: Building, h: Heights, life: number
   if (!b.roofs.length) for (let i = 0; i < n; i++) sides.push({ f: planes[i], w: b.walls[i], face: faces[i], shop: shops[i], top: top - zero, mast: masts[i], signs: signs[i] });
   // (nothing loose before the doors of the ground floor's flats, at any quality)
   for (const { f, face } of sides) if (face.front === FRONT.gallery && face.has & HAS.home) for (let k = 0; k < face.bays; k++) out.spots?.keep(f, (k * f.L) / face.bays + GALLERY.door - 0.55, (k * f.L) / face.bays + GALLERY.door + 0.55, 1.2);
+  // Do not pass generic balconies, signs or air-conditioning pipes
+  // through the added glass and advertising panels.
+  // At the chamfered exchange the same side list also reserves the
+  // paving by a service door. Leave it and mount the glass farther out.
+  const covered = tailored ?? (cornerStore ? [0, 1, 2] : lot && lot.front !== 'exchange' ? lot.faces : null);
+  if (covered && !plan) for (let i = sides.length - 1; i >= 0; i--) {
+    if (covered.some((j) => sides[i].w === b.walls[j])) sides.splice(i, 1);
+  }
   if (!over && relief) {
     relieve({ ...out, relief, hooks: out.hooks ?? [], ties: out.ties ?? [] }, b, l, sides, plan, near, pitches.length ? { eave: -0.15, long: (f) => pitches.some((g) => {
       const v = -(f.x(f.L / 2) - g.x) * g.dz + (f.z(f.L / 2) - g.z) * g.dx, u = (f.x(f.L / 2) - g.x) * g.dx + (f.z(f.L / 2) - g.z) * g.dz, k = Math.abs(-f.nx * g.dz + f.nz * g.dx);
       return Math.abs(v) < g.D + 0.3 && Math.abs(u) < g.W + 0.3 && (k > 0.9 ? Math.abs(v) > g.D - 0.65 : g.hip && k < 0.4 && Math.abs(u) > g.W - 0.65);
     }) } : null);
-  } else if (!over) dress(out, b, l, sides, plan, near);
+  } else if (!over) {
+    dress(out, b, l, sides, plan, near);
+    plainService(out, planes[0]);
+  }
   const m = machineAt(b, l, planes, shops, plan, near);
   if (m) vending(out, m.f, m.u, m.y, 0.05, new Dice(seed ^ 0x77));
   if (!over) out.spots?.houses.push({ b, l, planes, shops, plan });
@@ -523,8 +747,20 @@ export function wallTops(b: Building, P: number[], len: number[], zero: number, 
 }
 
 /** surveyed roof pieces: each an upright block; its walls only where the piece beside it is lower or there is none */
-function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look, shops: boolean[], sides: Side[], masts: Side['mast'][]) {
+function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look, shops: boolean[], sides: Side[], masts: Side['mast'][], southGate: number) {
   const n = P.length / 2, area = Math.abs(area2(P)) / 2, key = (x: number, z: number) => Math.round(x) * 20011 + Math.round(z);
+  const pavilion = isChuoPavilion(b), westStore = isWestStore(out.corner, b);
+  const link = westLink(out.corner,b);
+  if (link) {
+    underside(out.solids, link.upper.ring.map(v=>v/100), zero+LINK_SOFFIT);
+    addWestLink(out,P,zero,near);
+  }
+  if (pavilion) addPavilionEaves(out.solids, P, zero);
+  const chuo = l.high ? chuoTower(b) : null;
+  if (chuo) for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, f = new Plane(P[2 * i], P[2 * i + 1], P[2 * j], P[2 * j + 1], zero, len[i]);
+    addChuoWall(chuo, { out, f, side: i, start: starts[i] - zero, near, code: pack565 });
+  }
   const edges = new Map<string, number>();
   const heightAt = (r: { ring: number[]; y: number[] }, i: number) => zero + (r.y.length > 1 ? r.y[i] : r.y[0]) / 10;
   for (const r of b.roofs) for (let i = 0, m = r.ring.length / 2; i < m; i++) {
@@ -565,16 +801,48 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
         const edge = new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], 0, L);
         coping(out.solids, edge, y[i] + rim, COPE, 0.22), guardrail(out.relief, edge, y[i] + rim, l, y[i] - zero, ageOf(b, l));
       }
-      if (near && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
+      if (pavilion && beside === undefined) pavilionPane(face, pack565);
+      if (near && !pavilion && beside === undefined && best < 0.6 && L > 1.3) sides.push({ f: new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), w: b.walls[f], face, shop: shops[f], top: Math.min(y[i], y[j]) - zero, mast: masts[f] });
       // (a big house's upper part without windows carries boards towards the square before it)
-      if (near && beside !== undefined && level && !face.storeys && !l.high && L > 14 && y[i] - beside > 5.5 && b.walls[f].gap >= 5) crown(out, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), l, b.walls[f], y[i] - zero, undefined, beside - zero + 0.5);
-      out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f], y[i] + rim, y[j] + rim, zero, 0, L, face);
+      if (near && beside !== undefined && level && !face.storeys && !l.high && L > 14 && y[i] - beside > 5.5 && b.walls[f].gap >= 5) crown(isDepartment(out.corner, b) || marueLot(out.corner, b) || isWestStore(out.corner, b) ? reserve(out) : out, new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), l, b.walls[f], y[i] - zero, undefined, beside - zero + 0.5);
+      if (f === southGate && beside === undefined && level && Math.abs(L - 77.16) < 0.12 && Math.abs(y[i] - 55.7) < 0.12) {
+        const front = new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L);
+        southOpening(out.walls, front, starts[f], y[i] + rim, face);
+        continue;
+      }
+      if (chuo && beside === undefined) continue;
+      // Four edges on the lower piece coincide with the upper walls.
+      if (link?.lower === r && i < 4) continue;
+      const bottom = link && (link.upper === r || link.lower === r) ? zero + LINK_SOFFIT :
+        beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f];
+      // The roof pieces reach up to 7 cm over the outline the west store's new fronts are laid on: behind those the
+      // surveyed wall steps back, or it stands before the stone here and fights with it there. Over them it stays.
+      // (the lower part reaches up behind the upper one, or a corner lets one see in between them)
+      if (westStore && beside === undefined) {
+        const clad = zero + STORE_CLAD, high = Math.min(y[i], y[j]), g = new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L);
+        if (best < 0.6 && STORE_SIDES.some((k) => k === f) && high > clad + 0.4) {
+          // (the outline's corner by the station is an acute one: there the wall would come out through the next)
+          const n0 = (f + 1) % n, e = f === 4 && Math.hypot(Q[2 * j] - P[2 * n0], Q[2 * j + 1] - P[2 * n0 + 1]) < 0.1 ? 0.06 : 0, D = -0.15;
+          out.walls.add(g.x(L, D), g.z(L, D), g.x(e, D), g.z(e, D), bottom, clad + 0.4, clad + 0.4, zero, e, L, face);
+          out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], clad - 0.1, y[i] + rim, y[j] + rim, zero, 0, L, face);
+          continue;
+        }
+        // … and so does the end of a wall that runs inwards from there
+        const e0 = best > 0.6 ? storeEnd(P, Q[2 * j], Q[2 * j + 1], dx, dz) : 0, e1 = best > 0.6 ? storeEnd(P, Q[2 * i], Q[2 * i + 1], -dx, -dz) : 0;
+        if ((e0 || e1) && L > e0 + e1 + 0.05) {
+          const over = high > clad + 0.4, h = over ? clad + 0.4 : 0;
+          out.walls.add(g.x(L - e1), g.z(L - e1), g.x(e0), g.z(e0), bottom, h || y[i] + rim, h || y[j] + rim, zero, e0, L, face);
+          if (over) out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], clad - 0.1, y[i] + rim, y[j] + rim, zero, 0, L, face);
+          continue;
+        }
+      }
+      out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], bottom, y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
     if (near && out.relief && level && wide > 40 && b.build !== 3) {
       const box = boxOf(Q, wide, 0.5), own = Math.max(1, Math.round((y[0] - zero) / l.storey));
       if (box) rooftop(out.relief, out.solids, Q, y[0], 0.5, b, { ...l, storeys: Math.min(own, l.storeys) }, wide, ageOf(b, l), box, within, y[0] - zero);
     }
-    const t = ears(Q), o = out.solids.count, c = level ? flat : top;
+    const t = ears(Q), o = out.solids.count, c = level ? flat : pavilion ? pavilionRoof : top;
     // the slope of a piece that does not lie level: from three of its corners
     let nx = 0, ny = 1, nz = 0;
     if (!level && t.length) {

@@ -4,8 +4,8 @@ import { GROUP_CAR, GROUP_PROXY, RAPIER, groups, initRapier } from '../../vehicl
 import { HOLD, ROAD } from '../format';
 import { light } from '../signals';
 import { FLEET, fleetOf, TOWN } from './fleet';
-import { TURN, like, weave, lanesOf, type Web } from './paths';
-import { FIELDS, Schedule, wanted, type Second } from './schedule';
+import { SLOTS, TURN, like, weave, lanesOf, type Web } from './paths';
+import { BACK, FIELDS, FLAG, SPOT, Schedule, wanted, type Second } from './schedule';
 import { testTown } from './testTown';
 import { EPOCH, TRAIL, Timetable, type Fleet } from './timetable';
 import { Marks } from './tracks';
@@ -22,7 +22,7 @@ const flat: Ground = { surface: () => 0, heightAt: () => 0, kindAt: () => 0 };
 const E = 1482000;
 
 /** the state's insides, for the test */
-type Inside = { [K in keyof Timetable]: Timetable[K] } & { fore: Int32Array; last: Int32Array; clear: Uint8Array };
+type Inside = { [K in keyof Timetable]: Timetable[K] } & { fore: Int32Array; first: Int32Array; last: Int32Array; clear: Uint8Array };
 
 /** Drives a timetable and counts what must never happen. */
 function watch(web: Web, controllers: typeof roads.controllers, T: Inside, steps: number) {
@@ -104,6 +104,20 @@ const overlap = (a: Car, b: Car) => {
 };
 
 describe('the timetable', () => {
+  it.each([1, 2, 14])('rebuilds the seconds after rewinding by %i s at a different observation point', seconds => {
+    const make = () => new Schedule(web, roads, fleet, 7, new Marks());
+    const t = E * EPOCH + 85, previous = make();
+    previous.advance(t + seconds, 70, 70);
+    const read = (s: Schedule) => s.advance(t, 610, 620, 1e9, { again: true });
+    const old = read(previous), fresh = read(make());
+    expect(old.map(s => s.t)).toEqual(fresh.map(s => s.t));
+    expect(fresh.find(s => s.t === t)!.cars.length).toBeGreaterThan(0);
+    for (const [i, second] of old.entries()) {
+      expect(second.cars).toEqual(fresh[i].cars);
+      expect(second.lines).toEqual(fresh[i].lines);
+      expect(second.born).toEqual(fresh[i].born);
+    }
+  });
   it('lets nobody drive into another, through a red light or over a stop line without slowing', () => {
     const T = new Timetable(web, roads.controllers, fleet, 7, E, 3) as unknown as Inside, bad = watch(web, roads.controllers, T, 1200);
     expect(bad.overlap).toBe(0);
@@ -297,6 +311,29 @@ describe('trucks and buses', () => {
     const T = new Timetable(web, roads.controllers, big, 3, E, 3) as unknown as Inside, bad = watch(web, roads.controllers, T, 900);
     expect([bad.overlap, bad.red, bad.stops]).toEqual([0, 0, 0]);
     expect(bad.passed).toBeGreaterThan(300);
+  });
+  it('keeps a gap to the back of a bus whose nose is already in the junction', () => {
+    // The first car in a lane and the last on the way that it enters
+    // are in different queues. Count the same tail across that joint.
+    for (const seed of [4, 11]) {
+      const T = new Timetable(web, roads.controllers, big, seed, E, 3) as unknown as Inside;
+      let stops = 0, gap = Infinity;
+      for (let i = 0; i < 900; i++) {
+        T.step();
+        for (let e = 0; e < web.lanes; e++) {
+          const c = T.first[e];
+          if (c < 0) continue;
+          const m = T.move(c), w = m < 0 ? -1 : web.moves.way[m * SLOTS + web.slotOf[e]];
+          if (w < 0) continue;
+          const q = T.last[w];
+          if (q < 0 || T.len[q] < 8 || T.s[q] > 4 || T.v[q] > .5) continue;
+          stops++;
+          gap = Math.min(gap, web.length[e] - T.s[c] + T.s[q] - T.len[q]);
+        }
+      }
+      expect(stops).toBeGreaterThan(0);
+      expect(gap).toBeGreaterThan(1.6);
+    }
   });
   it('gather speed more slowly than a car', () => {
     // (each kind alone in the town: the best it does in the first ten seconds from rest)
@@ -604,6 +641,64 @@ describe('a parked vehicle', () => {
     A.x -= 400;
     look(1, []);
     expect(there()).toEqual([360, 364]);
+  });
+});
+
+describe('successive trips with the same timetable number at the west edge', () => {
+  const t = E * EPOCH + 120, eye = new Vector3(-2432, 38, 2266), id = 5633;
+  function second(dt: number, x: number, z: number, born = false, flags = 0) {
+    const back = born ? new Float64Array(1 + BACK * SPOT).fill(NaN) : new Float64Array();
+    if (born) back[0] = id;
+    return {
+      t: t + dt, epoch: E, born: back,
+      cars: Float64Array.of(id, 0, dt * 10, 10, x, z, 0, 1, 10, NaN, 0, flags), lines: new Float64Array(),
+    };
+  }
+
+  function trips() {
+    const traffic = new Traffic(flat, FLEET, builds, roads.controllers);
+    for (let i = 0; i < 3; i++) traffic.feed(second(i, -2660, 2400 + i * 10, i === 0));
+    traffic.feed(second(3, 0, 0, false, FLAG.gone | FLAG.out));
+    traffic.update(t, 1 / 60, eye, []);
+    const first = traffic.shown[0];
+    expect(first.x).toBeCloseTo(-2660);
+    for (let i = 5; i < 8; i++) traffic.feed(second(i, -2000, 2495 + (i - 5) * 10, i === 5));
+    return { traffic, first };
+  }
+
+  it('keeps the old body on its own line until it leaves, then uses the other entrance', () => {
+    const { traffic, first } = trips();
+    for (let i = 1; i < 3 * 60; i++) {
+      traffic.update(t + i / 60, 1 / 60, eye, []);
+      expect(traffic.shown).toHaveLength(1);
+      expect(traffic.shown[0]).toBe(first);
+      expect(first.x).toBeCloseTo(-2660);
+    }
+    traffic.update(t + 5, 1 / 60, eye, []);
+    expect(traffic.shown).toHaveLength(1);
+    expect(traffic.shown[0]).not.toBe(first);
+    expect(traffic.shown[0].x).toBeCloseTo(-2000);
+    expect(traffic.shown[0].id).toBe(first.id);
+    expect(traffic.shown[0].known).toBe(true);
+  });
+
+  it('can take the first car out of sight before the next one arrives', () => {
+    const { traffic, first } = trips();
+    traffic.drop(first);
+    traffic.update(t + 4, 1 / 60, eye, []);
+    expect(traffic.shown).toHaveLength(0);
+    traffic.update(t + 5.5, 1 / 60, eye, []);
+    expect(traffic.shown).toHaveLength(1);
+    expect(traffic.shown[0].x).toBeCloseTo(-2000);
+    expect(traffic.shown[0].known).toBe(true);
+  });
+
+  it('forgets upcoming arrivals too when the camera jumps', () => {
+    const { traffic } = trips();
+    traffic.clear();
+    traffic.update(t + 5, 1 / 60, eye, []);
+    expect(traffic.shown).toHaveLength(0);
+    expect(traffic.cars.size).toBe(0);
   });
 });
 
