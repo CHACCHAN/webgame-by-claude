@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 22:35 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 22:41 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **オーナーの返事（12-31 13:24）「はい」の 2 件は済み**: ①戦車の足まわりを `opus/tank-tracks` 96e4f948 にコミット。②**版 3.10.0 を `main` に合流（`98c63349`、15:11）。push と公開はしていない**（言われたときだけ）。
   合流後の中身は、確かめた `opus/v310-release`（`a660c53f`）と HANDOVER 以外同じ。何を確かめたかは PROGRESS の 12-31「版 3.10.0 をまとめる」。
 - **`opus/city-next`（ツリー `opus-city`、`1f106eab7`）= その次の版。橋のたもとの直しと、道の地面のしわ（`opus/even-streets` を 21:49 に合流。街のデータ 129 枚）まで入った**（見本 `docs/visuals/city/bridge-ends.jpg` を 21:15 にオーナーへ送付）。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり（12-31 の節）。
@@ -81,6 +81,9 @@ docker compose ps -a
 - `opus/t14-armour` 0ae5aa2fc（T-14 の装甲、22:03 に送付。まだ: `gpu-errors` 3 回・ほかのコースと新宿・対戦・スマホ・小さい写真）。`opus/together` にはまだ入れていない（点検中のビルド `t2` が済んでから）。
 - `opus/hayabusa-flank` 5c660b947（ハヤブサのひざの前の外板、22:24 に送付。線のずれの平均は 1 cm 未満。まだ: 雨・ほかのコースと新宿・対戦・リプレイ・乗り手の視点・負荷・全テスト。WebGL 2 と低では色の境目に黒い点が少し残る）。`opus/together` にはまだ入れていない。
 - `opus/m1a2-armour` fd9e919ba（M1A2 の車体、19:25 に送付。まだ: 負荷・`gpu-errors` 3 回・雨・対戦・エドワーズと新宿・スマホ・小さい写真）。
+- **自分の作業（ツリー `opus-small`、枝 `opus/closed-seams`、`opus/hayabusa-flank` から）**: バイクの色の境目に散る黒い点（WebGL 2・低）。原因は 2 つ: 部品ごとに別々に間引いて境目が最大 0.5 mm ずれる（主）、部品ごとに違う目盛りで丸める（従）。`frontend/tools/blender-models.cjs` の `simplify` と `quantizationVolume: 'scene'` を直している（未コミット）。
+  数える道具: `.devcontainer/data/review/dots.cjs`（git の外、ブラウザ不要）。今のハヤブサは 1 方向 130〜220 個。3 台を作り直して比べる。良ければ `opus/tyres`（車を全部作り直す）にも取り込んでもらう。
+  同じツリーで次の注文書のための写真も撮る（`review/sv/town` = くじ引きの 24 か所 × 朝夜雨、`review/sv/road` = 全コース。ビルド `t2`、画像カードの順番待ち）。
 - **サブエージェント 5 本が作業中**（見本ができたらオーナーへ。それまで合流しない）:
   `opus/traffic-vans`（ツリー `opus-trainfiles`、`traffic-bodies` から。バン・軽・軽バン、続けてトラックとごみ収集車）、`opus/people-feet`（`opus-people`、靴・ズボンの裾・耳・かばん。`opus/people-hands` から。20:20 ごろ開始）、`opus/tyres`（`opus-trains`、サイバートラック以外の全車のタイヤの側面。`opus/together` 3523c5f09 から、22:03 開始）、
   `opus/yards-doors`（`opus-perf`、擁壁の上の庭や土手が壁へ垂れる所、道から浮いた扉、壁のない崖。見本 `even-ground.jpg` は道の直しの分も一緒に作る。**終わるまで街のパックと `tools/city` に触らない**）、`opus/wall-tops`（`opus-type16`、擁壁の天端の笠と転落防止の柵。新しい `wallTops.ts`）。どちらも `city-next` abd3d74fb から。人の顔の合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
