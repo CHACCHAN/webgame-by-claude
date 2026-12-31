@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 10:12 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 10:23 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
@@ -68,10 +68,12 @@ docker compose ps -a
   済み: 西新宿 JCT の門型、看板と缶の実在名、角を切った敷地の屋根、「最高」の木漏れ日、夜の生垣、電車の共通ファイル、点検 8 人分の直し、昼のブレーキ灯、道路標示（見本送付済み、4 画質と WebGL 2 で確認済み）、擁壁の草。
   `902e7cc6`（型 0 件、関係する試験 184 件合格）: 落石覆いの脇の植物、雲海の織り目模様（見本 `docs/visuals/nature/shed-plants.jpg` は 10:09 にオーナーへ送付、朝・夜・雨で確認済み）、側溝の終わりの黒い割れ目、祠の灯籠の土台、
   タイヤと黒い樹脂の色（写真 `tyre3` `tyre4` 待ち）、ステンレスの車体に映る景色の割れ（写真 `steel-c22-*` と `steel-c21-*` 待ち）。
-  **未コミット**: ① 霧降の湖畔の駐車場をスポーツカー 2 車種から街のふつうの車 16 台に（`render/parkedCars.ts`、`TrafficView` で描く。写真 `park23`）。② 物の縁の影のノコギリ状の歯（`render/nearLight.ts`: 半分の解像度で計算する画素を 4 フレームで回す。写真とちらつき `teeth-c23` と `teeth-c22`、`$S/flick.py`）。
-  ③ 天狼の吹き流しを 1 枚の布に（`tougeStructures.ts` `sockGeometry`）。④ 昼の前照灯が白い板に見えた: 昼だけ灯面を暗く（`CarVisual.ts` `LAMP_FACE`。電気自動車は前のまま）。
-  試験 `$S/park.sh` → `$S/park.out`、ビルド c23 と写真は `run31.sh`。良ければコミットし `PROGRESS.md` に書く。
-  昼の車両の絵 `run27.sh` → `day-*`（あとはゴキブリ）。道ばたの物の近接写真 `run30.sh` → `near/`（朧・霧降・天狼は見た。あと 2 コース）。
+  **未コミット**（ツリーの中。10:21 からの試験が通ったらすぐコミットする）: ① 霧降の湖畔の駐車場を街のふつうの車 16 台に（`render/parkedCars.ts`。写真 `park23` 待ち）。
+  ② 影の縁の歯（`render/nearLight.ts`。写真 `teeth-c23` で消えたのを確認。ちらつきは `teeth-c22` と `$S/flick.py` で比べる）。③ 天狼の吹き流し（写真 `sock` 待ち）。
+  ④ 昼の前照灯の灯面（`CarVisual.ts` `LAMP_FACE`、昼のパッシングは前と同じ明るさ。試験 6 件合格）。⑤ 鋼の映り込みに残った「ひび」（`reflectionProbe.ts` `probeReach`: 答えへ少しずつ移る。写真 `steel-c24-e235` 待ち）。
+  ⑥ 擁壁の笠石の継ぎ目と側溝の 2 m ごとの目地（`weatheredConcrete.ts`）、ガードレールの下の縁のさび（`structureMaterials.ts`）。写真 `edge` 待ち。
+  試験 `$S/park.sh` → `$S/park.out`。写真の列: `run31`（駐車場ほか、c23）、`run32`（鋼、吹き流し、10 式、c23）、`run33`（夜の高速 `abn`）、`run34`（峠 3 本を運転席から 60 枚 `eye/`）、`run35`（ビルド c24 と確認の写真）。
+  近接写真 `near/` は 5 コースとも見終わった。アウトバーンとエドワーズは直すものなし。画質「高」の影の縁も問題なし（`late2h`）。
   全テスト・`gpu-errors`・実 GPU の e2e・読み込み時間は、この枝の中身が決まってから。
 - **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
 - **新しく始めたサブエージェント 2 本（08:40）**: `opus/rider`（ツリー `opus-small`、注文 `rider-helmet-and-armour`、`opus/v310-roach` から）と `opus/people-heads`（新しいツリー `opus-people`、注文 `faces-eighteen-heads` → `hair-twelve-cuts` → `neck-throat-and-neckbands`、`opus/city-next` から）。見本はオーナーへ、それまで合流しない。
