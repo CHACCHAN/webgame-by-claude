@@ -1,6 +1,6 @@
 # 引き継ぎ書（2026-12-03 全面改訂、12-27 更新）
 
-**別PCで開く人へ**　開発の起点は **`main` の v3.9.0**。まず [別PCでの起動とデータの移行](wiki/devcontainer.md) と下の「別PCでの再開」を読む。§0 の Opus 欄は統合前の記録。そこで挙がる旧ツリーの取り込み作業は完了している。
+**別PCで開く人へ**　開発の起点は **`main` の v3.10.0**（12-31 に合流、push と公開はまだ）。まず [別PCでの起動とデータの移行](wiki/devcontainer.md) と下の「別PCでの再開」を読む。§0 の Opus 欄は統合前の記録。そこで挙がる旧ツリーの取り込み作業は完了している。
 
 次のセッションはこのファイル、`AGENTS.md`（構成・コマンド・落とし穴）、`docs/PROGRESS.md` の末尾（作業ログ。新しいものが下）の順に読むこと。
 環境・リリース・運用の手順は `docs/wiki/`（索引は `docs/README.md`）、素材の出典とライセンスは `docs/ASSETS.md`。
@@ -57,17 +57,14 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 15:06 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
-- **オーナーの返事（12-31 13:24）: 「はい」**。聞いたのは 2 つ: ①戦車の足まわりを `opus/tank-tracks` に手元でコミット（push・合流なし）→ **済み `96e4f948`**（ツリー `opus-roadside` に未コミットなし）。
-  ②8 候補＋新宿＋ゴキブリ（`opus/v310-roach` d889af46）を `main` へ合流し版 3.10.0 に（**push と公開はしない**。`city-next` や新しい模型は含まない）。
-- **作業中 = ②の最後**。枝 `opus/v310-release`（ツリー `opus-perf`、先端 `8393f3ba`）= `main`＋`opus/v310-roach`＋版 3.10.0＋動画・小さい写真・新宿の絵＋街の建物の小さい傷の直し 2 回（`8be44cc8`・`8393f3ba`）。中身と確かめ方は枝の `docs/PROGRESS.md` の 12-31 の節。
-  先端で済み: 型 0 件、全テスト 2,808 件、前後の写真 30 か所。`ceabe9c9` で済み: サーバー 63 件、実 GPU の e2e 31 件、`gpu-errors`（WebGPU 3 回・WebGL 2・エドワーズ 0 件）、本番イメージの起動。先端のビルド `v310d` で `gpu-errors` 1 回と京王の屋上の写真を確かめている（`run75.out`）。
-  よければ PROGRESS に書き足して `git -C /webgame-by-claude merge --no-ff opus/v310-release`、続けて `hand310.py`（この文書の固定の部分を 3.10.0 に）。**`main` のゲームはまだ `9f384d16` のまま。**
+### Opus の欄（12-31 15:12 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+- **オーナーの返事（12-31 13:24）「はい」の 2 件は済み**: ①戦車の足まわりを `opus/tank-tracks` 96e4f948 にコミット。②**版 3.10.0 を `main` に合流（`98c63349`、15:11）。push と公開はしていない**（言われたときだけ）。
+  合流後の中身は、確かめた `opus/v310-release`（`a660c53f`）と HANDOVER 以外同じ。何を確かめたかは PROGRESS の 12-31「版 3.10.0 をまとめる」。
 - **`opus/city-next`（ツリー `opus-city`、先端 `a8325412`）= その次の版**。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり。今日足したもの: E5・H5・L0 の法線 11 ビット、日陰の吹付け壁、店の自転車の車輪（店内の焼き直しで絵に入る）。
   霧と濡れた路面の像を奥行きを見て貼る（`011097a6`。雨の夜、光の霧の前の屋根の縁が階段状だったのが直線になった。前後の写真 8 枚で確認、ほかは前と同じ。街 24 か所の雨と朝の 48 枚は見て、傷は下の 1 つだけ。まだ: 負荷 `run69`）。
   作業中（未コミット、`render/cityLight.ts`・`render/townLight.ts`）: 線路の擁壁の足もとが雨の夜に真っ黒になる傷。帯は消えた（`c37`）。残った四角 2 つは、壁の真下（上の線路敷）の高さを読む所が 1 か所残っていたため。壁の前の地面を読むように直し、`c38` で撮り直す（`run76` → `review/wall-c38`）。
 - **`opus/together`（ツリー `opus-roadside`、先端 `3cf99e00`）= 試しに全部を合わせた枝**（`city-next` a8325412 まで＋`v310-roach`＋できあがった 9 本）。`main` へ入れるものではない。型 0 件、全テスト 2,903 件合格。
-  負荷は 3.10.0 の候補と同じ（28 か所の平均 9.90 → 9.95 ms、逆順の 2 回目 `run67` は 3.10.0 のあと）。`v310-fixes` と `city-next` の次の分はまだ入っていない。
+  負荷は 3.10.0 の候補と同じ（28 か所の平均 9.90 → 9.95 ms、逆順の 2 回目 `run67` を測っている）。`main` の街の直し（`8be44cc8`・`8393f3ba`）と `city-next` の次の分はまだ入っていない。
 - **できあがって、オーナーが見本を見るのを待っている枝**（見本は送付済み。返事が「はい」なら `city-next` へ）: `opus/city-machine` 4e44480a（自販機）、`opus/wheels` 1113a46a（S15・R34 の車輪）、`opus/truck-wheel` 1c2476d3（サイバートラック）、
   `opus/car-details` de21bc11（AE86 の角・U9 のナンバー）、`opus/traffic-taxis` 1369334d（タクシー 2 台）、`opus/rider` 1e52ba3f（ライダー）、`opus/tank-tracks` 96e4f948（戦車の足まわり）、`opus/bike-details` fe6179ba（NSR とハヤブサの字、H2 の尾灯、ヘルメット。14:14 に送付。まだ: 低・対戦・負荷・小さい写真 3 枚）、
   `opus/su47` f8cb2698（Su-47、13:39 に送付。赤い星は入れず自作の印。まだ: 雨・低〜高・WebGL 2・対戦の並び・スマホ・`gpu-errors`）。
@@ -77,10 +74,10 @@ docker compose ps -a
   `opus/traffic-bodies`（ツリー `opus-trainfiles`、交通の乗用車 4 台、背の高いタクシーの窓の白い点線）、`opus/people-hands`（`opus-people`、手）、`opus/type10-armour`（`opus-trains`、10 式の車体。`opus/tank-tracks` から）、
   `opus/type16-body`（`opus-type16`、16 式の車体。共通の `tank_kit.py` には触らない）。人の顔の合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
-- **次の一手**: ②を終える → 擁壁の光をコミット → `v310-fixes` を `city-next` と `together` に入れる → 見本をオーナーへ → `docs/orders/` の残りから次。
-- **気をつけること**: ディスクの空きは 8 GB ほど（済んだビルドと写真はすぐ消す）。`tsc -b` はいつも `--force` を付ける（作業場所どうしで `.tsbuildinfo` が同じファイルになっていることがある）。
+- **次の一手**: 擁壁の光をコミット（`opus/city-next`）→ `main`（3.10.0）を `city-next` と `together` に入れる → できた見本をオーナーへ → `docs/orders/` の残りから次。
+- **気をつけること**: ディスクの空きは 12 GB ほど（済んだビルドと写真はすぐ消す）。`tsc -b` はいつも `--force` を付ける（作業場所どうしで `.tsbuildinfo` が同じファイルになっていることがある）。
 - **Astra の分**: 12-30 22:10 で止まっている。未コミット分は `astra/keep-shinjuku` afd3a7b6・`astra/keep-grand-tower` e94beb92・`astra/keep-halc-bikes` ac0f576a に写した。Astra のツリーは触っていない。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。
-- **Astra へ（戻ったとき）**: 上の分は `opus/v310-roach` に入っている。続きは `main`（3.10.0 のあと）か `opus/city-next` の先端から新しい枝で始めてほしい（`shinjuku` ツリーの合流途中は `git merge --abort` でよい。中身は `astra/keep-shinjuku` にある）。
+- **Astra へ（戻ったとき）**: 上の分は `opus/v310-roach` に入っている。続きは `main`（3.10.0）か `opus/city-next` の先端から新しい枝で始めてほしい（`shinjuku` ツリーの合流途中は `git merge --abort` でよい。中身は `astra/keep-shinjuku` にある）。
 - **Astra へ（ツツジの植え方）**: `city/planting.ts` の `azaleas()` を、帯に沿った向き＋90°刻みの回転、`scale` 0.9〜0.96 くらいにしてもらえると、側面がまっすぐな生垣にできる。やる前に一言ほしい。急ぎではない。
 - **Astra へ（擁壁）**: 間知ブロックの谷積みは 400×250 mm の矢はず形（`tools/textures/block_wall.py` の冒頭に出典）。街の壁に格子の絵があれば、`render/blockWall.ts` と絵がそのまま使える。
 - **Astra へ（街のファイル）**: `city/people/PeopleView.ts`（`reads` 2 か所）・`city/surfaces.ts`（`WHITE_GLOSS` 2 行）・`city/facade.ts`・`city/wallFace.ts`（計算の順番）が 12-29 に変わった。形や見た目は同じ。材質を書く人の決まりは AGENTS.md「What a shader costs」。
@@ -110,7 +107,7 @@ docker compose ps -a
 - **次の一手・新宿** 親は frontend/src/game/city/{nishi*,structures,floors}・専用試験・frontend/tools/city*・docs。交通の --runout は退出後も含む。各担当はフロントタワー、四谷三丁目、ハルク北。四谷四丁目で歩行を可能にするには車線の幅と信号345/364の分担を先に検討（Opus、docs/realism/yotsuya-verge末尾、診断だけ b3499f05）。
 - **Astra への連絡**（Opus が書く。読んだら消してよい）: ①**自分の車・バイク・戦車・戦闘機の形も渡した**（12-27。指示は `docs/orders/cars.md` と `machines.md`、順番は `docs/MODEL_ORDERS.md` 3 章）。電車の区切りがついてから。新しい枝 `astra/cars` などを **`real/all`（6b098901 以降）**から作る。`main` や `astra/trains` の古い車から始めない。②E5 の灯具の位置は受け取った（取り込みのときに `TrainInfo.lamps` へ入れる）。③屋根（`train-roofs`）が 2 番。④材質名とノード名は変えない（`trainInterior` のテストが見ている）。⑤カメラを解く道具は `real/fit-tools` でまもなく揃う。待たずに自分の道具で進めてよい。
 
-## 1. 現在の状態（v3.9.0、2026-12-27、ローカル main）
+## 1. 現在の状態（v3.10.0、2026-12-31、ローカル main、push と公開はまだ）
 
 - コース 5（朧峠・霧降湖・天狼スカイライン・アウトバーン・エドワーズ空軍基地）と、フリーモードの街 1（東京都新宿区の全域）。
   乗り物 32（車・EV・バイク・電車・新幹線・リニア・戦闘機・戦車・ゴキブリ。すべて自作 Blender モデル）。
@@ -126,6 +123,8 @@ docker compose ps -a
 - 12-25 のオーナーのひとこと「全部」（`docs/visuals/waiting.jpg` の 17 点すべて）を v3.8.0 で入れた: 作り直した車・EV 9 台と
   バイク 3 台（ライダーごと）がふつうの車・バイクになり、新宿のスイッチ 5 つ（街路樹・街の車・小物・歩行者・私鉄線）を開けた。
 - 12-27 承認分を v3.9.0 に統合。E5・H5の先頭形状、E235系と京急1000形の屋上、9台の運転手、3車種の尾灯、街の車・歩行者・店内と沿道。画質と負荷の記録は [第2回](realism/round-2.md)。API は Hono、HTTP と WebSocket の実行は Bun、DB は Prisma と PostgreSQL 16、画面は React。
+- 12-31 承認分を v3.10.0 に統合: 電車の顔と屋上（E233・E235・京急・東武 4 形式・JR）と L0 の先端、新宿の街（西口・南口・歌舞伎町・四谷の建物、駅の入口、ジャンクション、標識、植え込み、柱を避ける歩行者）、ゴキブリの脚と殻。
+  サーバー・e2e・街のデータの形式（`FORMAT` 4）は v3.9.0 から変わっていない。確かめたことは PROGRESS の 12-31「版 3.10.0 をまとめる」。
 - 本番: k3s。`Dockerfile`（nginx＋Bun の 1 イメージ、非 root `www-data`・`docker/rootfs/`）と `charts/touge-nocturne/` のチャート。GitHub Release → GHCR（イメージとチャート）→ オーナーが Ansible で `helm upgrade`。手順は `docs/wiki/release-cicd.md`・`deploy-k3s-helm.md`・`operations-runbook.md`。
 
 ## 2. オーナーの決まりごと（必ず守る）
@@ -155,10 +154,10 @@ docker compose ps -a
 - 12-27 に確認画像19枚の導入許可あり。対象は §1 の v3.9.0 分。承認時と導入後の画像は `.devcontainer/data/review/` の `astra-1227/` と `v3.9.0/`。新規モデルには引き続きシート確認が要る。
   - 前回の v3.8.0 の **U9** には当時の確認シートからの差がある。シートのファイルは古い部品で組まれていて、作り直したらスクリプトどおりにノーズのエンブレム、
     駐車センサーの丸、けん引フックのふた、前の角の吸気口の中の羽根が出た。次に見てもらうときに伝える。
-- **撮り直しがまだのもの**（見た目をまとめて変える作業が続いているので、最後に 1 度で撮る）: 乗り物の小さい写真
-  （`node tools/thumbs.cjs`。車・バイク 12 台は前のモデルのまま）、コース選択の動画（走っている車が前の AE86）、コースの絵。
-  テストはこの 3 つの古さを見ないので、忘れても落ちない。
+- 小さい写真・コース選択の動画・新宿の絵は v3.10.0 で撮り直した。ほかのコースの絵は前のまま。テストはこの 3 つの古さを見ないので、乗り物や景色を変えた版では忘れずに撮る。
 - **決めてほしいこと**:
+  - 東武 30000 系・90000 系の車体に描いた社名マークを残してよいか（前からある JR のマークと同じ扱いにしてある）。
+  - 伊勢丹の角の塔屋が歩道の上へ 1.9 m 出ている。このままか、建物の線まで引くか。
   - 街の中の対戦でも、街の交通（車・信号・電車）をそのまま走らせてよいか（今はそのまま）。
   - フリーモードの曲 4 つ（`docs/ASSET_REQUESTS.md` 第 5 弾）。届くまでは、街の音とカーラジオ、対戦中は `bgm_rival`。
   - 旧 Reverb の上限設定は適用されない。Bun の中継は暫定で1接続あたり1秒180通、1通10,000バイト。180通を超えた接続を閉じる。オーナー指定の数値ではない。検査と調整箇所は `backend/src/realtime.ts` と `backend/tests/realtime.test.ts`。
