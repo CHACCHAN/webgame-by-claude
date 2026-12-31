@@ -57,12 +57,12 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（01-01 04:24 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（01-01 04:36 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **`main` = 版 3.10.0**（`98c63349`、12-31 15:11 に合流。オーナーの「はい」による）。push と公開はしていない（言われたときだけ）。
 - **まだ `main` に入れていない物は、すべてオーナーが見本を見て「はい」と言ってから**。見本は全部送付済み:
   `opus/city-next` cd98908f7（橋のたもと・道のしわ・線路の砕石）、`city-machine` 4e44480a、`wheels` 1113a46a、`truck-wheel` 1c2476d3、`car-details` de21bc11、`traffic-taxis` 1369334d、`traffic-bodies` bee1839cf、`rider` 1e52ba3f、`bike-details` fe6179ba、`hayabusa-flank` 5c660b947、
   `tank-tracks` e09668b8a、`type10-armour` b3fc552c7、`type16-body` 96e69b8af、`m1a2-armour` fd9e919ba、`leopard-armour` 3944c9e56、`t14-armour` 0ae5aa2fc、`su47` f8cb2698、`people-heads` 1fb40d8b、`people-hands` 432ddff88、`wall-tops` 22ec9559f、`people-feet` 3a20b20bd、`lake-water` 827a025b2、`tyres` e93ad438a（全車のタイヤ。01-01 に送付）。それぞれ何が未確認かは、各枝の `docs/PROGRESS.md` の終わり。
-- **`opus/together`（ツリー `opus-roadside`、`b40cb86a0`）= 上を試しに合わせた枝**（`people-feet`・`tyres` も 01-01 に合流、型 0）。全テストは `3523c5f09` で 373 ファイル合格、その後の分はまだ。**ビルド `t3` はできた。GPU の列に点検 `review/t3check.sh` を入れた**。画面の点検で見つけた 5 件: ① 戦車の尾灯（1fb1dcebd）、③④⑤ Su-47 の脚・扉・光の筒・機首（b238d427e）は直した。
+- **`opus/together`（ツリー `opus-roadside`、`ff1e76370`、`round-3` e6ec52659 まで合流）= 上を試しに合わせた枝**（`people-feet`・`tyres` も 01-01 に合流、型 0）。全テストは `3523c5f09` で 373 ファイル合格、その後の分はまだ。**ビルド `t3` はできた。GPU の列に点検 `review/t3check.sh` を入れた**。画面の点検で見つけた 5 件: ① 戦車の尾灯（1fb1dcebd）、③④⑤ Su-47 の脚・扉・光の筒・機首（b238d427e）は直した。
   ② ライダーのブーツの面の裏返し（3a32dcf03。3 台を焼き直し、裏向き 0 %、バイクの 31 試験合格）。残り: 3 台のサムネイル、全テスト。直しはどれもゲームの画面ではまだ見ていない（ビルド `t3` で）。負荷の点検もそこで。
 - **写真との見比べの直し（`opus/round-3`、ツリー `opus-small`、e6ec52659。`round-3b` も合流済み。`closed-seams`・`wall-tops`・`rain`・`pole-heads` を含む）**: 51 件の注文と状態は `docs/orders/round-3.md`、済んだ物は PROGRESS の終わり。
   最後に足した物: 雨の全部、街灯が柱・看板・庇・ベランダ・木の影を落とす（`city/lampShades.ts`、bbf586ec3）、1 階の窓の灯りが前の地面に落ちる、夜空を暗く（`render/skyPhoto.ts`。`shinjuku.ts` の `clouds` は写真の空には効かない）、壁の足元の苔、電柱の頭 4 種類（`city/poleHeads.ts`）。
@@ -72,9 +72,10 @@ docker compose ps -a
   その上に（コミット済み、画面はまだ）: 駐車中と対向の車体も対向車の灯りを受ける（2be340ff0）、横の壁の格子・水切りが窓に合う（bf788dd45）、窓の広告から階数を消した（f794ee726）、**柱の影は柱の位置から計算する**（`lampDepthNode.ts` `poleShade`、`city/lampShades.ts`。粗い影の地図の歯が何コマ待っても消えなかったため。灯り 1 つに 4 本まで、`LightAtlas` の表の横）。GPU なしの照合 `SOFTWARE=1 node tools/pole-twin.cjs` で両方の描画方式とも差 0.0005 以下。
   **コードの点検が済んだ**（4 組が探し、別の 4 組が確かめた。10 件中 8 件が本物、1 件は不確か、1 件は誤り）。直した（e6ec52659）: **ウルトラの雨が街灯に照らされない**（起動直後の 1 コマで、街灯が用意される前にシェーダーが作られていた。`Rain.hang()` を `lightParticlesBy` の後に）、
   橋の上の白線だけ乾く（`ALOFT`）、街路樹の幹の影が二重・橋の上の柱の影が下に落ちる（`lampShades.ts`）、遠い木の灯りの裏側が黒い、低品質のしぶきは元どおり、しぶきの絵の解放漏れ。
-  **全テストとビルド `r7` を CPU の列に、写真 `r7pic.sh` とレジスタ・WebGL 2・中・低 `r7gl.sh` を GPU の列に入れた**（結果は `$S/r7tests.out`・`gt-r7pic.log`・`gt-r7gl.log`、写真は `review/r7p`）。
+  **全テスト（`r7`）: 2,997 件合格、3 件不合格**（橋の上の白線の印を読む試験。40ff984bb で直した）。ビルド `r7` はできた。写真 `r7pic.sh` と、レジスタ・WebGL 2・中・低 `r7gl.sh` は GPU の列（`gt-r7pic.log`・`gt-r7gl.log`、写真は `review/r7p`）。
   残り: `r7` の写真・レジスタ（道 84・街の地面 100・近い壁 121 を超えない）・負荷・低 → 見本。注文の残りは表の `open`。
-- **霧降の湖（`opus/lake-water`、ツリー `opus-lake`、827a025b2）**: 見本 `docs/visuals/kirifuri/lake-water.jpg` を送付済み。全テスト 370 ファイル・2,915 件合格。残り: 負荷（`g9` と `l3`、`review/lakecost.sh` を GPU の列に入れた）だけ。
+- **霧降の湖（`opus/lake-water` 078a0cf30）**: 完了。負荷は 12.02 → 12.07 ms で差なし。見本は送付済み、オーナーの「はい」待ち。
+- **高架下（`opus/under-decks`、ツリー `opus-lake`、`together` から）**: 橋げたの下に 2.8 m 以上空いた舗装の空き地へ駐車枠を引く（`traffic/parking.ts` の `ROOM`・`deck`・`columns`、看板は `findCarParks.ts`）。車は街全体で 205 台増え、これまでの車は動かない。試験 9 件合格。残り: `carParks.json`、画面、見本。
 - **サブエージェント 4 本**（見本ができたらオーナーへ。それまで合流しない）: `opus/traffic-vans`（`opus-trainfiles`）、`opus/cyclists`（`opus-trains`、街を走る自転車。01-01 03:47 開始）、
   `opus/yards-doors`（`opus-perf`、擁壁の上の庭、浮いた扉。**終わるまで街のパック・`tools/city`・`city/{ground,homes,houses}.ts` に触らない**）、`opus/woods`（`opus-type16`、森と斜面。`render/vegetation*.ts`・`terrainMaterial.ts`・`tools/blender/nature` を持つ）。
 - **次の一手**: `r7` の写真を見る → 全部を `opus/together` へ合わせてビルド `t3` → e2e・スマホ・低・負荷・`gpu-errors` 3 回 → 店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。街灯の途切れ・庭・前庭は `yards-doors` がパックを放してから。
