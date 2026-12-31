@@ -57,31 +57,26 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 09:50 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 09:56 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
 - **`opus/v310` d7ebdad2（ツリー `opus-perf`）= `main` へ入れる版**。8 候補＋Astra の新宿 4 本＋点検の直し。型 0 件、全テスト 2,807 件、`gpu-errors` 0 件、実 GPU の e2e 31 件（1 つ前の 6538797f）、負荷は `main` と同じ。
   読むだけの点検は 6 観点とも終わり、合流を止めるものは 0 件（「あとで」の指摘は `opus/city-next` で直した）。
 - **`opus/v310-roach` d889af46 = 上＋Astra のゴキブリ**。型 0 件、2,807 件合格、`gpu-errors` WebGPU 3 回と WebGL 2 で 0 件、5 コース × 夜明け・夜の絵も確認済み。返事が「はい」ならこちらを `main` へ。
-- **`opus/city-next` （ツリー `opus-city`）= その次の版**。中身: 西新宿 JCT の門型の案内、看板と缶の実在名、店名 10 区画、グランドタワーの細い金属の筋、ツツジの枠、電車の系列の共通ファイル。`eceb2aa1` で型 0 件、2,823 件合格、電車 11 形式の全塗装を両方式で確認済み。実 GPU の e2e と読み込み時間の比較はまだ。
-  **そのあと**: `f281ac8a` 角を切った敷地で道の上へ張り出していた屋根（約 15,900 軒、`city/roofCut.ts`）、百貨店の飾り窓の前の室外機、低い高架の天井の赤い帯。街の試験 1,170 件、新旧 18 か所を確認済み（`docs/visuals/city/roof-cuts.jpg`）。
-  `ca40b896` 「最高」の木漏れ日を葉の形の影に（`render/vegetation.ts` の `leafShade`。明るさは前と同じ、`docs/visuals/city-trees/leaf-shade.jpg`、オーナーへ送付済み）。
-  `a2c07bfe` 夜、街灯の下の生垣が真っ黒だったのを直した。ここまでで型 0 件、全テスト 2,832 件。負荷は `opus/v310` と同じ（28 か所、2 通りの順で差は ±1 %ほど）。
-  **点検（8 人、読むだけ）で不具合が見つかり、`4fea7352` で直した**: 切った屋根の破風板が左右逆・軒の端をふさぐ面が裏返し（新しい試験 `city/roofFaces.test.ts` が家を通りから見て調べる。前の版では落ちる）、
-  西新宿 JCT の門型の右柱が南行きの車線へ 10〜20 cm 出ていた（外側の線を柱の外へ回した。試験は座標の取り違えで見逃していた）、案内板の面の重なり、葉の影は「最高」だけにし濃さの読み方を固定、`train-load.cjs` の誤った停止。
-  屋根はビルド c18 の写真 10 か所で見直し済み（崩れなし）。
-  **道路標示と昼のブレーキ灯（`6ec33f35`、ビルド c20）**: 街の標示を標識令 別表第六の図に合わせて描き直した（`city/signShapes.ts` 形、`city/writing.ts` 「止まれ」の長さと区画の境をまたぐ標示、`city/glyphs.ts` 絵）。新しい絵 34 か所は良い。
-  標示の四角がマンホールのふたを切っていた所は `paving.ts` の `covers` が標示を避けて直した。昼のブレーキ灯は `rearOptics.ts` の `TAIL_LEVEL.brakeDay` = 5（写真 5 段階から決めた）。
-  残り: 前後の見本 `docs/visuals/city/road-signs.jpg`（古い絵 `sign0` を撮影中、`run23.sh`）→ 夜・雨・高／中／低・WebGL 2（`run26.sh` → `sign2*`）→ オーナーへ。
-  **次に直すもの**: 朝日が低いとタイヤが茶色く見える（`run24.sh` → `tyre1` `tyre2` で粗さと色を比べてから `CarModel.ts` の `inUse`）。朧峠 s 2,155 付近（`probe/late.json` → `late0`）: 擁壁の端の縦の光る線、壁から突き出た草、右の土手がむき出しで角ばる。
-  木漏れ日 `shade3`・門型 `gan0/gan1` は見終わった（崩れなし、地面の明るさは 1 % 以内で同じ）。
-  全テスト・`gpu-errors`・実 GPU の e2e は、この枝の中身が決まってから。
-  区域の外の「箱だけの家」は、運転できる所からはほとんど 240 m より先なので直さない。
+- **`opus/city-next` （ツリー `opus-city`）= その次の版**。先端 `dc48238f` ＋**未コミット**（下）。詳しくは枝の `docs/PROGRESS.md` の終わり。
+  済み: 西新宿 JCT の門型、看板と缶の実在名、角を切った敷地の屋根、「最高」の木漏れ日、夜の生垣、電車の共通ファイル、読むだけの点検 8 人分の直し（`4fea7352`）、昼のブレーキ灯、
+  道路標示を標識令の図に描き直し（`6ec33f35`。見本 `docs/visuals/city/road-signs.jpg` は 09:45 にオーナーへ送付。夜・雨・画質 高／中で確認、低と WebGL 2 は `run26.sh` → `sign2l` `sign2w` を撮影中）。
+  `dc48238f`: 打放しの擁壁の草は水抜き穴と目地からだけ生やす（`roadside.ts` `nearGrass.ts`、絵で確認済み）。
+  **未コミット**: ① 落石覆いの出入口と脇に植物が 1 本も無かったのを植えた（`vegetationPlanting.ts` の `beside`、`SHED_MOUTHS`）。② 雲海の織り目模様: 高さの図の崖が原因で、傾きに上限を付けた（`cloudBillows.ts` `cloudSea.ts`）。
+  ③ 朝日でタイヤと黒い樹脂が茶色く見える: 色を灰に寄せ、タイヤの粗さを 0.62 倍（`CarModel.ts` `roadFilm.ts`）。
+  試験 `$S/shed.out`、ビルド c22 と写真は `run28.sh`（`late2` `tyre3` `tyre4` `late2h`）。良ければコミットし、`PROGRESS.md` に 4 点（草・植物・雲海・タイヤ）を書く。
+  昼の車両の絵 `run27.sh` → `day-*`（電車・戦車・H2・ゴキブリ。注文書の「For Opus」の点を絵で判断する）。
+  全テスト・`gpu-errors`・実 GPU の e2e・読み込み時間は、この枝の中身が決まってから。
 - **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
 - **新しく始めたサブエージェント 2 本（08:40）**: `opus/rider`（ツリー `opus-small`、注文 `rider-helmet-and-armour`、`opus/v310-roach` から）と `opus/people-heads`（新しいツリー `opus-people`、注文 `faces-eighteen-heads` → `hair-twelve-cuts` → `neck-throat-and-neckbands`、`opus/city-next` から）。見本はオーナーへ、それまで合流しない。
 - **車輪**: `opus/truck-wheel` 1c2476d3 = サイバートラックの車輪・タイヤ・フェンダーの縁・後ろの角、**完成**（見本 `docs/visuals/cars/wheel-cybertruck.jpg` は 09:23 にオーナーへ送付。全テスト 2,805 件合格、落ちる 2 件は交通用モデルの作り直し待ち）。
-  `opus/wheels` 20201878 = S15 と R34 の車輪、**完成**（見本 `docs/visuals/cars/wheel-s15.jpg` `wheel-r34.jpg` は 09:26 にオーナーへ送付。**R34 のキャリパーの文字が左の車輪で鏡文字だった**: 直しは `opus-perf` に未コミット（`fitkit.py` `skinkit.py` `r34_running.py`）、作り直し中。終わったら確かめて `opus/wheels` へコミットし、`opus-perf` を `opus/v310` に戻す。試験は交通用モデルの印 1 件のほか合格。どちらも `opus/v310` から）。Astra の担当だが、止まっている間に Opus が進める。
+  `opus/wheels` 1113a46a = S15 と R34 の車輪、**完成**（見本 `docs/visuals/cars/wheel-s15.jpg` `wheel-r34.jpg` は 09:26 にオーナーへ送付。R34 のキャリパーの文字が左で鏡文字だったのは `1113a46a` で直し、4 輪とも確かめた。`opus-perf` は `opus/v310` に戻してある。試験は交通用モデルの印 1 件のほか合格。どちらも `opus/v310` から）。Astra の担当だが、止まっている間に Opus が進める。
   高速と新宿の車の焼き直し（`traffic-models` `traffic-wrap`）は合流のときに 1 回。見本はオーナーへ。
 - **戦車の足まわり**（サブエージェント、09:30 開始、枝 `opus/tank-tracks`、ツリー `opus-roadside`、注文 `tank-running-gear`: M1A2・レオパルト 2・T-14・10 式の転輪・ゴム・履帯）。見本はオーナーへ。
 - **AE86 の角の灯と U9 のナンバー**（サブエージェント、09:23 開始、枝 `opus/car-details`、ツリー `opus-trains`、注文 `hayate-front-corner` `u9-plate`）。
