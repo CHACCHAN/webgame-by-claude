@@ -57,46 +57,22 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（01-01 00:44 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
-- **オーナーの返事（12-31 13:24）「はい」の 2 件は済み**: ①戦車の足まわりを `opus/tank-tracks` 96e4f948 にコミット。②**版 3.10.0 を `main` に合流（`98c63349`、15:11）。push と公開はしていない**（言われたときだけ）。
-  合流後の中身は、確かめた `opus/v310-release`（`a660c53f`）と HANDOVER 以外同じ。何を確かめたかは PROGRESS の 12-31「版 3.10.0 をまとめる」。
-- **`opus/city-next`（ツリー `opus-city`、`1f106eab7`）= その次の版。橋のたもとの直しと、道の地面のしわ（`opus/even-streets` を 21:49 に合流。街のデータ 129 枚）まで入った**（見本 `docs/visuals/city/bridge-ends.jpg` を 21:15 にオーナーへ送付）。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり（12-31 の節）。
-  型 0・全テスト 369 ファイル合格（21:09）、亀裂の検査 235 か所 31 m²（誤検出と (2047,2245) だけ）、`shader-branches` 0 件、街の立体の材質は 3.10.0 と同じ 100 レジスタ・10 組。
-  WebGL 2・低・雨の写真は見た（穴や白い光なし。低の御苑の暗い多角形は 3.10.0 と同じ）。道の直しの合流後: 型 0・全テスト 370 ファイル合格（21:55）、亀裂の検査 221 か所 34.5 m²（新しい本物は (−384,1238) の 1 つ → `yards-doors` の担当へ）、店名は数が変わった 8 区画だけ割り当て直した（`shop-names.ts` は全体に回すと街じゅうの店名が入れ替わる: `--tiles=` で）。
-  線路の間の細い段・隙間・斜面は、地面の砕石として描くようにした（`504601122` まで。朝と雨の写真で周りと同じに見える。全テスト 370 ファイル合格、23:26）。まだ: 夜、低・中、WebGL 2。
-  道具（git の外、`.devcontainer/data/review/`）: `peek.ts` = ブラウザなしで街の形を描く、`leak.ts` = 地面の下へ抜ける視線を探す、`what.ts` = 縁ごとに何を建てるか。
-- **`opus/together`（ツリー `opus-roadside`、`3523c5f09`）= 試しに全部を合わせた枝**（`city-next` 367fb36f9 まで＋できあがった 15 本。`traffic-bodies` bee1839cf も 21:43 に入れた。砕石の斜面 `9f49120eb` はまだ）。オーナーが全部に「はい」なら、この枝ごと `main` へ入れてよい。一部だけなら元の枝から入れ、下の直しは該当のコミットだけ移す。
-  **待っている枝のコードの点検（別の目）は済み。15 件のうち 9 件が本物で、8 件をこの枝で直した**: 自販機の足もと `2d8252d9a`、Su-47 の前脚の扉と目の高さ `cd3434033`、戦車の試験 `684cc4d45`。中身は枝の PROGRESS の終わり。残り 1 件（眼鏡の縁）は `opus/people-feet`。
-  ゴーストの戦車の履帯も回るようにした（`4ae09da1d`、画面ではまだ見ていない）。直したあとの全テスト 373 ファイル合格（21:42。`traffic-bodies` を入れる前。入れたあとは型 0 と交通の試験 10 ファイル）。**ビルド `t2`（`review/t2`）で確認中**（ワークフロー `check-trial-build`: 戦車、Su-47・車・バイク、負荷と読み込み。手順書は scratchpad の `verify-brief.md`）。
-  そのあと: Su-47 の見本の操縦席の段を撮り直す → 人と交通は `people-feet` と `traffic-bodies` を合わせてから、スマホ・低・e2e・負荷。
-- **できあがって、オーナーが見本を見るのを待っている枝**（見本は送付済み。返事が「はい」なら `city-next` へ）: `opus/city-machine` 4e44480a（自販機）、`opus/wheels` 1113a46a（S15・R34 の車輪）、`opus/truck-wheel` 1c2476d3（サイバートラック）、
-  `opus/car-details` de21bc11（AE86 の角・U9 のナンバー）、`opus/traffic-taxis` 1369334d（タクシー 2 台）、`opus/rider` 1e52ba3f（ライダー）、`opus/tank-tracks` e09668b8a（戦車の足まわり。止まっている間の動きの直しと、家の間の空の光の直しを足した）、`opus/type16-body` 96e69b8af（16 式の車体。15:50 に送付。まだ: 雨・WebGL 2・射撃・負荷・スマホ）、`opus/bike-details` fe6179ba（NSR とハヤブサの字、H2 の尾灯、ヘルメット。14:14 に送付。まだ: 低・対戦・負荷・小さい写真 3 枚）、
-  `opus/su47` f8cb2698（Su-47、13:39 に送付。赤い星は入れず自作の印。まだ: 雨・低〜高・WebGL 2・対戦の並び・スマホ・`gpu-errors`）。
-  `opus/people-heads` 1fb40d8b（街の人の顔・髪・首、14:43 に送付。まだ: 全テスト・e2e・負荷・低〜中・スマホ）。
-  戦車でまだのもの: 小さい写真 4 枚、負荷、対戦相手とリプレイ、エドワーズと新宿、`gpu-errors` 3 回。レオパルトの接地の試験は前後の 1 輪だけ 9 mm に緩めてある。
-  `opus/type10-armour` b3fc552c7（10 式の車体、18:20 に送付。まだ: 負荷・`gpu-errors` 3 回・雨・ほかのコースと新宿・対戦・スマホ・小さい写真）。
-  `opus/traffic-bodies` bee1839cf（街の車 5 台と、残り 9 車種の窓の縁の白い点線。SUV・ハッチバック・撮り直したセダンとミニバンを 21:40 に送付。`b592aeae0` までが 5 台、最後の 1 コミットが 9 車種の壁。まだ: スマホ・負荷・全テスト）。
-- `opus/people-hands` 432ddff88（街の人の手・上着・マスク・眼鏡・電話、20:20 に送付。まだ: 全テスト・e2e・負荷・低〜中・スマホ・傘を持つ手）。
-- `opus/leopard-armour` 3944c9e56（レオパルト 2A5 の装甲と付属品、21:25 に送付。まだ: 走行・射撃・負荷・対戦・エドワーズと新宿・スマホ・全テスト）。
-- `opus/t14-armour` 0ae5aa2fc（T-14 の装甲、22:03 に送付。まだ: `gpu-errors` 3 回・ほかのコースと新宿・対戦・スマホ・小さい写真）。`opus/together` にはまだ入れていない（点検中のビルド `t2` が済んでから）。
-- `opus/hayabusa-flank` 5c660b947（ハヤブサのひざの前の外板、22:24 に送付。線のずれの平均は 1 cm 未満。まだ: 雨・ほかのコースと新宿・対戦・リプレイ・乗り手の視点・負荷・全テスト。WebGL 2 と低では色の境目に黒い点が少し残る）。`opus/together` にはまだ入れていない。
-- `opus/wall-tops` 22ec9559f（擁壁の上端: 笠木とフェンス・パイプ柵・ブロック塀・生け垣。01-01 00:45 に送付。全テスト 371 ファイル合格。まだ: 雨・低〜高・WebGL 2・負荷・ゲームの中で柵にぶつかること。低画質には付かない）。`opus/together` にはまだ入れていない。
-- `opus/m1a2-armour` fd9e919ba（M1A2 の車体、19:25 に送付。まだ: 負荷・`gpu-errors` 3 回・雨・対戦・エドワーズと新宿・スマホ・小さい写真）。
-- **`opus/closed-seams`（ツリー `opus-small`、634838cac。`opus/hayabusa-flank` と `opus/together` 3523c5f09 を含む）**: バイクの色の境目に散る黒い点（WebGL 2・低）を、部品をまとめて間引くように直した（`frontend/tools/blender-models.cjs` の `simplify`）。バイク 3 台を作り直し、数は 982 → 635、1243 → 973、527 → 443。
-  AE86 でも効くことを確かめ（境目にぴったり乗る点 0 → 366、鼻先の透け 91 → 0）、タイヤの担当に ac5e3503e の道具で車 8 台を作り直すよう伝えた。まだ: H2 と NSR をゲームの画面で見る、写真 `busapic`（順番待ち）、全テスト。中身は枝の PROGRESS の終わり。
-- **自分の作業（新しいツリー `opus-lake`、枝 `opus/lake-water`、`city-next` 504601122 から）**: 霧降の湖の水面。長さ 4〜20 m の波（うねり）で描いていたため、岸の近くで山の映り込みが縁の硬い大きなまだらになっていた。
-  小さな湖で風が立てる長さ 0.1〜2 m の波に替え、1 画素に入りきらない波は映り込みの幅に回す（`render/waterSurface.ts` の `LAKE`・`lakeWaves`）。画面なしの試算（scratchpad の `lake/proto.py`・`v1.py`）では朝の榛名湖の写真と同じ見え方。型 0。コミット b1d5b00ef、水の試験 1 ファイル合格。ビルド `l1` は済み → 朝・夜・雨の写真（霧降とアウトバーンの川、海は変えない）が画像カードの順番待ち → 負荷 → 見本。
-- **写真との見比べは全部済み**: 峠・高速・街の 147 枚から本物と確かめた 51 件を、重さ・場所・原因・直し方・状態つきで `docs/orders/round-3.md` にまとめた（枝 `opus/round-3`、7387c7288）。重い順の上位: 街の昼の日陰が暗い、遠くの森が平ら、高速の針葉樹、天狼の擁壁の上の斜面、雨の空中、街の窓、庭に緑がない。
-- **自分の作業その 2（ツリー `opus-small`、枝 `opus/round-3`、26ae77be6。`opus/closed-seams` を含む）**: 見比べで見つかった物を 1 件 1 コミットで直す枝。型 0。一覧と状態は `docs/orders/round-3.md`。
-  済んだ分（写真はまだ）: 自分の車の尾灯、窓ガラス・天井灯・ブラインド・下見板、古い舗装の金色のしみ、ガードレールの汚れと獣よけの網、雲海の明るさ、街の昼の日陰の露出、街の夜空の雲、夜の街路樹、戸口の灯りが壁を照らす、広い高架の裏の灯り、雨の街灯の光の形、夜の車の影（薄雲ごしの月）、高速の対向車のまぶしさ。
-  待っているもの: ビルド `r3` → 写真 `r3pic`（見比べと同じ場所: `review/sv` が前、`review/r3p` が後）、尾灯の写真 `tl-a`、街と描画のテスト（scratchpad の `r3-city.out`・`r3-more.out`）。そのあと `shader-registers`・`shader-branches`・負荷。
-  次: 高架の下に雨を降らせない（`opus/wall-tops` を合流してから。`city/build.ts`）、自分のヘッドライトと乾いた路面、細い物の影、雨の空中と水しぶき。
-- **計算機が 23:52〜00:28 にほぼ止まった**（メモリ 30 GB とスワップ 13 GB が埋まり、負荷 700）: 門を通さない `even-streets.ts --write` が 11 GB、そこへ私の街のテスト 3 GB が重なった。テストは止めた。**2 GB を超える仕事はテストも道具も必ず `tools/gate/run.sh cpu` を通す。`even-streets.ts` は 11 GB 使うので、ほかと同時に回さない**。
-- **サブエージェント 5 本とワークフロー 1 つが作業中**（見本ができたらオーナーへ。それまで合流しない）:
-  `opus/traffic-vans`（ツリー `opus-trainfiles`、`traffic-bodies` から。バン・軽・軽バン、続けてトラックとごみ収集車）、`opus/people-feet`（`opus-people`、靴・ズボンの裾・耳・かばん。`opus/people-hands` から。20:20 ごろ開始）、`opus/tyres`（`opus-trains`、サイバートラック以外の全車のタイヤの側面。`opus/together` 3523c5f09 から、22:03 開始）、
-  `opus/yards-doors`（`opus-perf`、擁壁の上の庭や土手が壁へ垂れる所、道から浮いた扉、壁のない崖。見本 `even-ground.jpg` は道の直しの分も一緒に作る。**終わるまで街のパックと `tools/city` に触らない**）。`city-next` abd3d74fb から。`opus/woods`（`opus-type16`、00:50 開始、`opus/round-3` 31b73c928 から。高速の針葉樹、広葉樹、遠くの森、天狼の斜面。`render/vegetation*.ts`・`terrainMaterial.ts`・`tools/blender/nature` を持つ）。人の顔の合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
+### Opus の欄（01-01 01:01 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+- **`main` = 版 3.10.0**（`98c63349`、12-31 15:11 に合流。オーナーの「はい」による）。push と公開はしていない（言われたときだけ）。
+- **まだ `main` に入れていない物は、すべてオーナーが見本を見て「はい」と言ってから**。見本は全部送付済み:
+  `opus/city-next` cd98908f7（橋のたもと・道のしわ・線路の砕石）、`city-machine` 4e44480a、`wheels` 1113a46a、`truck-wheel` 1c2476d3、`car-details` de21bc11、`traffic-taxis` 1369334d、`traffic-bodies` bee1839cf、`rider` 1e52ba3f、`bike-details` fe6179ba、`hayabusa-flank` 5c660b947、
+  `tank-tracks` e09668b8a、`type10-armour` b3fc552c7、`type16-body` 96e69b8af、`m1a2-armour` fd9e919ba、`leopard-armour` 3944c9e56、`t14-armour` 0ae5aa2fc、`su47` f8cb2698、`people-heads` 1fb40d8b、`people-hands` 432ddff88、`wall-tops` 22ec9559f。それぞれ何が未確認かは、各枝の `docs/PROGRESS.md` の終わり。
+- **`opus/together`（ツリー `opus-roadside`、`3523c5f09`）= 上を試しに合わせた枝**（`t14-armour`・`hayabusa-flank`・`wall-tops`・`city-next` の最後の 1 コミットはまだ）。全テスト 373 ファイル合格。ビルド `t2` をワークフロー `check-trial-build` が画面で点検中（戦車、Su-47・車、負荷）。それが済むまでこのツリーを変えない。
+- **写真との見比べの直し（`opus/round-3`、ツリー `opus-small`、e5f88387e。`closed-seams` と `wall-tops` を含む）**: 51 件の注文と状態は `docs/orders/round-3.md`、済んだ物は PROGRESS の終わり。ビルド `r3` は済み、同じ場所の写真 `r3p`（前は `review/sv`）が画像カードの順番待ち。街と描画のテスト 315 ファイルは合格（合流の前）。
+  01:00 に足した: 高架と橋の下の地面は乾いたまま、雨も落ちない（`city/underDecks.ts` → `nearness.ts` の 4 つ目の数 → `streetFloor.ts`）。型 0、全テストは順番待ち（`r3-all.out`）。まだ: `shader-registers`・`shader-branches`・負荷・低〜中・WebGL 2。
+  残り: 自分のヘッドライトと乾いた路面、細い物の影、水たまりのむら、中央分離帯ごしの灯りの映り込み。
+- **雨（`opus/rain`、いまはツリー `opus-city`、1efadab79、`round-3` から）= 自分の作業**: 1 画素の線をやめ、細くやわらかい筋の束（`fx/drizzle.ts`）を、最高画質では画面を重ねたあとの絵に足す（`render/afterFrames.ts`）。低は前のまま。型 0・試験 1 ファイル合格。ビルド `rn1` のあと写真 → 強さを決める → 負荷 → 水しぶき（`fx/tyreTrails.ts`）。
+- **霧降の湖（`opus/lake-water`、ツリー `opus-lake`、657cd2657）**: 波・空の映り込み・岸の木。ビルド `l1`・`l2` は済み、写真 `review/lp` が順番待ち → 負荷 → 見本。
+- **サブエージェント 5 本**（見本ができたらオーナーへ。それまで合流しない）: `opus/traffic-vans`（`opus-trainfiles`）、`opus/people-feet`（`opus-people`）、`opus/tyres`（`opus-trains`、全車のタイヤ）、
+  `opus/yards-doors`（`opus-perf`、擁壁の上の庭、浮いた扉。**終わるまで街のパック・`tools/city`・`city/{ground,homes,houses}.ts` に触らない**）、`opus/woods`（`opus-type16`、森と斜面。`render/vegetation*.ts`・`terrainMaterial.ts`・`tools/blender/nature` を持つ）。
+- **次の一手**: 雨の写真を見て直す → `r3p`・`lp` を見る → 全部を `opus/together` へ合わせて新しいビルド `t3` → e2e・スマホ・低・負荷・`gpu-errors` 3 回 → 店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
+- **計算機**: 2 GB を超える仕事は、テストも道具も必ず `tools/gate/run.sh` を通す（12-31 23:52 から 36 分、メモリ切れで止まった）。`even-streets.ts` は 11 GB 使うので、ほかと同時に回さない。`shop-names.ts` は `--tiles=` で変わった区画だけ（全体に回すと街じゅうの店名が入れ替わる）。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
-- **次の一手**: 上の「途中」と「残り」を終わらせる → できた見本をオーナーへ → `docs/orders/` の残りから次。
 - **気をつけること**: ディスクの空きは 8 GB ほど（済んだビルドと写真はすぐ消す）。`tsc -b` はいつも `--force` を付ける（作業場所どうしで `.tsbuildinfo` が同じファイルになっていることがある）。
 - **Astra の分**: 12-30 22:10 で止まっている。未コミット分は `astra/keep-shinjuku` afd3a7b6・`astra/keep-grand-tower` e94beb92・`astra/keep-halc-bikes` ac0f576a に写した。Astra のツリーは触っていない。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。
 - **Astra へ（戻ったとき）**: 上の分は `opus/v310-roach` に入っている。続きは `main`（3.10.0）か `opus/city-next` の先端から新しい枝で始めてほしい（`shinjuku` ツリーの合流途中は `git merge --abort` でよい。中身は `astra/keep-shinjuku` にある）。
