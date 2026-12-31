@@ -57,22 +57,24 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 13:35 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 13:45 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **オーナーの返事（12-31 13:24）: 「はい」**。聞いたのは 2 つ: ①戦車の足まわりを `opus/tank-tracks` に手元でコミット（push・合流なし）→ **済み `96e4f948`**（ツリー `opus-roadside` に未コミットなし）。
   ②8 候補＋新宿＋ゴキブリ（`opus/v310-roach` d889af46）を `main` へ合流し版 3.10.0 に（**push と公開はしない**。`city-next` や新しい模型は含まない）。
 - **作業中 = ②**。枝 `opus/v310-release`（ツリー `opus-perf`、先端 `7b388153`）= `main`＋`opus/v310-roach`＋版 3.10.0（`frontend/package.json`・`Chart.yaml`・`docs/README.md`）＋動画 5 本と印。ビルド `review/v310`。
   走っている: 差分 1,185 コミットの点検（ワークフロー、6 観点＋反証）、`run66`（小さい写真 21 枚 → そのツリーの `public/img/vehicles`、新宿の絵 → `review/pic310`）。
-  残り: 絵を見てコミット → 点検の直し → 型・全テスト・backend の試験・`gpu-errors` 3 回と WebGL 2・e2e（GPU）→ `main` を進める。**`main` のゲームはまだ `9f384d16` のまま。**
+  済み（`7b388153`）: 型 0 件、全テスト 2,807 件、サーバーの型と試験 63 件。
+  残り: 絵を見てコミット → 点検の直し → 直したあとの型と試験・`gpu-errors` 3 回と WebGL 2・e2e（GPU）→ `main` を進める。**`main` のゲームはまだ `9f384d16` のまま。**
 - **`opus/city-next`（ツリー `opus-city`、先端 `659672bf`）= その次の版**。中身と確かめ方は枝の `docs/PROGRESS.md` の終わり。今日足したもの: E5・H5・L0 の法線 11 ビット、日陰の吹付け壁、店の自転車の車輪（店内の焼き直しで絵に入る）。
   未コミット: 光の霧と濡れた路面の像を奥行きを見て貼る（`volumetricLights.ts` `glowOver`、`RenderHost.ts` `early`。型 0 件、ビルド `c36`、`run64` → `review/hz`、`run65` → `review/r32`）。写真と負荷を見てから残すか決める。
-- **`opus/together`（先端 `dfc6eadc`、いま作業ツリーなし、ビルド `opus-perf` の `review/t35`）= 試しに全部を合わせた枝**（`city-next` 0f41b414 まで＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`）。
-  型 0 件、2,898 件、実 GPU の e2e 31 件、`gpu-errors` 3 回 0 件。負荷を `w7`（3.10.0 の候補）と比べ中（`run62` → 作業用フォルダの `pj1.log` `pj2.log`、途中まで差は 0〜0.5 ms）。`main` へ入れるものではない。
+- **`opus/together`（ツリー `opus-roadside`、先端 `bd99e77a`）= 試しに全部を合わせた枝**（`city-next` 659672bf まで＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`＋`tank-tracks`＋`su47`）。`main` へ入れるものではない。
+  `dfc6eadc`（ビルド `opus-perf` の `review/t35`）は型 0 件、2,898 件、実 GPU の e2e 31 件、`gpu-errors` 3 回 0 件、負荷は 3.10.0 の候補と同じ（28 か所の平均 9.90 → 9.95 ms、逆順の 2 回目 `run67` は 3.10.0 の検査のあと）。
+  そのあと足した戦車・Su-47・街の新しい分は、型と全テストを走らせ中（`tcr.out`）。履帯の「前の画の形」は画の番号で持ち替えるように直した（`5c2a0654`、試験だけ）。
 - **できあがって、オーナーが見本を見るのを待っている枝**（見本は送付済み。返事が「はい」なら `city-next` へ）: `opus/city-machine` 4e44480a（自販機）、`opus/wheels` 1113a46a（S15・R34 の車輪）、`opus/truck-wheel` 1c2476d3（サイバートラック）、
-  `opus/car-details` de21bc11（AE86 の角・U9 のナンバー）、`opus/traffic-taxis` 1369334d（タクシー 2 台）、`opus/rider` 1e52ba3f（ライダー）、`opus/tank-tracks` 96e4f948（戦車の足まわり）。
-  戦車の合流のときに: `trackDraw.ts` の `run()` を画の番号（`frameId`）で持ち替える（`skinPoses.ts` と同じ。下書きは作業用フォルダの `trackdraw.patch`）、小さい写真 4 枚、負荷、対戦相手とリプレイ、エドワーズと新宿、`gpu-errors` 3 回。レオパルトの接地の試験は前後の 1 輪だけ 9 mm に緩めてある。
-- **サブエージェント 5 本が作業中**（見本ができたらオーナーへ。それまで合流しない）:
+  `opus/car-details` de21bc11（AE86 の角・U9 のナンバー）、`opus/traffic-taxis` 1369334d（タクシー 2 台）、`opus/rider` 1e52ba3f（ライダー）、`opus/tank-tracks` 96e4f948（戦車の足まわり）、`opus/su47` f8cb2698（Su-47、13:39 に送付。赤い星は入れず自作の印。まだ: 雨・低〜高・WebGL 2・対戦の並び・スマホ・`gpu-errors`）。
+  戦車でまだのもの: 小さい写真 4 枚、負荷、対戦相手とリプレイ、エドワーズと新宿、`gpu-errors` 3 回。レオパルトの接地の試験は前後の 1 輪だけ 9 mm に緩めてある。
+- **サブエージェント 4 本が作業中**（見本ができたらオーナーへ。それまで合流しない）:
   `opus/traffic-bodies`（ツリー `opus-trainfiles`、交通の乗用車 4 台、背の高いタクシーの窓の白い点線）、`opus/bike-details`（`opus-small`、バイクの文字と尾灯）、`opus/people-heads` 567bf067（`opus-people`、顔・髪・首の直し → 続けて `opus/people-hands`）、
-  `opus/su47`（`opus-trains`、Su-47 を写真に合わせて）、`opus/type16-body`（`opus-type16`、16 式の車体。共通の `tank_kit.py` には触らない）。人の顔の合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
+  `opus/type16-body`（`opus-type16`、16 式の車体。共通の `tank_kit.py` には触らない）。人の顔の合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
 - **次の一手**: ②を終える → `run64`・`run65` の写真を見て霧の直しを決める → 見本をオーナーへ → `docs/orders/` の残りから次。
 - **気をつけること**: ディスクの空きは 8 GB ほど（済んだビルドと写真はすぐ消す）。`tsc -b` はいつも `--force` を付ける（作業場所どうしで `.tsbuildinfo` が同じファイルになっていることがある）。
