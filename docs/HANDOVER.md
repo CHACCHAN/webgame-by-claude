@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 11:56 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 12:08 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
@@ -72,13 +72,13 @@ docker compose ps -a
   街に車を置くときの 8 cm の落下も写真で確認（`paint-c27`）。
   遠くの街灯の霧のにじみも朧の夜と雨で確認した（`4a33e612`、`lamp29`）。天狼のカーブミラーと朧の壁・レールは直すところなし。
   **いま**: 骨で動くもの（ゴキブリ、戦車の転輪）の「1 コマ前の形」が、最初に描いた別の車体のものになっていた（three.js 0.186 の不具合。TAA とリプレイのぶれに効く）。自前の姿勢で直した（`render/skinPoses.ts` `31f5fe2d`、型 0 件、試験 34 件）。
-  実 GPU での前後の比較は順番待ち（`run49`: c29 は撮れた、c30 がこれから → `skin-c29` `skin-c30`）。にじみ 32 本の負荷（`run45` → `hz1.log` `hz2.log`）も順番待ち。
+  実 GPU での前後の比較は順番待ち（`run49`: c29 は撮れた、c30 がこれから → `skin-c29` `skin-c30`）。にじみ 32 本の負荷は 30 か所（街・峠・高速、夜と雨）で +0.02〜0.03 ms だけ。このまま使う。
   霧降と高速の遠くの街灯のにじみは写真で確認した。3 つの峠の両端も「最高」と「高」で見て、2 つ直した（`ff700f43`、型 0 件、試験合格、写真は `run50` → `ends31`）:
   終点の先に続く道の脇に草がなかった（`nearGrass.ts` `beyond`）、天狼の自販機の横にレールの切れ端が立っていた（`MACHINES`）。
   E5 系と H5 系の緑をメタリックにした（`4c55bba7` `TrainModel.ts` `flaked`、前後の写真は `run52` → `e5-c29` `e5-c32`。**良くならなければ外す**）。電車の屋根と H2 の写真は `run51` → `tr29`（`car-look.cjs` に `roof` `back` `nose` の視点を足した）。
   検査: `shader-branches` 6 か所 × 3 つの時間帯で 0 件、`gpu-errors` 1 回で 0 件（どちらも c25）。型は `4a33e612` で 0 件。
   全テスト・実 GPU の e2e・読み込み時間は、この枝の中身が決まってから。
-- **`opus/together`（ツリー `opus-perf`）= 試しに全部を合わせた枝**: `city-next`＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`。先端 `46f5d3cd`（1 つ前の `304082f2` で型 0 件、全テスト 2,890 件合格。ライダーを入れたあとはまだ）。ビルドは `opus-perf` の `review/t31`。`gpu-errors` 3 回・`shader-branches` は順番待ち（`run48`）。ぶつかったのは docs だけ。`main` とも、ぶつからない（`merge-tree` で確認）。
+- **`opus/together`（ツリー `opus-perf`）= 試しに全部を合わせた枝**: `city-next`＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`。先端 `46f5d3cd`（型 0 件、全テスト 2,893 件合格）。ビルドは `opus-perf` の `review/t31`。`gpu-errors` 3 回・`shader-branches` は順番待ち（`run48`）。ぶつかったのは docs だけ。`main` とも、ぶつからない（`merge-tree` で確認）。
   交通用モデル 5 台（サイバートラック・S15・R34・AE86・U9）は焼き直して入れた（交通の試験は全部合格）。終わった枝を順に足していく。`main` へ入れるものではない。
 - **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
 - **ライダー**: `opus/rider` 1e52ba3f、**完成**（ヘルメットと肩・ひじ・ひざのカップ、3 台とも作り直し。見本 `docs/visuals/bikes/rider.jpg` は 11:39 にオーナーへ送付。まだ: WebGL 2、画質「低」〜「高」、雨、負荷）。
@@ -90,6 +90,7 @@ docker compose ps -a
 - **戦車の足まわり**（枝 `opus/tank-tracks`、ツリー `opus-roadside`、M1A2・レオパルト 2・T-14・10 式）: **完成したが、7ea7b53c より後は未コミットでディスクにだけある**
   （自動の権限確認がサブエージェントのコミットを止めた。オーナーに 11:38 に聞いた、返事待ち）。**このツリーを `clean`・`reset`・削除しないこと。代わりにコミットもしないこと。** 見本 `docs/visuals/tanks/running-gear.jpg` は送付済み。
   サブエージェントの報告では試験 160 件合格、`tank-check` 0 件。まだ: 負荷、対戦相手とリプレイ、エドワーズと新宿、`gpu-errors` 3 回、小さい写真 4 枚。レオパルトの履帯の接地の試験は、前後の 1 輪だけ 1 mm → 9 mm に緩めてある。
+  合流のときに直す（コードを読んだだけ、未確認）: `trackDraw.ts` の `run()` は呼ばれるたびに「前の形」を移すので、一時停止と写真モードでは前の形が残り、止まった画に動きが付くはず。`skinPoses.ts` と同じく画の番号（`frameId`）で持ち替える。
 - **AE86 の前の角と U9 のナンバー**: `opus/car-details` de21bc11、**完成**（見本 `docs/visuals/cars/details-hayate.jpg` `details-u9.jpg` は 11:09 にオーナーへ送付。後ろのナンバーが隠れていないかの試験を 9 台に追加）。
 - **Su-47 を写真に合わせて作り直す**（サブエージェント、11:10 開始、枝 `opus/su47`、ツリー `opus-trains`、注文 `su47-photo-fit`、`opus/v310-roach` から）。見本 `docs/visuals/jets/su47.jpg` はオーナーへ、それまで合流しない。
 - **交通のタクシー 2 台**: `opus/traffic-taxis` 1369334d、**完成**（見本 `docs/visuals/traffic/taxi-tall.jpg` `taxi-older.jpg` は 11:33 にオーナーへ送付。`fleet.bin` 4,398,615 / 4,500,000 バイト。まだ: 画質「中」「低」、スマホ、雨、流れの中、負荷）。
