@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 12:31 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 12:43 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
@@ -78,10 +78,10 @@ docker compose ps -a
   電車 9 車種の屋根、Ninja H2 の黒、エドワーズと高速の近接（`near32`）は見て直すところなし。
   検査: `shader-branches` 6 か所 × 3 つの時間帯で 0 件、`gpu-errors` 1 回で 0 件（どちらも c25）。型は `4a33e612` で 0 件。
   全テスト・実 GPU の e2e・読み込み時間は、この枝の中身が決まってから。
-- **`opus/together`（ツリー `opus-perf`）= 試しに全部を合わせた枝**: `city-next`＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`。先端 `dfc6eadc`（`city-next` の先端まで。型・全テスト・ビルド `t35`・実 GPU の e2e は `run57` で走っている。1 つ前の `0e0ad168` は型 0 件、2,897 件合格）。ライダーの前の `t31` で `gpu-errors` 3 回とも 0 件、`shader-branches` 331 個で 0 件。ライダー・タクシー・車輪を画質「低」〜「高」・雨・WebGL 2 で撮るのは `run58`（`opus-perf` の `review/q35`）。ぶつかったのは docs だけ。`main` とも、ぶつからない（`merge-tree` で確認）。
+- **`opus/together`（ツリー `opus-perf`）= 試しに全部を合わせた枝**: `city-next`＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`。先端 `dfc6eadc`（`city-next` の先端まで。型 0 件、全テスト 2,898 件合格、ビルド `opus-perf` の `review/t35`。実 GPU の e2e は `run57` で走っている）。ライダーの前の `t31` で `gpu-errors` 3 回とも 0 件、`shader-branches` 331 個で 0 件。ライダー・タクシー・車輪は画質「低」「中」「高」・雨・WebGL 2 の写真で崩れなし（`review/q35`）。例外は背の高いタクシーの窓の縁の白い点線で、`opus/traffic-bodies` の担当に頼んだ。走っている: 自販機（中）と E5 の雨・WebGL 2 と `gpu-errors` 3 回（`run60` → `review/vend60`）、街の 20 か所（`run61` → `review/r31`）。ぶつかったのは docs だけ。`main` とも、ぶつからない（`merge-tree` で確認）。
   交通用モデル 5 台（サイバートラック・S15・R34・AE86・U9）は焼き直して入れた（交通の試験は全部合格）。終わった枝を順に足していく。`main` へ入れるものではない。
 - **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
-- **ライダー**: `opus/rider` 1e52ba3f、**完成**（ヘルメットと肩・ひじ・ひざのカップ、3 台とも作り直し。見本 `docs/visuals/bikes/rider.jpg` は 11:39 にオーナーへ送付。まだ: WebGL 2、画質「低」〜「高」、雨、負荷）。
+- **ライダー**: `opus/rider` 1e52ba3f、**完成**（ヘルメットと肩・ひじ・ひざのカップ、3 台とも作り直し。見本 `docs/visuals/bikes/rider.jpg` は 11:39 にオーナーへ送付。ほかの画質・雨・WebGL 2 も確認済み。まだ: 負荷）。
   続きを同じサブエージェントが作業中（枝 `opus/bike-details`、ツリー `opus-small`、`opus/rider` から）: 注文 `bike-lettering-and-livery` と `h2-tail-lamp`、`models` の入れ物に足りない書体。
 - **街の人の顔・髪・首**: `opus/people-heads` 3f825989（ツリー `opus-people`）、3 つの注文とも形はできた（型 0 件、人の試験 83 件合格）。見本を見たら、若い人のしわが深すぎて 10〜20 歳老けて見え、女性の短い髪が帽子のようで、鼻の穴が黒い点だったので、12:30 に直しを頼んだ。
   直ったら見本 `docs/visuals/city/people-heads.jpg` をオーナーへ。続けて同じサブエージェントが枝 `opus/people-hands` で手（指）と上着の肩。合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
@@ -91,11 +91,11 @@ docker compose ps -a
 - **戦車の足まわり**（枝 `opus/tank-tracks`、ツリー `opus-roadside`、M1A2・レオパルト 2・T-14・10 式）: **完成したが、7ea7b53c より後は未コミットでディスクにだけある**
   （自動の権限確認がサブエージェントのコミットを止めた。オーナーに 11:38 に聞いた、返事待ち）。**このツリーを `clean`・`reset`・削除しないこと。代わりにコミットもしないこと。** 見本 `docs/visuals/tanks/running-gear.jpg` は送付済み。
   サブエージェントの報告では試験 160 件合格、`tank-check` 0 件。まだ: 負荷、対戦相手とリプレイ、エドワーズと新宿、`gpu-errors` 3 回、小さい写真 4 枚。レオパルトの履帯の接地の試験は、前後の 1 輪だけ 1 mm → 9 mm に緩めてある。
-  合流のときに直す（コードを読んだだけ、未確認）: `trackDraw.ts` の `run()` は呼ばれるたびに「前の形」を移すので、一時停止と写真モードでは前の形が残り、止まった画に動きが付くはず。`skinPoses.ts` と同じく画の番号（`frameId`）で持ち替える。
+  合流のときに直す（コードを読んだだけ、未確認。直しの下書きは作業用フォルダの `trackdraw.patch`、中身はこの文のとおり）: `trackDraw.ts` の `run()` は呼ばれるたびに「前の形」を移すので、一時停止と写真モードでは前の形が残り、止まった画に動きが付くはず。`skinPoses.ts` と同じく画の番号（`frameId`）で持ち替える。
 - **16 式の車体**（サブエージェント、12:32 開始、枝 `opus/type16-body`、ツリー `opus-type16`、注文 `type16-body`、`opus/city-next` から）: 共通の `tank_kit.py` には触らない約束（戦車の未コミット分とぶつからないように）。見本 `docs/visuals/tanks/type16.jpg` はオーナーへ、それまで合流しない。
 - **AE86 の前の角と U9 のナンバー**: `opus/car-details` de21bc11、**完成**（見本 `docs/visuals/cars/details-hayate.jpg` `details-u9.jpg` は 11:09 にオーナーへ送付。後ろのナンバーが隠れていないかの試験を 9 台に追加）。
 - **Su-47 を写真に合わせて作り直す**（サブエージェント、11:10 開始、枝 `opus/su47`、ツリー `opus-trains`、注文 `su47-photo-fit`、`opus/v310-roach` から）。見本 `docs/visuals/jets/su47.jpg` はオーナーへ、それまで合流しない。
-- **交通のタクシー 2 台**: `opus/traffic-taxis` 1369334d、**完成**（見本 `docs/visuals/traffic/taxi-tall.jpg` `taxi-older.jpg` は 11:33 にオーナーへ送付。`fleet.bin` 4,398,615 / 4,500,000 バイト。まだ: 画質「中」「低」、スマホ、雨、流れの中、負荷）。
+- **交通のタクシー 2 台**: `opus/traffic-taxis` 1369334d、**完成**（見本 `docs/visuals/traffic/taxi-tall.jpg` `taxi-older.jpg` は 11:33 にオーナーへ送付。`fleet.bin` 4,398,615 / 4,500,000 バイト。画質「低」〜「高」と雨と WebGL 2 も確認済み。まだ: スマホ、流れの中、負荷）。
 - **交通の乗用車 4 台**（同じサブエージェント、11:35 開始、枝 `opus/traffic-bodies`、ツリー `opus-trainfiles`、`opus/traffic-taxis` から）: 注文 `body-lines` と `noses-and-tails`。先にミニバンとセダン、次に SUV とハッチバック。
   遠景の殻のとげ（`SEAMED` に 4 車種を足す）と、実在のタクシー会社と同じ名前だった「TSUBAME」の改名も同じ枝で。
 - **コースの動画 5 本は全部撮れた**（`d7ebdad2` のビルド、コマを取り出して確認済み。git の外、`opus-perf` の `.devcontainer/data/review/films/frontend/`）。3.10.0 で入れる。
