@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 12:28 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 12:31 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
@@ -74,16 +74,17 @@ docker compose ps -a
   骨で動くもの（ゴキブリ、戦車の転輪、16 式の車輪）の「1 コマ前の形」が別の車体のものだった不具合は、自前の姿勢で直し（`render/skinPoses.ts` `31f5fe2d`）、90 km/h の写真で前後を比べた: 縁の欠けが消えた。WebGL 2 は試験だけ。
   にじみ 32 本の負荷は 30 か所で +0.02〜0.03 ms だけ。3 つの峠の両端も直して写真で確認した（草、天狼のレールの切れ端。`ff700f43`、`ends31`）。
   E5 系と H5 系の緑をメタリックにした（`4c55bba7`、前後の見本 `docs/visuals/trains/18-e5-paint.jpg` は 12:20 にオーナーへ送付）。
-  霧降の夜明けに湖の向こう岸へ写っていた一直線の白い帯（`31206b71`。3.9.0 にもある）と、近くの岩が黒い点だらけに見えた不具合を直し、写真で確認した。街の金網も同じ直し（写真は `run56` → `net-c34`、前は `dots-c33`）。
+  霧降の夜明けに湖の向こう岸へ写っていた一直線の白い帯（`31206b71`。3.9.0 にもある）と、近くの岩が黒い点だらけに見えた不具合を直し、写真で確認した。街の金網も同じ直しで、点が消えたのを夜の写真 3 枚で確認した。
   電車 9 車種の屋根、Ninja H2 の黒、エドワーズと高速の近接（`near32`）は見て直すところなし。
   検査: `shader-branches` 6 か所 × 3 つの時間帯で 0 件、`gpu-errors` 1 回で 0 件（どちらも c25）。型は `4a33e612` で 0 件。
   全テスト・実 GPU の e2e・読み込み時間は、この枝の中身が決まってから。
-- **`opus/together`（ツリー `opus-perf`）= 試しに全部を合わせた枝**: `city-next`＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`。先端 `dfc6eadc`（`city-next` の先端まで。型・全テスト・ビルド `t35`・実 GPU の e2e は `run57` で走っている。1 つ前の `0e0ad168` は型 0 件、2,897 件合格）。ビルドは `opus-perf` の `review/t31`（ライダーの前）: `gpu-errors` は 2 回とも 0 件、3 回目と `shader-branches` は順番待ち（`run48`）。ぶつかったのは docs だけ。`main` とも、ぶつからない（`merge-tree` で確認）。
+- **`opus/together`（ツリー `opus-perf`）= 試しに全部を合わせた枝**: `city-next`＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`。先端 `dfc6eadc`（`city-next` の先端まで。型・全テスト・ビルド `t35`・実 GPU の e2e は `run57` で走っている。1 つ前の `0e0ad168` は型 0 件、2,897 件合格）。ライダーの前の `t31` で `gpu-errors` 3 回とも 0 件、`shader-branches` 331 個で 0 件。ライダー・タクシー・車輪を画質「低」〜「高」・雨・WebGL 2 で撮るのは `run58`（`opus-perf` の `review/q35`）。ぶつかったのは docs だけ。`main` とも、ぶつからない（`merge-tree` で確認）。
   交通用モデル 5 台（サイバートラック・S15・R34・AE86・U9）は焼き直して入れた（交通の試験は全部合格）。終わった枝を順に足していく。`main` へ入れるものではない。
 - **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
 - **ライダー**: `opus/rider` 1e52ba3f、**完成**（ヘルメットと肩・ひじ・ひざのカップ、3 台とも作り直し。見本 `docs/visuals/bikes/rider.jpg` は 11:39 にオーナーへ送付。まだ: WebGL 2、画質「低」〜「高」、雨、負荷）。
   続きを同じサブエージェントが作業中（枝 `opus/bike-details`、ツリー `opus-small`、`opus/rider` から）: 注文 `bike-lettering-and-livery` と `h2-tail-lamp`、`models` の入れ物に足りない書体。
-- **街の人の顔・髪・首**（サブエージェント、08:40 開始、枝 `opus/people-heads`、ツリー `opus-people`、注文 `faces-eighteen-heads` → `hair-twelve-cuts` → `neck-throat-and-neckbands`、`opus/city-next` から）。見本はオーナーへ、それまで合流しない。
+- **街の人の顔・髪・首**: `opus/people-heads` 3f825989（ツリー `opus-people`）、3 つの注文とも形はできた（型 0 件、人の試験 83 件合格）。見本を見たら、若い人のしわが深すぎて 10〜20 歳老けて見え、女性の短い髪が帽子のようで、鼻の穴が黒い点だったので、12:30 に直しを頼んだ。
+  直ったら見本 `docs/visuals/city/people-heads.jpg` をオーナーへ。続けて同じサブエージェントが枝 `opus/people-hands` で手（指）と上着の肩。合流のあと、店の窓の人（`room-people.ts` → `room_people.py`）を焼き直す。
 - **車輪**: `opus/truck-wheel` 1c2476d3 = サイバートラックの車輪・タイヤ・フェンダーの縁・後ろの角、**完成**（見本 `docs/visuals/cars/wheel-cybertruck.jpg` は 09:23 にオーナーへ送付。全テスト 2,805 件合格、落ちる 2 件は交通用モデルの作り直し待ち）。
   `opus/wheels` 1113a46a = S15 と R34 の車輪、**完成**（見本 `docs/visuals/cars/wheel-s15.jpg` `wheel-r34.jpg` は 09:26 にオーナーへ送付。R34 のキャリパーの文字が左で鏡文字だったのは `1113a46a` で直し、4 輪とも確かめた。`opus-perf` は `opus/v310` に戻してある。試験は交通用モデルの印 1 件のほか合格。どちらも `opus/v310` から）。Astra の担当だが、止まっている間に Opus が進める。
   高速と新宿の車の焼き直し（`traffic-models` `traffic-wrap`）は合流のときに 1 回。見本はオーナーへ。
