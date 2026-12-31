@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 09:10 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 09:25 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
@@ -70,13 +70,17 @@ docker compose ps -a
   `a2c07bfe` 夜、街灯の下の生垣が真っ黒だったのを直した。ここまでで型 0 件、全テスト 2,832 件。負荷は `opus/v310` と同じ（28 か所、2 通りの順で差は ±1 %ほど）。
   **点検（8 人、読むだけ）で不具合が見つかり、`4fea7352` で直した**: 切った屋根の破風板が左右逆・軒の端をふさぐ面が裏返し（新しい試験 `city/roofFaces.test.ts` が家を通りから見て調べる。前の版では落ちる）、
   西新宿 JCT の門型の右柱が南行きの車線へ 10〜20 cm 出ていた（外側の線を柱の外へ回した。試験は座標の取り違えで見逃していた）、案内板の面の重なり、葉の影は「最高」だけにし濃さの読み方を固定、`train-load.cjs` の誤った停止。
-  **いま**: ビルド c18 で屋根・木漏れ日・門型の新旧（`run21.sh` `run22.sh` → `review/{roof2,shade3,gan0,gan1}`）、昼のブレーキ灯が橙に飛ぶのを直すための明るさ比べ（`review/brakes*`、`rearOptics.ts` の `TAIL_LEVEL.brake`）を撮影中。
+  屋根はビルド c18 の写真 10 か所で見直し済み（崩れなし）。
+  **いま（`0768c3a1` WIP）**: 街の道路標示を標識令 別表第六の図に合わせて描き直した（`city/signShapes.ts` 形、`city/writing.ts` 「止まれ」の長さと区画の境をまたぐ標示、`city/glyphs.ts` 絵）。型 0 件、関係する試験は合格。新旧 34 か所を撮影中（`run23.sh` → `review/sign1` 新・`sign0` 旧）。
+  順番待ちの撮影: 木漏れ日 `shade3`、昼のブレーキ灯の明るさ比べ `brakes*`（`rearOptics.ts` の `TAIL_LEVEL.brake`）、門型 `gan0` `gan1`。
   全テスト・`gpu-errors`・実 GPU の e2e は、この枝の中身が決まってから。
   区域の外の「箱だけの家」は、運転できる所からはほとんど 240 m より先なので直さない。
 - **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
 - **新しく始めたサブエージェント 2 本（08:40）**: `opus/rider`（ツリー `opus-small`、注文 `rider-helmet-and-armour`、`opus/v310-roach` から）と `opus/people-heads`（新しいツリー `opus-people`、注文 `faces-eighteen-heads` → `hair-twelve-cuts` → `neck-throat-and-neckbands`、`opus/city-next` から）。見本はオーナーへ、それまで合流しない。
-- **車輪（サブエージェント 2 本、どちらも `opus/v310` から。Astra の担当だが、止まっている間に Opus が進める）**: `opus/wheels`（ツリー `opus-roadside`、S15 と R34、注文 `s15-wheel` `r34-wheel`）、`opus/truck-wheel`（ツリー `opus-trains`、注文 `cybertruck-wheel-and-rear-corner`）。
+- **車輪**: `opus/truck-wheel` 1c2476d3 = サイバートラックの車輪・タイヤ・フェンダーの縁・後ろの角、**完成**（見本 `docs/visuals/cars/wheel-cybertruck.jpg` は 09:23 にオーナーへ送付。全テスト 2,805 件合格、落ちる 2 件は交通用モデルの作り直し待ち）。
+  `opus/wheels`（ツリー `opus-roadside`、S15 と R34、注文 `s15-wheel` `r34-wheel`）はサブエージェントが作業中。どちらも `opus/v310` から。Astra の担当だが、止まっている間に Opus が進める。
   高速と新宿の車の焼き直し（`traffic-models` `traffic-wrap`）は合流のときに 1 回。見本はオーナーへ。
+- **AE86 の角の灯と U9 のナンバー**（サブエージェント、09:23 開始、枝 `opus/car-details`、ツリー `opus-trains`、注文 `hayate-front-corner` `u9-plate`）。
 - **交通のタクシー 2 台**（サブエージェント、枝 `opus/traffic-taxis`、ツリー `opus-trainfiles`、`opus/v310-roach` から）: 注文 `taxi-tall` と `cab-older-taxi`。見本はオーナーへ、それまで合流しない。
 - **コースの動画 5 本は全部撮れた**（`d7ebdad2` のビルド、コマを取り出して確認済み。git の外、`opus-perf` の `.devcontainer/data/review/films/frontend/`）。3.10.0 で入れる。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
