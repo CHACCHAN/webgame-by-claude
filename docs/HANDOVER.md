@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 08:40 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 09:10 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
@@ -67,8 +67,11 @@ docker compose ps -a
 - **`opus/city-next` （ツリー `opus-city`）= その次の版**。中身: 西新宿 JCT の門型の案内、看板と缶の実在名、店名 10 区画、グランドタワーの細い金属の筋、ツツジの枠、電車の系列の共通ファイル。`eceb2aa1` で型 0 件、2,823 件合格、電車 11 形式の全塗装を両方式で確認済み。実 GPU の e2e と読み込み時間の比較はまだ。
   **そのあと**: `f281ac8a` 角を切った敷地で道の上へ張り出していた屋根（約 15,900 軒、`city/roofCut.ts`）、百貨店の飾り窓の前の室外機、低い高架の天井の赤い帯。街の試験 1,170 件、新旧 18 か所を確認済み（`docs/visuals/city/roof-cuts.jpg`）。
   `ca40b896` 「最高」の木漏れ日を葉の形の影に（`render/vegetation.ts` の `leafShade`。明るさは前と同じ、`docs/visuals/city-trees/leaf-shade.jpg`、オーナーへ送付済み）。
-  **いま**: 夜、街灯の真下の生垣が真っ黒（道の 0.14 倍以下、写真は 0.35〜0.7 倍）なのを直している（`plantMaterial` で街の低木に `lampBeam`、未コミット。ビルド c17 と新旧の写真 `review/hedge0` `hedge1` が列に入っている）。
-  全テストは通過（型 0 件、2,832 件）。負荷の比較（`pc1.log` `pc2.log`、w7 と c16）、自車の後ろから撮る街 10 か所（`run19.sh`、`review/play-high` `play-ultra`）も列に入っている。
+  `a2c07bfe` 夜、街灯の下の生垣が真っ黒だったのを直した。ここまでで型 0 件、全テスト 2,832 件。負荷は `opus/v310` と同じ（28 か所、2 通りの順で差は ±1 %ほど）。
+  **点検（8 人、読むだけ）で不具合が見つかり、`4fea7352` で直した**: 切った屋根の破風板が左右逆・軒の端をふさぐ面が裏返し（新しい試験 `city/roofFaces.test.ts` が家を通りから見て調べる。前の版では落ちる）、
+  西新宿 JCT の門型の右柱が南行きの車線へ 10〜20 cm 出ていた（外側の線を柱の外へ回した。試験は座標の取り違えで見逃していた）、案内板の面の重なり、葉の影は「最高」だけにし濃さの読み方を固定、`train-load.cjs` の誤った停止。
+  **いま**: ビルド c18 で屋根・木漏れ日・門型の新旧（`run21.sh` `run22.sh` → `review/{roof2,shade3,gan0,gan1}`）、昼のブレーキ灯が橙に飛ぶのを直すための明るさ比べ（`review/brakes*`、`rearOptics.ts` の `TAIL_LEVEL.brake`）を撮影中。
+  全テスト・`gpu-errors`・実 GPU の e2e は、この枝の中身が決まってから。
   区域の外の「箱だけの家」は、運転できる所からはほとんど 240 m より先なので直さない。
 - **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
 - **新しく始めたサブエージェント 2 本（08:40）**: `opus/rider`（ツリー `opus-small`、注文 `rider-helmet-and-armour`、`opus/v310-roach` から）と `opus/people-heads`（新しいツリー `opus-people`、注文 `faces-eighteen-heads` → `hair-twelve-cuts` → `neck-throat-and-neckbands`、`opus/city-next` から）。見本はオーナーへ、それまで合流しない。
