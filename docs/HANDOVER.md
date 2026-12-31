@@ -57,7 +57,7 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 12:13 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 12:17 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
@@ -75,10 +75,11 @@ docker compose ps -a
   にじみ 32 本の負荷は 30 か所で +0.02〜0.03 ms だけ。3 つの峠の両端も直して写真で確認した（草、天狼のレールの切れ端。`ff700f43`、`ends31`）。
   **いま**: 霧降の夜明けで、湖の向こう岸に白い帯が一直線に写る（12-26 に雲海を持ち上げてから。雲の頭が湖面より 14 m 上だった）。雲を湖面の下に置き、目が雲の高さまで下りる所では消えるようにした（`31206b71` `Environment.ts` `cloudHeads`、`cloudSea.ts`）。
   写真は `run54` → `mist-c32`（前）`mist-c33`（後）。高速の谷へ下りる所も同じ理由で撮る。
+  岩の段の切り替えと街の金網の点模様が画面に止まっていて、近くの岩が黒い点だらけに見えた。動く粒（`grain()`）に替えた（`vegetation.ts` `rockMaterial`、`city/surfaces.ts`、写真は `run55` → `dots-c34` `dots-c33`）。通勤電車の屋根（E231・E233）は写真で見て直すところなし。
   E5 系と H5 系の緑をメタリックにした（`4c55bba7` `TrainModel.ts` `flaked`、前後の写真は `run52` → `e5-c29` `e5-c32`。**良くならなければ外す**）。電車の屋根と H2 の写真は `run51` → `tr29`（`car-look.cjs` に `roof` `back` `nose` の視点を足した）。
   検査: `shader-branches` 6 か所 × 3 つの時間帯で 0 件、`gpu-errors` 1 回で 0 件（どちらも c25）。型は `4a33e612` で 0 件。
   全テスト・実 GPU の e2e・読み込み時間は、この枝の中身が決まってから。
-- **`opus/together`（ツリー `opus-perf`）= 試しに全部を合わせた枝**: `city-next`＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`。先端 `0e0ad168`（`city-next` の `9790140e` まで。型 0 件、全テストは走っている（`tog.out`）。1 つ前の `46f5d3cd` は 2,893 件合格）。ビルドは `opus-perf` の `review/t31`（ライダーの前）: `gpu-errors` は 2 回とも 0 件、3 回目と `shader-branches` は順番待ち（`run48`）。ぶつかったのは docs だけ。`main` とも、ぶつからない（`merge-tree` で確認）。
+- **`opus/together`（ツリー `opus-perf`）= 試しに全部を合わせた枝**: `city-next`＋`v310-roach`＋`city-machine`＋`wheels`＋`truck-wheel`＋`car-details`＋`traffic-taxis`＋`rider`。先端 `0e0ad168`（`city-next` の `9790140e` まで。型 0 件、全テスト 2,897 件合格）。ビルドは `opus-perf` の `review/t31`（ライダーの前）: `gpu-errors` は 2 回とも 0 件、3 回目と `shader-branches` は順番待ち（`run48`）。ぶつかったのは docs だけ。`main` とも、ぶつからない（`merge-tree` で確認）。
   交通用モデル 5 台（サイバートラック・S15・R34・AE86・U9）は焼き直して入れた（交通の試験は全部合格）。終わった枝を順に足していく。`main` へ入れるものではない。
 - **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
 - **ライダー**: `opus/rider` 1e52ba3f、**完成**（ヘルメットと肩・ひじ・ひざのカップ、3 台とも作り直し。見本 `docs/visuals/bikes/rider.jpg` は 11:39 にオーナーへ送付。まだ: WebGL 2、画質「低」〜「高」、雨、負荷）。
