@@ -60,7 +60,8 @@ function service(a: Assembly, f: Plane) {
   for (const centre of [.29, .71]) vent(centre * L);
   for (const [x, z, n] of [[0, .244, 2], [.336, .664, 3], [.756, 1, 2]]) {
     const l = x * L, r = z * L;
-    f.box(s, l, r, base - 1.2, core, -.2, 0, C.panel, 11);
+    // (at the wall's own ends the return wall round the corner is the face)
+    f.box(s, l, r, base - 1.2, core, -.2, 0, C.panel, 8 | (x ? 2 : 0) | (z < 1 ? 1 : 0));
     for (let k = 1; k < n; k++) {
       const u = l + (r - l) * k / n;
       slab(a.out, f, u - .019, u + .019, 35, core, C.seam, .029);

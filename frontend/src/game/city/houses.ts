@@ -47,7 +47,7 @@ import { southFacade, southOpening } from './southStation';
 import { addWestStation, isWestStation, WEST_SIDES } from './westStation';
 import { addWestLink, LINK_SOFFIT, westLink } from './westStationLink';
 import { addWestStore } from './westStore';
-import { isWestStore, STORE_SIDES } from './westStorePlan';
+import { isWestStore, STORE_CLAD, STORE_SIDES } from './westStorePlan';
 import { cinemaFront, displayTower, hasDisplay, RECESS } from './cinema';
 import { addYasukuni, arcadeDeck, distantSigns, yasukuniLot } from './yasukuni';
 import { addDepartment, departmentSide, departmentStands, isDepartment } from './department';
@@ -749,7 +749,7 @@ export function wallTops(b: Building, P: number[], len: number[], zero: number, 
 /** surveyed roof pieces: each an upright block; its walls only where the piece beside it is lower or there is none */
 function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: number[], zero: number, starts: number[], near: boolean, l: Look, shops: boolean[], sides: Side[], masts: Side['mast'][], southGate: number) {
   const n = P.length / 2, area = Math.abs(area2(P)) / 2, key = (x: number, z: number) => Math.round(x) * 20011 + Math.round(z);
-  const pavilion = isChuoPavilion(b);
+  const pavilion = isChuoPavilion(b), westStore = isWestStore(out.corner, b);
   const link = westLink(out.corner,b);
   if (link) {
     underside(out.solids, link.upper.ring.map(v=>v/100), zero+LINK_SOFFIT);
@@ -815,6 +815,15 @@ function pieces(out: HouseOut, b: Building, P: number[], faces: Face[], len: num
       if (link?.lower === r && i < 4) continue;
       const bottom = link && (link.upper === r || link.lower === r) ? zero + LINK_SOFFIT :
         beside !== undefined ? beside - 0.1 : best > 0.6 && b.build !== 3 ? zero - 1.2 : starts[f];
+      // The roof pieces reach up to 7 cm over the outline the west store's new fronts are laid on: behind those the
+      // surveyed wall steps back, or it stands before the stone here and fights with it there. Over them it stays.
+      const clad = zero + STORE_CLAD;
+      if (westStore && beside === undefined && best < 0.6 && STORE_SIDES.some((k) => k === f) && Math.min(y[i], y[j]) > clad) {
+        const g = new Plane(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], zero, L), D = -0.15;
+        out.walls.add(g.x(L, D), g.z(L, D), g.x(0, D), g.z(0, D), bottom, clad, clad, zero, 0, L, face);
+        out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], clad - 0.1, y[i] + rim, y[j] + rim, zero, 0, L, face);
+        continue;
+      }
       out.walls.add(Q[2 * i], Q[2 * i + 1], Q[2 * j], Q[2 * j + 1], bottom, y[i] + rim, y[j] + rim, zero, 0, L, face);
     }
     if (near && out.relief && level && wide > 40 && b.build !== 3) {

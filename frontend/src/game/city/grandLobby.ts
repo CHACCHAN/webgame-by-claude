@@ -39,6 +39,8 @@ function plate(s: Solids, f: Plane, a: number, b: number, y: number, h: number, 
 
 function stone(s: Solids, f: Plane, a: number, b: number, h: number, d: number, near: boolean) {
   plate(s,f,a,b,toe,h,d,granite);
+  // (… and under the facet over it: from below one looked through the tower)
+  f.box(s,a,b,h-.02,h,d,0,granite,40);
   // Solid returns from polished stone to each mapped corner.
   f.box(s,a,b,toe,h,d,0,granite,3);
   if (!a) f.box(s,0,.056,toe,h,d,0,granite,9);
@@ -78,8 +80,10 @@ function doorway(out: HouseOut, f: Plane, p: Portal, h: number, near: boolean,
   f.box(s,a,b,lintel,h,d,0,head,43);
   if (!near) return;
   // The paired outer sliding leaves are parked against the reveals.
-  for (const v of [a+.036,b-.036]) f.box(s,v-.036,v+.036,toe,lintel,-.14,-.008,edge,11);
-  f.box(s,a,b,lintel-.092,lintel,-.17,-.012,rim,43);
+  // (inside the opening: within the jambs their ends lay in one plane)
+  const l = corner==='left' ? 0 : .105, r = corner==='right' ? 0 : .105;
+  for (const v of [a+l+.036,b-r-.036]) f.box(s,v-.036,v+.036,toe,lintel,-.14,-.026,edge,11);
+  f.box(s,a+l,b-r,lintel-.092,lintel,-.17,-.012,rim,43);
   const half = Math.min(.83,(right-left)*.31);
   f.box(s,u-half,u+half,lintel-.038,lintel,-.67,-.58,warm,43);
 }
@@ -93,7 +97,9 @@ function glass(out: HouseOut,f: Plane,a: number,b: number,h: number,near: boolea
   plate(s,f,a,b,toe,y,-.115,dark);
   plate(s,f,a,b,y,h-.68,-.115,pool);
   plate(s,f,a,b,h-.68,h,-.115,silver);
-  f.box(s,a,b,toe,h,-.115,0,head,3);
+  // (at the wall's own corners the neighbour's return is the end)
+  f.box(s,a,b,toe,h,-.115,0,head,(a ? 2 : 0) | (b<f.L ? 1 : 0));
+  f.box(s,a,b,h-.02,h,-.115,0,head,40);
   if (!near) return;
   const bays = Math.round((b-a)/1.45);
   for (let i=0; i<=bays; i++) {

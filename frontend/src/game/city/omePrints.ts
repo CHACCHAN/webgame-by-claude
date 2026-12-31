@@ -61,7 +61,7 @@ function hills(o: Solids, at: Page, id: number, n: number, [sky, snow, earth, se
     const p = i + id, wave = Math.sin(p * 0.63);
     const peak = 0.49 + 0.41 * (1 - Math.abs((p % 8) - 4) / 4) + 0.06 * hash(i, id);
     const shore = 0.18 + 0.1 * wave;
-    return [0, shore, shore + 0.045, 0.353 + 0.046 * Math.cos(p), peak - 0.076, peak, 1];
+    return [0, shore, shore + 0.045, Math.max(shore + 0.05, 0.353 + 0.046 * Math.cos(p)), peak - 0.076, peak, 1];
   };
   let a = profile(0);
   for (let i = 1; i <= n; i++) {

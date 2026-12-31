@@ -172,7 +172,12 @@ function housing(s: Solids, f: Plane, a: number, b: number, y: number, h: number
 export function southStore(out: HouseOut, south: Plane, corner: Plane, west: Plane, near: boolean) {
   const s = out.solids, tall = out.street?.tall ?? s;
   const a = 148.42, b = 160.04;
-  panel(s,west,END,b,-1.2,5.36,.008,LIMESTONE);
+  // (round the display window by the stair, which is set back: over it the stone would hide it)
+  const [l,r,y,h] = [153.27,b-1.04,.192,5.249];
+  panel(s,west,END,l,-1.2,5.36,.008,LIMESTONE);
+  panel(s,west,r,b,-1.2,5.36,.008,LIMESTONE);
+  panel(s,west,l,r,-1.2,y,.008,LIMESTONE);
+  panel(s,west,l,r,h,5.36,.008,LIMESTONE);
   panel(s,west,END,b,5.36,35.1,.086,LIMESTONE);
   panel(s,west,a,b,35.1,36,.118,LIMESTONE);
   housing(s,west,a,b,36,46.3,.181,near);
@@ -185,7 +190,7 @@ export function southStore(out: HouseOut, south: Plane, corner: Plane, west: Pla
   // within .35 m of the wall. Recess the adjacent display by 7 cm.
   const [x0,,z0] = west.p(0,0,-.07), [x1,,z1] = west.p(west.L,0,-.07);
   const recessed = new Plane(x1,z1,x0,z0,west.zero,west.L);
-  hall(out,recessed,153.27,b-1.04,.192,5.249,2,near,false,SHOP.clothes);
+  hall(out,recessed,l,r,y,h,2,near,false,SHOP.clothes);
   flank(out,west,b,west.L,true,near);
   flank(out,south,0,south.L,false,near);
   bevel(out,corner,near);

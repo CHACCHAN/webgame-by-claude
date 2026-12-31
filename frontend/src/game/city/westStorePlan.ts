@@ -7,6 +7,8 @@ import { Plane } from './shops';
 import { STORE_RING as RING } from './westStoreApproach';
 
 export const STORE_SIDES = [0,1,2,3,4] as const;
+/** so high over the floor the new fronts cover the wall on all of them (m) */
+export const STORE_CLAD = 33.5;
 
 export function isWestStore(corner: HouseOut['corner'], b: Building) {
   if (corner?.[0] !== -1024 || corner[1] !== 1024 || b.build !== 2 || b.storeys !== 8 ||

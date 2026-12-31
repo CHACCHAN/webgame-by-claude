@@ -521,6 +521,8 @@ function east(o: HouseOut, sides: Plane[], near: boolean) {
   for (const [f, l, r, left] of [[a, 0, a.L, true], [b, 76.81, b.L, false]] as const) {
     const start = left ? l + 3.03 : l, stop = left ? r : r - 3.03;
     clad(s, f, left ? l : stop, left ? start : r, 6.23, H, near);
+    // (their backs: one looks through the open stair from the other street)
+    face(s, f, left ? start : r, left ? l : stop, 6.23, H, vent, -.03);
     for (let j = 0; j < 12; j++) {
       const y = 6.23 + j * rise, h = y + (j === 7 ? rise : 2.26);
       if (!near) {

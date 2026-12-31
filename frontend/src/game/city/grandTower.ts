@@ -101,7 +101,7 @@ function hall(s: Solids,f: Plane,near: boolean,east: boolean) {
       f.box(s,0,L,y,y+.145,d,d+.58,blade,56);
     }
     for (const u of [0,L]) f.box(s,u===0 ? -.02 : L-.14,u===0 ? .14 : L+.02,FIRST,BASE,d,0,fins,11);
-    f.box(s,0,L,FIRST,FIRST+.34,d,0,cladding,56);
+    f.box(s,.14,L-.14,FIRST,FIRST+.34,d,0,cladding,56);
   } else {
     plate(s,f,0,L,44.61,BASE,.027,blue);
     for (let j=0; j<3; j++) plate(s,f,0,L,44.63+j*1.32,44.7+j*1.32,.183,sill);

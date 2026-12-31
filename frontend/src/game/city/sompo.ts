@@ -27,7 +27,8 @@ function base(a: Assembly, f: Plane, i: number) {
   // Close the recessed wall at its two ends, including the corners
   // where a return meets the straight flank of the service core.
   for (const u of [0, L]) {
-    const l = Math.max(0, u - .42), r = Math.min(L, u + .42);
+    // (as wide as deep: the next side's front covers this one's end)
+    const l = Math.max(0, u - .62), r = Math.min(L, u + .62);
     f.box(s, l, r, kerb, ledge, glass - .12, .024, C.back, 11);
   }
   for (let k = 1; k < spans; k++) {

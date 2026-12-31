@@ -16,11 +16,15 @@ function terrace(a: Assembly, b: Building, outline: number[], starts: number[]) 
   // The low roof pieces stop short of two edges. Carry a continuous
   // slab under all the steps and out to the surveyed ground-floor walls.
   a.roof(points, METAL.stone);
+  const plain = (k: number) => {
+    const p = points[k % n], q = points[(k + 1) % n];
+    return Math.hypot(p[0] - q[0], p[2] - q[2]) < 3 || starts[k % n] > deck - 2.8;
+  };
   for (let i = 0; i < n; i++) {
     const [x, , z] = points[i], [u, , v] = points[(i + 1) % n];
     const f = edge([x, z], [u, v]), low = starts[i];
     const width = f.L;
-    if (width < 3 || low > deck - 2.8) slab(a.out, f, 0, width, low, deck, METAL.stone);
+    if (plain(i)) slab(a.out, f, 0, width, low, deck, METAL.stone);
     else {
       const seats = Math.max(2, Math.round(width / 1.55));
       // The survey takes the wall below ground. Let the stone take
@@ -31,7 +35,9 @@ function terrace(a: Assembly, b: Building, outline: number[], starts: number[]) 
       f.box(a.out.solids, 0, width, deck - .93, deck, -.093, 0, METAL.stone, 40);
       for (let j = 0; j <= seats; j += a.near ? 1 : seats) {
         const t = width * j / seats;
-        f.box(a.out.solids, Math.max(0, t - .12), Math.min(width, t + .12), low, deck - .93, -.092, .024, METAL.post, 11);
+        // (its end lies in the plane of the stone round the corner: of the same look there)
+        const stone = !j && plain(i + 1) || j === seats && plain(i + n - 1);
+        f.box(a.out.solids, Math.max(0, t - .12), Math.min(width, t + .12), low, deck - .93, -.092, .024, stone ? METAL.stone : METAL.post, 11);
       }
     }
   }

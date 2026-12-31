@@ -206,6 +206,7 @@ export function addExhibit(s: Solids, f: Plane, near: boolean) {
     s.quad(p(u, v, 19.59), p(a, b, 19.59), p(a, 5.25, 19.59), p(u, 5.25, 19.59), stone);
     s.quad(p(u, v, 19.03), p(a, b, 19.03), p(a, b, 19.59), p(u, v, 19.59), concrete);
     s.quad(p(a, 5.25, 19.03), p(u, 5.25, 19.03), p(u, 5.25, 19.59), p(a, 5.25, 19.59), concrete);
+    s.quad(p(u, 5.25, 19.03), p(a, 5.25, 19.03), p(a, b, 19.03), p(u, v, 19.03), concrete);
   };
   function handrail(u: number, v: number, a: number, b: number, y: number, h: number, fence: boolean) {
     // Thin stiles leave the fuselage visible through the safety rail.

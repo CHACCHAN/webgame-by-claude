@@ -112,7 +112,7 @@ function portal(a: Assembly, f: Plane, u: number, half: number, y: number) {
   const { solids: s, low } = a.out, left = u - half, right = u + half, d = -NORTH_BACK;
   const wide = half > 1.4, top = y + serviceHeight(half);
   const recess = u === first[0] ? HALC_CORNER.north : 0;
-  f.box(s, left - .13, right + .13, top, top + .219, 0, .596, steel, 59);
+  f.box(s, left - .13, right + .13, top - .02, top + .219, 0, .596, steel, 59);
   f.box(s, left - .16, right + .16, top + .219, top + .28, -.01, .665, zinc, 59);
   if (!a.near) {
     panel(s, f, left, right, y - .09, top, .034, dark);
@@ -120,7 +120,8 @@ function portal(a: Assembly, f: Plane, u: number, half: number, y: number) {
   }
   for (const [x, p, q, dir] of [[left, .04 + recess, d, -1], [right, d, .04, 1]]) {
     s.quad(f.p(x, y - .19, p), f.p(x, y - .19, q), f.p(x, top, q), f.p(x, top, p), M.joint);
-    const v = x + .055 * dir, inset = dir < 0 ? recess : 0;
+    // (20 mm into the opening, before the reveal)
+    const v = x + .035 * dir, inset = dir < 0 ? recess : 0;
     f.box(s, v - .055, v + .055, y - .08, top, inset - (inset ? .18 : .022), inset + .056, zinc, inset ? 63 : 59);
     panel(low, f, v - .04, v + .04, y + .078, y + .743, inset + .071, steel);
     if (wide) for (let i = 0; i < 4; i++)

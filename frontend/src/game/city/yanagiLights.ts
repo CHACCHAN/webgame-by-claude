@@ -166,8 +166,8 @@ function awning(out: HouseOut, f: Plane, a: number, b: number, lift: number, rea
   for (const u of [a,b]) {
     const c = f.p(u,h-0.035,reach);
     const d = f.p(u,lift-0.035,0);
-    if (u===b) s.quad(d,c,p(u,reach),p(u,0),VALANCE);
-    else s.quad(c,d,p(u,0),p(u,reach),VALANCE);
+    if (u===b) s.quad(c,d,p(u,0),p(u,reach),VALANCE);
+    else s.quad(d,c,p(u,reach),p(u,0),VALANCE);
   }
   const spanLeft = f.p(a+0.14,h-0.063,reach-0.084), spanRight = f.p(b-0.14,h-0.063,reach-0.084);
   span(out,spanLeft,spanRight,0.076,0.011,0.595,true);

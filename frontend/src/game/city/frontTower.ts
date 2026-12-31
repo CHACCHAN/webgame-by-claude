@@ -350,7 +350,7 @@ function westSide(o: HouseOut, f: Plane, near: boolean) {
   const s = o.solids, west = line(0,-REAR,0,-OPEN), back = -.92;
   plate(s,west,REAR-WALL,west.L,FOOT,BACK-.19,back,shade);
   west.box(s,0,west.L,BACK-.19,BACK,back,WEST+.08,edge,43);
-  f.box(s,.92,1,FOOT,BACK,-OPEN-.01,-OPEN,frame,8);
+  f.box(s,.92,1,FOOT,HEAD,-OPEN-.01,-OPEN,frame,8);
   for (let i=0; i<6; i++) {
     const t=2+7.2*i;
     west.box(s,t-.43,t+.43,FOOT,BACK-.19,back,-.79,stone,11);
