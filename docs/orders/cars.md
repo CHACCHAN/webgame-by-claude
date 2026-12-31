@@ -49,7 +49,7 @@ Photographs named 'Commons:' below are listed with author and licence in each ve
 - **Done when**: One sheet per car, before | after, rear 3/4 and tail lamp rows, laid beside the named photograph (photo not committed). Seen for two seconds at the size of the chase view, red reads as red and orange as orange. In the close view one sees a rim, a bowl and a lens, not a print. The lit state at night is unchanged or better. Tests: rearOptics, lampGlass, tailLamps, carModels.
 - **Seen from**: Always in view while driving: 4 to 7 m behind the car. A lamp is 15 to 40 px at 1,920 wide, and 150 px and more in the garage and photo mode.
 - **Weight**: first
-- **State**: The shapes were not being changed at 23:45. The shader of paint and trim was (carSurface.ts, uncommitted in r-cars). Part of the paleness is the game's: the cover mirrors the sky (see leaveToOpus). Agree with Opus who goes first; the shape and the lens picture are yours.
+- **State**: DONE in v3.9.0 (598570df, with the driver in the car's head). What was written on 12-26: the shapes were not being changed at 23:45. The shader of paint and trim was (carSurface.ts, uncommitted in r-cars). Part of the paleness is the game's: the cover mirrors the sky (see leaveToOpus). Agree with Opus who goes first; the shape and the lens picture are yours.
 
 ### s15-wheel
 

@@ -23,7 +23,7 @@ import { SIGNALS_ACROSS } from './SignalLamps';
 import { masonry } from './masonryLook';
 import { STUFF } from './mesh';
 import { WAY_LEVEL } from './mounds';
-import { MARK } from './paving';
+import { GLYPH_CELLS, LANE_ARROW, LANE_BLUE, LANE_RED, MARK, RESIN } from './paving';
 import { roofing } from './roofing';
 import { HIGH, LOW } from './tunnels';
 import { roadGlyphs } from './glyphs';
@@ -227,11 +227,17 @@ function plainFloor(planted: boolean): N {
       }).ElseIf(mark.equal(MARK.zebra), () => {
         const c: N = zebraCover(u, step(0.5, shade), pu).mul(keep);
         paintIt.assign(c), col.assign(mix(col, white, c));
+      }).ElseIf(mark.equal(MARK.colour).and(shade.lessThan((LANE_ARROW + LANE_RED) / 2)), () => {
+        // The coloured lanes are laid at every quality. Keep the road
+        // grain and return fewer headlamp beads than a white stripe.
+        const resin = select(shade.lessThan((LANE_BLUE + LANE_RED) / 2), vec3(...RESIN.blue), vec3(...RESIN.red));
+        col.assign(mix(col, resin, keep.mul(0.86)));
+        rough.assign(0.82), paintIt.assign(keep.mul(0.12));
       }).ElseIf(mark.equal(MARK.band), () => {
         const j: N = smoothstep(float(0.006).add(pv), 0.004, abs(fract(v.div(0.6)).sub(0.5)).mul(-1).add(0.5).mul(0.6)).mul(smoothstep(0.08, 0.03, pv));
         col.assign(stone.mul(grit().mul(0.6).add(0.7)).mul(slow.r.mul(0.3).add(0.76)).mul(float(1).sub(j.mul(0.5)))), rough.assign(0.85), slope.mulAssign(0.5);
       }).ElseIf(mark.equal(MARK.glyph), () => {
-        const id: N = floor(shade.mul(64).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
+        const id: N = floor(fract(shade.mul(2)).mul(GLYPH_CELLS).add(0.5)), g: N = vec2(fract(id.div(8)).mul(8).add(clamp(u, 0.01, 0.99)), floor(id.div(8)).add(clamp(v, 0.01, 0.99))).div(vec2(8, 4));
         const c: N = smoothstep(0.35, 0.65, (texture(glyphs, g) as N).r).mul(keep);
         paintIt.assign(c);
         // (speed limits are yellow, the rest is white)
@@ -486,6 +492,9 @@ export function solidMaterial(close?: SolidOptions): MeshStandardNodeMaterial {
   mat.colorNode = vec4(col.mul(float(1).sub(wet.mul(0.25))), 1);
   mat.roughnessNode = clamp(rough.mul(float(1).sub(wet.mul(soaks))), 0.06, 1);
   mat.metalnessNode = metalness;
+  // The few distant rooftop signs use coloured geometry. As in the
+  // street mesh, only the illuminated faces follow the sign level.
+  if (!near) mat.emissiveNode = paint.mul(is(STUFF.board)).mul(FACADE.sign as N);
   if (signals) {
     // what shines: the street lamps' lenses, lit boards, the signals' lamps (their colour numbers are not a colour)
     // (a lamp's numbers carry the place on it as well: `furniture.ts` `lens`)

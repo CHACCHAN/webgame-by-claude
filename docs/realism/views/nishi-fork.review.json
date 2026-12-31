@@ -1,0 +1,104 @@
+{
+  "title": "西新宿JCT　中央環状線へ分かれる上段",
+  "before": "色を分けた路面（6f818923）",
+  "views": "nishi-fork.json",
+  "quality": "high",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "names": {
+    "joint-left": [
+      "登りの継ぎ目・左"
+    ],
+    "joint-right": [
+      "登りの継ぎ目・右"
+    ],
+    "rising": [
+      "上り坂の区画線"
+    ],
+    "start-arrows": [
+      "分岐の手前"
+    ],
+    "fork-north": [
+      "左車線から北へ"
+    ],
+    "fork-south": [
+      "右車線から南へ"
+    ],
+    "north-nose": [
+      "分岐の北側"
+    ],
+    "south-nose": [
+      "分岐の南側"
+    ],
+    "north-wall": [
+      "北へ向かう外壁"
+    ],
+    "north-turn": [
+      "北へ向かうカーブ"
+    ],
+    "south-turn": [
+      "南へ向かうカーブ"
+    ],
+    "split-top": [
+      "上空から分岐を見る"
+    ],
+    "joint-top": [
+      "継ぎ目と本線を見下ろす"
+    ],
+    "fork-plates": [
+      "分岐の予告帯から行先板へ"
+    ],
+    "fork-left": [
+      "分岐の緩衝材を左から"
+    ],
+    "fork-right": [
+      "分岐の緩衝材を右から"
+    ],
+    "fork-drum": [
+      "縞板と方向灯の側面"
+    ],
+    "fork-above": [
+      "防護柵の継ぎ目を見下ろす"
+    ],
+    "fork-back": [
+      "曲がり口から支柱を見返す"
+    ],
+    "fork-bars": [
+      "両側の帯を見下ろす"
+    ],
+    "fork-letter": [
+      "行先の路面標示を見下ろす"
+    ],
+    "fork-thirty": [
+      "北の連絡路から速度標識へ"
+    ],
+    "north-open": [
+      "北の下り坂"
+    ],
+    "north-screen": [
+      "北の連絡路"
+    ],
+    "fork-crown": [
+      "北のカーブの頂上から"
+    ],
+    "fork-side": [
+      "北の下りの壁を見下ろす"
+    ]
+  },
+  "sheets": {
+    "nishi-jct-fork": [
+      "dawn-fork-above",
+      "dawn-fork-right",
+      "night-fork-left",
+      "dawn-fork-drum"
+    ],
+    "nishi-jct-fork-wall": [
+      "dawn-fork-crown",
+      "dawn-fork-side",
+      "dawn-north-turn",
+      "night-north-nose"
+    ]
+  }
+}

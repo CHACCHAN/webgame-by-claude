@@ -1,5 +1,6 @@
 import { MeshStandardNodeMaterial } from 'three/webgpu';
 import { abs, attribute, clamp, float, floor, fract, fwidth, max, min, mix, normalMap, normalWorldGeometry, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { BLOCK_METRES, BLOCK_TILE, blockAt, blockTile } from './blockWall';
 import { grain } from './grain';
 import { footprint, litter, numbers } from './litter';
 import { layerOf, naturePhotos, photo, photoConcrete, rockOf } from './naturePhotos';
@@ -12,8 +13,8 @@ import { wetness } from './weather';
  * `structureMaterials.ts` is the same walls on the other qualities.) What a wall by a mountain road shows, and what
  * this draws:
  *
- *  - every block of a wall of sloped blocks (間知ブロック) is a stone of its own: the texture holds 32, and each place
- *    takes one of them, a tone and a small tilt by its number, so that the low sun and a headlight pick out single
+ *  - every block of a wall of sloped blocks (間知ブロック, `blockWall.ts`) is a stone of its own: the texture holds 48, and each
+ *    place takes one of them, a tone and a small tilt by its number, so that the low sun and a headlight pick out single
  *    blocks and nothing comes back every two metres;
  *  - water: it runs over the coping and leaves a black crust in tongues of all lengths, thin runs below them, white
  *    lime where it comes out of a joint, a stain under every weep hole (水抜き: one in 3 m²);
@@ -40,8 +41,6 @@ export const FACE = { frame: 0, mortar: 1, rock: 2 } as const;
 /** live for a pair: how much of the weather lies on the walls (1), and how much a block differs from the next (1) */
 export const WALLS = { weather: uniform(1), own: uniform(1) };
 
-/** `blockWall` in tools/surface-textures.cjs: metres of its tile, blocks across it */
-const TILE = 2, BLOCKS = 4;
 /** the sprayed wall's frame (`roadside.ts`): v of the lowest beam, from beam to beam, half a beam; an upright every 2 m */
 const BEAM = 1.7226, STOREY = 2.088, HALF = 0.17;
 
@@ -95,18 +94,16 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
   const wetland = line(0.44, 0.6, place.g.mul(0.7).add(slow.r.mul(0.3)));
 
   // ---- the concrete itself
-  let col: Vec3, normal: Vec3, height: Float, rough: Float, bump: number, own: Vec4 | null = null;
+  let col: Vec3, normal: Vec3, height: Float, rough: Float, bump: number, own: Vec4 | null = null, block: ReturnType<typeof blockAt> | null = null;
   const dx = at.dFdx(), dy = at.dFdy();
   if (kind === 'block') {
-    const g = at.mul(BLOCKS / TILE);
-    const diagonal = vec2(g.x.add(g.y), g.x.sub(g.y));
-    own = numbers(floor(diagonal).add(vec2(311, 4011)) as Vec2);
-    // (a face from another place of the tile: whole blocks along the two diagonals, so that the joints stay in line.
-    // The derivatives are the wall's own, or the seam between two blocks would take the coarsest mip)
-    const deal = floor(own.xy.mul(vec2(8, 4)));
-    const tile = at.div(TILE).add(vec2(deal.x.add(deal.y), deal.x.sub(deal.y)).div(2 * BLOCKS));
-    const c = (texture(layerTexture('blockwall_c'), tile) as unknown as { grad(x: unknown, y: unknown): Vec4 }).grad(dx.div(TILE), dy.div(TILE));
-    normal = (texture(layerTexture('blockwall_n'), tile) as unknown as { grad(x: unknown, y: unknown): Vec4 }).grad(dx.div(TILE), dy.div(TILE)).rgb as Vec3;
+    block = blockAt(at);
+    own = numbers(block.id.add(vec2(311, 4011)) as Vec2);
+    // (a face from another place of the tile: whole blocks along the course, whole pairs of courses up, so that the joints stay in
+    // line. The derivatives are the wall's own, or the seam between two blocks would take the coarsest mip)
+    const tile = blockTile(at, floor(own.xy.mul(vec2(BLOCK_TILE.across, BLOCK_TILE.courses))) as unknown as Vec2), metres = vec2(...BLOCK_METRES);
+    const c = (texture(layerTexture('blockwall_c'), tile) as unknown as { grad(x: unknown, y: unknown): Vec4 }).grad(dx.div(metres), dy.div(metres));
+    normal = (texture(layerTexture('blockwall_n'), tile) as unknown as { grad(x: unknown, y: unknown): Vec4 }).grad(dx.div(metres), dy.div(metres)).rgb as Vec3;
     height = clamp(c.a.sub(HEIGHT_FLOOR).div(1 - HEIGHT_FLOOR), 0, 1) as Float;
     // each block's own tone (some are much darker, water stands in them) and tilt; gone where a block is a pixel
     const seen = until(0.18, 0.5, pixel).mul(ownWeight) as Float;
@@ -238,9 +235,8 @@ export function weatheredConcrete(kind: WeatheredKind): MeshStandardNodeMaterial
       // moss grows in the open joints, and as a film on single blocks
       moss = clamp(hollow.mul(wetSide.mul(0.95)).add(wetSide.mul(line(0.45, 0.95, own!.z.oneMinus().mul(0.7).add(run.b.mul(0.5)))).mul(0.55)), 0, 1) as Float;
       // lime comes out of a joint and runs over the block under it
-      const g = at.mul(BLOCKS / TILE);
-      const under = min(fract(g.x.add(g.y)).oneMinus(), fract(g.x.sub(g.y))).mul(TILE / BLOCKS);
-      lime = until(0.02, 0.34, under as Float).mul(line(0.6, 0.78, run.b)).mul(line(0.5, 0.68, tongue.g)) as Float;
+      // (where the slope behind leaks, some metres in fifty; on every wall it was a row of white stripes)
+      lime = until(0.02, 0.34, block!.under).mul(line(0.62, 0.84, run.b)).mul(line(0.52, 0.7, tongue.g)).mul(line(0.5, 0.62, place.b)).mul(0.55) as Float;
     } else {
       const taken = line(0.3, 0.62, own!.y.mul(0.5).add(slow.b.mul(0.55)));
       moss = clamp(foot.mul(wetSide).add(hollow.mul(wetSide).mul(0.6)).mul(taken.mul(0.85).add(0.15)), 0, 1).mul(planted.oneMinus()) as Float;

@@ -7,6 +7,9 @@ spot-weld rows, the sky-blue / blue bands, windows, the cab face's black glass a
 drawn here with numpy. A copy of e231_body (the 0番台) with the 800's own figures; same API and material names
 (prefix `ek_`), so the assembly e231.py uses it for `--variant tozai`.
 
+Original survey notes follow. For the revised front moulding, apertures,
+doors, wipers and skirt, see fitdata/jr-face and parts/jr_cab*.py.
+
 Figures (ja.wikipedia JR東日本E231系電車 800番台, JR東日本209系電車 1000番台, read 2026-11-04):
 - body width 2,800 mm (subway gauge; 209-1000 based), car 20,000 over the couplers, body 19,500, bogie centres 13,800;
   roof 3,655 at the centre line (E231 general figure; 209: 3,670), floor 1,165 (door sill tip 1,150); 4 doors a side,
@@ -40,6 +43,7 @@ Frame: the game's car frame of train_kit (x left, y up, z forward, metres). A ca
 """
 import math
 import os
+import sys
 
 import bmesh  # noqa: F401
 import bpy
@@ -47,6 +51,9 @@ import numpy as np
 from mathutils import Vector
 
 import train_kit as K
+import jr_cab
+import jr_pilot
+import jr_cab_side as side_trim
 import body_n1000 as BD
 
 P = 'ek_'
@@ -70,11 +77,8 @@ DOORS_MID = (-7.41, -2.47, 2.47, 7.41)
 DOORS_CAB = (-7.41, -2.47, 2.47, 6.96)
 WIN = (1.95, 2.86)      # side windows
 DWIN = (1.97, 2.86)     # door windows
-WIN_LONG = 1.90         # window width in a long bay (a mullion at MULLION of it from the −z end)
-WIN_SHORT = 1.56        # the cab car's short bay: one pane
-MULLION = 0.40
 TOP_BAND = (3.08, 3.255)
-CREW_DOOR = (8.36, 8.94, 1.17, 3.00)       # z0, z1, y0, y1 (hinged)
+CREW_DOOR = (8.45, 9.04, 1.17, 3.00)       # z0, z1, y0, y1 (hinged)
 CREW_PANEL = (2.985, 1.44)                 # the sky-blue panel on the crew door: top, bottom
 WAIST_END_CAB = 8.29    # the waist band's front end on a cab car (in front of it the crew door)
 TOP_END_CAB = 9.19      # the top band's front end on a cab car
@@ -113,7 +117,7 @@ SIGNS = os.path.join(_TEXTURES, 'tozai')
 # one livery (the K sets); kept as a dict like e231_body's so the assembly can read its flags
 LIVERIES = {
     'tozai': dict(top=(TOP_BAND[0], TOP_BAND[1], SKY), waist=((1.765, 1.865, BLUE, 0.40), (1.465, 1.765, SKY, 0.42)),
-                  front_bands=((1.485, 1.611, BLUE), (1.234, 1.485, SKY)), crew_door=True, signs='tozai',
+                  front_bands=((1.508, 1.637, BLUE), (1.264, 1.508, SKY)), crew_door=True, signs='tozai',
                   electric_coupler=False, corner_boxes=False),
 }
 LIVERY = LIVERIES['tozai']
@@ -258,6 +262,7 @@ class Body:
         self.half = (self.n + 1) // 2
         self.nose = Nose() if self.cab else None
         self.doors = DOORS_CAB if self.cab else DOORS_MID
+        self.windows = list(side_trim.bays(self.doors, self.cab))
         self.side_mat = P + 'side_' + kind
 
     def side_uv(self, z, y):
@@ -281,6 +286,8 @@ class Body:
         for zd in self.doors:
             zs.add(zd - DOOR_W / 2)
             zs.add(zd + DOOR_W / 2)
+        for a, b, _ in self.windows:
+            zs.update((a, b))
         out = sorted(zs)
         fine = []
         for a, b in zip(out[:-1], out[1:]):
@@ -288,7 +295,10 @@ class Body:
             fine += [a + (b - a) * i / k for i in range(k)]
         return fine + [out[-1]]
 
-    def in_door(self, za, zb, ya, yb):
+    def in_opening(self, za, zb, ya, yb):
+        if ya >= WIN[0]-1e-6 and yb <= WIN[1]+1e-6:
+            if any(za >= a-1e-6 and zb <= b+1e-6 for a, b, _ in self.windows):
+                return True
         if ya < SILL - 1e-6 or yb > DOOR_TOP + 1e-6:
             return False
         return any(za >= zd - DOOR_W / 2 - 1e-6 and zb <= zd + DOOR_W / 2 + 1e-6 for zd in self.doors)
@@ -301,7 +311,7 @@ class Body:
                 (xa, ya, nxa, nya), (xb, yb, nxb, nyb) = ring[i], ring[i + 1]
                 nx = (nxa + nxb) / 2
                 ny = (nya + nyb) / 2
-                if abs(nx) > 0.9 and self.in_door(za, zb, min(ya, yb), max(ya, yb)):
+                if abs(nx) > 0.9 and self.in_opening(za, zb, min(ya, yb), max(ya, yb)):
                     continue
                 pts = [(xa, ya, za), (xb, yb, za), (xb, yb, zb), (xa, ya, zb)]
                 cy = (ya + yb) / 2
@@ -316,7 +326,7 @@ class Body:
         self.gangway_end(part, -END, -1)
         bellows(part, -END, -1)
         if self.cab:
-            self.cab_end(part)
+            self.cab_end(jr_cab.Apertures(part, 'tozai'))
         else:
             self.gangway_end(part, END, 1)
             bellows(part, END, 1)
@@ -324,6 +334,8 @@ class Body:
             for s in (1, -1):
                 self.door(part, zd, s)
         self.gutters(part)
+        side_trim.openings(part, self, P, side_x, self.doors, self.windows, WIN, DWIN, .019,
+                           SILL, DOOR_W, DOOR_TOP, DOOR_DEPTH, CREW_DOOR if self.cab else None)
 
     def gangway_end(self, part, z_end, sign):
         steps = 2
@@ -546,22 +558,6 @@ def _line(cv, U, V, z=None, y=None, w=0.003, lo=None, hi=None, colour=(0.30, 0.3
     cv.paint((cv.cover(sd) * alpha).astype(np.float32), colour, rough)
 
 
-def _bays(doors, cab):
-    """[(z0, z1, mullion z or None)] of the windows between the doors (and the car-end windows)"""
-    out = []
-    for a, b in zip(doors[:-1], doors[1:]):
-        c = (a + b) / 2
-        if (b - a) > 4.8:
-            w = WIN_LONG
-            out.append((c - w / 2, c + w / 2, c - w / 2 + MULLION * w))
-        else:
-            out.append((c - WIN_SHORT / 2, c + WIN_SHORT / 2, None))
-    out.append((-END + 0.20, -END + 0.98, None))
-    if not cab:
-        out.append((END - 0.98, END - 0.20, None))
-    return out
-
-
 def paint_side(kind, number_img=None, w=4096, h=512):
     """the side texture (u = z, v = y), shared by both sides (the left side mirrors it) and the door leaves"""
     cv = Canvas(Body.SIDE_UV, w, h)
@@ -621,7 +617,7 @@ def paint_side(kind, number_img=None, w=4096, h=512):
             sdm = np.maximum(np.abs(U - zm) - 0.004, np.maximum(y0 + 0.02 - V, V - y1 + 0.02))
             cv.paint(cv.cover(sdm) * 0.6, (0.30, 0.31, 0.31), 0.3, 1.0)
 
-    for z0, z1, zm in _bays(doors, cab):
+    for z0, z1, zm in side_trim.bays(doors, cab):
         window(z0, z1, mullion=zm)
     gaps = list(zip(doors[:-1], doors[1:]))
     # door openings: a raised frame round the leaves (bright edge, shadow line), rounded at the top
@@ -633,17 +629,16 @@ def paint_side(kind, number_img=None, w=4096, h=512):
         # door leaves (painted where the leaves lie: u = z of the leaf, they share the texture)
         for s in (-1, 1):
             zc = zd + s * DOOR_W / 4
-            sd = SRR(U, V, zc, sum(DWIN) / 2, 0.36, DWIN[1] - DWIN[0], 0.11)
+            sd = SRR(U, V, zc, sum(DWIN) / 2, 0.38, DWIN[1] - DWIN[0], 0.065)
             inside = (np.abs(U - zd) < DOOR_W / 2) & (V > SILL) & (V < DOOR_TOP)
             cv.paint(cv.cover(sd + 0.004) * inside, (0.86, 0.86, 0.86), 0.22, 1.0)
-            cv.paint(cv.cover(sd) * inside, GASKET, 0.45, 0.0)
+            # Keep the dark underlay beneath the rolled trim. The
+            # arc of the painted corner would show outside its chords.
+            cv.paint(cv.cover(sd + 0.013) * inside, GASKET, 0.45, 0.0)
             cv.paint(cv.cover(sd + 0.020) * inside, SIDE_GLASS, 0.05, 0.0)
             # the leaf's stiffening press line along its outer edge
             _line(cv, U, V, z=zd + s * (DOOR_W / 2 - 0.05), w=0.004, lo=SILL + 0.06, hi=DOOR_TOP - 0.06, colour=(0.85, 0.85, 0.85), alpha=0.5, rough=0.25)
-        # centre seam with its rubber, and the rubbers along the jambs
-        for zl, wl in ((zd, 0.012), (zd - DOOR_W / 2 + 0.008, 0.016), (zd + DOOR_W / 2 - 0.008, 0.016)):
-            sd = np.maximum(np.abs(U - zl) - wl / 2, np.maximum(SILL - V, V - DOOR_TOP))
-            cv.paint(cv.cover(sd), GASKET, 0.6, 0.0)
+        # The door stops and seals are separate, opaque fittings.
         # spot-weld rows framing the door pocket
         for zz in (zd - DOOR_W / 2 - 0.10, zd + DOOR_W / 2 + 0.10):
             _vdots(cv, U, V, zz, 1.97, 2.95)
@@ -679,46 +674,15 @@ def paint_side(kind, number_img=None, w=4096, h=512):
     return cv
 
 
-def _cab_interior(V, X):
-    """the cab behind the windscreen (as on photos taken head-on): light grey partition with the door to the saloon on
-    the right (−x) and a window into the saloon in the middle, the dark ceiling and the low desk across"""
-    top = np.array((0.05, 0.052, 0.056), np.float32)
-    wall = np.array((0.50, 0.51, 0.52), np.float32)
-    desk = np.array((0.07, 0.072, 0.078), np.float32)
-
-    def ss(e0, e1, v=V):
-        t = np.clip((v - e0) / (e1 - e0), 0, 1)
-        return (t * t * (3 - 2 * t))[..., None]
-    a = ss(2.36, 2.42)
-    b = ss(2.95, 3.03)
-    lift = (1.0 - 0.25 * np.clip((V - 2.5) / 0.5, 0, 1))[..., None]
-    col = wall * lift
-    # partition door (−x): a frame and its window, the saloon behind (darker)
-    door = np.maximum(np.abs(X + 0.62) - 0.30, np.abs(V - 2.66) - 0.30)
-    col = np.where((np.abs(door) < 0.012)[..., None], col * 0.55, col)
-    win = np.maximum(np.abs(X + 0.62) - 0.19, np.abs(V - 2.78) - 0.14)
-    col = np.where((win < 0)[..., None], np.array((0.40, 0.41, 0.42), np.float32), col)
-    # the window into the saloon in the middle
-    mid = np.maximum(np.abs(X - 0.20) - 0.30, np.abs(V - 2.74) - 0.17)
-    col = np.where((mid < 0)[..., None], np.array((0.38, 0.39, 0.40), np.float32), col)
-    return (desk * (1 - a) + col * a) * (1 - b) + top * b
-
-
-# head-on figures of the face (x, y), measured on the photos (see the docstring); −x = the viewer's left
-GLASS_AREA = (1.33, 1.74, 3.53, 0.09, 0.22)      # half width, y0, y1, bottom corner r, top corner r
-DOOR = (-1.31, -0.565, 1.155, 3.57)              # the emergency door's outline: x0, x1, y0, y1
-DOOR_WIN = (-1.24, -0.592, 2.20, 2.97, 0.05)     # its window: x0, x1, y0, y1, r
-SCREEN = (-0.47, 1.29, 2.18, 2.99, 0.06)         # the windscreen's clear part: x0, x1, y0, y1, r
 FRONT_BAND_X = 1.325                             # the bands' half width (the corner pillars stay silver)
-LAMP_UNIT = (0.93, 1.439, 0.62, 0.254, 0.035)    # centre |x|, y, w, h, r (black bezel)
+LAMP_UNIT = (.933, 1.439, .615, .277, .035)    # centre |x|, y, w, h, r (black bezel)
 HEAD = (0.800, 1.439, 0.205, 0.175)              # |x|, y, w, h (lens window)
 TAIL = (1.085, 1.439, 0.205, 0.175)
 LEDS = (('led_runno', -0.86, 3.255, 0.46, 0.17), ('led_dest', 0.02, 3.325, 0.80, 0.19))   # key, x, y, w, h
-SET_PLATE = (-1.10, 2.275, 0.26, 0.12)           # "K 5" behind the door window: centre x, y, w, h
-JR_FRONT = (1.11, 1.847, 0.125, (0.93, 0.93, 0.93))   # centre x, y, height, colour
+SET_PLATE = (-1.106, 2.289, .181, .098)           # "K 5" behind the door window: centre x, y, w, h
+JR_FRONT = (1.094, 1.870, 0.125, (0.93, 0.93, 0.93))   # centre x, y, height, colour
 LIP = 1.15                                       # the FRP's lower edge, a lip over the bumper strip
 COUPLER_GAP = 0.32                               # the bumper strip's gap round the coupler (half width)
-WIPERS = ((0.44, 2.09, 168.0, 0.80), (1.14, 2.09, 168.0, 0.90))   # pivot x, y, angle (deg), length
 
 
 def paint_face(body, plate_img=None, w=2048, h=1600):
@@ -742,6 +706,7 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
         xa = np.interp(U[j], rows_u[i], rows_x[i])
         xb = np.interp(U[j], rows_u[i + 1], rows_x[i + 1])
         X[j] = xa + (xb - xa) * t
+    X = jr_cab.raster_x(body, X, P+'face')
     dxdu = np.abs(np.gradient(X, axis=1)) / cv.px
     aa = np.maximum(cv.px * dxdu, 1e-4)
     cv.fill(FRP, 0.30, 0.55)
@@ -749,65 +714,15 @@ def paint_face(body, plate_img=None, w=2048, h=1600):
     for by0, by1, bcol in LIVERY['front_bands']:
         sd = np.maximum(np.maximum(by0 - V, V - by1), np.abs(X) - FRONT_BAND_X)
         cv.paint(cv.cover(sd, aa), bcol, 0.38, 0.0)
-    # black glass area: rounded corners, larger at the top
-    hw, y0, y1, rb, rt = GLASS_AREA
-    sd_b = SRR(X, V, 0.0, (y0 + y1) / 2, 2 * hw, y1 - y0, rb)
-    sd_t = SRR(X, V, 0.0, (y0 + y1) / 2, 2 * hw, y1 - y0, rt)
-    sd = np.where(V > (y0 + y1) / 2, sd_t, sd_b)
-    cv.paint(cv.cover(sd, aa), (0.10, 0.10, 0.105), 0.4, 0.0)                 # the rubber edge
-    cv.paint(cv.cover(sd + 0.010, aa), GLASS, 0.06, 0.0)
-    # the emergency door's outline: a dark seam round it, through the silver and the bands down to the lip
-    dx0, dx1, dy0, dy1 = DOOR
-    sdd = SRR(X, V, (dx0 + dx1) / 2, (dy0 + dy1) / 2, dx1 - dx0, dy1 - dy0, 0.05)
-    cv.paint(cv.cover(np.abs(sdd) - 0.004, aa), (0.05, 0.05, 0.055), 0.5, 0.0)
-    cv.paint(cv.cover(np.abs(sdd + 0.010) - 0.002, aa) * 0.5 * (V < y0 - 0.01), (0.88, 0.88, 0.88), 0.25, 0.6)
-    # the pillar between the door and the windscreen, and the door window's frame: a glossier black
-    sdp = np.maximum(np.abs(X - (dx1 + SCREEN[0]) / 2) - (SCREEN[0] - dx1) / 2, np.maximum(y0 + 0.03 - V, V - y1 + 0.03))
-    cv.paint(cv.cover(sdp, aa), (0.022, 0.022, 0.025), 0.15, 0.0)
-    cab = _cab_interior(V, X)
-    for (x0, x1, wy0, wy1, r), frame in ((DOOR_WIN, 0.03), (SCREEN, 0.025)):
-        sdw = SRR(X, V, (x0 + x1) / 2, (wy0 + wy1) / 2, x1 - x0, wy1 - wy0, r)
-        cv.paint(cv.cover(sdw - frame, aa), (0.075, 0.075, 0.08), 0.25, 0.2)     # the window frame
-        a = cv.cover(sdw, aa)[..., None]
-        cv.rgb = cv.rgb * (1 - a) + cab * a * 0.88 + np.array(GLASS, np.float32) * a * 0.12
-        cv.rough = cv.rough * (1 - a[..., 0]) + 0.04 * a[..., 0]
-        cv.metal = cv.metal * (1 - a[..., 0])
-    # the door window's top frame under the run-number box
-    sdl = np.maximum(np.abs(V - 3.065) - 0.035, np.maximum(dx0 + 0.04 - X, X - dx1 + 0.02))
-    cv.paint(cv.cover(sdl, aa), (0.07, 0.07, 0.075), 0.3, 0.2)
-    # thin bright fittings across the lower black part (handles / defroster strips)
-    for lx0, lx1 in ((-1.20, -0.66), (-0.40, 0.05)):
-        sdl = np.maximum(np.abs(V - 2.01) - 0.005, np.maximum(lx0 - X, X - lx1))
-        cv.paint(cv.cover(sdl, aa) * 0.8, (0.42, 0.42, 0.43), 0.3, 0.6)
-    # the set number behind the door window, lower left
-    if plate_img is not None:
-        px_, py_, pw_, ph_ = SET_PLATE
-        samp, inside = BD._sample(plate_img, X, V, px_ - pw_ / 2, px_ + pw_ / 2, py_ - ph_ / 2, py_ + ph_ / 2)
-        lum = samp[..., :3].mean(-1)
-        a = (inside * np.clip((lum - 0.15) * 1.6, 0, 1))[..., None]         # the letters only, no plate
-        cv.rgb = cv.rgb * (1 - a) + samp[..., :3] * 0.85 * a
+    jr_cab.mask(cv, X, V, aa, 'tozai')
+    jr_cab.visor(cv)
+    jr_cab.plate(cv, plate_img, BD._sample)
     # the JR mark, white, at the black area's lower right
     jr = BD._pixels(bpy.data.images.load(os.path.join(_TEXTURES, 'jr_mark.png')))
     jx, jy, jh, jcol = JR_FRONT
     jw = jh * jr.shape[1] / jr.shape[0]
     samp, inside = BD._sample(jr, X, V, jx - jw / 2, jx + jw / 2, jy - jh / 2, jy + jh / 2)
     cv.paint(samp[..., 3] * inside, jcol, 0.35, 0.0)
-    # the lamp units: black bezels across the bands, head lamp inside, tail lamp outside
-    ux, uy, uw, uh, ur = LAMP_UNIT
-    for s in (-1, 1):
-        sdu = SRR(X, V, s * ux, uy, uw, uh, ur)
-        cv.paint(cv.cover(sdu, aa), (0.035, 0.035, 0.04), 0.2, 0.0)
-        cv.paint(cv.cover(np.abs(sdu + 0.004) - 0.003, aa) * 0.6, (0.20, 0.20, 0.22), 0.3, 0.3)
-        for (lx, lyc, lw_, lh_), col in ((HEAD, (0.09, 0.09, 0.09)), (TAIL, (0.13, 0.03, 0.035))):
-            sdl = SRR(X, V, s * lx, lyc, lw_ + 0.02, lh_ + 0.02, 0.03)
-            cv.paint(cv.cover(sdl, aa), (0.06, 0.06, 0.065), 0.3, 0.0)
-            sdl = SRR(X, V, s * lx, lyc, lw_, lh_, 0.025)
-            cv.paint(cv.cover(sdl, aa), col, 0.12, 0.0)
-        # the four screws at the tail lens's corners
-        for dx in (-1, 1):
-            for dy in (-1, 1):
-                sdc = np.hypot(X - s * (TAIL[0] + dx * (TAIL[2] / 2 + 0.018)), V - (uy + dy * (TAIL[3] / 2 - 0.01))) - 0.008
-                cv.paint(cv.cover(sdc, aa) * 0.8, (0.30, 0.30, 0.32), 0.3, 0.8)
     # the lip: a bright edge on top, a shadow under it; the bumper strip a lighter grey with the coupler's gap
     _line(cv, X, V, y=LIP + 0.004, w=0.008, colour=(0.95, 0.95, 0.95), alpha=0.7, rough=0.2)
     _line(cv, X, V, y=LIP - 0.012, w=0.012, colour=(0.38, 0.38, 0.40), alpha=0.6)
@@ -835,6 +750,7 @@ def _load(name):
 
 def add_materials(m, tex_dir, kinds=('cab', 'middle')):
     os.makedirs(tex_dir, exist_ok=True)
+    jr_cab.materials(m, P)
     m.add(P + 'steel', '#b4b5b3', metallic=1.0, roughness=0.34)
     m.add(P + 'roof', ROOF_GREY, roughness=0.8)
     m.add(P + 'under', '#2a2a2c', roughness=0.85)
@@ -983,115 +899,10 @@ def atlas_uvs(part, car):
 # ---------------------------------------------------------------- the cab's fittings
 
 
-def _on_face(x, y, lift):
-    return (x, y, face_z(x, y) + lift)
-
-
-def _quad_on_face(part, mat, x0, x1, y0, y1, uv, lift, nx=4, ny=2):
-    u0, v0, u1, v1 = uv
-    for j in range(ny):
-        for i in range(nx):
-            xa, xb = x0 + (x1 - x0) * i / nx, x0 + (x1 - x0) * (i + 1) / nx
-            ya, yb = y0 + (y1 - y0) * j / ny, y0 + (y1 - y0) * (j + 1) / ny
-            pts = [_on_face(xa, ya, lift), _on_face(xb, ya, lift), _on_face(xb, yb, lift), _on_face(xa, yb, lift)]
-
-            def uv_(x, y):
-                return (u0 + (u1 - u0) * (x - x0) / (x1 - x0), v0 + (v1 - v0) * (y - y0) / (y1 - y0))
-            part.face_uv(pts, mat, [uv_(xa, ya), uv_(xb, ya), uv_(xb, yb), uv_(xa, yb)], out=(0, 0.2, 1))
-
-
-def _round_rect_on_face(part, mat, cx, cy, w, h, r, lift, seg=4):
-    ring_ = []
-    for qx, qy, a in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
-        ox, oy = cx + qx * (w / 2 - r), cy + qy * (h / 2 - r)
-        for k in range(seg + 1):
-            t = math.radians(a + 90.0 * k / seg)
-            ring_.append(_on_face(ox + r * math.cos(t), oy + r * math.sin(t), lift))
-    c = _on_face(cx, cy, lift)
-    for a, b in zip(ring_, ring_[1:] + ring_[:1]):
-        part.face_uv([c, a, b], mat, [(0, 0)] * 3, out=(0, 0.2, 1))
-
-
-def _lens(part, mat, cx, cy, w, h, r, depth, lift_rim):
-    """a lamp lens sunk `depth` behind a rim at `lift_rim` (a short tube of side faces + the lens)"""
-    ring_out, ring_in = [], []
-    seg = 3
-    for qx, qy, a in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
-        ox, oy = cx + qx * (w / 2 - r), cy + qy * (h / 2 - r)
-        for k in range(seg + 1):
-            t = math.radians(a + 90.0 * k / seg)
-            px, py = ox + r * math.cos(t), oy + r * math.sin(t)
-            ring_out.append(_on_face(px, py, lift_rim))
-            ring_in.append(_on_face(px, py, lift_rim - depth))
-    nn = len(ring_out)
-    for k in range(nn):
-        a, b = ring_out[k], ring_out[(k + 1) % nn]
-        c, d = ring_in[(k + 1) % nn], ring_in[k]
-        mid = Vector([(a[q] + b[q]) / 2 for q in range(3)])
-        part.face_uv([a, b, c, d], P + 'black', [(0, 0)] * 4, smooth=False, out=mid - Vector((cx, cy, mid.z + 0.5)))
-    c = _on_face(cx, cy, lift_rim - depth)
-    for k in range(nn):
-        part.face_uv([c, ring_in[k], ring_in[(k + 1) % nn]], mat, [(0, 0)] * 3, smooth=False, out=(0, 0.1, 1))
-
-
 def cab_fittings(part, boxes):
-    """front displays behind the glass, the lamp units' bezels and lenses, wipers"""
-    for key, cx, cy, w, h in LEDS:
-        if key in boxes:
-            _quad_on_face(part, P + 'led', cx - w / 2, cx + w / 2, cy - h / 2, cy + h / 2, boxes[key], 0.002)
-    ux, uy, uw, uh, ur = LAMP_UNIT
-    for s in (-1, 1):
-        # the unit's bezel stands a little proud of the face: a rounded rim round the two lens windows
-        _bezel(part, s * ux, uy, uw, uh, ur, 0.012)
-        hx, hy, hw, hh = HEAD
-        _lens(part, P + 'lamp', s * hx, hy, hw - 0.02, hh - 0.02, 0.02, 0.006, 0.012)
-        tx, ty, tw, th = TAIL
-        _lens(part, P + 'tail', s * tx, ty, tw - 0.02, th - 0.02, 0.02, 0.006, 0.012)
-    # wipers: two arms parked low across the windscreen, pivots at its bottom, lying up and to the left (t06, t07)
-    for px_, py_, ang, length in WIPERS:
-        a = math.radians(ang)
-        x1, y1 = px_ + length * math.cos(a), py_ + length * math.sin(a)
-        steps = 6
-        prev = None
-        for k in range(steps + 1):
-            t = k / steps
-            p = _on_face(px_ + (x1 - px_) * t, py_ + (y1 - py_) * t, 0.014)
-            if prev is not None:
-                part.beam(P + 'black', prev, p, 0.014, 0.010)
-            prev = p
-        # the blade along the arm's outer two thirds
-        for k in range(2, steps):
-            t0, t1 = k / steps, (k + 1) / steps
-            pa = _on_face(px_ + (x1 - px_) * t0, py_ + (y1 - py_) * t0 - 0.012, 0.010)
-            pb = _on_face(px_ + (x1 - px_) * t1, py_ + (y1 - py_) * t1 - 0.012, 0.010)
-            part.beam(P + 'black', pa, pb, 0.020, 0.008)
-        part.cylinder(P + 'black', _on_face(px_, py_, 0.012), 0.028, 0.03, axis='z', segments=10)
-
-
-def _bezel(part, cx, cy, w, h, r, lift, seg=3):
-    """a flat rounded-rectangle rim `lift` off the face (its outer wall down to the face), open in the middle (the
-    lens windows are painted on the face and their lenses are geometry)"""
-    def outline(ww, hh, rr):
-        pts = []
-        for qx, qy, a0 in ((1, 1, 0.0), (-1, 1, 90.0), (-1, -1, 180.0), (1, -1, 270.0)):
-            ox, oy = cx + qx * (ww / 2 - rr), cy + qy * (hh / 2 - rr)
-            for k in range(seg + 1):
-                t = math.radians(a0 + 90.0 * k / seg)
-                pts.append((ox + rr * math.cos(t), oy + rr * math.sin(t)))
-        return pts
-    o = outline(w, h, r)
-    i = outline(w - 0.03, h - 0.03, max(0.005, r - 0.015))
-    n = len(o)
-    for k in range(n):
-        a, b = o[k], o[(k + 1) % n]
-        c, d = i[(k + 1) % n], i[k]
-        top = [_on_face(*a, lift), _on_face(*b, lift), _on_face(*c, lift), _on_face(*d, lift)]
-        part.face_uv(top, P + 'black', [(0, 0)] * 4, smooth=False, out=(0, 0.1, 1))
-        wall = [_on_face(*a, 0.0), _on_face(*b, 0.0), _on_face(*b, lift), _on_face(*a, lift)]
-        mid = Vector([(a[0] + b[0]) / 2 - cx, (a[1] + b[1]) / 2 - cy, 0.0])
-        part.face_uv(wall, P + 'black', [(0, 0)] * 4, smooth=False, out=mid)
-        wall = [_on_face(*d, lift), _on_face(*c, lift), _on_face(*c, 0.0), _on_face(*d, 0.0)]
-        part.face_uv(wall, P + 'black', [(0, 0)] * 4, smooth=False, out=-mid)
+    cab = jr_cab.Cab(part, sys.modules[__name__], 'tozai')
+    cab.front(boxes)
+    jr_pilot.lower_lip(cab)
 
 
 def side_fittings(part, boxes, kind):
@@ -1151,89 +962,5 @@ def side_fittings(part, boxes, kind):
 
 # ---------------------------------------------------------------- the skirt (strengthened V type)
 
-SKIRT_TOP = 0.666                    # t07: the skirt's level top edge
-SKIRT_NOTCH = (0.518, 0.67, 0.76)     # notch bottom y, half width at its bottom, half width at the top edge
-SKIRT_BOTTOM = 0.13
-SKIRT_T = 0.008
-SKIRT_TIP = 9.95                     # the V's point (centre of its lower edge) — just behind the coupler face
-SKIRT_CORNER = (1.18, 9.78)          # where the front panels meet the rounded corners (x, z)
-SKIRT_SIDE = (1.31, 9.50)            # the wings' rear end (x, z)
-
-
-def _skirt_outline():
-    """the skirt's plan outline [(s, x, z, nx, nz)] from the right wing's back (−x) round the V to the left wing's back"""
-    cxr, czr = SKIRT_CORNER
-    bx, bz = SKIRT_SIDE
-
-    def corner(sign):
-        out = []
-        for k in range(1, 9):
-            t = k / 8
-            x = (1 - t) ** 2 * cxr + 2 * (1 - t) * t * bx + t * t * bx
-            z = (1 - t) ** 2 * czr + 2 * (1 - t) * t * (czr - 0.04) + t * t * bz
-            out.append((sign * x, z))
-        return out
-    xs = sorted(set([round(-cxr + 2 * cxr * k / 14, 6) for k in range(15)] + [-SKIRT_NOTCH[2], -SKIRT_NOTCH[1], 0.0, SKIRT_NOTCH[1], SKIRT_NOTCH[2]]))
-    front = [(x, SKIRT_TIP - (SKIRT_TIP - czr) * abs(x) / cxr) for x in xs]
-    pts = list(reversed(corner(-1))) + front + corner(1)
-    p = np.array(pts)
-    seg = np.linalg.norm(np.diff(p, axis=0), axis=1)
-    s = np.concatenate([[0.0], np.cumsum(seg)])
-    s -= np.interp(0.0, p[:, 0], s)
-    t = np.gradient(p, axis=0)
-    t /= np.linalg.norm(t, axis=1)[:, None]
-    nrm = np.stack([-t[:, 1], t[:, 0]], 1)
-    if np.mean(nrm[:, 1][np.abs(p[:, 0]) < 0.5]) < 0:
-        nrm = -nrm
-    return [(float(a), float(b[0]), float(b[1]), float(c[0]), float(c[1])) for a, b, c in zip(s, p, nrm)]
-
-
-def _skirt_top(x):
-    """top edge: level at the sides, sloping down into the notch round the coupler"""
-    ax = abs(x)
-    yb, w0, w1 = SKIRT_NOTCH
-    if ax <= w0:
-        return yb
-    if ax >= w1:
-        return SKIRT_TOP
-    return yb + (SKIRT_TOP - yb) * (ax - w0) / (w1 - w0)
-
-
-def _skirt_bottom(x, z):
-    """bottom edge: level across the front, rising along the wings"""
-    return SKIRT_BOTTOM + 0.12 * K.smoothstep(SKIRT_CORNER[1], SKIRT_SIDE[1], z) if abs(x) > SKIRT_CORNER[0] - 1e-6 else SKIRT_BOTTOM
-
-
-def skirt(part):
-    ol = _skirt_outline()
-
-    def pos(o, y, back=0.0):
-        _, x, z, nx, nz = o
-        return (x - nx * back, y, z - nz * back)
-
-    for a, b in zip(ol[:-1], ol[1:]):
-        ya0, yb0 = _skirt_bottom(a[1], a[2]), _skirt_bottom(b[1], b[2])
-        ya1, yb1 = _skirt_top(a[1]), _skirt_top(b[1])
-        nrm = Vector((a[3] + b[3], 0, a[4] + b[4]))
-        rows = 3
-        for j in range(rows):
-            t0, t1 = j / rows, (j + 1) / rows
-            for back, flip in ((0.0, False), (SKIRT_T, True)):
-                pts = [pos(a, ya0 + (ya1 - ya0) * t0, back), pos(b, yb0 + (yb1 - yb0) * t0, back),
-                       pos(b, yb0 + (yb1 - yb0) * t1, back), pos(a, ya0 + (ya1 - ya0) * t1, back)]
-                part.face_uv(pts, P + 'skirt', [(0, 0)] * 4, smooth=True, out=(-nrm if flip else nrm))
-        part.face_uv([pos(a, ya0), pos(b, yb0), pos(b, yb0, SKIRT_T), pos(a, ya0, SKIRT_T)], P + 'skirt', [(0, 0)] * 4, smooth=False, out=(0, -1, 0))
-        part.face_uv([pos(a, ya1), pos(b, yb1), pos(b, yb1, SKIRT_T), pos(a, ya1, SKIRT_T)], P + 'skirt', [(0, 0)] * 4, smooth=False, out=(0, 1, 0))
-    for o in (ol[0], ol[-1]):
-        yb = _skirt_bottom(o[1], o[2])
-        yt = _skirt_top(o[1])
-        part.face_uv([pos(o, yb), pos(o, yt), pos(o, yt, SKIRT_T), pos(o, yb, SKIRT_T)], P + 'skirt', [(0, 0)] * 4, smooth=False, out=(0, 0, -1))
-    # stays: the skirt hangs from the underframe on vertical brackets behind its upper edge
-    for xs in (-0.95, -0.62, 0.62, 0.95):
-        o = min(ol, key=lambda q: abs(q[1] - xs))
-        x, _, z = pos(o, 0.0, 0.05)
-        top = _skirt_top(xs)
-        part.box(P + 'under', x - 0.03, x + 0.03, top - 0.20, BOTTOM, z - 0.06, z + 0.0)
-    # a dark end beam behind it all, so the view under the face ends in shadow
-    for s_ in (-1, 1):
-        part.box(P + 'under', *sorted((s_ * 0.36, s_ * 1.30)), 0.62, BOTTOM, 9.40, 9.46)
+def skirt(part, coupled=False):
+    jr_pilot.skirt(part, 'tozai', P+'skirt')

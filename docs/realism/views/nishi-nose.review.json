@@ -1,0 +1,62 @@
+{
+  "title": "西新宿JCT　合流の三角形の床と防護柵",
+  "before": "丸い折り返しのまま（f627aec9）",
+  "views": "nishi-nose.json",
+  "quality": "high",
+  "times": [
+    "dawn",
+    "night"
+  ],
+  "names": {
+    "tips": [
+      "白線と三角形の床"
+    ],
+    "chevron": [
+      "分離帯の正面"
+    ],
+    "right-out": [
+      "北側から合流へ"
+    ],
+    "left-out": [
+      "南側から合流へ"
+    ],
+    "low-cap": [
+      "正面の鋼板を低い位置から"
+    ],
+    "crown": [
+      "左右の柵と床の上面"
+    ],
+    "cap-seam": [
+      "先端の折り返し"
+    ],
+    "north-in": [
+      "北側の急カーブから"
+    ],
+    "north-inset": [
+      "左の側面と支柱"
+    ],
+    "south-in": [
+      "南側の急カーブから"
+    ],
+    "south-inset": [
+      "右の側面と支柱"
+    ],
+    "back-beam": [
+      "背面の桁と床の端"
+    ],
+    "lower-car": [
+      "下を通る床版から"
+    ],
+    "cut-in": [
+      "上の高架越しに見る"
+    ]
+  },
+  "sheets": {
+    "nishi-jct-nose": [
+      "dawn-tips",
+      "dawn-low-cap",
+      "dawn-south-inset",
+      "night-north-in"
+    ]
+  }
+}

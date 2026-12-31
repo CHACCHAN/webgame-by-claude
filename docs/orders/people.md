@@ -214,7 +214,7 @@ I ran only reading commands (git, my own reader of people.bin's header, picture 
 - **Done when**: The four preview views beside a photograph, and in the game by day and night from 3 and 6 m in front of the R34 and the SU7. Download of the cars not more than about 0.1 MB a car above today. A remodelled vehicle goes in only after the owner has seen its sheet.
 - **Seen from**: Own car: in the replay and photo mode, 3-8 m, behind glass. Rivals and other players: 5-20 m. Never in the chase camera from the front.
 - **Weight**: later
-- **State**: Committed in real/cars (263e6b4f, 27a83b3e). That branch was in work at 23:39 on 12-26 (107ecb76, one file open). Belongs to the cars' family: agree with that order book, so that it is not given out twice.
+- **State**: DONE in v3.9.0 (598570df; first in real/cars as 263e6b4f and 27a83b3e). Belongs to the cars' family: agree with that order book, so that it is not given out twice.
 
 ## Commands
 

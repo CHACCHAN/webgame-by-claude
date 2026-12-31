@@ -348,7 +348,7 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body):
     chrome: new THREE.MeshStandardMaterial({ color: '#d8dade', metalness: 1, roughness: 0.12 }),
     headlight: headLens(),
     // (three cars' lenses are wired lamp by lamp: `rearOptics.ts` makes their material of this one)
-    taillight: WIRED.has(spec.id) ? new THREE.MeshStandardMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.07 }) : tailLens(DIODES.has(spec.id)),
+    taillight: WIRED.has(spec.id) ? new THREE.MeshStandardMaterial({ color: '#4a0505', emissive: '#ff1a10', emissiveIntensity: 1.2, roughness: 0.07 }) : tailLens(DIODES.has(spec.id), !!spec.train),
     tire: new THREE.MeshStandardMaterial({ color: '#151515', roughness: 0.92, metalness: 0 }),
     rim: new THREE.MeshStandardMaterial({ color: '#b9bcc2', metalness: 0.95, roughness: 0.22 }),
     brake: new THREE.MeshStandardMaterial({ color: '#c41d14', roughness: 0.4, metalness: 0.3 }),
@@ -361,7 +361,7 @@ export function createCarMaterials(spec: CarSpec, bodyColor = spec.colors.body):
 }
 
 const WIRED = new Set(['raijin', 'su7', 'cybertruck']);
-/** … and of the others these have diodes behind their lenses, not bulbs */
+/** … and of the others these have diodes behind their lenses, not bulbs (a train's are drawn in rows) */
 const DIODES = new Set(['u9', 'ninjah2']);
 const WHEEL_NAMES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'];
 const LIVE_MATERIALS = new Set(['paint', 'accent', 'glass', 'headlight', 'taillight']);

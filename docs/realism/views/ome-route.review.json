@@ -1,0 +1,30 @@
+{
+  "title": "新宿大ガード　青梅街道から靖国通りへ",
+  "before": "v3.9.0",
+  "views": "ome-route.json",
+  "names": {
+    "west": ["青梅街道から東へ", "guard-day", "west-far"],
+    "east": ["靖国通りから西へ", "guard-e", "guard-cross"],
+    "rail": ["東の分岐と高架の桁", "guard-cross", "guard-e"],
+    "islet": ["東口の橋脚と導流帯", "guard-cross"],
+    "tapers": ["西の橋脚と行先案内", "west-close", "guard-day"],
+    "driver": ["運転席の高さで東へ", "guard-day", "west-far"],
+    "turn": ["高架をくぐって西へ", "guard-e"],
+    "soffit": ["南側の歩道と桁下", "mt4", "steel-2"],
+    "foot": ["北側の歩道と欄干", "ml1", "ml2"],
+    "framed": ["北側の展示枠", "ml2", "ml3"],
+    "neon": ["南側の壁画と照明", "mt4", "mt6", "mt7"],
+    "gallery": ["ギャラリーの西口", "west-close"],
+    "court": ["ギャラリーの東口"],
+    "inside": ["展示通路の西端から"],
+    "exit": ["展示通路から街路へ"],
+    "bird": ["鳥の立体作品"],
+    "clay": ["陶の立体作品"],
+    "paper": ["折りのある立体作品"]
+  },
+  "sheets": {
+    "ome-bridge": ["dawn-west", "night-east", "night-tapers", "dawn-islet"],
+    "ome-walks": ["night-driver", "dawn-soffit", "night-framed", "night-neon"],
+    "ome-gallery": ["dawn-gallery", "night-court", "dawn-inside", "night-bird"]
+  }
+}

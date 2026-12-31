@@ -7,8 +7,8 @@ Blender 5.x:
   blender --background --factory-startup --python tools/blender/e235.py -- --out <file.glb> [--variant sobu|chuosobu]
       [--render <dir> [--views hero,head,...] [--samples N] [--size WxH]] [--tex <dir>]
 
---variant sobu builds the E235-1000 of the Yokosuka / Sobu Rapid line (横須賀・総武快速線) instead: the same meshes
-and nodes, only the paint and the signs differ (cream and blue bands along the sides, stainless doors, the blue face
+--variant sobu builds the E235-1000 of the Yokosuka / Sobu Rapid line (横須賀・総武快速線) with the
+same nodes and a two-deck electrical coupler and deeper skirt opening on car2 (cream and blue bands along the sides, stainless doors, the blue face
 with its cream-to-blue halftone, displays 横須賀・総武快速線, set F-35: クハE235-1035 + モハE235-1035 + クハE234-1035).
 --variant chuosobu builds the 0番台 moved to the Chūō-Sōbu local in 2026 (B31, B33): the Yamanote paint with the
 uguisu changed to canary yellow, displays 総武線各駅停車 / Chuo-Sobu Line, set B31 (signs in textures/e235/chuosobu/).
@@ -16,10 +16,10 @@ No photo of it on Commons yet: the layout is the Yamanote one recoloured (estima
 
 The parts live in tools/blender/parts/ (each module's docstring lists its figures and where they come from):
   e235_body        body shell, cab face, doors, windows, painted side / door / face textures, LED displays, fittings
-  e235_roof        AU737 air conditioner, the pantograph (roof_n1000's single arm, lowered) and its gear, antennas
+  e235_roof        AU737 air conditioner, the PS33H single arm and its gear, antennas
   e235_underfloor  SIV, battery, brake control, main converter, tanks, under frame (underfloor_n1000's helpers)
   e235_bogie       DT80 (motor) / TR264 (trailer) bolsterless bogies on 1,067 mm gauge
-  e235_coupler     the skirt, the tight-lock coupler and vent boxes (coupler_n1000's pieces), the bar couplers
+  e235_coupler     the skirt, the tight-lock coupler and vent boxes (coupler_n1000's pieces), the bar couplers, F-35 electrical coupler
 Signs (LED displays, car numbers): tools/blender/textures/e235/ (e235_textures.py, Noto Sans CJK JP, OFL).
 --render renders the train on a trackside (showcase.py, its rails moved to 1,067 mm gauge) for checking.
 
@@ -64,8 +64,8 @@ VARIANT = opt('--variant', 'yamanote')
 BOGIE_Z = 6.9
 COUPLER_FACE = 10.0
 CAR_GAP = 20.0
-PANTOGRAPH = (-7.4, -1)        # モハE235: main shaft z, knee towards −z (the car end)
-AC_Z = {'cab': -0.8, 'middle': 1.0}
+PANTOGRAPH = RF.PANTOGRAPH
+AC_Z = RF.AC_Z
 CARS = (('car0', 'cab', 0.0, False), ('car1', 'middle', -CAR_GAP, False), ('car2', 'cab', -2 * CAR_GAP, True))
 
 # game frame: eye, target, lens (mm, 36 mm sensor)
@@ -149,19 +149,22 @@ def build_car(m, boxes, name, kind, z_offset, flip):
         RF.pantograph(gear, *PANTOGRAPH)
     count['roof'] = tris(gear) - n
     n = tris(gear)
+    rapid = EB.VARIANT == 'sobu'
     if cab:
-        UF.underfloor_cab(gear)
+        UF.underfloor_cab(gear, trailing=name == 'car2', rapid=rapid)
     else:
-        UF.underfloor_motor(gear)
+        UF.underfloor_motor(gear, rapid=rapid)
     count['underfloor'] = tris(gear) - n
     n = tris(gear)
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
-        BG.bogie(gear, zc, motor=not cab, facing=facing, parking=cab and zc > 0)
+        BG.bogie(gear, zc, motor=not cab, facing=facing, parking=cab and zc > 0, rapid=rapid)
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if cab:
-        CP.skirt(gear)
-        CP.front_coupler(gear, COUPLER_FACE)
+        # 11-car set F-35: the KuHa E235 end has no electrical coupler. See fitdata/e235/README.md.
+        electric = EB.VARIANT == 'sobu' and name == 'car2'
+        CP.skirt(gear, electric=electric)
+        CP.front_coupler(gear, COUPLER_FACE, electric=electric)
     if name != 'car2':      # one bar coupler per gap, carried by the car ahead
         CP.intercar_coupler(gear, -EB.END - 0.25)
     count['couplers'] = tris(gear) - n

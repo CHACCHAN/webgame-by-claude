@@ -9,7 +9,7 @@ import { gameHolder } from '../GameCanvas';
 import { noteInput } from '../inputDevice';
 import { sfx } from '../sfx';
 import { closePanel } from './link';
-import { MAP_CREDIT, MAP_NOTE, TownMap, WayLine } from './mapPaint';
+import { CLOUD_CREDIT, MAP_CREDIT, MAP_NOTE, TownMap, WayLine } from './mapPaint';
 import { drawSeat, growth, seatColours, token } from './marks';
 import { people } from './people';
 import { metres } from './units';
@@ -421,19 +421,6 @@ export function BigMap({ touch }: { touch: boolean }) {
         <span>発見 <em>{finds.filter((f) => has.has(f.id)).length}</em> / {finds.length}</span>
         <small>駅 {count('station')}　公園 {count('park')}　名所 {count('sight')}</small>
       </div>
-      {picked && !battle ? (
-        <div className="bm-card cut" data-over>
-          <small>{picked.kind}{picked.find ? (has.has(picked.find.id) ? '・発見済み' : '・未発見') : ''}</small>
-          <b>{picked.name}</b>
-          <span>{toGo === null ? '道を探しています' : `目的地まで ${metres(toGo)}`}</span>
-          <div>
-            {picked.find?.kind === 'station' && <button type="button" className="mini" onClick={warp}>ここへ移動</button>}
-            <button type="button" className="mini ghost" onClick={clear}>目的地を消す</button>
-          </div>
-        </div>
-      ) : (
-        <p className="bm-tip" data-over>{battle ? '対戦中は目的地を変えられません' : <>{touch ? '地図をタップすると' : <><span className="k-key">場所をクリックすると</span><span className="k-pad">場所に合わせて A を押すと</span></>}、そこまでの道を案内します</>}</p>
-      )}
       <div className="bm-tools" data-over>
         <button type="button" className="mini" onClick={() => say('in')} aria-label="拡大">＋</button>
         <button type="button" className="mini" onClick={() => say('out')} aria-label="縮小">−</button>
@@ -441,15 +428,31 @@ export function BigMap({ touch }: { touch: boolean }) {
         <button type="button" className="mini" onClick={() => say('all')}>全体</button>
         <button type="button" className="mini" onClick={() => (sfx.back(), closePanel())}>閉じる</button>
       </div>
-      <div className="bm-foot" data-over>
-        <div className="bm-scale" ref={bar} />
-        <p className="map-credit">{MAP_NOTE}<br />{MAP_CREDIT}</p>
-        <div className="bm-keys">
-          <span><kbd className="k-key">↑↓←→</kbd><kbd className="k-pad pad wide">左スティック</kbd>動かす</span>
-          <span><kbd className="k-key">Q E</kbd><kbd className="k-pad pad wide">LT RT</kbd>縮尺</span>
-          <span><kbd className="k-key">Enter</kbd><kbd className="k-pad pad">A</kbd>目的地にする</span>
-          <span><kbd className="k-key">X</kbd><kbd className="k-pad pad">X</kbd>消す</span>
-          <span><kbd className="k-key">Esc</kbd><kbd className="k-pad pad">B</kbd>戻る</span>
+      {/* (over the foot, however many lines its sources take) */}
+      <div className="bm-low">
+        {picked && !battle ? (
+          <div className="bm-card cut" data-over>
+            <small>{picked.kind}{picked.find ? (has.has(picked.find.id) ? '・発見済み' : '・未発見') : ''}</small>
+            <b>{picked.name}</b>
+            <span>{toGo === null ? '道を探しています' : `目的地まで ${metres(toGo)}`}</span>
+            <div>
+              {picked.find?.kind === 'station' && <button type="button" className="mini" onClick={warp}>ここへ移動</button>}
+              <button type="button" className="mini ghost" onClick={clear}>目的地を消す</button>
+            </div>
+          </div>
+        ) : (
+          <p className="bm-tip" data-over>{battle ? '対戦中は目的地を変えられません' : <>{touch ? '地図をタップすると' : <><span className="k-key">場所をクリックすると</span><span className="k-pad">場所に合わせて A を押すと</span></>}、そこまでの道を案内します</>}</p>
+        )}
+        <div className="bm-foot" data-over>
+          <div className="bm-scale" ref={bar} />
+          <p className="map-credit">{MAP_NOTE}<br />{MAP_CREDIT}<br />{CLOUD_CREDIT}</p>
+          <div className="bm-keys">
+            <span><kbd className="k-key">↑↓←→</kbd><kbd className="k-pad pad wide">左スティック</kbd>動かす</span>
+            <span><kbd className="k-key">Q E</kbd><kbd className="k-pad pad wide">LT RT</kbd>縮尺</span>
+            <span><kbd className="k-key">Enter</kbd><kbd className="k-pad pad">A</kbd>目的地にする</span>
+            <span><kbd className="k-key">X</kbd><kbd className="k-pad pad">X</kbd>消す</span>
+            <span><kbd className="k-key">Esc</kbd><kbd className="k-pad pad">B</kbd>戻る</span>
+          </div>
         </div>
       </div>
     </div>

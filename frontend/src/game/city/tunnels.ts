@@ -3,6 +3,7 @@
 // `lamps.ts`), and what closes a street at a way under the ground that is not built (DOM-free: the city's workers).
 // Where all of it goes: `tools/city/tunnels.ts`; how the lining looks: `surfaces.ts`.
 import { stripes } from './bridges';
+import { addGyoenTunnel } from './gyoenTunnel';
 import type { Hall } from './covers';
 import { PART, PROP, SIGN, TILE, type Part } from './format';
 import { STUFF, paint, type Paint, type Solids, type V3 } from './mesh';
@@ -89,9 +90,10 @@ const PIER = 0.6, PROUD = 0.35, HEAD = 0.95;
 const BACK = 0.3, REACH = 3.4;
 
 /** Draws the portals whose middle lies in this tile. */
-export function addPortals(o: { solids: Solids; low: Solids; stops: number[] }, fronts: readonly Front[], roof: Roof, far = false) {
-  for (const { x, y, z, dx, dz, deep, open } of fronts) {
-    if (!mine(x, z)) continue;
+export function addPortals(o: { corner?: readonly [number, number]; solids: Solids; low: Solids; stops: number[] }, fronts: readonly Front[], roof: Roof, far = false) {
+  for (const front of fronts) {
+    const { x, y, z, dx, dz, deep, open } = front;
+    if (!mine(x, z) || addGyoenTunnel(o, front, far)) continue;
     const at = (u: number, v: number): [number, number] => [x - dz * u + dx * v, z + dx * u + dz * v];
     // (`box` runs to the right along the front; its left side looks into the tunnel, its right one out of it)
     const box = (u0: number, u1: number, v0: number, v1: number, y0: number, y1: number, c: Paint, faces: number) => o.solids.box(...at((u0 + u1) / 2, (v0 + v1) / 2), y0, y1, u1 - u0, v1 - v0, -dz, dx, c, faces);

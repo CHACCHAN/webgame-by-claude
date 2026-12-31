@@ -46,7 +46,8 @@ const PROPS: Record<PropId, PropDef> = {
   windTurbine: { file: 'wind_turbine.glb', height: 86.8, origin: [0, 0], moving: 'Blades', base: 0 },
   // (what stands on a footing: the footing reaches below y = 0, since the ground under a prop is never quite level)
   curveMirror: { file: 'curve_mirror.glb', height: 3.669, origin: [0, 0], base: 0 },
-  vending: { file: 'vending_machine.glb', height: 2.02, origin: [0, 0], base: 0 },
+  // (three machines, one node `sign_<n>` each: `vendingMachines.ts` sets them side by side)
+  vending: { file: 'vending_machine.glb', origin: [0, 0], base: 0, signs: true },
   torii: { file: 'torii.glb', height: 4.85, origin: [0, 0], base: 0 },
   stoneLantern: { file: 'stone_lantern.glb', height: 1.75, origin: [0, 0], base: 0 },
   busStop: { file: 'bus_stop.glb', height: 4.196, origin: [0, 0], base: 0 },
@@ -81,6 +82,9 @@ export interface PropModel {
 }
 
 const models = new Map<PropId, PropModel>();
+/** the drinks machines carry three makers' fronts: 2 MB and three pictures of 2048 px. Low draws half a megapixel, mostly on phones: half of each side (`tools/lite-props.cjs`) */
+const small = new Set<PropId>(['vending']);
+const loaded = new Map<PropId, string>();
 
 /** The loaded model, or null (procedural fallback). */
 export function prop(id: PropId) {
@@ -95,15 +99,15 @@ export function autobahnSignAtlas() {
 }
 
 /** Match TrackScenery's lamps, signs, landmarks and turbines, and autobahnScenery's own signs and villages. */
-/** (`power`: the poles along the road too, `passPower.ts`) */
-export async function loadProps(course: CourseInfo, power = false) {
+/** (`detail`: the quality's `surfaceDetail`; 3 has the poles along the road too, `passPower.ts`) */
+export async function loadProps(course: CourseInfo, detail = 2) {
   if (course.style === 'airbase') return;
   const motorway = course.style === 'autobahn';
   const ids: PropId[] = ['streetLight'];
   if (course.landform.features.turbines?.length) ids.push('windTurbine');
   if (motorway) ids.push('signGantry', 'emergencyPhone', 'villageHouse', 'villageFarmhouse', 'villageChurch');
   else ids.push('curveMirror', 'vending');
-  if (course.id === 'oboro-downhill') ids.push('torii', 'stoneLantern', 'busStop', ...(power ? ['utilityPole' as const] : []));
+  if (course.id === 'oboro-downhill') ids.push('torii', 'stoneLantern', 'busStop', ...(detail >= 3 ? ['utilityPole' as const] : []));
   if (course.id === 'kirifuri-lakeside') ids.push('townHouse', 'townHotel', 'utilityPole', 'utilityPoleTransformer');
 
   const loader = new GLTFLoader();
@@ -121,13 +125,15 @@ export async function loadProps(course: CourseInfo, power = false) {
   await Promise.all([
     atlas,
     ...ids.map(async (id) => {
-      if (models.has(id)) return;
       const def = PROPS[id];
+      const file = !detail && small.has(id) ? def.file.replace('.glb', '.lite.glb') : def.file;
+      if (loaded.get(id) === file) return;
       try {
-        const gltf = await loader.loadAsync(asset(`/models/props/${def.file}`));
+        const gltf = await loader.loadAsync(asset(`/models/props/${file}`));
         models.set(id, normalise(gltf.scene, def));
+        loaded.set(id, file);
       } catch (err) {
-        console.warn(`scenery model ${def.file} not loaded, using the procedural shape`, err);
+        console.warn(`scenery model ${file} not loaded, using ${models.has(id) ? 'the one at hand' : 'the procedural shape'}`, err);
       }
     }),
   ]);

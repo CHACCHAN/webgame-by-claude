@@ -1,5 +1,5 @@
 """
-JR East 209 series (JR東日本 209系: 0番台 京浜東北線 / 500番台 中央・総武緩行線 / 2100番台 房総色),
+JR East 209 series (JR東日本 209系: 2100番台 房総色 / 2200番台 南武線),
 three cars as the game shows them (クハ209 + モハ209 + クハ208), photo-matched against Wikimedia Commons
 photographs and built from numbers and our own painted textures (no outside model, no photo pixels).
 """
@@ -13,6 +13,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, 'parts'))
 import train_kit as K  # noqa: E402
+import jr_budget  # noqa: E402
+import jr_pilot  # noqa: E402
+import jr_cab_side  # noqa: E402
 import jr209_body as BD  # noqa: E402
 import e231_bogie as BG  # noqa: E402
 import e231_coupler as CP  # noqa: E402
@@ -87,6 +90,7 @@ def build_car(m, boxes, name, kind, z_offset, flip):
     count = {}
     body = BD.UVPart(f'{name}_body')
     BD.build(body, kind)
+    RF.form_roof(body)
     if cab:
         BD.cab_fittings(body, boxes, VARIANT)
     BD.side_fittings(body, boxes, kind)
@@ -94,39 +98,40 @@ def build_car(m, boxes, name, kind, z_offset, flip):
 
     gear = K.Part(f'{name}_gear')
     n = tris(gear)
-    RF.air_conditioner(gear, 0.0)
-    if cab:
-        RF.cab_roof_details(gear, BD.CAB_JOIN + 0.3)
-        RF.roof_details(gear, -BD.END, BD.CAB_JOIN, end_boxes=(-9.35,))
-    else:
-        zc, knee = PANTOGRAPH
-        RF.pantograph(gear, zc, knee=knee)
-        RF.pantograph_gear(gear, zc, knee=knee)
-        RF.roof_details(gear, -BD.END, BD.END)
+    # Roof panel datum retained from the roof photo fit. The visible
+    # cab door now ends at 9.45 m, a different station on the side.
+    RF.roof_set(gear, cab, VARIANT, BD.END, BD.ROOF_JOIN, PANTOGRAPH, flip)
     count['roof'] = tris(gear) - n
     n = tris(gear)
     if cab:
-        UF.underfloor_tc(gear, car='E230' if flip else 'E231')
+        UF.underfloor_tc(gear, car='E230' if flip else 'E231', flat_shutters=True)
     else:
-        UF.underfloor_m(gear)
+        UF.underfloor_m(gear, flat_shutters=True)
     count['underfloor'] = tris(gear) - n
     n = tris(gear)
     for zc, facing in ((BOGIE_Z, 1), (-BOGIE_Z, -1)):
         if cab:
-            BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing)
+            BG.bogie(gear, zc, 'TR246M' if zc > 0 else 'TR246', facing=facing, compact=True)
         else:
-            BG.bogie(gear, zc, 'DT61G', facing=facing)
+            BG.bogie(gear, zc, 'DT61G', facing=facing, compact=True)
     count['bogies'] = tris(gear) - n
     n = tris(gear)
     if cab:
-        CP.front_coupler(gear, COUPLER_FACE, pocket=False, corner_boxes=False, electric=False)
+        CP.front_coupler(gear, COUPLER_FACE, pocket=False, corner_boxes=False)
+        if VARIANT == 'boso':
+            import e231_kinkou_coupler as KC
+            KC.electric_coupler(gear, COUPLER_FACE)
+            jr_pilot.electrical(gear, COUPLER_FACE)
+        jr_pilot.sockets(gear, VARIANT)
     if name != 'car2':
         CP.intercar_coupler(gear, -CAR_LENGTH / 2)
+        jr_cab_side.jumpers(gear, 'j9_')
     count['couplers'] = tris(gear) - n
 
     merge_slots(gear, GEAR_MERGE)
     body.build(root, m.mats)
     gear.build(root, m.mats)
+    count.update(jr_budget.slim(root))
     mats = {s.material.name for o in root.children for s in o.material_slots if s.material}
     print(f'TRIS {name}: {sum(count.values())} ' + ' '.join(f'{k} {v}' for k, v in count.items()) + f' (materials {len(mats)})')
     return root
@@ -144,7 +149,7 @@ def main():
     K.clear_scene()
     tex_dir = TEX or tempfile.mkdtemp(prefix='jr209-tex-')
     m, boxes = materials(tex_dir)
-    RF.set_roof_profile(BD.roof_half())
+    RF.set_roof_profile(BD, crown=3.670)
     cars = [build_car(m, boxes, *c) for c in CARS]
     used = set()
     for c in cars:

@@ -4,12 +4,32 @@
 //
 // Whatever decides who is where (`trips.ts`) is made of + − × ÷ and Math.sqrt only, here too: these come out the same
 // to the last bit in every browser, a sine or `Math.hypot` need not.
-import { KIND, LATTICE, LEVEL, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, USE, fill, type Bar, type Building, type Roads, type Sheet, type Street, type Tile } from '../format';
+import { KIND, LATTICE, LEVEL, PART, PER, POINTS, PROP, ROAD, RUN, SHEET, SIGN, TILE, USE, fill, type Bar, type Building, type Part, type Roads, type Sheet, type Street, type Tile } from '../format';
 import { CLOSED } from '../traffic/fleet';
+import { oiwakePosts } from '../southeastLot';
+import { hasLDeck, lDeckBodies, type Edge as Foot } from '../lDeckPlan';
+import { halcBodies, hasHalcWalk } from '../lDeckFrontPlan';
+import { gateCorners, gateParts, gyoenRuns } from '../gyoenLot';
+import { markerAt, nose, verge, yotsuyaSplit } from '../yotsuyaSplitLot';
+import { crowns, refuge, signposts, wall, yotsuyaCurb } from '../yotsuyaCurbLot';
+import { displayLot } from '../gyoenDisplayLot';
+import { cabinet, crown, east as vergeEast, front as vergeFront, plate, yotsuyaVerge } from '../yotsuyaVergeLot';
+import { gyoenIsland, islandRail } from '../gyoenIslandLot';
+import { nichome, NICHOME } from '../nichomeLot';
+import { yotsuya, yotsuyaDoor } from '../yotsuyaLot';
+import { fireDoor, fireMuseum } from '../fireMuseumLot';
 import { along, courseOf, sq, type Spot } from '../traffic/paths';
 import { STEEP } from '../traffic/parking';
 import { roll } from '../traffic/timetable';
+import { omeBodies, omePavement, omeProp, omeWalks } from '../omePlan';
+import { yanagiAt } from '../yanagiPlan';
+import { arcadeOf, columnAt } from '../omoidePlan';
 import { stationBodies } from '../stations';
+import { narukoDoor } from '../narukoLot';
+import { narukoEdges } from '../narukoRoads';
+import { RING } from '../signRingPlan';
+import { isKeio, KEIO_POST } from '../keioPlan';
+import { footway, hasPassage, marker, railings } from '../tsunohazuPassage';
 
 /** the raster's cells (m); tiles round the sheet; the window's side in m and in cells */
 export const CELL = 0.5, RIM = 1, SIDE = SHEET + 2 * RIM * TILE, N = SIDE / CELL;
@@ -92,8 +112,10 @@ export class Streets {
   private readonly box: Float64Array;
   private readonly cells = new Map<number, number[]>();
   private static readonly C = 32;
-  constructor(readonly roads: Roads) {
-    const { streets } = roads, C = Streets.C;
+  readonly roads: Roads;
+  constructor(roads: Roads) {
+    this.roads = narukoEdges(roads);
+    const { streets } = this.roads, C = Streets.C;
     (this.driven = new Uint8Array(streets.length)), (this.box = new Float64Array(4 * streets.length));
     streets.forEach((s, i) => {
       this.driven[i] = drives(s) ? 1 : 0;
@@ -150,6 +172,7 @@ export class Ground {
   /** the corner of each house's tile (x, z) */
   private readonly corner: number[] = [];
   readonly edges: Edge[] = [];
+  readonly passages: Pick<Edge, 'x' | 'z'>[] = [];
   readonly zebras: Zebra[] = [];
   readonly lights: Light[] = [];
   readonly stairs: Stairs[] = [];
@@ -162,12 +185,31 @@ export class Ground {
   /** `sheet(i, j)`: the survey's sheets, null where there is none */
   constructor(readonly i: number, readonly j: number, sheet: (i: number, j: number) => Sheet | null, streets: Streets) {
     (this.x0 = i * SHEET - RIM * TILE), (this.z0 = j * SHEET - RIM * TILE);
-    const tiles: { t: Tile; X: number; Z: number }[] = [], n = SIDE / TILE;
+    const tiles: { t: Tile; route: Tile; X: number; Z: number }[] = [], n = SIDE / TILE;
     for (let q = 0; q < n; q++) for (let p = 0; p < n; p++) {
-      const ti = i * PER - RIM + p, tj = j * PER - RIM + q, s = sheet(Math.floor(ti / PER), Math.floor(tj / PER)), t = s?.tiles[mod(tj, PER) * PER + mod(ti, PER)];
-      if (t) tiles.push({ t, X: p * TILE, Z: q * TILE });
+      const ti = i * PER - RIM + p, tj = j * PER - RIM + q, s = sheet(Math.floor(ti / PER), Math.floor(tj / PER));
+      const k = mod(tj, PER) * PER + mod(ti, PER), t = s?.tiles[k];
+      if (s && t) {
+        // The new paving leads to a separate channel without a controller.
+        // Keep sampling the existing route round the garage to the doors.
+        const route = omePavement(yotsuyaSplit(t, ti * TILE, tj * TILE), ti * TILE, tj * TILE);
+        const civic = yotsuyaCurb(route, ti * TILE, tj * TILE);
+        tiles.push({ t: yotsuyaVerge(s, k, civic), route, X: p * TILE, Z: q * TILE });
+      }
     }
-    for (const { t, X, Z } of tiles) this.paint(t, X / CELL, Z / CELL);
+    for (const { t, X, Z } of tiles) {
+      Ground.paint(t, this.kinds, N, X / CELL, Z / CELL);
+      const yanagi = yanagiAt(t);
+      if (yanagi) for (let i = 1; i < yanagi.bank.length; i++) {
+        const [a,b] = yanagi.bank[i-1], [c,d] = yanagi.bank[i];
+        this.put(BODY.fence, a + 1024 + X, b - yanagi.z0 + Z, c + 1024 + X, d - yanagi.z0 + Z, 0.09);
+      }
+      const arcade = arcadeOf(t);
+      if (arcade) for (const post of arcade.columns) {
+        const [u, v] = columnAt(post), x = u + 1024 + X, z = v - arcade.z0 + Z;
+        this.put(BODY.post, x, z, x, z, 0.15);
+      }
+    }
     // (houses reach over the border of the tile they are filed in, some by a tile's length: those round the window count too)
     for (let q = -1; q <= n; q++) for (let p = -1; p <= n; p++) {
       const ti = i * PER - RIM + p, tj = j * PER - RIM + q, X = p * TILE, Z = q * TILE, out = p < 0 || q < 0 || p === n || q === n;
@@ -184,6 +226,8 @@ export class Ground {
       if (ax > this.x0 && az > this.z0 && ax < this.x0 + SIDE && az < this.z0 + SIDE) this.put(BODY.low, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);
     });
     this.park(streets, sheet, signs, stops, bars);
+    // (after the vehicles at the kerbs: `traffic/parking.ts`, which finds the same ones, does not ask about columns, and none stands near one)
+    for (const { t, X, Z } of tiles) for (const part of t.parts) if (part.t === PART.pier && !(omeProp(this.x0 + X, part) && omeWalks(this.x0 + X, this.z0 + Z, t))) this.column(part, X, Z);
     this.sort();
     this.drive(streets);
   }
@@ -215,25 +259,33 @@ export class Ground {
   }
 
   /** the kinds of a tile: along every row from border to border */
-  private paint(t: Tile, ox: number, oz: number) {
+  static paint(t: Tile, kinds: Uint8Array, stride: number, ox = 0, oz = 0) {
     const T = TILE / CELL, C = 100 * CELL, rows: number[][] = Array.from({ length: T }, () => []), side: number[] = [];
     for (const { pts: p, closed, left, right } of t.borders) {
       const n = p.length / 2;
       for (let i = 0; i < (closed ? n : n - 1); i++) {
         const j = (i + 1) % n, ax = p[2 * i], az = p[2 * i + 1], bx = p[2 * j], bz = p[2 * j + 1];
         // (down the first column, for the rows no border crosses)
-        if (Math.min(ax, bx) <= C / 2 && Math.max(ax, bx) > C / 2) side.push(az + ((bz - az) * (C / 2 - ax)) / (bx - ax), bx > ax ? right : left, bx > ax ? left : right);
+        if (Math.min(ax, bx) <= C / 2 && Math.max(ax, bx) > C / 2) side.push(az + ((bz - az) * (C / 2 - ax)) / (bx - ax), bx > ax ? right : left, bx > ax ? left : right, (bz - az) / (bx - ax));
         if (az === bz) continue;
-        const down = bz > az, z1 = Math.min(T - 1, Math.ceil(Math.max(az, bz) / C - 0.5) - 1);
-        for (let r = Math.max(0, Math.ceil(Math.min(az, bz) / C - 0.5)); r <= z1; r++) rows[r].push(ax + ((bx - ax) * ((r + 0.5) * C - az)) / (bz - az), down ? left : right, down ? right : left);
+        const down = bz > az, slope = (bx - ax) / (bz - az), z1 = Math.min(T - 1, Math.ceil(Math.max(az, bz) / C - 0.5) - 1);
+        for (let r = Math.max(0, Math.ceil(Math.min(az, bz) / C - 0.5)); r <= z1; r++) rows[r].push(ax + ((bx - ax) * ((r + 0.5) * C - az)) / (bz - az), down ? left : right, down ? right : left, slope);
       }
     }
-    // (a handful each: put into their places one by one)
+    // At a vertex on the scan line we include edges that go on below
+    // it, not those ending here. For a tie in x, therefore, take the
+    // order just below it (increasing dx/dz). Likewise just right of
+    // the first column. Otherwise file order may paint an entire span
+    // with the kind inside a pointed wedge, e.g. south of 大ガード.
     const sorted = (a: number[]) => {
       const order: number[] = [];
-      for (let i = 0; i < a.length; i += 3) {
+      for (let i = 0; i < a.length; i += 4) {
         let k = order.length;
-        while (k && a[order[k - 1]] > a[i]) (order[k] = order[k - 1]), k--;
+        while (k) {
+          const j = order[k - 1];
+          if (a[j] < a[i] || (a[j] === a[i] && a[j + 3] <= a[i + 3])) break;
+          order[k--] = j;
+        }
         order[k] = i;
       }
       return order;
@@ -241,22 +293,25 @@ export class Ground {
     let e = 0, first = down.length ? side[down[0] + 2] : any ? any[sorted(any)[0] + 2] : t.mid;
     for (let r = 0; r < T; r++) {
       while (e < down.length && side[down[e]] <= (r + 0.5) * C) first = side[down[e++] + 1];
-      const row = rows[r], o = (oz + r) * N + ox, order = sorted(row);
+      const row = rows[r], o = (oz + r) * stride + ox, order = sorted(row);
       let k = 0, c = 0, kind = order.length ? row[order[0] + 2] : first;
       while (c < T) {
         while (k < order.length && row[order[k]] <= (c + 0.5) * C) kind = row[order[k++] + 1];
         const to = k < order.length ? Math.min(T, Math.max(c + 1, Math.ceil(row[order[k]] / C - 0.5))) : T;
-        this.kinds.fill(kind, o + c, o + to);
+        kinds.fill(kind, o + c, o + to);
         c = to;
       }
     }
   }
 
   /** Joins the borders of the carriageways from tile to tile: they meet to the centimetre. */
-  private trace(tiles: { t: Tile; X: number; Z: number }[]) {
+  private trace(tiles: { route: Tile; X: number; Z: number }[]) {
     interface Piece { p: number[]; kind: number; used: boolean }
     const pieces: Piece[] = [], from = new Map<number, Piece[]>(), into = new Map<number, number>(), key = (x: number, z: number) => x * 131072 + z;
-    for (const { t, X, Z } of tiles) for (const b of t.borders) {
+    for (const { route, X, Z } of tiles) for (const b of route.borders) {
+      // A raised divider occupied by metalwork or planting has no
+      // path around its rim. Keep its surface and all the obstacles.
+      if (b === nose || b === verge) continue;
       if ((b.left === KIND.road) === (b.right === KIND.road)) continue;
       const n = b.pts.length / 2, p: number[] = [], back = b.left === KIND.road;
       for (let i = 0; i < n; i++) {
@@ -292,14 +347,59 @@ export class Ground {
   private build(b: Building, X: number, Z: number) {
     const p = b.ring, n = p.length / 2, h = this.houses.push(b) - 1;
     this.corner.push(X, Z);
+    if (isKeio(b)) {
+      const pier = KEIO_POST;
+      fill(pier, CELL, N, N, (u, v) => void (this.kinds[v * N + u] = BUILT), 0.01, X, Z);
+      for (let i = 0; i < pier.length; i += 2) {
+        const j = (i + 2) % pier.length;
+        this.put(BODY.post, X + pier[i] / 100, Z + pier[i + 1] / 100, X + pier[j] / 100, Z + pier[j + 1] / 100, 0);
+      }
+    }
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       this.put(BODY.wall, X + p[2 * i] / 100, Z + p[2 * i + 1] / 100, X + p[2 * j] / 100, Z + p[2 * j + 1] / 100, 0, h, i);
     }
   }
+  /** A column of a bridge with its footing, as the page draws it (`pier` in `bridges.ts`): they all stand on the land. */
+  private column({ p: [turn, square, w, l, look, base], pts }: Part, X: number, Z: number) {
+    const x = X + pts[0] / 100, z = Z + pts[1] / 100, [s, c] = heading(turn);
+    if (!square) return this.put(BODY.post, x, z, x, z, w / 20);
+    // (the footing's corners are cut off: past one of them a pavement is wide enough or not)
+    const W = w / 20 + (base ? 0.5 : 0.22), L = l / 20 + (base ? 0.9 : 0.22), cut = base ? 0.4 : look === 1 ? 0.12 : 0.18, at = (u: number, v: number): [number, number] => [x - c * u + s * v, z + s * u + c * v];
+    const corners = [at(W, cut - L), at(W, L - cut), at(W - cut, L), at(cut - W, L), at(-W, L - cut), at(-W, cut - L), at(cut - W, -L), at(W - cut, -L)];
+    corners.forEach((p, i) => this.put(BODY.post, ...p, ...corners[(i + 1) % 8], 0));
+    // (and what lies between its faces: the broad ones are wider than anybody keeps away from a line)
+    if (W < L) this.put(BODY.post, ...at(0, W - L), ...at(0, L - W), W);
+    else this.put(BODY.post, ...at(L - W, 0), ...at(W - L, 0), L);
+  }
   /** What stands on a tile. */
   private stand(t: Tile, X: number, Z: number, signs: number[], stops: number[], bars: number[]) {
-    for (const r of t.runs) {
+    if (X + this.x0 === -1024 && Z + this.z0 === 768 && X + 2 * TILE <= SIDE && hasPassage(t)) {
+      this.passages.push({
+        x: Float64Array.from(footway, ([x]) => x - this.x0),
+        z: Float64Array.from(footway, ([, z]) => z - this.z0),
+      });
+    }
+    if (X + this.x0 === -896 && Z + this.z0 === 768 && hasPassage(t)) {
+      for (const [x,z,u,v] of railings) this.put(BODY.rail, X+x, Z+z, X+u, Z+v, .068);
+      const { x, z, half, depth } = marker;
+      this.put(BODY.post, X+x, Z+z-half+depth, X+x, Z+z+half-depth, depth+.032);
+    }
+    const west = hasLDeck(this.x0 + X, this.z0 + Z, t), east = hasHalcWalk(this.x0 + X, this.z0 + Z, t);
+    if (west || east) {
+      const edge: Foot = (a, b, c, d, _, r = .04) => this.put(BODY.step, X + a, Z + b, X + c, Z + d, r);
+      const core: Foot = (a, b, c, d, r) => this.put(BODY.step, X + a, Z + b, X + c, Z + d, r);
+      if (west) lDeckBodies(edge, undefined, core);
+      halcBodies(east, edge, undefined, core);
+    }
+    const passage = omeBodies(this.x0 + X, this.z0 + Z, t, (ax, az, bx, bz, r, rail) => {
+      this.put(rail ? BODY.rail : BODY.step, ax - this.x0, az - this.z0, bx - this.x0, bz - this.z0, r);
+    });
+    if (passage) this.passages.push({
+      x: Float64Array.from(passage, ([x]) => x - this.x0),
+      z: Float64Array.from(passage, ([, z]) => z - this.z0),
+    });
+    for (const r of gyoenRuns(this.x0 + X, this.z0 + Z, t)) {
       if (r.level !== LEVEL.ground || r.t === RUN.wires) continue;
       const hedge = r.t === RUN.hedge || (r.t === RUN.fence && r.p === 2), wide = r.t === RUN.hedge ? Math.max(0.4, r.p / 10 - 0.1) / 2 + 0.05 : hedge ? 0.3 : r.t === RUN.guard ? 0.06 : 0.09;
       for (let i = 0; i + 3 < r.pts.length; i += 2) this.put(r.t === RUN.guard ? BODY.rail : r.t === RUN.hedge ? BODY.hedge : BODY.fence, X + r.pts[i] / 100, Z + r.pts[i + 1] / 100, X + r.pts[i + 2] / 100, Z + r.pts[i + 3] / 100, wide);
@@ -331,7 +431,50 @@ export class Ground {
       if (p.t === PROP.walkSignal) this.lights.push({ x, z, fx: s, fz: c, controller: p.p >> 4, phase: p.p & 8 ? 1 : 0 });
       const long = p.t === PROP.piece ? LONG[p.p] : 0;
       if (long) this.put(BODY.post, ...at(-long, 0), ...at(long, 0), PIECE[p.p] ?? 0.3);
-      else this.put(BODY.post, x, z, x, z, p.t === PROP.piece ? (PIECE[p.p] ?? 0.3) : (POST[p.t] ?? 0.2));
+      else this.put(BODY.post, x, z, x, z, p.ring ? RING.foot : p.t === PROP.piece ? (PIECE[p.p] ?? 0.3) : (POST[p.t] ?? 0.2));
+    }
+    const gate = gateParts(this.x0 + X, this.z0 + Z, t);
+    if (gate) for (const part of gate) {
+      const p = gateCorners(part);
+      for (const [i, [x, z]] of p.entries()) {
+        const [bx, bz] = p[(i + 1) % 4];
+        this.put(BODY.fence, X + x, Z + z, X + bx, Z + bz, .01);
+      }
+    }
+    const markers = oiwakePosts(this.x0 + X, this.z0 + Z, t);
+    if (markers) for (const { x, z, r } of markers) {
+      this.put(BODY.post, X + x, Z + z, X + x, Z + z, r);
+    }
+    const display = displayLot(this.x0 + X, this.z0 + Z, t);
+    if (display) {
+      for (const [x, z, r] of display.masts) this.put(BODY.post, X + x, Z + z, X + x, Z + z, r);
+      if (display.bank) {
+        const [ax, az, bx, bz, r] = display.bank;
+        this.put(BODY.hedge, X + ax, Z + az, X + bx, Z + bz, r);
+      }
+    }
+    if (t.borders.at(-1) === vergeEast) {
+      const [x, z, radius] = cabinet;
+      this.put(BODY.post, X + x, Z + z, X + x, Z + z, radius);
+      this.put(BODY.post, X + crown.x, Z + crown.z, X + crown.x, Z + crown.z, .25);
+    } else if (this.x0 + X === 384 && this.z0 + Z === 1280 && t.borders.includes(vergeFront)) {
+      const [x, z, radius] = plate;
+      this.put(BODY.post, X + x, Z + z, X + x, Z + z, radius);
+    }
+    const civic = t.borders.at(-1) === refuge;
+    if (civic) {
+      for (const [x, z, r] of signposts) this.put(BODY.post, X + x / 100, Z + z / 100, X + x / 100, Z + z / 100, r);
+      for (const { x, z } of crowns) this.put(BODY.post, X + x / 100, Z + z / 100, X + x / 100, Z + z / 100, .30);
+      for (let i = 2; i < wall.length; i += 2)
+        this.put(BODY.hedge, X + wall[i - 2] / 100, Z + wall[i - 1] / 100, X + wall[i] / 100, Z + wall[i + 1] / 100, .40);
+    }
+    if (t.borders.at(civic ? -2 : -1) === nose) {
+      const a = X + markerAt[0] / 100, b = Z + markerAt[1] / 100;
+      this.put(BODY.post, a, b, a, b, .192);
+    }
+    if (gyoenIsland(this.x0 + X, this.z0 + Z, t)) {
+      const [[x, z], , [bx, bz]] = islandRail;
+      this.put(BODY.rail, X + x, Z + z, X + bx, Z + bz, .14);
     }
     for (const b of t.bars) {
       bars.push(X + b.x / 100, Z + b.z / 100);
@@ -420,7 +563,7 @@ export class Ground {
   }
   /** Lets go of what is only needed to find the ways and the doors (with it the sheets it came from). */
   forget() {
-    for (const a of [this.houses, this.house, this.wall, this.corner, this.edges, this.zebras, this.lights, this.stairs]) a.length = 0;
+    for (const a of [this.houses, this.house, this.wall, this.corner, this.edges, this.passages, this.zebras, this.lights, this.stairs]) a.length = 0;
   }
   /** the middle of a house (m from the window's corner) */
   middle(house: number): [number, number] {
@@ -428,6 +571,28 @@ export class Ground {
     let x = 0, z = 0;
     for (let i = 0; i < n; i++) (x += p[2 * i]), (z += p[2 * i + 1]);
     return [x / (100 * n) + this.corner[2 * house], z / (100 * n) + this.corner[2 * house + 1]];
+  }
+  /** Where the cut-out doorway actually stands on a modelled front. */
+  threshold(k: number, x: number, z: number) {
+    const h = this.house[k], b = this.houses[h];
+    if (b.town !== 49 && b.town !== 32 && b.town !== 84 && b.town !== 60) return;
+    const ox = this.corner[2 * h], oz = this.corner[2 * h + 1], corner = [this.x0 + ox, this.z0 + oz];
+    if (b.town === 84) return narukoDoor(corner, b, this.wall[k], x, z, ox, oz);
+    if (yotsuya(corner, b)) return yotsuyaDoor(this.wall[k], x, z, ox, oz);
+    if (fireMuseum(corner, b)) return fireDoor(this.wall[k], x, z, ox, oz);
+    const kind = nichome(corner, b);
+    if (!kind) return;
+    const i = 5 * k, bx = this.body[i + 2], bz = this.body[i + 3];
+    const dx = this.body[i] - bx, dz = this.body[i + 1] - bz, length = far(dx, dz);
+    const u = ((x - bx) * dx + (z - bz) * dz) / length;
+    let best = Infinity, at;
+    for (const door of Object.values(NICHOME)) {
+      if (door.house !== kind || door.wall !== this.wall[k] || Math.abs(u - door.u) >= best) continue;
+      best = Math.abs(u - door.u);
+      const ux = -dz / length, uz = dx / length;
+      at = { x: bx + uz * door.u - ux * door.depth, z: bz - ux * door.u - uz * door.depth, ux, uz, depth: door.depth };
+    }
+    return at;
   }
   /** KIND or BUILT at a place (m from the window's corner), −1 outside */
   kindAt(x: number, z: number) {

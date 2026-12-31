@@ -17,7 +17,7 @@ import { CarVisual, TAIL_LAMP } from './render/CarVisual';
 import { jetLightSources } from './render/jetGround';
 import { REAR_LIGHT, rearLightSources } from './render/rearGround';
 import { clearing } from './render/instancing';
-import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, leafFine, leafLace, nearSky, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, windTold, type VegetationQuality } from './render/vegetation';
+import { canopyDay, canopyFace, crownDepth, crownFill, crownGlow, crownRelief, hedgeGlow, loadVegetation, rockLight, SHADOW_LAYER, softLeaves, firmCrowns, leafCrisp, leafDepth, leafFine, leafLace, nearSky, boughGaps, sunflecks, turnedCards, vegetationHold, vegetationLights, vegetationWeather, windTold, type VegetationQuality } from './render/vegetation';
 import { WALLS } from './render/weatheredConcrete';
 import { DISTANT_WOOD, WOOD_RELIEF, HILLSIDE, TURF } from './render/terrainMaterial';
 import { LITTER } from './render/litter';
@@ -288,6 +288,8 @@ interface Racer {
   departure?: Departure;
 }
 
+/** the light of a pass' drinks machines on the road before them, by night (cd) */
+const VENDING = 9;
 const _v = new THREE.Vector3(), _q = new THREE.Quaternion(), _f = new THREE.Vector3();
 /** the garage camera as it would stand at a point of its swing (`garageExtent`, `garageClearPart`) */
 const _fitCam = new THREE.PerspectiveCamera(38, 1, 0.1, 100);
@@ -305,7 +307,7 @@ const _clearPass1 = new Uint8Array(CLEAR_SAMPLES);
 const _clearEyes = new Float32Array(CLEAR_SAMPLES * 3);
 /** what the garage camera never counts as standing between it and the vehicle: the land and the road (their own rules), the forest (cleared round the camera), the traffic, the people */
 const NOT_OCCLUDING = new Set([
-  'trees', 'clutter', 'traffic', 'town-people', 'terrain-near', 'terrain-far', 'road', REFLECTED,
+  'trees', 'clutter', 'traffic', 'town-people', 'terrain-near', 'terrain-far', 'road', REFLECTED, 'vending-lit',
   'city-ground', 'city-wires', 'city-ground-far', 'city-walls-far', 'city-solids-far',
 ]);
 const _tip = new THREE.Vector3(), _replayVelocity = new THREE.Vector3(), _houseFrom = new THREE.Vector3();
@@ -393,6 +395,7 @@ export class Game {
   readonly crownDepth = crownDepth;
   readonly crownFill = crownFill;
   readonly crownGlow = crownGlow;
+  readonly hedgeGlow = hedgeGlow;
   /** the gaps between the leaves in a tree's shade: live, for a pair */
   readonly sunflecks = sunflecks;
   readonly walls = WALLS;
@@ -745,7 +748,7 @@ export class Game {
       title,
       loadSurfaceTextures(course, surfaceDetail, photoTextures, scans || naturePhotos() ? Promise.resolve(scans).then(() => !!naturePhotos()) : null),
       scans,
-      loadProps(course, surfaceDetail >= 3),
+      loadProps(course, surfaceDetail),
       course.style === 'touge' && surfaceDetail ? loadRoadsideModels() : null,
       loadVegetation(vegetationFiles(course.style, vegetation.undergrowth > 0, scrubOn(course.style, vegetation) > 0, vegetation.overhang), vegetation.tier).then(() => {
         if (course.style === 'touge' && photoTextures && (vegetation.tier === 'legacy' || !loadedSpecies(COVER_SETS.touge).ids.length)) return loadRockPhotos();
@@ -1095,7 +1098,6 @@ export class Game {
     if (this.city) this.city.relight();
     else this.lights.lamps.show(this.scenery.lamps, this.scenery.lampDepth);
     if (this.vending) this.lights.vending.position.copy(this.vending);
-    this.lights.vending.intensity = this.vending ? 9 : 0;
     this.applyTimeOfDay(this.timeOfDay);
     this.chase.reset();
   }
@@ -1241,6 +1243,8 @@ export class Game {
     this.lights.lamps.intensity = LAMP_CANDELA * burning;
     volume.lamps = this.scenery.lamps;
     volume.lampIntensity = LAMP_CANDELA * burning;
+    // (by day the machines' light is nothing beside the sky's; never quite 0 where they stand)
+    this.lights.vending.intensity = this.vending ? VENDING * Math.max(burning, 0.03) : 0;
     illuminateMist(this.lights.key, this.scenery.shades?.sun ?? null);
     this.lights.farShade.show(this.scenery.shades?.[tod === 'dawn' ? 'sun' : 'moon'] ?? null);
     // Under closed cloud, and where a town's light leaves nothing of the moon's (Shinjuku), nothing throws a sharp
@@ -1261,7 +1265,7 @@ export class Game {
     for (const m of this.scenery.nightEmissive) {
       m.userData.baseIntensity ??= m.emissiveIntensity;
       // (never quite 0: three.js keys a shader by whether it is)
-      m.emissiveIntensity = (m.userData.baseIntensity as number) * (burning || 0.004);
+      m.emissiveIntensity = (m.userData.baseIntensity as number) * Math.max(burning, (m.userData.dayShare as number | undefined) ?? 0.004);
     }
     // Tyre smoke, spray, exhaust, a gun's smoke and the rain take the light of where they are (the time of day's,
     // the street lamps', the headlights': `fx/particleLight.ts`). Until 12-16 they were drawn in a colour of their

@@ -1,0 +1,35 @@
+{
+  "title": "四谷四丁目　御苑トンネルと新宿通りの分岐",
+  "before": "d14618cf",
+  "views": "yotsuya-split.json",
+  "quality": "ultra",
+  "names": {
+    "approach": ["四谷三丁目側から","e-town-141"],
+    "branch": ["二股の手前","e-road1"],
+    "nose": ["東の島の先端"],
+    "tail": ["信号柱の脇"],
+    "corner": ["左車線から横断歩道を見る","e-road1"],
+    "west": ["トンネルへ向かう右車線"],
+    "green": ["西の島の生け垣"],
+    "joint": ["コンクリートの境目"],
+    "east": ["トンネル出口から"],
+    "strip": ["東行きの生け垣"],
+    "stop": ["停止位置の手前"],
+    "turn": ["南へ曲がる途中"],
+    "exit": ["横断歩道から東へ"],
+    "north": ["南から北進"],
+    "south": ["北から西へ曲がる"],
+    "front": ["分岐の正面","e-town-141"],
+    "dual": ["赤信号の二つの灯器","e-road1"],
+    "amber": ["信号が黄色になる時"],
+    "wait": ["北の横断歩道から"],
+    "marker": ["島の手前の標示"],
+    "trail": ["横断歩道から生け垣"],
+    "cross": ["南の横断歩道から"],
+    "above": ["東西の島と車線"]
+  },
+  "sheets": {
+    "yotsuya-split": ["dawn-front","dawn-nose","dawn-marker","night-dual"],
+    "yotsuya-median": ["dawn-strip","dawn-cross","dawn-above","night-green"]
+  }
+}

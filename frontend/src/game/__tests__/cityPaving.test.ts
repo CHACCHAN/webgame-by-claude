@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { KIND, emptyTile, type Border } from '../city/format';
+import { KIND, LEVEL, emptyTile, type Border } from '../city/format';
 import type { Mesh2 } from '../city/ground';
 import { Layer, MARK, covers, cutWidth, digs, kerbs, paintRoad } from '../city/paving';
 
@@ -83,6 +83,19 @@ describe('where the road has been dug up', () => {
 describe('at the edge of a tile', () => {
   const up = (): [number, number, number] => [0, 1, 0], SIDE = 12800;
   const m: Mesh2 = { x: Float64Array.of(0, SIDE, SIDE, 0), z: Float64Array.of(0, 0, SIDE, SIDE), y: new Float64Array(4), tri: Uint32Array.of(0, 1, 2, 0, 2, 3), kind: Uint8Array.of(KIND.road, KIND.road), raise: () => 0, own: new Uint8Array(4) };
+  it('keeps the attribution to a deck through byte packing without changing a single atlas cell', () => {
+    for (const level of [LEVEL.ground, LEVEL.deck, LEVEL.under]) {
+      for (let g = 0; g < 32; g++) {
+        const layer = new Layer(m, up);
+        paintRoad(layer, { lines: [], bars: [], glyphs: [{ x: 3200, z: 4200, a: 0, g, level }] }, level);
+        const shades = new Set(pieces(layer).map(p => Math.round(255 * p.shade) / 255));
+        expect(shades.size).toBe(1);
+        const [shade] = shades;
+        expect(shade >= .5).toBe(level === LEVEL.deck);
+        expect(Math.round((shade * 2 % 1) * 32)).toBe(g);
+      }
+    }
+  });
   /** what lies at a place (cm), of one mark */
   const covered = (l: Layer, mark: number, x: number, z: number) => {
     for (let i = 0; i < l.index.length; i += 3) {

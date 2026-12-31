@@ -24,11 +24,22 @@ if (missing.length) {
   console.error(`romaji.json has no reading for: ${missing.join(' ')}`);
   process.exit(1);
 }
+// The ten lane arrows on the sides of 青梅街道ガード. Two adjacent
+// cells each, the upper half first. Leave blue around each half for mips.
+const lanes = [
+  ['ichigaya', '市 ケ 谷', 'Ichigaya', 'up'],
+  ['east', '新宿駅 東口', 'Shinjuku STN', 'right'],
+  ['west', '新宿駅 西口', 'Shinjuku STN', 'left'],
+  ['fork', '青梅街道', 'Omekaido', 'fork'],
+  ['ome', '青梅街道', 'Omekaido', 'up'],
+];
+const first = 203 - lanes.length * 2;
+const arrows = Object.fromEntries(lanes.map(([key], i) => [key, first + i * 2]));
 // the picture: 9 × 9 guide signs of 227 × 148, under them 12 × 17 plates of 170 × 42, the last for the underground's way in
 // (`signs.ts` has the same numbers)
-if (guides.length > 81 || names.length > 203) throw new Error(`${guides.length} guide signs, ${names.length} plates: more than the picture holds`);
+if (guides.length > 81 || names.length > first) throw new Error(`${guides.length} guide signs, ${names.length} plates: more than the picture holds`);
 
-function draw({ guides, names, ROMAJI }) {
+function draw({ guides, names, ROMAJI, lanes, arrows }) {
   const S = 2048, canvas = document.createElement('canvas');
   canvas.width = canvas.height = S;
   const g = canvas.getContext('2d');
@@ -99,6 +110,31 @@ function draw({ guides, names, ROMAJI }) {
     text(n, 85, 25.5, 18.5, 152, KANJI, BLUE), text(ROMAJI.crossings[n], 85, 35.5, 6.6, 154, LATIN, BLUE);
     g.restore();
   });
+  lanes.forEach(([key, name, latin, way]) => {
+    const fork = way === 'fork', x = fork ? 71 : 54;
+    const half = (n) => {
+      const k = arrows[key] + n;
+      g.save(), g.translate((k % 12) * 170 + 31, 1332 + Math.floor(k / 12) * 42 + 3);
+    };
+    half(0);
+    text(name, x, 21, 18, fork ? 68 : 98, KANJI, WHITE);
+    text(latin, x, 33, 8, fork ? 64 : 96, LATIN, WHITE);
+    g.restore();
+    half(1);
+    if (way === 'up' || fork) {
+      poly([[x - 4, 33], [x - 4, 16], [x - 9, 16], [x, 2], [x + 9, 16], [x + 4, 16], [x + 4, 33]], WHITE);
+      if (fork) {
+        text('新宿駅西口', 28, 10.5, 8.5, 52, KANJI, WHITE);
+        poly([[10, 20], [23, 13], [23, 17], [69, 17], [69, 23], [23, 23], [23, 27]], WHITE);
+      }
+    } else {
+      if (way === 'right') g.translate(108, 0), g.scale(-1, 1);
+      g.strokeStyle = WHITE, g.lineWidth = 8, g.beginPath(), g.moveTo(76, 33), g.lineTo(76, 23);
+      g.quadraticCurveTo(76, 11, 64, 11), g.lineTo(33, 11), g.stroke();
+      poly([[19, 11], [36, 2], [36, 20]], WHITE);
+    }
+    g.restore();
+  });
   // over the stairs to the underground: white on blue, lit from within
   g.save(), g.translate(11 * 170, 1332 + 16 * 42), g.fillStyle = BLUE, g.fillRect(0, 0, 170, 42);
   text('地下鉄 入口', 85, 26, 20, 150, KANJI, WHITE), text('Subway', 85, 36.5, 7, 150, LATIN, WHITE), g.restore();
@@ -118,15 +154,15 @@ function draw({ guides, names, ROMAJI }) {
   page.on('pageerror', (e) => (console.error(e.stack), (process.exitCode = 1)));
   await page.goto(`file://${page0}`);
   // (the font comes in pieces by range of characters: all that are drawn have to be there before)
-  const chars = [...new Set([...guides.flatMap((s) => Object.values(s).flat().filter(Boolean)), ...names, ...Object.values(ROMAJI).flatMap((r) => Object.values(r)), '国道都道東京地下鉄入口出SubwayEXITm0123456789'].join(''))].join('');
+  const chars = [...new Set([...guides.flatMap((s) => Object.values(s).flat().filter(Boolean)), ...names, ...lanes.flat(), ...Object.values(ROMAJI).flatMap((r) => Object.values(r)), '国道都道東京地下鉄入口出SubwayEXITm0123456789'].join(''))].join('');
   await page.evaluate(async (t) => {
     for (const w of [700, 800]) if (!(await document.fonts.load(`${w} 40px "M PLUS Rounded 1c"`, t)).length) throw new Error('no font');
   }, chars);
-  const p = await page.evaluate(draw, { guides, names, ROMAJI });
+  const p = await page.evaluate(draw, { guides, names, ROMAJI, lanes, arrows });
   await browser.close();
   fs.rmSync(path.dirname(page0), { recursive: true });
   fs.mkdirSync(OUT, { recursive: true });
   for (const [name, url] of [['boards', p.big], ['boards-1k', p.small]]) fs.writeFileSync(path.join(OUT, `${name}.webp`), Buffer.from(url.split(',')[1], 'base64'));
-  fs.writeFileSync(path.join(__dirname, '../../src/game/city/boards.json'), `{\n  "guides": [\n${guides.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ],\n  "crossings": ${JSON.stringify(names)}\n}\n`);
+  fs.writeFileSync(path.join(__dirname, '../../src/game/city/boards.json'), `{\n  "guides": [\n${guides.map((s) => `    ${JSON.stringify(s)}`).join(',\n')}\n  ],\n  "crossings": ${JSON.stringify(names)},\n  "lanes": ${JSON.stringify(arrows)}\n}\n`);
   console.log(`${guides.length} guide signs (${guides.filter((s) => s.fast).length} of the expressway), ${names.length} plates; ${['boards', 'boards-1k'].map((f) => `${f} ${(fs.statSync(path.join(OUT, `${f}.webp`)).size / 1e3).toFixed(0)} kB`).join(', ')}`);
 })();

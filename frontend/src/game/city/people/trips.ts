@@ -86,6 +86,9 @@ export interface Door {
   rate: number;
   station: number;
   stairs: boolean;
+  /** An exact threshold for the final approach. Keep the original
+   * sample and wall hit for door spacing, rates and the party's dice. */
+  threshold?: { x: number; z: number; ux: number; uz: number; depth: number };
 }
 /** a place where people stand for a while: at a shop's window, at a station's entrance */
 interface Stand {
@@ -402,7 +405,9 @@ export class Region {
       // (in a corner the rays draw together)
       const near = doors[doors.length - 1];
       if (near && far(near.x - X, near.z - Z) < APART) continue;
-      add({ g, x: X, z: Z, ux: -nx, uz: -nz, deep: m, rate: 0, station: this.station[g], stairs: false }, h.use === USE.transport ? STATION : 1);
+      const door = { g, x: X, z: Z, ux: -nx, uz: -nz, deep: m, rate: 0, station: this.station[g], stairs: false };
+      const threshold = ground.threshold(k, X, Z);
+      add(threshold ? { ...door, threshold } : door, h.use === USE.transport ? STATION : 1);
       wait = court ? 14 + 10 * roll(seed, g, 12) : many[g] > 0.12 ? 4 + 3 * roll(seed, g, 12) : 6 + 6 * roll(seed, g, 12);
     }
     for (const s of ground.stairs) {
@@ -920,10 +925,12 @@ export class Region {
     const r = (c: number) => roll(key, 0x7a, c), left = r(1) < 0.7 ? 0.42 + 0.58 * r(2) : r(2), half = heads > 1 ? 0.36 : 0;
     raw.n = 0;
     const holds: Hold[] = [], cut = (samples: number) => (tight ? Math.min(1, samples) : samples);
-    const deep = (p.deep = INSIDE + FILE_OF * (heads - 1) + (from.stairs || to.stairs ? WELL : 0)), out = (d: Door) => (d.stairs ? DOWN + 0.6 : 0.7);
+    const deep = (p.deep = INSIDE + FILE_OF * (heads - 1) + (from.stairs || to.stairs ? WELL : 0));
+    const out = (d: Door) => d.stairs ? DOWN + .6 : d.threshold ? .95 + d.threshold.depth : .7;
     p.stairs = (from.stairs ? 1 : 0) | (to.stairs ? 2 : 0);
     // (up the stairs and clear of the walls beside them)
-    put(from.x - from.ux * deep, from.z - from.uz * deep, 0, 0, 1), put(from.x, from.z, 0, 0, 1), put(from.x + from.ux * out(from), from.z + from.uz * out(from), 0, 0, 1);
+    const start = from.threshold ?? from, end = to.threshold ?? to;
+    put(start.x - start.ux * deep, start.z - start.uz * deep, 0, 0, 1), put(start.x, start.z, 0, 0, 1), put(start.x + start.ux * out(from), start.z + start.uz * out(from), 0, 0, 1);
     let clock = p.start, walked = 0;
     legs.forEach((l, q) => {
       const link: Link | null = l.link >= 0 ? w.links[l.link] : null, before = q ? legs[q - 1] : null, was = before && before.link >= 0 ? w.links[before.link] : null, last = q === legs.length - 1;
@@ -1004,8 +1011,8 @@ export class Region {
         walked += len + 3;
       }
     });
-    put(to.x + to.ux * out(to), to.z + to.uz * out(to), 0, 0, 1), put(to.x, to.z, 0, 0, 1), put(to.x - to.ux * deep, to.z - to.uz * deep, 0, 0, 1);
-    if (!this.draw(p, holds, tight)) return null;
+    put(end.x + end.ux * out(to), end.z + end.uz * out(to), 0, 0, 1), put(end.x, end.z, 0, 0, 1), put(end.x - end.ux * deep, end.z - end.uz * deep, 0, 0, 1);
+    if (!this.draw(p, holds, tight, from.threshold?.depth ?? 0, to.threshold?.depth ?? 0)) return null;
     // (where the way turns back beside the stairs the short cut through their side wall was taken: nobody comes up there)
     const by = (d: Door) => p.x.some((x, i) => far(x - d.x - d.ux * (DOWN - 0.3), p.z[i] - d.z - d.uz * (DOWN - 0.3)) < 0.8);
     return (from.stairs && !by(from)) || (to.stairs && !by(to)) ? null : holds;
@@ -1068,8 +1075,10 @@ export class Region {
   }
 
   /** Leads a way (`X`, `Z`: n places, `h` m apart) round what it comes too near to; false when it cannot be done, or when it goes over a garden or through a house. */
-  private free(n: number, h: number, deep: number, on: Int16Array) {
-    const { ground } = this, a = Math.ceil((deep + 0.5) / h), b = n - 1 - a, turns = 5;
+  private free(n: number, h: number, deep: number, on: Int16Array, start: number, end: number) {
+    // The survey's wall is still at the street edge of a recessed
+    // entrance. Apply its clearance only after crossing that edge.
+    const { ground } = this, a = Math.ceil((deep + start + .5) / h), b = n - 1 - Math.ceil((deep + end + .5) / h), turns = 5;
     for (let turn = 0; turn <= turns; turn++) {
       let near = 0;
       for (let i = a; i <= b; i++) {
@@ -1088,7 +1097,7 @@ export class Region {
   }
 
   /** The rough line made into a way: places at equal distances, the corners rounded. */
-  private draw(p: Party, holds: Hold[], tight: boolean): boolean {
+  private draw(p: Party, holds: Hold[], tight: boolean, start: number, end: number): boolean {
     const { x, z, l, r, f, on, d } = raw;
     let L = 0;
     dense(holds);
@@ -1119,7 +1128,7 @@ export class Region {
         (X[i] = (X[i - 1] + X[i + 1]) / 2), (Z[i] = (Z[i - 1] + Z[i + 1]) / 2), (bent = true);
       }
     }
-    if (!this.free(n, h, p.deep, p.on)) return false;
+    if (!this.free(n, h, p.deep, p.on, start, end)) return false;
     // (in file where it is narrow, and back beside each other: over a few steps)
     for (let q = 0; q < 6; q++) for (let i = 1, a = p.file[0]; i < n - 1; i++) {
       const u = p.file[i];

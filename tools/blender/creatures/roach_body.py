@@ -24,7 +24,8 @@ class Envelope:
 
     def sigma(self, x, z):
         xs = self.xs
-        sl = np.array([A.env_slope(v, z) for v in xs])
+        # Magnitude of env_slope at all non-negative x for this one z.
+        sl = A.smooth_interp(A.ENV_DROP, z) * A.ENV_P / A.ENV_A ** A.ENV_P * xs ** (A.ENV_P - 1)
         ds = np.sqrt(1 + sl ** 2)
         cum = np.concatenate([[0.0], np.cumsum((ds[1:] + ds[:-1]) / 2 * np.diff(xs))])
         return math.copysign(float(np.interp(abs(x), xs, cum)), x), (xs, cum)
@@ -49,43 +50,17 @@ class WingShape:
 
     def __init__(self, side):
         self.side = side                                  # +1 left (on top), -1 right (under)
-        self.inner0 = -A.OVERLAP_LEFT if side > 0 else A.OVERLAP_RIGHT    # projected x of the inner margin
-        self.apex = (0.4, A.WING_TIP) if side > 0 else (-1.3, A.WING_TIP + 0.55)
+        self.apex = A.wing_apex(side)
         self.z0 = A.WING_BASE
-        self.z_round_out = -32.5
-        self.z_round_in = -34.3
-
-    def margins_x(self, z):
-        """projected x of the inner and outer margins at z (inner, outer)"""
-        s = self.side
-        ax, az = self.apex
-        w = A.smooth_interp(A.WING_OUTLINE, max(z, self.z_round_out))
-        if z < self.z_round_out:
-            t = min(1.0, (self.z_round_out - z) / (self.z_round_out - az))
-            w0 = s * A.smooth_interp(A.WING_OUTLINE, self.z_round_out)
-            xo = ax + (w0 - ax) * math.sqrt(max(0.0, 1 - t ** 2.3))
-        else:
-            xo = s * w
-        if z < self.z_round_in:
-            t = min(1.0, (self.z_round_in - z) / (self.z_round_in - az))
-            xi = ax + (self.inner0 - ax) * math.sqrt(max(0.0, 1 - t ** 2.0))
-        else:
-            xi = self.inner0
-        return xi, xo
 
     def margins(self, z):
-        xi, xo = self.margins_x(z)
+        xi, xo = A.wing_margins(self.side, z)
         return ENV.sigma(xi, z)[0], ENV.sigma(xo, z)[0]
 
     def zs(self, n):
         """rows from the base to the apex, denser at the rounded apex"""
         az = self.apex[1]
-        out = []
-        for k in range(n):
-            a = k / (n - 1)
-            # uniform over the body, cosine-packed over the last 6 mm
-            out.append(a)
-        z_mid = self.z_round_out - 0.5
+        z_mid = A.WING_ROUND + 1.25
         n1 = int(n * 0.72)
         zs = [self.z0 + (z_mid - self.z0) * k / n1 for k in range(n1)]
         n2 = n - n1
@@ -108,7 +83,7 @@ def build_tegmen(side):
     region = LAYOUT[name]
     part = Part(name, 'roach_shell')
     zs = shape.zs(52)
-    nc = 14
+    nc = 17
     # σ range of the whole wing (for the UV rectangle)
     sig = [shape.margins(z) for z in zs]
     smin = min(min(a, b) for a, b in sig)
@@ -120,28 +95,40 @@ def build_tegmen(side):
     def uv(s, z):
         return (u0 + (u1 - u0) * (s - smin) / (smax - smin), v0 + (v1 - v0) * (z - zmin) / (zmax - zmin))
 
-    top, bot, uvs = [], [], []
+    top, bot, uvs, lower_uvs = [], [], [], []
     for i, z in enumerate(zs[:-1]):
         si, so = sig[i]
-        rt, rb, ru = [], [], []
+        tip = 1 - float(smoothstep(0, .77, z - shape.apex[1]))
+        rt, rb, ru, uvb = [], [], [], []
         for j in range(nc):
             a = j / (nc - 1)
+            a -= .52 * math.sin(a * 2 * math.pi) / (2 * math.pi)
             s = si + (so - si) * a
             x = ENV.x_of(s, z)
             lift = wing_lift(x, side)
-            # the margins droop a touch (the tegmen is a little convex)
+            # The upper wing must ride over the other even at its inner margin.
+            # Thin both leaves into a rolled edge. Ease the underside inward to give
+            # the rim its own nonzero UV area and let the highlight follow the curl.
             edge = min(a, 1 - a)
-            droop = -0.12 * (1 - float(smoothstep(0.0, 0.25, edge)))
-            rt.append(ENV.point(x, z, lift + A.WING_THICK + droop))
-            rb.append(ENV.point(x, z, lift + droop + 0.01))
+            droop = -.069 * (1 - float(smoothstep(0, .206, edge))) if side < 0 or a >= .5 else 0
+            droop = droop * (1 - tip) - .063 * tip
+            rolled = 1 - (1 - tip) * float(smoothstep(0, .113, edge))
+            h = lift + droop + .01
+            thickness = A.WING_THICK - .01 - .148 * rolled
+            inset = (1 - float(smoothstep(0, .113, edge))) * min(.038, abs(so - si) * .024)
+            sb = s + math.copysign(inset, (so - si) * (.5 - a))
+            rt.append(ENV.point(x, z, h + thickness))
+            rb.append(ENV.point(ENV.x_of(sb, z), z, h))
             ru.append(uv(s, z))
+            uvb.append(uv(sb, z))
         top.append(rt)
         bot.append(rb)
         uvs.append(ru)
+        lower_uvs.append(uvb)
     za = zs[-1]
     xa = shape.apex[0]
-    pole_t = ENV.point(xa, za, wing_lift(xa, side) + A.WING_THICK * 0.6 - 0.12)
-    pole_b = ENV.point(xa, za, wing_lift(xa, side) + A.WING_THICK * 0.2 - 0.12)
+    pole_t = ENV.point(xa, za, wing_lift(xa, side) - .011)
+    pole_b = ENV.point(xa, za, wing_lift(xa, side) - .053)
     sa = ENV.sigma(xa, za)[0]
     pole_uv = uv(sa, za)
     # the tegmen turns on its own bone (flight); at rest that bone sits still on the thorax
@@ -154,11 +141,12 @@ def build_tegmen(side):
         for j in range(nc - 1):
             q = (uvs[i][j], uvs[i][j + 1], uvs[i + 1][j + 1], uvs[i + 1][j])
             part.face((T[i][j], T[i][j + 1], T[i + 1][j + 1], T[i + 1][j]), q)
-            part.face((Bt[i][j], Bt[i + 1][j], Bt[i + 1][j + 1], Bt[i][j + 1]), (q[0], q[3], q[2], q[1]))
+            qu = (lower_uvs[i][j], lower_uvs[i + 1][j], lower_uvs[i + 1][j + 1], lower_uvs[i][j + 1])
+            part.face((Bt[i][j], Bt[i + 1][j], Bt[i + 1][j + 1], Bt[i][j + 1]), qu)
     i = nr - 1
     for j in range(nc - 1):
         part.face((T[i][j], T[i][j + 1], pt), (uvs[i][j], uvs[i][j + 1], pole_uv))
-        part.face((Bt[i][j + 1], Bt[i][j], pb), (uvs[i][j + 1], uvs[i][j], pole_uv))
+        part.face((Bt[i][j + 1], Bt[i][j], pb), (lower_uvs[i][j + 1], lower_uvs[i][j], pole_uv))
     # the rim: base row, outer margin, apex, inner margin
     loop = [(0, j) for j in range(nc)] + [(i, nc - 1) for i in range(1, nr)] + [('pole', 0)] + \
            [(i, 0) for i in range(nr - 1, 0, -1)]
@@ -166,13 +154,13 @@ def build_tegmen(side):
     def ids(k):
         a, b = loop[k]
         if a == 'pole':
-            return pt, pb, pole_uv
-        return T[a][b], Bt[a][b], uvs[a][b]
+            return pt, pb, pole_uv, pole_uv
+        return T[a][b], Bt[a][b], uvs[a][b], lower_uvs[a][b]
 
     for k in range(len(loop)):
-        t0, b0, uv0 = ids(k)
-        t1, b1, uv1 = ids((k + 1) % len(loop))
-        part.face((t0, b0, b1, t1), (uv0, uv0, uv1, uv1))
+        t0, b0, uv0, lb0 = ids(k)
+        t1, b1, uv1, lb1 = ids((k + 1) % len(loop))
+        part.face((t0, b0, b1, t1), (uv0, lb0, lb1, uv1))
     return part, shape
 
 
@@ -263,8 +251,9 @@ def pronotum_outline(th):
     rz = P['zc'] - P['rear']
     c, s = math.cos(th), math.sin(th)
     if s >= 0:
-        # front half: an ellipse
-        return hw * c, P['zc'] + fz * s
+        # Taper the front of the hood above the much narrower head.
+        taper = P['front_taper'] * float(smoothstep(.27, .54, s))
+        return hw * c * (1 - taper), P['zc'] + fz * s
     n = P['rear_sq']
     x = hw * math.copysign(abs(c) ** (2 / n), c)
     z = P['zc'] - rz * abs(s) ** (2 / n)
@@ -275,13 +264,15 @@ def pronotum_y(x, z):
     """height of the pronotum's upper surface"""
     P = A.PRONOTUM
     # midline profile: the hood's front edge low, crest, rear margin over the wing bases
-    prof = [(P['front'] + 0.3, P['front_y']), (-3.0, 6.75), (-4.6, 7.45), (-6.2, P['top']), (-7.8, P['top'] - 0.05),
+    prof = [(P['front'] + 0.3, P['front_y']), (-3.0, 6.49), (-4.6, 7.36), (-6.2, P['top']), (-7.8, P['top'] - 0.05),
             (P['rear'] - 0.4, P['rear_y'])]
     ym = A.smooth_interp(prof, z)
     hw = P['half_w']
     drop = A.smooth_interp([(P['front'], 1.7), (-4.5, 2.4), (-6.5, 2.2), (P['rear'], 1.25)], z)
     u = min(1.2, abs(x) / hw)
-    return ym - drop * u ** 2.6
+    # Shallow paired impressions where the dark lobes meet the lighter posterior band.
+    hollow = math.exp(-((abs(x) - 2.09) / .82) ** 2 - ((z + 6.21) / .49) ** 2)
+    return ym - drop * u ** 2.6 - .109 * hollow
 
 
 def build_pronotum():
@@ -290,46 +281,29 @@ def build_pronotum():
     u0, v0, u1, v1 = LAYOUT['pronotum']
     X0, X1, Z0, Z1 = -5.3, 5.3, P['rear'] - 0.5, P['front'] + 0.5
 
-    def uv(x, z):
+    def uv(point):
+        x, _, z = point
         return (u0 + (u1 - u0) * (x - X0) / (X1 - X0), v0 + (v1 - v0) * (z - Z0) / (Z1 - Z0))
 
-    n_th, n_r = 60, 9
-    ths = [2 * math.pi * k / n_th for k in range(n_th)]
-    rhos = [1 - (1 - k / n_r) ** 1.6 for k in range(1, n_r + 1)]
-    w = {'thorax': 1.0}
-    top, bot, uvs = [], [], []
-    for r in rhos:
-        rt, rb, ru = [], [], []
-        for th in ths:
-            ox, oz = pronotum_outline(th)
+    outline = [pronotum_outline(math.pi * k / 36) for k in range(72)]
+    # One small outward roll around the edge, so the light turns continuously from the
+    # top to the cuticle underneath. Project UVs over the lip as well as over the dome.
+    rings = []
+    top = (.13, .27, .41, .54, .66, .75, .84, .91, .955, .985)
+    base = (.985, .944, .852, .714, .54, .34, .14)
+    for i, r in enumerate((*top, 1, *base)):
+        ring = []
+        bottom = i > len(top)
+        for ox, oz in outline:
             x, z = ox * r, P['zc'] + (oz - P['zc']) * r
-            y = pronotum_y(x, z)
-            # the explanate margin turns up a little at the very edge
-            y += 0.12 * float(smoothstep(0.86, 1.0, r))
-            rt.append((x, y, z))
-            rb.append((x, y - P['thick'] * (0.55 + 0.45 * (1 - r)) - 0.15 * (1 - r), z))
-            ru.append(uv(x, z))
-        top.append(rt)
-        bot.append(rb)
-        uvs.append(ru)
-    c = (0.0, pronotum_y(0.0, P['zc']), P['zc'])
-    T = [[part.vert(p, w) for p in row] for row in top]
-    Bt = [[part.vert(p, w) for p in row] for row in bot]
-    ct = part.vert(c, w)
-    cb = part.vert((c[0], c[1] - P['thick'] - 0.1, c[2]), w)
-    cuv = uv(0.0, P['zc'])
-    n = n_th
-    for j in range(n):
-        j2 = (j + 1) % n
-        part.face((ct, T[0][j2], T[0][j]), (cuv, uvs[0][j2], uvs[0][j]))
-        part.face((cb, Bt[0][j], Bt[0][j2]), (cuv, uvs[0][j], uvs[0][j2]))
-        for i in range(len(rhos) - 1):
-            q = (uvs[i][j], uvs[i][j2], uvs[i + 1][j2], uvs[i + 1][j])
-            part.face((T[i][j], T[i][j2], T[i + 1][j2], T[i + 1][j]), q)
-            part.face((Bt[i][j], Bt[i + 1][j], Bt[i + 1][j2], Bt[i][j2]), (q[0], q[3], q[2], q[1]))
-        i = len(rhos) - 1
-        # rounded rim: a middle ring pushed out
-        part.face((T[i][j], Bt[i][j], Bt[i][j2], T[i][j2]), (uvs[i][j], uvs[i][j], uvs[i][j2], uvs[i][j2]))
+            y = pronotum_y(x, z) + .092 * float(smoothstep(.85, .992, r))
+            if r == 1:
+                y -= .063
+            elif bottom:
+                y -= P['thick'] * (.53 + .47 * (1 - r)) + .15 * (1 - r)
+            ring.append((x, y, z))
+        rings.append(ring)
+    part.plate(rings, uv, {'thorax': 1.0})
     return part
 
 
@@ -517,37 +491,42 @@ def eye_frame(side):
 def build_eye(side):
     E = A.EYE
     part = Part('eye_' + ('L' if side > 0 else 'R'), 'roach_body')
-    c, L, W, n, half_l = eye_frame(side)
-    # W points towards the face for the left eye; the kidney's notch (round the antenna socket) faces forward
-    to_face = 1.0 if np.dot(W, HF.Z) > 0 else -1.0
+    # Follow the capsule round to the front of the vertex. A short lower lobe turns back
+    # down the cheek behind the scape, with the pale fenestra on the other side of the notch.
     rows = []
-    ts = cap_ts(10, 0.18, 0.18, n_cap=3)
-    na = 12
-    for t in ts:
-        e = end_profile(t, 0.18, 0.18)
-        l = (t - 0.5) * 2                    # -1..1 along the eye
-        bend = -0.35 * (1 - l * l) * to_face  # concave towards the socket
-        hw = E['half_w'] * (1 - 0.15 * l)    # broader at the top
-        row = []
-        for k in range(na):
-            a = 2 * math.pi * k / na
-            p = c + L * (l * half_l) + W * (bend + hw * math.cos(a) * e) + n * (E['depth'] * math.sin(a) * e - 0.18)
-            row.append(p)
-        rows.append(np.array(row))
-    part.loft(rows, LAYOUT['eye'], {'head': 1.0}, pole0=c - L * half_l - n * 0.18, pole1=c + L * half_l - n * 0.18,
-              v_of=ts)
+    ts = cap_ts(12, .15, .12, n_cap=3)
+
+    def eye_point(u, angle):
+        t = E['t0'] + u * (E['t1'] - E['t0'])
+        az0, az1 = A.interp(A.EYE_ANGLES, u)
+        az = math.radians((az1 + az0) / 2 + math.cos(angle) * (az1 - az0) / 2) * side
+        # A low rounded cornea outside the capsule and a thin return immediately
+        # below the cuticle. The UV seam runs down its outer cheek edge.
+        curve = math.sin(angle)
+        depth = E['depth'] * (1 - .32 * u) if curve > 0 else .056
+        rise = depth * curve * end_profile(u, .17, .18)
+        return HF.surface(t, az, rise - .036)
+
+    # Concentrate the subdivisions on the visible cornea. Three chords close
+    # the underside, which lies within the opaque head capsule.
+    angles = [math.pi * (1 + j / 3) for j in range(3)] + [math.pi * j / 17 for j in range(17)]
+    for u in ts:
+        rows.append(np.array([eye_point(u, angle) for angle in angles]))
+    part.loft(rows, LAYOUT['eye'], {'head': 1.0}, pole0=eye_point(0, math.pi / 2),
+              pole1=eye_point(1, math.pi / 2), v_of=ts)
     return part
 
 
-def socket(side):
+def socket(side, x=None, t=None):
     """the antenna's socket on the face (point, outward normal)"""
-    t = A.ANTENNA['t']
-    # the angle round the capsule whose lateral offset is about ANTENNA x
+    t = A.ANTENNA['t'] if t is None else t
+    x = A.ANTENNA['x'] if x is None else x
+    # the angle round the capsule whose lateral offset is about x
     best = None
     for k in range(200):
         th = math.pi * 0.5 + math.pi * 0.5 * k / 199
         p = HF.surface_raw(t, side * th)
-        d = abs(abs(np.dot(p - HF.centre(t), HF.X)) - A.ANTENNA['x'])
+        d = abs(abs(np.dot(p - HF.centre(t), HF.X)) - x)
         if best is None or d < best[0]:
             best = (d, side * th)
     th = best[1]
@@ -583,11 +562,12 @@ def antenna_radius(s):
     l_sc, r_sc = a['scape']
     l_pd, r_pd = a['pedicel']
     if s < l_sc:
-        return r_sc * (0.85 + 0.15 * math.sin(math.pi * s / l_sc))
-    if s < l_sc + l_pd:
-        return r_pd * (0.9 + 0.1 * math.sin(math.pi * (s - l_sc) / l_pd))
-    u = (s - l_sc - l_pd) / (a['length'] - l_sc - l_pd)
-    return a['r0'] + (a['r1'] - a['r0']) * u ** 0.8
+        u = s / l_sc
+        return r_sc * (.74 + .30 * math.sin(math.pi * u) + .10 * math.sin(3 * math.pi * u))
+    if s < A.FLAG_START:
+        return r_pd * (.84 + .19 * math.sin(math.pi * (s - l_sc) / l_pd))
+    u = (s - A.FLAG_START) / (a['length'] - A.FLAG_START)
+    return a['r0'] + (a['r1'] - a['r0']) * u ** .76
 
 
 def chain_weight(s, bounds, names, blend=0.5):
@@ -615,34 +595,56 @@ def build_antenna(side):
     part = Part('antenna_' + ('L' if side > 0 else 'R'), 'roach_body')
     pts, tans, s = antenna_curve(side)
     names = ant_names(side)
-    # rings: dense at the base, then every ~0.6 mm
-    ss = [0.0]
-    while ss[-1] < s[-1] - 0.05:
-        cur = ss[-1]
-        ss.append(cur + (0.18 if cur < 2.0 else 0.35 if cur < 6 else 0.75))
-    ss[-1] = s[-1] - 0.05
-    n = 7
-    rows, vv, ws = [], [], []
-    # parallel-transported frame
-    ref = np.array((0.0, 1.0, 0.0))
-    prevN = None
-    for sv in ss:
-        c = np.array([np.interp(sv, s, pts[:, k]) for k in range(3)])
-        t = unit([np.interp(sv, s, tans[:, k]) for k in range(3)])
-        if prevN is None:
-            N = unit(ref - np.dot(ref, t) * t)
-        else:
-            N = unit(prevN - np.dot(prevN, t) * t)
-        prevN = N
-        Bn = np.cross(t, N)
-        r = antenna_radius(sv)
+    # The flexible membrane of the socket is fixed to the head. Its rim flares above
+    # the face and rolls in round the scape. The shaft bends back to its animated axis.
+    origin, normal = socket(side, 1.48, .39)
+    U, _, V = frame(normal, HF.Y)
+    th = np.arange(18) * (math.pi / 9)
+    rim = np.outer(.95 * np.cos(th), U) + np.outer(np.sin(th), V)
+    profile = ((.41, -.24), (.52, -.05), (.53, .04), (.48, .10), (.42, .075), (.32, .025))
+    socket_rows = [origin + normal * h + rim * r for r, h in profile]
+    part.loft(socket_rows, LAYOUT['socket'], {'head': 1.0}, pole0=origin - normal * .28, pole1=origin,
+              v_of=[0, .23, .42, .54, .68, .87])
+    bend = np.array((.205 * side, -.186, 0))
+    pts += np.outer(1 - smoothstep(0, 3.0, s), origin - .13 * normal - pts[0])
+    pts += np.outer(np.sin(np.clip(s / 1.28, 0, 1) * math.pi) ** 2, bend)
+    tans = np.gradient(pts, axis=0)
+    # Separate the stout scape and pedicel from the flagellum at the flexible joint.
+    # Far out on the taper, two rings show each joint without a third at subpixel scale.
+    stalk = [(v, 1.0) for v in (0, .14, .28, .52, .76, .97, 1.16, 1.22, 1.25, 1.31, 1.46, 1.65, 1.72)]
+    flag = []
+    for i in range(A.ANTENNA['annuli']):
+        profile = ((0, .90), (.22, 1), (.77, 1.025)) if i < 96 else ((0, .90), (.53, 1.025))
+        flag.extend((A.flag_distance(i + f), r) for f, r in profile)
+
+    def at(array, length):
+        return np.array([np.interp(length, s, array[:, k]) for k in range(3)])
+
+    u0, v0, u1, v1 = LAYOUT['antenna']
+    # Parallel transport keeps both the shaft and the narrow painted rims from twisting.
+    normal = np.array((0.0, 1.0, 0.0))
+    joint = A.FLAG_START
+    for sections, n, start, stop in ((stalk, 12, 0, joint), (flag, 8, joint, s[-1])):
+        rows, vv, ws = [], [], []
         th = np.arange(n) / n * 2 * math.pi
-        rows.append(c + np.outer(r * np.cos(th), N) + np.outer(r * np.sin(th), Bn))
-        vv.append(sv / s[-1])
-        ws.append(chain_weight(sv, ANT_BONES, names))
-    tip = pts[-1]
-    base = pts[0] - tans[0] * 0.25
-    part.loft(rows, LAYOUT['antenna'], lambda i, j: ws[i], pole0=base, pole1=tip, v_of=vv)
+        for j, (sv, width) in enumerate(sections):
+            c, t = at(pts, sv), unit(at(tans, sv))
+            normal = unit(normal - np.dot(normal, t) * t)
+            across = np.cross(t, normal)
+            r = antenna_radius(sv) * width
+            rows.append(c + np.outer(r * np.cos(th), normal) + np.outer(r * np.sin(th), across))
+            vv.append((sv - start) / (stop - start))
+            ws.append(chain_weight(sv, ANT_BONES, names))
+            if start == joint and j % 3 == 2 and j < 24:
+                # A few short sensilla along the basal flagellomeres as in the USGS frontal view.
+                out = normal * math.cos(j * 1.71) + across * math.sin(j * 1.71)
+                bristle(part, c + .84 * r * out, out + .68 * t, .117, .013,
+                        LAYOUT['seta'], ws[-1], side=t)
+        # Conceal the split between the two meshes under the pedicel.
+        foot = at(pts, start) - unit(at(tans, start)) * .086
+        tip = at(pts, stop) + unit(at(tans, stop)) * (.072 if stop == joint else 0)
+        rect = (u0, v0 + (v1 - v0) * start / s[-1], u1, v0 + (v1 - v0) * stop / s[-1])
+        part.loft(rows, rect, lambda i, j: ws[i], pole0=foot, pole1=tip, v_of=vv)
     return part
 
 
@@ -704,7 +706,7 @@ def segmented_tube(part, joints, radii, region, weight_of, n=7, rings=5, club_la
         t = d / L
         r0, r1 = radii[k], radii[k + 1]
         for i in range(rings):
-            u = (i + 0.5) / rings if False else i / rings
+            u = i / rings
             if k == 0 and i == 0:
                 u = 0.04
             c = a + d * u
@@ -734,7 +736,7 @@ def build_palps(side):
     p = Part('maxpalp_' + sd, 'roach_body')
     j = max_palp_joints(side)
     segmented_tube(p, j, [0.16, 0.15, 0.14, 0.13, 0.12, 0.1], LAYOUT['palp'],
-                   lambda k, u: {f'palp_{sd}_0': 1.0} if k < 2 else {f'palp_{sd}_1': 1.0}, n=7, rings=4, club_last=1.25)
+                   lambda k, u: {f'palp_{sd}_0': 1.0} if k < 2 else {f'palp_{sd}_1': 1.0}, n=8, rings=6, club_last=1.68)
     parts.append(p)
     p = Part('labpalp_' + sd, 'roach_body')
     j = lab_palp_joints(side)

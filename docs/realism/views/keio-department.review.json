@@ -1,0 +1,106 @@
+{
+  "title": "新宿駅西口　百貨店の角と屋上庭園",
+  "before": "7a666e5b",
+  "views": "keio-department.json",
+  "names": {
+    "july": [
+      "西口のロータリー越し",
+      "west0",
+      "south2",
+      "south3"
+    ],
+    "north": [
+      "北の正面と駅名板",
+      "west0",
+      "west2"
+    ],
+    "door": [
+      "正面入口のガラス戸",
+      "entry",
+      "west1"
+    ],
+    "station": [
+      "地下駅への案内",
+      "west0",
+      "west2"
+    ],
+    "shade": [
+      "青い庇と時計売り場",
+      "west0",
+      "west2"
+    ],
+    "banners": [
+      "角の幕を見上げる",
+      "west0"
+    ],
+    "road": [
+      "降車場所から南を望む",
+      "west0"
+    ],
+    "diamond": [
+      "白い壁面の折れ",
+      "west0"
+    ],
+    "west": [
+      "西側入口の列",
+      "west0"
+    ],
+    "south": [
+      "南側入口から北を向く",
+      "west0"
+    ],
+    "apron": [
+      "上屋の切替部",
+      "west0"
+    ],
+    "edge": [
+      "甲州街道側からのつながり",
+      "annex22photos"
+    ],
+    "annex": [
+      "甲州街道交差点の白いアーチ",
+      "annex22photos"
+    ],
+    "garden": [
+      "屋上の植栽と高い棟",
+      "west0",
+      "roofMarch",
+      "roofSky"
+    ],
+    "sky": [
+      "高層街から駅の西面",
+      "west0"
+    ],
+    "welcome": [
+      "正面扉の幅と足もと",
+      "entry"
+    ],
+    "koshu": [
+      "坂の上のアーチ",
+      "annex22photos"
+    ],
+    "terrace": [
+      "緑に囲まれたテラス",
+      "roofSky",
+      "roofMarch"
+    ]
+  },
+  "sheets": {
+    "keio-department": [
+      "dawn-july",
+      "dawn-banners",
+      "dawn-road",
+      "night-north",
+      "night-welcome",
+      "night-annex"
+    ],
+    "keio-garden": [
+      "dawn-garden",
+      "night-terrace",
+      "dawn-sky",
+      "night-west",
+      "dawn-koshu",
+      "night-shade"
+    ]
+  }
+}

@@ -4,11 +4,20 @@
 // texture the materials read, `render/cityLight.ts` reads it.
 import { BOUNCE_MOST, LAMP_LIGHT_DROP, LAMP_REACH, LAMP_TILE } from '../render/lampFacts';
 import { coversOf, hiddenByDecks, type Foot } from './covers';
-import { PER, SHEET, TILE, TOP_STEP, fill, type Sheet, type Tops } from './format';
+import { PER, SHEET, TILE, TOP_STEP, USE, fill, type Sheet, type Tops } from './format';
 import type { Heights } from './ground';
 import { GLOW } from './shops';
 import { isOpenRoof } from './roofPlan';
+import { COCOON, cocoonTops, isCocoon } from './cocoonShape';
 import { LAMP } from './street';
+import { halcTops, isHalc } from './halcPlan';
+import { hasHalcWalk } from './lDeckFrontPlan';
+import { kitaRoof, kitaTower } from './kitaPlan';
+import { CANOPY, isLTower, L_TOWER, lTowerCanopy } from './lTowerPlan';
+import { isNomura, nomuraTops } from './nomuraPlan';
+import { isSompo, sompoTops } from './sompoPlan';
+import { assemblyLightRoofs } from './tochoPlan';
+import { isKeio, keioLightRoofs } from './keioPlan';
 
 /** m a cell of the glow and the sky's share; of the shade, the ground's height and the houses' */
 export const FINE = 2, COARSE = 4;
@@ -45,11 +54,49 @@ export function rasterOf(sheet: Sheet, bare = false): Float32Array {
   for (const [k, t] of sheet.tiles.entries()) {
     if (!t) continue;
     const ox = (k % PER) * TILE, oz = Math.floor(k / PER) * TILE;
+    // The building belongs to -3_1. Its eastern 42 m would have no
+    // roof in this grid, even for a light directly under the tower.
+    const east = sheet.i === -2 && sheet.j === 1 && k === 8 && hasHalcWalk(-1024, 768, t);
+    if (east || (sheet.i === -3 && sheet.j === 1 && k === 11 && t.buildings.some(isHalc))) {
+      halcTops((ring, height) => fill(ring, FINE, N, N, (i, j) => {
+        r![j * N + i] = Math.max(r![j * N + i], height);
+      }, 1, east ? -TILE : ox, oz), east);
+    }
+    const corner = sheet.i === -3 && sheet.j === 1 && k === 9 ? [sheet.i * SHEET + ox, sheet.j * SHEET + oz] as const : undefined;
     for (const b of t.buildings) {
       if (b.build === 3 || (bare && isOpenRoof(b))) continue;
       const put = (h: number) => (i: number, j: number) => (r![j * N + i] = Math.max(r![j * N + i], (b.base + h) / 10));
-      fill(b.ring, FINE, N, N, put(b.roofs.length ? 25 : b.height), 0.01, ox, oz);
-      for (const p of b.roofs) fill(p.ring, FINE, N, N, put(p.y.reduce((s, v) => s + v, 0) / p.y.length), 0.01, ox, oz);
+      if (corner && b.use === USE.other && !b.roofs.length) {
+        const tower = kitaTower(corner, b.ring.map(x => x / 100), b.base / 10, b.height / 10);
+        if (tower) {
+          fill(b.ring, FINE, N, N, (i, j) => {
+            const roof = kitaRoof(tower, (i + .5) * FINE - ox, (j + .5) * FINE - oz);
+            r![j * N + i] = Math.max(r![j * N + i], roof);
+          }, .01, ox, oz);
+          continue;
+        }
+      }
+      if (isNomura(b)) {
+        nomuraTops(b, (ring, height) => fill(ring, FINE, N, N, put(height), 0.01, ox, oz));
+        continue;
+      }
+      if (isSompo(b)) {
+        sompoTops(b, (ring, height) => fill(ring, FINE, N, N, put(height), 0.01, ox, oz));
+        continue;
+      }
+      if (isCocoon(b)) {
+        fill(b.ring, FINE, N, N, put(COCOON.deck * 10), 0.01, ox, oz);
+        cocoonTops((ring, h) => fill(ring, FINE, N, N, put(h * 10), 0.01, ox, oz));
+        continue;
+      }
+      // The L Tower's two outer strips have no surveyed cap. Their
+      // continuous terrace stands at 44.3 m, above the usual fallback.
+      if (isLTower(b)) {
+        fill(b.ring, FINE, N, N, put(L_TOWER.terrace * 10 - b.base), 0.01, ox, oz);
+        fill(lTowerCanopy(b), FINE, N, N, put(CANOPY.top * 10 - b.base), 0.01, ox, oz);
+      } else fill(b.ring, FINE, N, N, put(b.roofs.length ? 25 : b.height), 0.01, ox, oz);
+      const roofs = isKeio(b) ? keioLightRoofs(b) : assemblyLightRoofs(b);
+      for (const p of roofs) fill(p.ring, FINE, N, N, put(p.y.reduce((s, v) => s + v, 0) / p.y.length), 0.01, ox, oz);
     }
   }
   known.set(sheet, r);

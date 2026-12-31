@@ -34,7 +34,7 @@ export const fileName = (at: Date) =>
 /** the exposure as a camera shows it: +0.3, 0, −1.7 */
 export const stops = (ev: number) => (Math.abs(ev) < 0.01 ? '0' : `${ev > 0 ? '+' : '−'}${Math.abs(ev).toFixed(1)}`);
 
-/** what is printed on a picture: `title` and `facts` only when they are asked for, `credit` always (null: none is owed) */
+/** what is printed on a picture: `title` and `facts` only when they are asked for, `credit` always, a line or several (null: none is owed) */
 export interface Print {
   title: string;
   facts: string;
@@ -80,7 +80,7 @@ export async function letter(out: HTMLCanvasElement, { w, h }: Pick<Cut, 'w' | '
     c.fillStyle = 'rgb(255 255 255 / 0.78)';
     c.shadowColor = 'rgb(0 0 0 / 0.8)';
     c.shadowBlur = 0.5 * u;
-    c.fillText(print.credit, w - 1.6 * u, h - 1.5 * u);
+    print.credit.split('\n').reverse().forEach((line, i) => c.fillText(line, w - 1.6 * u, h - (1.5 + 1.9 * i) * u));
     c.shadowBlur = 0;
   }
 }

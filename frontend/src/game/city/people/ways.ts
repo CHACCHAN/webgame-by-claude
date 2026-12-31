@@ -121,8 +121,16 @@ export class Ways {
       if (l && this.two(l.x, l.z, l.closed)) both.push(lines.length);
       if (l) lines.push(l);
     }
-    const rings = (this.twins = lines.length) + both.length;
+    this.twins = lines.length;
     for (const r of both) lines.push(lines[r]);
+    // Keep the kerb indices stable. Passages have no kerbs of their
+    // own on which to put crossings, parked cars or house doors.
+    const kerbs = lines.length;
+    for (const p of ground.passages) {
+      const l = sampled(p.x, p.z, false);
+      if (l) lines.push(l);
+    }
+    const rings = lines.length;
     const n = (this.n = lines.reduce((s, l) => s + l.x.length, 0)), ints = () => new Int32Array(n).fill(-1);
     (this.at = new Int32Array(rings + 1)), (this.round = new Uint8Array(rings)), (this.ring = ints()), (this.prev = ints()), (this.next = ints()), (this.twin = ints()), (this.street = ints());
     (this.x = new Float64Array(n)), (this.z = new Float64Array(n)), (this.nx = new Float64Array(n)), (this.nz = new Float64Array(n));
@@ -142,13 +150,14 @@ export class Ways {
       for (let i = 0, a = this.at[r], b = this.at[this.twins + k]; i < this.at[r + 1] - this.at[r]; i++) (this.twin[a + i] = b + i), (this.twin[b + i] = a + i);
     });
     this.beside();
-    for (let r = 0; r < rings; r++) this.strip(r, r >= this.twins ? ROADWAY : this.twin[this.at[r]] >= 0 ? KERBED : ALL);
+    for (let r = 0; r < kerbs; r++) this.strip(r, r >= this.twins ? ROADWAY : this.twin[this.at[r]] >= 0 ? KERBED : ALL);
     this.file();
     this.ends();
     this.zebras();
     this.mouths();
     this.overs();
     this.kerbs();
+    for (let r = kerbs; r < rings; r++) this.passage(r);
     this.links.forEach((l, i) => {
       for (const [g, k] of [[l.g, 2 * i], [l.h, 2 * i + 1]]) {
         const at = this.linked.get(g);
@@ -637,6 +646,56 @@ export class Ways {
       if (!free) continue;
       this.links.push({ kind: LINK.over, g, h, signal: -1, out: 0, ax, az, bx, bz, wide: 1, ka: 0, kb: 0, da: 0, db: 0 });
     }
+  }
+
+  /** A surveyed passage through the block, with no carriageway.
+   * Use the same ends as at a blind side street. Both must lead out.
+   * Leave the whole line shut when a sheet or the paving is missing. */
+  private passage(r: number) {
+    const { ground, x, z, nx, nz, a, b, lo, hi } = this;
+    const start = this.at[r], end = this.at[r + 1] - 1;
+    const open = (u: number, v: number) => {
+      const k = ground.kindAt(u, v);
+      return (walked(k) || k === KIND.tarred || (k === KIND.road && !ground.inUse(u, v))) && ground.clear(u, v) > FRONTS[0];
+    };
+    const leads: Link[] = [];
+    for (const [g, out] of [[start, -1], [end, 1]]) {
+      const ax = x[g], az = z[g];
+      let lead: Link | null = null, best = 3;
+      for (const [h] of this.around(ax, az, 5)) {
+        const o = (lo[h] + hi[h]) / 2, bx = x[h] + nx[h] * o, bz = z[h] + nz[h] * o;
+        const d = far(bx - ax, bz - az);
+        if (d >= best) continue;
+        let free = true;
+        for (let j = 0; j <= 12 && free; j++) free = open(ax + (bx - ax) * j / 12, az + (bz - az) * j / 12);
+        if (!free) continue;
+        best = d;
+        lead = { kind: LINK.end, g, h, signal: -1, out, ax, az, bx, bz, wide: 1, ka: 0, kb: 0, da: 0, db: 0 };
+      }
+      if (!lead) return;
+      leads.push(lead);
+    }
+    const half = (g: number) => ground.clear(x[g], z[g]) - (FRONTS[0] + 0.04);
+    // Check between samples as well. The edges of a strip can clip a
+    // pole on a turn even when the two sample cross-sections are free.
+    for (let g = start; g < end; g++) {
+      const h = g + 1, u = half(g), v = half(h);
+      if (u <= 0 || v <= 0) return;
+      for (const d of [-1, -0.5, 0, 0.5, 1]) {
+        const ax = x[g] + nx[g] * u * d, az = z[g] + nz[g] * u * d;
+        const bx = x[h] + nx[h] * v * d, bz = z[h] + nz[h] * v * d;
+        for (let k = 0; k <= 5; k++) if (!open(ax + (bx - ax) * k / 5, az + (bz - az) * k / 5)) return;
+      }
+    }
+    for (let g = start; g <= end; g++) {
+      const room = ground.clear(x[g], z[g]);
+      b[g] = half(g);
+      a[g] = -b[g];
+      hi[g] = Math.max(0, room - KERB);
+      lo[g] = -hi[g];
+      this.sort[g] = SORT.pavement;
+    }
+    this.links.push(...leads);
   }
 
   /** Between a quiet street's pavement and its carriageway, where nothing stands at the kerb. */

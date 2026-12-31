@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { gzipSync } from 'node:zlib';
-import { FORMAT, LATTICE, PER, POINTS, SHEET, TOP_STEP, Writer, decodeRoads, decodeSheet, emptyTile, encodeRoads, encodeSheet, encodeTops, fill, type Building, type CityIndex, type Tile, type Under } from '../../src/game/city/format';
+import { FORMAT, LATTICE, PER, POINTS, SHEET, TOP_STEP, Writer, readRoadSurvey, decodeSheet, emptyTile, encodeRoads, encodeSheet, encodeTops, fill, type Building, type CityIndex, type Tile, type Under } from '../../src/game/city/format';
 import { storeys } from '../../src/game/city/floors';
 import { AREA, TILE } from './area';
 import type { Rail } from './network';
@@ -123,7 +123,7 @@ if (existsSync(file('roads.bin'))) {
     const k = j * TX + i, t = tiles.get(k);
     return made.get(k) ?? made.set(k, t ? storeys(t, [AREA.x0 + i * TILE, AREA.z0 + j * TILE], 0, { fine: 1.2, coarse: 7 }) : []).get(k)!;
   };
-  const net = decodeRoads(readFileSync(file('roads.bin'))), off: number[] = [];
+  const net = readRoadSurvey(readFileSync(file('roads.bin'))), off: number[] = [];
   for (const s of net.streets) if (s.y.length > 1) {
     const y = settle(s, floorsOf);
     y.forEach((h, k) => off.push(Math.abs(h - s.y[k])));

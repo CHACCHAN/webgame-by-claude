@@ -51,7 +51,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
 
 ## Commands (run from the repository root, see `docs/wiki/devcontainer.md`)
 - The Debian 13 editor uses the host Docker socket. Keep all runtimes and toolchains in sibling containers.
-  Use `tools/gate/run.sh cpu docker compose up -d --build --wait` to start db, api and web. Open the host's
+  `docker compose up -d` starts db, api and web (an agent beside other heavy jobs: `tools/gate/run.sh cpu docker compose up -d --build --wait`). Open the host's
   `http://localhost:5174`. Vite proxies `/api` and `/app/` to the same Bun service. Stop with `docker compose down`.
   Preserve `.devcontainer/data/`, including the existing PostgreSQL cluster, keys and desk. Never run two database
   servers against the same directory. Give independent checkouts separate project names, ports and bind paths.
@@ -410,7 +410,10 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
 - Shinjuku (`src/game/city/`; read `docs/SHINJUKU.md` before touching it or `tools/city/`): workers build the tiles near
   the player from the packed survey, DOM-free and from the place alone (the same town for everyone); a tile is five merged
   meshes; no light, material or texture per tile. What stands in the streets keeps to the survey, 道路標識令 and invented
-  names. After a new pack run `tools/city/boards.cjs`, then `city*.test.ts`. Look at it with `tools/city-look.cjs` (views
+  names. After a new pack run `tools/city/boards.cjs`, `bun tools/city/car-parks.ts`, `bun tools/city/plant-edges.ts --write` and `bun tools/city/shop-names.ts`
+  (which shop has which name goes by the order the fronts ask in: with `--tiles=…`, then `--check`, after any change of a front), then `city*.test.ts`. The game's
+  `decodeRoads` puts small corrections of the streets on top of the survey (JCT, 成子坂, ramps); a tool that writes the pack reads with `readRoadSurvey`. A lane
+  that must leave a street where its paint does: `traffic/paintedJoins.ts`. A tile's solid parts are drawn before its walls (0.6 ms). Look at it with `tools/city-look.cjs` (views
   from the driver's seat, by street name: `tools/city/eyes.ts`), drive it without a screen with `tools/city/drive.ts`,
   weigh it with `tools/city/weigh.ts`. The pack belongs to the code that reads it: commit both together,
   and raise `FORMAT` (`city/format.ts`) by one with a pack that the game of before would misread: a page left open over the
@@ -557,7 +560,7 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   nothing sent. A worker (`ways.ts` where one can walk, `trips.ts` who comes out of which door when, `ease.ts` how they give way) tells half seconds;
   the page follows curves through them (`Walkers.ts`) and bends them itself for vehicles (`aside.ts`: nobody can be hit, no collider) and loose things
   (`round.ts`). In ways / trips / places / ease only + − × ÷ and `Math.sqrt`, dice only `roll`. The ways know only the survey: a wall the page adds by
-  itself (garden walls, ground steps, parapets) must also be told to `people/ground.ts`, or people walk through it. What stands loosely keeps within
+  itself (garden walls, ground steps, parapets, bridge columns) must also be told to `people/ground.ts`, or people walk through it. What stands loosely keeps within
   `KERB` 0.5 m of the kerb or `FRONT` 0.9 m of the fronts (`told.ts`). At a shut level crossing they wait (`Region.barred`); a new line whose trains
   cross streets needs its crossings in `life.crossings`. With people, whoever turns off at a signal waits for them (`WebOptions.walkers`). Drawing
   (`PeopleView.ts`): one record a person in shared draws, four levels from one list of tubes (`people.bin`). Outfits come from `looks.ts` by dice in a
@@ -584,7 +587,8 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   the road must carry it), `render/weather.ts` `wetness` (set in `Game.applyTimeOfDay`). Costs ~1–1.8 ms of GPU time
   a frame (scene pass, 1080p–4K); the layer textures are 512 px (medium, 2.6 MB) or 1024 px (high / ultra, 9.5 MB),
   loaded before the title: `ACG=<dir of ambientCG zips> node tools/surface-textures.cjs [photo|own|all]` →
-  `public/textures/terrain/{512,1024}`.
+  `public/textures/terrain/{512,1024}`. (The wall of concrete blocks: `python3 tools/textures/block_wall.py`
+  in `models`; its laying is written twice, there and in `render/blockWall.ts`, and a vitest compares them.)
   Roadside (`render/roadside.ts`, materials in `render/structureMaterials.ts`): positions are `out` (metres outward
   from the barrier line = width/2 + 0.6) and `h` (metres above the road there); a profile is a polyline of (out, h)
   with its visible side on the left of the drawing direction; (right, up, fwd) is left-handed, so a module's
@@ -779,6 +783,11 @@ and left open). How the parts fit together: `docs/wiki/architecture.md`; environ
   keyed by the pattern); `swatch` when two lines share a band colour.
   The models' lamps are only painted on: `TrainInfo.lamps` (head/tail lamp positions measured on head-on renders,
   lenses put on the surface by a ray; the side-window band and its luminance limit for the night interior glow).
+  They follow the model: `trainLamps.test.ts` measures the lamp glass of every shipped GLB and fails when a remodelled face moved it; the leading
+  car's length and the saloon's partition (`trainInterior.ts` `saloonEnds`) come from the model too. The cab is behind real panes: `TrainModel.pane` gives
+  `*glass` / `*_cover` / `*_lens` a clear coat with `lampGlint` (a plain material shows the moon in them as a white ball). A train's tail lamp is rows
+  of diodes (`lampGlass.ts` `diodeRows`). After a change of a train's look: `node tools/train-review.cjs <dir>` for old and new (all lines, day and night,
+  fixed places), then the town's bake (`tools/traffic-trains.ts`: it looks through the panes for the lamps, 5,600 triangles a car).
   Sound (`audio/TrainSound.ts`): VVVF trains run a port of VVVF-Simulator (`audio/vvvf/`: AudioWorklet `vvvf-sim`
   at ~192 kHz → the simulator's impulse response `public/audio/vvvf-filter.wav` → body EQ `VVVF_BODY`), driven by
   `TrainInfo.vvvf` (`vehicle/vvvf.ts`: pattern name, gear teeth, poles, slip; `vvvfDrive`). Patterns are the

@@ -4,6 +4,7 @@ import {
   Fn, abs, attribute, cameraProjectionMatrix, clamp, float, floor, fract, fwidth, max, min, mix, modelViewMatrix, normalMap, normalWorldGeometry, positionLocal, positionPrevious, positionWorld,
   screenSize, smoothstep, step, texture, uv, varying, vec2, vec3, vec4,
 } from 'three/tsl';
+import { BLOCK_METRES, BLOCK_TILE, blockAt, blockTile } from './blockWall';
 import { naturePhotos, photoConcrete } from './naturePhotos';
 import { retroreflective } from './retroreflect';
 import { layerTexture, type LayerName } from './surfaceTextures';
@@ -27,11 +28,11 @@ import { wetness } from './weather';
  */
 export type ConcreteKind = 'cast' | 'formed' | 'shotcrete' | 'block';
 
-const LAYER: Record<ConcreteKind, { c: LayerName; n: LayerName; tile: number; tint: [number, number, number]; rough: number; bump: number }> = {
+const LAYER: Record<ConcreteKind, { c: LayerName; n: LayerName; tile: number | readonly [number, number]; tint: [number, number, number]; rough: number; bump: number }> = {
   cast: { c: 'concrete_c', n: 'concrete_n', tile: 2.4, tint: [0.4, 0.4, 0.39], rough: 0.86, bump: 0.7 },
   formed: { c: 'concrete_c', n: 'concrete_n', tile: 2.4, tint: [0.36, 0.36, 0.35], rough: 0.82, bump: 0.6 },
   shotcrete: { c: 'shotcrete_c', n: 'shotcrete_n', tile: 3, tint: [0.52, 0.51, 0.5], rough: 0.95, bump: 1.4 },
-  block: { c: 'blockwall_c', n: 'blockwall_n', tile: 2, tint: [0.57, 0.575, 0.54], rough: 0.9, bump: 1.2 },
+  block: { c: 'blockwall_c', n: 'blockwall_n', tile: BLOCK_METRES, tint: [0.57, 0.575, 0.54], rough: 0.9, bump: 1.2 },
 };
 
 /** the mean colour (linear) of the photographed concretes: what weathered concrete has out of doors */
@@ -47,10 +48,18 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   const at = (opts.uvScale ? uv().mul(opts.uvScale) : uv()) as unknown as Vec2;
   const wet = wetness as unknown as Float;
   const macro = layerTexture('macro');
-  const tile = at.div(L.tile) as Vec2;
+  // (a wall of blocks: each place takes one of the picture's 48 by its number, with a tone of its own, or the same stones come back
+  // every two metres. The derivatives are the wall's, or the seam between two blocks would take the coarsest mip)
+  const own = kind === 'block' ? (texture(macro, blockAt(at).id.mul(vec2(0.1549, 0.3717)).add(0.013)).level(float(0)) as unknown as Vec4) : null;
+  const metres = typeof L.tile === 'number' ? float(L.tile) : vec2(...L.tile);
+  const tile = (own ? blockTile(at, floor(fract(own.xy.mul(37)).mul(vec2(BLOCK_TILE.across, BLOCK_TILE.courses))) as unknown as Vec2) : at.div(metres)) as Vec2;
+  const read = (name: LayerName): Vec4 => {
+    const t = texture(layerTexture(name), tile) as unknown as Vec4 & { grad(x: unknown, y: unknown): Vec4 };
+    return own ? t.grad(at.dFdx().div(metres), at.dFdy().div(metres)) : t;
+  };
   // (quality ultra: from a photograph of such concrete, laid without a repeat, brought to the same tone)
   const photo = naturePhotos() && kind !== 'block' ? photoConcrete(at, kind === 'shotcrete' ? 'sprayed' : 'cast', L.bump) : null;
-  const c = photo ? (vec4(photo.colour, photo.height) as unknown as Vec4) : (texture(layerTexture(L.c), tile) as unknown as Vec4);
+  const c = photo ? (vec4(photo.colour, photo.height) as unknown as Vec4) : read(L.c);
   let col = (photo ? photo.colour.div(photo.mean).mul(vec3(...PHOTO_TONE[kind])) : c.rgb.mul(vec3(...L.tint))) as unknown as Vec3;
   let rough: Float = float(L.rough);
   // slow change along the wall: pours of different days, patches that stay damp
@@ -61,6 +70,8 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   const streak = smoothstep(0.52, 0.8, run.g.mul(0.7).add(slow.b.mul(0.3))) as Float;
   col = col.mul(mix(float(1), float(0.62), streak.mul(kind === 'cast' ? 0.5 : 1))) as unknown as Vec3;
 
+  // (its tone only while a block is wider than a pixel or two: past that a far wall was a flicker of single stones; the tones' mean is 0.98)
+  if (own) col = col.mul(mix(fract(own.b.mul(23)).mul(0.36).add(0.8), float(1), smoothstep(0.18, 0.5, (fwidth(at) as unknown as Vec2).length()))) as unknown as Vec3;
   if (kind === 'formed') {
     // formwork: a panel joint every 1.8 m × 0.9 m, a tie hole at the panels' quarter points
     const g = at.div(vec2(1.8, 0.9)) as Vec2;
@@ -90,27 +101,35 @@ export function concreteMaterial(kind: ConcreteKind, opts: { doubleSide?: boolea
   rough = rough.mul(float(1).sub(wet.mul(damp.mul(0.31).add(0.31)))) as Float;
   mat.colorNode = vec4(col, 1);
   mat.roughnessNode = clamp(rough, 0.05, 1);
-  mat.normalNode = photo ? normalMap(photo.normal) : normalMap(texture(layerTexture(L.n), tile), vec2(L.bump, L.bump));
+  mat.normalNode = photo ? normalMap(photo.normal) : normalMap(read(L.n), vec2(L.bump, L.bump));
   return mat;
 }
 
 /** what a steel part is: colour (linear), metalness, roughness */
-export const METAL: Record<string, [number, number, number, number, number]> = {
+export const METAL = {
   // the guardrail's white paint over galvanised steel
   galvanised: [0.61, 0.63, 0.61, 0.12, 0.44],
   bare: [0.41, 0.44, 0.45, 0.78, 0.41],
   grating: [0.1, 0.105, 0.11, 0.72, 0.55],
   post_white: [0.74, 0.74, 0.7, 0, 0.5],
-  // (the posts of the rockfall fences: the dark brown paint such a fence has in a national park, gone matt; until 12-25 rust red)
-  rust: [0.064, 0.047, 0.037, 0.3, 0.66],
-  // weathered wire rope: dark, so that a rope thinner than a pixel does not flicker bright under the upscaler
-  rope: [0.15, 0.155, 0.15, 0.5, 0.65],
+  // the posts and spacers of a rockfall fence: the dark brown baked on where the view matters (the maker's 景観対策仕様), gone matt, or
+  // hot-dip zinc as it comes (標準仕様), dull after some winters. (Neither rusts in patches as bare steel does: `metalMaterial`)
+  brown: [0.064, 0.047, 0.037, 0.3, 0.62],
+  zinc: [0.33, 0.345, 0.345, 0.34, 0.56],
   pit: [0.003, 0.003, 0.003, 0, 1],
   blue: [0.02, 0.09, 0.3, 0, 0.5],
-};
+  // the handrail along the lake (`townStreets.ts`): dark square posts, matt, so that rails thinner than a pixel do not flicker
+  rope: [0.15, 0.155, 0.15, 0.5, 0.65],
+} satisfies Record<string, [number, number, number, number, number]>;
+export type Metal = keyof typeof METAL;
 
-/** added to a guardrail's `uv.y`, which is then where in its span of 4 m a vertex lies (m; other parts: their height) */
-export const SPAN = 10;
+/**
+ * Added to a guardrail's `uv.y`, which is then where in its length of 4 m a vertex lies (m, in the traffic's direction; other parts: their
+ * height). `back`: a length laid against the course's direction, on the right of the road; `end` on top of it: the module with the end plate.
+ */
+export const SPAN = { on: 10, back: 20, end: 20 };
+/** a guardrail's roughness where a car has scraped along it, over that of its paint (`METAL.galvanised`): how `metalMaterial` is told */
+export const SCUFFED = 0.3;
 
 export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandardNodeMaterial {
   const mat = new MeshStandardNodeMaterial({ side: THREE.DoubleSide });
@@ -137,8 +156,11 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
   // A rail is hung in lengths of 4 m, each with a life of its own (`first`: where the length begins, `SPAN`), and what marks it runs
   // along it: grit, sleeves, the odd car. (Until 12-26 the fine noise stood upright and came back every 0.29 m: on the
   // folds of every length the same row of dark S's.)
-  const span = at.y.sub(SPAN), bolted = step(0, span);
-  const first = mix(floor(at.x.div(4)).mul(4), at.x.sub(span), bolted), own = fract(vec2(first.mul(0.1545085), first.mul(0.0931).add(0.37)));
+  const bolted = step(SPAN.on, at.y), last = step(SPAN.on + SPAN.end, at.y), code = at.y.sub(last.mul(SPAN.end)), turned = step(SPAN.back, code);
+  const span = code.sub(SPAN.on).sub(turned.mul(SPAN.back - SPAN.on)).toVar();
+  // (one beam ends 0.165 beyond the post in the middle of a length, the next goes on: `first` = the road's metre at a beam's middle)
+  const next = step(2.166, span).mul(float(1).sub(last)).mul(4);
+  const first = mix(floor(at.x.div(4)).mul(4), at.x.sub(span.sub(next).mul(float(1).sub(turned.mul(2)))), bolted), own = fract(vec2(first.mul(0.1545085), first.mul(0.0931).add(0.37)));
   const long = bay ? float(0) : rail;
   const n = texture(macro, strip.div(vec2(4.7, 1.6)).add(vec2(b.mul(0.33), a)).add(own.yx.mul(long))) as unknown as Vec4;
   const fine = texture(macro, mix(strip.div(vec2(0.29, 1.1)).add(vec2(a.mul(0.8), b)), vec2(at.x.div(5.3).add(own.x), tint.a.div(0.74).add(own.y)), long)) as unknown as Vec4;
@@ -150,24 +172,35 @@ export function metalMaterial(layout: 'road' | 'motorway' = 'road'): MeshStandar
   // (what scrapes along a rail leaves its mark along it. With the fine noise, which hangs down like rain, the bare places were
   // dark hooks across the beam, the same row of them on every length)
   const scrape = bay ? null : (texture(macro, strip.div(vec2(1.43, 0.23)).add(vec2(b.mul(1.3), a.mul(1.7)))) as unknown as Vec4);
-  // (half the lengths have been painted again)
-  const flake = scrape ? smoothstep(0.76, 0.9, scrape.a.mul(0.6).add(n.a.mul(0.4)).sub(step(0.5, own.y).mul(0.2))).mul(rail) : float(0);
-  let rusty = smoothstep(0.73, 0.91, wear.sub(rail.mul(0.068))).mul(smoothstep(0.03, 0.12, pbr.x)) as Float;
+  // (half the lengths have been painted again; where a car went along it the paint is off in long streaks)
+  const scuffed = clamp(pbr.y.sub(METAL.galvanised[4]).div(SCUFFED), 0, 1).mul(bolted);
+  const flake = scrape ? smoothstep(0.76, 0.9, scrape.a.mul(0.6).add(n.a.mul(0.4)).sub(step(0.5, own.y).mul(0.2)).add(scuffed.mul(0.34))).mul(rail) : float(0);
+  let rusty = smoothstep(0.73, 0.91, wear.sub(rail.mul(0.068))).mul(bay ? smoothstep(0.03, 0.12, pbr.x) : smoothstep(0.36, 0.5, pbr.x)) as Float;
   let stained: Float = float(0);
   if (!bay) {
-    // A painted rail rusts where it is bolted: at the post in the middle of a span of 4 m and at the joint of two beams,
-    // on some of them, and the rain draws the stain down over the paint (`SPAN`: where in its span a vertex is). A
-    // post rusts at its foot. Elsewhere a few small scabs. (Until 12-25 the slow noise alone said where: brown patches
-    // with sharp edges, which the folds of the beam bent into chevrons, anywhere along the rail.)
-    const bolt = min(abs(span.sub(2)), min(span, float(4).sub(span)));
-    const luck = fract(floor(at.x.sub(span).add(0.5)).mul(0.6180340).add(step(1, abs(span.sub(2))).mul(0.37)));
-    const near = float(1).sub(smoothstep(0.012, luck.mul(0.07).add(0.05), bolt.add(fine.r.sub(0.5).mul(0.06))));
+    // A painted rail rusts where it is bolted, all in the middle of a length: there one beam ends over the next and the post holds both.
+    // On some of them the rain draws the stain down over the paint. A post rusts at its foot, and on some lengths the paint has come off
+    // the beam's lower edge, where the wet hangs and the snow and the grass rub: there it is brown for metres. Elsewhere a few small
+    // scabs. (Until 12-25 the slow noise alone said where: brown patches with sharp edges, which the folds of the beam bent into
+    // chevrons, anywhere along the rail.)
+    const from = abs(span.sub(2)).toVar();
+    const luck = fract(first.mul(0.6180340).add(step(2, span).mul(0.37)));
+    const near = float(1).sub(smoothstep(0.012, luck.mul(0.07).add(0.05), abs(from.sub(0.1)).add(fine.r.sub(0.5).mul(0.06))));
     const under = float(1).sub(smoothstep(0.6, 0.66, tint.a));
     const run = near.mul(under).mul(bolted).mul(smoothstep(0.38, 0.8, luck));
     const foot = float(1).sub(smoothstep(0.02, 0.13, tint.a.add(fine.b.sub(0.5).mul(0.1)))).mul(bolted);
-    const scab = smoothstep(0.86, 0.95, fine.a.mul(0.7).add(n.b.mul(0.3)));
+    // (chips of a few centimetres, many on one beam and none on the next: what stones and a mower's blade have knocked off)
+    const chip = texture(macro, vec2(at.x.div(0.47).add(own.y), tint.a.div(0.19))) as unknown as Vec4;
+    const scab = smoothstep(0.83, 0.87, chip.a.mul(0.5).add(chip.r.mul(0.15)).add(fine.a.mul(0.12)).add(n.b.mul(0.23)).add(scuffed.mul(0.05)).sub(own.y.sub(0.35).mul(0.09)));
+    // (m over the beam's lower edge, 0.425 over the road; the post does not have it: it is nearer than 0.06 to the middle)
+    const hem = tint.a.sub(0.425), beam = step(-0.005, hem).mul(smoothstep(0.06, 0.07, from)).mul(bolted);
+    const eaten = smoothstep(0.5, 0.95, own.x).mul(0.05).add(0.004);
+    const edge = beam.mul(float(1).sub(smoothstep(0.55, 1, hem.div(eaten.mul(n.b.mul(1.5).add(fine.a.mul(0.9))).add(0.001)))));
+    // the raw end of the upper sheet with the dark of the gap behind it, never thinner than the picture can show
+    const wide = max(fwidth(span), 0.005);
+    const lap = beam.mul(float(1).sub(smoothstep(0, wide, abs(span.sub(mix(2.166, 1.838, last)))))).mul(float(0.005).div(wide));
     stained = clamp(run.mul(0.75).add(foot.mul(0.6)), 0, 1).mul(rail) as Float;
-    rusty = mix(rusty, max(scab.mul(0.8), run.mul(smoothstep(0.55, 0.9, fine.g)).mul(0.7)), rail) as Float;
+    rusty = mix(rusty, max(max(scab.mul(0.8), run.mul(smoothstep(0.55, 0.9, fine.g)).mul(0.7)), max(edge.mul(0.92), lap.mul(0.85))), rail) as Float;
   }
   const paint = tint.rgb.mul(n.r.mul(0.29).add(0.84)).mul(float(1).sub(grime.mul(vec3(0.31, 0.35, 0.4)))).mul(mix(vec3(1), vec3(0.62, 0.42, 0.27), stained));
   const exposed = mix(paint, vec3(0.43, 0.45, 0.45).mul(fine.b.mul(0.36).add(0.79)), flake);
@@ -305,27 +338,16 @@ export class LensShapes {
   }
 }
 
-/** The wire mesh of a rockfall fence. Eight diamonds per metre. */
-export function netMaterial(woven = false): MeshStandardNodeMaterial {
-  const mat = new MeshStandardNodeMaterial({ metalness: 0.45, roughness: 0.62, side: THREE.DoubleSide });
+/**
+ * The wire mesh of a rockfall fence and of the net over bare rock: wire of 3.6 mm (3.2 and its zinc) in meshes of 5 cm, and as much of a pixel
+ * as it covers is how much of it is laid over what stands behind. So it thins out to a veil and never ends at a post. (Until 12-30 only quality
+ * ultra had it so; below, a picture with wires twelve millimetres thick was cut out: a trellis that ended thirty metres off.)
+ */
+export function netMaterial(): MeshStandardNodeMaterial {
+  const mat = new MeshStandardNodeMaterial({ metalness: 0.25, roughness: 0.62, side: THREE.DoubleSide, transparent: true, depthWrite: false, forceSinglePass: true });
   mat.name = 'roadside-net';
   const st = uv() as unknown as Vec2;
-  const a = (texture(layerTexture('wiremesh'), st) as unknown as Vec4).a as Float;
   mat.colorNode = vec4(0.13, 0.145, 0.14, 1);
-  // Diamonds per pixel. A wire thinner than a pixel flickers under the upscaler's jitter (a still picture's net was
-  // the one thing that moved): the wires are drawn fatter as they shrink towards a pixel, and past that the net is
-  // left out, as a real one is lost to the eye at that distance.
-  const w = fwidth(st) as unknown as Vec2;
-  const fine = max(w.x, w.y).mul(8) as Float;
-  const level = mix(mix(float(0.3), float(0.16), smoothstep(0.08, 0.2, fine)), float(1.01), smoothstep(0.2, 0.3, fine));
-  // (a mask, not alphaTest: see render/instancing.ts `cutOut`)
-  if (!woven) {
-    mat.maskNode = a.greaterThan(level);
-    return mat;
-  }
-  // Quality ultra: the net as it is made, wire of 3.6 mm in meshes of 5 cm, and as much of a pixel as it covers is how much of it is laid
-  // over what stands behind. So it thins out to a veil and never ends at a post, as the cut-out does thirty metres off (the picture's
-  // wires, twelve millimetres thick, were a trellis; drawn by chance, frame by frame, only the crossings were left, as loose glittering dots).
   const HALF = 0.036, across = vec2(st.x.add(st.y), st.x.sub(st.y)).mul(14.14) as unknown as Vec2, step1 = fwidth(across) as unknown as Vec2;
   const wire = (at: Float, by: Float) => {
     const off = abs(fract(at).sub(0.5)).negate().add(0.5) as Float, wide = max(by, 1e-3) as Float;
@@ -333,9 +355,6 @@ export function netMaterial(woven = false): MeshStandardNodeMaterial {
     return mix(line, float(2 * HALF), smoothstep(0.45, 0.9, by)) as Float;
   };
   const open = float(1).sub(wire(across.x as Float, step1.x as Float)).mul(float(1).sub(wire(across.y as Float, step1.y as Float))) as Float;
-  mat.transparent = true;
-  mat.depthWrite = false;
-  mat.metalness = 0.25;
   mat.opacityNode = float(1).sub(open);
   return mat;
 }
