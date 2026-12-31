@@ -50,7 +50,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Render the span and the end from the side and from above at the drawing's scale and lay them over it: every dimension listed within 3 mm. 2. The roadside tests pass. 3. A new picture of Tenrou's and Oboro's last bend from the chase camera beside nago.jpg and koshidake.jpg: a joint at every post, no stump over the rail, a flat J-shaped end. 4. No facets on the post at 3 m. 5. The reflection of the horizon runs through the waves without kinks at the lap.
 - **Seen from**: 2 to 10 m, on the valley side of all three passes for most of every run: 700 to 900 px long and up to 200 px high in the lower right or left of a 1920 px frame. The end is seen at every start, finish and gap.
 - **Weight**: first
-- **State**: DONE by Opus on 12-30 on the branch opus/roadside (docs/PROGRESS.md, last section), with a dented length besides. Waits for the owner's word before it goes into main.
+- **State**: DONE by Opus on 12-30 on the branch opus/roadside (docs/PROGRESS.md, last section), with a dented length besides. In `main` since v3.10.0 (the owner's word: 12-31).
 
 ### street-trees-near
 
@@ -65,7 +65,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. A sheet per species: before, after and a photograph from the same height and angle at 3, 15, 30 and 60 m. A stranger asked for two seconds no longer points at the trunk or at tufts. 2. The bark reads as that species' at 1 to 3 m, with its shapes in the normals and not only in colour. 3. The change from the first to the second level is not seen in a drive past at 40 km/h. 4. cityTrees, vegetation, vegetationPlanting tests pass. 5. File sizes no more than a tenth larger; GPU time compared by Opus with tools/perf-pair.cjs.
 - **Seen from**: 3 to 15 m beside every avenue, from the driver's seat and the chase camera; up to a third of the frame. A near trunk is 40 to 190 px wide in a 1920 px picture.
 - **Weight**: first
-- **State**: DONE on branch `opus/street-trees` (12-30, Opus), on top of `opus/nature`; waits for the owner's look at the sheets (`docs/visuals/city-trees/{keyaki,suzukake,icho,kusu}.jpg`) before it goes into `main`. The crowns were already cured (tufts, pads); what was made anew are stems, feet, forks and bark. What was checked and what was not: the section at the end of `docs/PROGRESS.md`.
+- **State**: DONE on branch `opus/street-trees` (12-30, Opus), on top of `opus/nature`; in `main` since v3.10.0 (sheets: `docs/visuals/city-trees/{keyaki,suzukake,icho,kusu}.jpg`). The crowns were already cured (tufts, pads); what was made anew are stems, feet, forks and bark. What was checked and what was not: the section at the end of `docs/PROGRESS.md`.
 
 ### pass-broadleaf-near
 
@@ -80,7 +80,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Picture at Kirifuri s 1350 and Oboro s 300 and at the finish beside tanzawa27.jpg: no board, no bare V, feet in the ground. 2. A render of one stem at 2 m from the side with raking light shows collars, eyes and roots in the shape. 3. First find out what the four boards at (150-290, 450-720) are: a folded low-sided tube, a level change or a limb card; write it down. 4. vegetation, vegetationPlanting, vegetationPlantingBank and wallClearance tests pass. 5. No more leaf card area than now.
 - **Seen from**: 4 to 20 m on the hill side of all three passes; a stand fills the left third of the frame for seconds at a time.
 - **Weight**: first
-- **State**: DONE by Opus on 12-30 on the branch opus/nature (docs/PROGRESS.md, last section: also what the "four boards" were). Waits for the owner's word before it goes into main.
+- **State**: DONE by Opus on 12-30 on the branch opus/nature (docs/PROGRESS.md, last section: also what the "four boards" were). In `main` since v3.10.0 (the owner's word: 12-31).
 
 ### block-wall-faces
 
@@ -95,7 +95,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. The tile lit from the left, from above and from the front in Blender beside the photographs: reads as broken cast stone in all three. 2. Laid 3 x 3, no seam and no block that catches the eye. 3. Pictures at Kirifuri's finish (flat light), Oboro s 300, 1500 and 2100, at ultra and high, before and after beside a photograph. 4. The normal map's shape and the light ridges in the colour coincide when laid over each other. 5. At 60 m the wall is calm, without glitter.
 - **Seen from**: 3 to 15 m on the hill side; 400 to 900 px wide and up to 480 px high in the frames named; stretches of 22 to 70 m, up to 5.2 m high (slopeWorks.ts), on the touge courses. A similar lattice wall stands beside Shinjuku's Koen-dori (drawn by other code).
 - **Weight**: second
-- **State**: DONE by Opus on 12-30 on the branch opus/walls (docs/PROGRESS.md, last section). The laying itself was wrong: such a wall is a herring-bone of 400 x 250 mm blocks (the catalogue's own drawing), not a lattice of squares. The tile is now 48 blocks, 2.206 x 2.320 m, made by tools/textures/block_wall.py; the numbers in this order's contract no longer hold. Waits for the owner's word before it goes into main.
+- **State**: DONE by Opus on 12-30 on the branch opus/walls (docs/PROGRESS.md, last section). The laying itself was wrong: such a wall is a herring-bone of 400 x 250 mm blocks (the catalogue's own drawing), not a lattice of squares. The tile is now 48 blocks, 2.206 x 2.320 m, made by tools/textures/block_wall.py; the numbers in this order's contract no longer hold. In `main` since v3.10.0 (the owner's word: 12-31).
 
 ### vending-machine
 
@@ -110,7 +110,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Render at 1.5, 3 and 8 m, by day and lit from within, beside vm-45814.jpg: door seam, hinges, lock, flap with depth, coin slot and lever seen as shapes. 2. Bottles and cans turn against each other when the eye moves (real depth behind the pane). 3. All lettering legible at 1.5 m and invented. 4. Start pass pictures at a summit by night: no black patches in the bake.
 - **Seen from**: In the town 1.5 to 8 m at walls and before shutters, brightest thing of a side street at night: about 240 x 400 px in the frame named. On the passes three in a row on the summit's shoulder of each touge course.
 - **Weight**: second
-- **State**: DONE by Opus on 12-30 on the branch opus/vending for the passes (docs/PROGRESS.md, last section): three makers' machines, 1.03 m wide after the maker's sheet. The contract above no longer holds for (a). Waits for the owner's word before it goes into main. The town's machine (`furniture.ts`) is as it was: Astra holds the town's files.
+- **State**: DONE by Opus on 12-30 on the branch opus/vending for the passes (docs/PROGRESS.md, last section): three makers' machines, 1.03 m wide after the maker's sheet. The contract above no longer holds for (a). In `main` since v3.10.0 (the owner's word: 12-31). The town's machine (`furniture.ts`) is as it was: Astra holds the town's files.
 
 ### clipped-azalea-hedge
 
@@ -125,7 +125,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. A row of ten bushes rendered from the driver's eye at 4, 10 and 25 m beside avenue-day.jpg: one body with a cut top, no lumps. 2. No light gap under it: stems and soil seen. 3. cityTrees tests pass ('have their azaleas within the strip, one in the next', 'have models of the size that the planting reckons with'). 4. Colour stays with Opus (trees.ts LOOK).
 - **Seen from**: 2 to 10 m, along the kerb of many avenues, a band 300 to 450 px long and 100 px high in the frames named.
 - **Weight**: second
-- **State**: DONE by Opus on `opus/azalea` (12-30), waits for the owner's word on the sheet (`docs/visuals/city-trees/tsutsuji.jpg`). The model only: tufts of leaves laid in the shears' cut (level top, upright side, round edge) instead of a ball on twigs; round in plan, because `azaleas()` turns every bush its own way, so a row still swells by a hand from bush to bush. Straight sides need the planting (Astra's): turned along the strip in quarter turns, less difference in height; the model would then get a square plan.
+- **State**: DONE by Opus on `opus/azalea` (12-30), in `main` since v3.10.0 (sheet: `docs/visuals/city-trees/tsutsuji.jpg`). The model only: tufts of leaves laid in the shears' cut (level top, upright side, round edge) instead of a ball on twigs; round in plan, because `azaleas()` turns every bush its own way, so a row still swells by a hand from bush to bush. Straight sides need the planting (Astra's): turned along the strip in quarter turns, less difference in height; the model would then get a square plan.
 
 ### rockfall-fence
 
@@ -140,7 +140,7 @@ All evidence and photographs lie under /tmp and may vanish: copy the source addr
 - **Done when**: 1. Overlay on the maker's drawing: section and spacing within 5 mm. 2. From 6 m the flanges, web and shoe are read as rolled steel. 3. roadside tests pass. 4. The dashes at distance are a matter of the shader: report, do not thicken the ropes.
 - **Seen from**: 6 to 40 m, over the walls of the hill side; a post is 20 to 50 px wide and 200 px high in the near frame.
 - **Weight**: later
-- **State**: DONE by Opus on 12-30 on the branch opus/fence, on top of opus/roadside (docs/PROGRESS.md, last section). The maker's catalogue was opened and read: type RF-7, rope spacing 300 mm confirmed, no shoe (the post is let 850 mm into the wall). The contract above no longer holds. Waits for the owner's word before it goes into main.
+- **State**: DONE by Opus on 12-30 on the branch opus/fence, on top of opus/roadside (docs/PROGRESS.md, last section). The maker's catalogue was opened and read: type RF-7, rope spacing 300 mm confirmed, no shoe (the post is let 850 mm into the wall). The contract above no longer holds. In `main` since v3.10.0 (the owner's word: 12-31).
 
 ### signal-heads
 
