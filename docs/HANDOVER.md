@@ -57,23 +57,21 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（12-31 10:23 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（12-31 10:30 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **いま**: Astra は 12-30 22:10 で止まっている。未コミット分は別の枝に写した（`astra/keep-shinjuku` afd3a7b6、`astra/keep-grand-tower` e94beb92、`astra/keep-halc-bikes` ac0f576a。Astra のツリーは触っていない）。
 - **`main` のゲーム**は `9f384d16` から変わっていない。**オーナーの返事があるまで入れない。**
 - **オーナーに聞いてある（12-31 06:50、返事待ち）**: 「8 つの候補と新宿の更新、そしてゴキブリを `main` に合流して、版を 3.10.0 に上げてよいですか？ push と公開はしません。」見本はすべて送付済み。
 - **`opus/v310` d7ebdad2（ツリー `opus-perf`）= `main` へ入れる版**。8 候補＋Astra の新宿 4 本＋点検の直し。型 0 件、全テスト 2,807 件、`gpu-errors` 0 件、実 GPU の e2e 31 件（1 つ前の 6538797f）、負荷は `main` と同じ。
   読むだけの点検は 6 観点とも終わり、合流を止めるものは 0 件（「あとで」の指摘は `opus/city-next` で直した）。
 - **`opus/v310-roach` d889af46 = 上＋Astra のゴキブリ**。型 0 件、2,807 件合格、`gpu-errors` WebGPU 3 回と WebGL 2 で 0 件、5 コース × 夜明け・夜の絵も確認済み。返事が「はい」ならこちらを `main` へ。
-- **`opus/city-next` （ツリー `opus-city`）= その次の版**。先端 `902e7cc6` ＋**未コミット**（下）。詳しくは枝の `docs/PROGRESS.md` の終わり。
-  済み: 西新宿 JCT の門型、看板と缶の実在名、角を切った敷地の屋根、「最高」の木漏れ日、夜の生垣、電車の共通ファイル、点検 8 人分の直し、昼のブレーキ灯、道路標示（見本送付済み、4 画質と WebGL 2 で確認済み）、擁壁の草。
-  `902e7cc6`（型 0 件、関係する試験 184 件合格）: 落石覆いの脇の植物、雲海の織り目模様（見本 `docs/visuals/nature/shed-plants.jpg` は 10:09 にオーナーへ送付、朝・夜・雨で確認済み）、側溝の終わりの黒い割れ目、祠の灯籠の土台、
-  タイヤと黒い樹脂の色（写真 `tyre3` `tyre4` 待ち）、ステンレスの車体に映る景色の割れ（写真 `steel-c22-*` と `steel-c21-*` 待ち）。
-  **未コミット**（ツリーの中。10:21 からの試験が通ったらすぐコミットする）: ① 霧降の湖畔の駐車場を街のふつうの車 16 台に（`render/parkedCars.ts`。写真 `park23` 待ち）。
-  ② 影の縁の歯（`render/nearLight.ts`。写真 `teeth-c23` で消えたのを確認。ちらつきは `teeth-c22` と `$S/flick.py` で比べる）。③ 天狼の吹き流し（写真 `sock` 待ち）。
-  ④ 昼の前照灯の灯面（`CarVisual.ts` `LAMP_FACE`、昼のパッシングは前と同じ明るさ。試験 6 件合格）。⑤ 鋼の映り込みに残った「ひび」（`reflectionProbe.ts` `probeReach`: 答えへ少しずつ移る。写真 `steel-c24-e235` 待ち）。
-  ⑥ 擁壁の笠石の継ぎ目と側溝の 2 m ごとの目地（`weatheredConcrete.ts`）、ガードレールの下の縁のさび（`structureMaterials.ts`）。写真 `edge` 待ち。
-  試験 `$S/park.sh` → `$S/park.out`。写真の列: `run31`（駐車場ほか、c23）、`run32`（鋼、吹き流し、10 式、c23）、`run33`（夜の高速 `abn`）、`run34`（峠 3 本を運転席から 60 枚 `eye/`）、`run35`（ビルド c24 と確認の写真）。
-  近接写真 `near/` は 5 コースとも見終わった。アウトバーンとエドワーズは直すものなし。画質「高」の影の縁も問題なし（`late2h`）。
+- **`opus/city-next` （ツリー `opus-city`）= その次の版**。先端 `ac5a7e73`（全部コミット済み）。詳しくは枝の `docs/PROGRESS.md` の終わり。
+  済み（写真で確認）: 西新宿 JCT の門型、看板と缶の実在名、屋根、木漏れ日、生垣、電車の共通ファイル、点検 8 人分の直し、昼のブレーキ灯、道路標示、擁壁の草、落石覆いの植物と雲海（見本送付済み）、側溝の終わり、灯籠、
+  タイヤと黒い樹脂、影の縁の歯（ちらつきは前と同じ: 平均 1.269、4 段超え 1.42 %）、霧降の湖畔の駐車場（車は区画に収まっている）。
+  **直したが写真がまだ**: 天狼の吹き流し（`sock`）、昼の前照灯の灯面（`day-type10`）、鋼の映り込みの「ひび」の 2 度目の直し（`steel-c24-e235`）、笠木と側溝の継ぎ目・レールのさび（`edge`）、
+  夜の高速で遠くの車が白い（月の照り返し。`coatGlint.ts` の `userData.flakes`。`moon` = 直す前に月を消した比較、`moon24` = 直したあと）、駐車中の車を無人に（`fleetView.ts` `SITS` と `record.ts` `EMPTY`）と湖畔の車の色（`park24`）。
+  **調べている**: 朧 650〜740 の左の岩の斜面に、ぼやけた茶色の縦の筋（写真 `bank`、`render/terrainMaterial.ts` の `sheer` まわり）。
+  検査: 関係する試験は合格（交通 157 件、`tougeStructures` 21 件ほか）。型は `$S/tsc24.sh` → `$S/tsc24.out`。
+  写真の列: `run32` `run34`（峠 3 本を運転席から 60 枚 `eye/`、朧は見終わり、上の岩の筋のほかは問題なし）、`run35`（ビルド c24 と確認の写真）、`run36`（c24: 画質「高」の `eyeh`、`moon24`、`park24`）。
   全テスト・`gpu-errors`・実 GPU の e2e・読み込み時間は、この枝の中身が決まってから。
 - **`opus/city-machine` 4e44480a = 街の自販機、完成**（ツリーからは外した。見本 `docs/visuals/city/vending.jpg` は 08:36 にオーナーへ送付。型 0 件、街の試験は 1 件直して通過、画質「中」・`gpu-errors`・負荷はまだ）。オーナーの返事のあと `opus/city-next` へ合流。
 - **新しく始めたサブエージェント 2 本（08:40）**: `opus/rider`（ツリー `opus-small`、注文 `rider-helmet-and-armour`、`opus/v310-roach` から）と `opus/people-heads`（新しいツリー `opus-people`、注文 `faces-eighteen-heads` → `hair-twelve-cuts` → `neck-throat-and-neckbands`、`opus/city-next` から）。見本はオーナーへ、それまで合流しない。
@@ -85,7 +83,7 @@ docker compose ps -a
 - **交通のタクシー 2 台**（サブエージェント、枝 `opus/traffic-taxis`、ツリー `opus-trainfiles`、`opus/v310-roach` から）: 注文 `taxi-tall` と `cab-older-taxi`。見本はオーナーへ、それまで合流しない。
 - **コースの動画 5 本は全部撮れた**（`d7ebdad2` のビルド、コマを取り出して確認済み。git の外、`opus-perf` の `.devcontainer/data/review/films/frontend/`）。3.10.0 で入れる。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
-- **次の一手**: 走っている確認を受け取る → 街の自販機と車輪の見本をオーナーへ → 注文書（`docs/orders/`）の残りから次を始める。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。`roach` と `f15-cockpit` のツリーは消さない。
+- **次の一手**: 走っている確認の写真を見る → サブエージェント 5 本の見本をオーナーへ → 注文書（`docs/orders/`）の残りから次を始める。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。`roach` と `f15-cockpit` のツリーは消さない。
 - **返事のあと**: `main` へ（リポジトリは履歴込みで約 320 MB 増える。1 つにまとめると約 204 MB）→ 版 3.10.0（`frontend/package.json`、`Chart.yaml`、`docs/README.md`）→ 動画を入れ、小さい写真 18 枚と新宿の絵を撮り直す → 片付け。
 - **気をつけること**: `cp -al` で写した `web-modules/.tmp/*.tsbuildinfo` は作業場所どうしで同じファイルになり、`tsc -b` が何も調べずに 0 を返すことがある。写したら消すか、いつも `--force` を付ける。
 - **Astra へ（戻ったとき）**: 上の 4 本は `opus/city` に入っている。続きは `opus/city` の先端から新しい枝で始めてほしい（`shinjuku` ツリーの合流途中は `git merge --abort` でよい。中身は `astra/keep-shinjuku` にある）。
