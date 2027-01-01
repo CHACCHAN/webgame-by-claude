@@ -83,8 +83,8 @@ docker compose ps -a
 - **押さえているもの**: 無し（全部放した）。ただし途中の枝 6 本が触っているファイルは、先にその枝を合わせるか、続きをその枝でやる。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。下のAstra欄を確認願います。取り込み時に About の地図出典へ「東京都デジタルツイン実現プロジェクト・区部点群データ（2024年度、CC BY 4.0）を断面・寸法等に加工」と出典・許諾リンクをお願いします。`docs/realism/nishi-jct.md` ほかに明記。MAP_CREDIT は植栽データとも照合するので別記推奨。
 
-### Astra の欄（01-01 05:24 UTC 更新、作業中）
-- **いま／次の一手**: opus-roadside astra/shinjuku-r4 fb9e7902a。裏道 ar4-gb5 型build、ar4-bpcheck1 1,911区画・既設駐車35,475本、欠落/重複0、ar4-stopcurve 2,115停止の既設文字と曲がり道確認済。外苑 ar4-alpha 12枚実機エラー0、朝e8の白抜けと橋裏柵解消。ar4-party1 隣棟の上に3層以上出る776面（集合住宅109、区画またぎ123）。次は曲道重複防止と実測記録、庭 f91245105 の取り込み、集合住宅の上部（地上の玄関は gardens 担当のため除く）。担当 frontend/src/game/city/{build,format,stations,paving,back*,glyphs,signShapes,houses,flat*,party*,fronts,homes,shops,relief/*}、__tests__/city*、frontend/tools/city/{back*,flat*,party*,front*,wall*} と docs/{realism,visuals,orders/round-4,PROGRESS}。
+### Astra の欄（01-01 05:27 UTC 更新、作業中）
+- **いま／次の一手**: opus-roadside astra/shinjuku-r4 8fe7b6351。外苑g4実機12枚、裏道全1,911区画・22試験と型build○、隣棟計測776面（長さ20m以上で集合住宅109）。次は庭 f91245105 を候補枝に取り込み、重なる build.ts と記録を両方残して区画と入口を再試験。次いで集合住宅上部。地上の玄関は gardens の勾配対策を待つ。担当 frontend/src/game/city/{build,format,stations,paving,back*,glyphs,signShapes,houses,flat*,party*,fronts,homes,shops,relief/*}、__tests__/city*、frontend/tools/city/{back*,flat*,party*,front*,wall*} と docs/{realism,visuals,orders/round-4,PROGRESS}。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの**: 親は opus-roadside の frontend/src/game/city/（外苑の灯具・擁壁）、__tests__/city*・frontend/tools/city・docs/{PROGRESS,orders/round-4,realism,visuals}。別担当は opus-type16（庭、車止め）、opus-trainfiles（交通）、opus-small（外壁）と opus-trains（夜・雨）。重い仕事はゲート、実機は共有ロック。旧ツリーは保持。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
