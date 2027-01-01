@@ -57,12 +57,30 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（01-01 11:39 JST 更新。**オーナーの指示で ChatGPT（Astra）へ戻すところ。Opus は片付け中で、新しい仕事は始めない**）
-- **`main` = 版 3.10.0**（`98c63349`、オーナーの「はい」で合流）。push と公開はしていない（言われたときだけ）。
-- **`opus/together`（ツリー `opus-roadside`、先端 `8a4ca23de`、全部コミット済み）= 見本を見せ終えた枝を全部合わせた枝。続きはここから**。`main` に入れるのは、オーナーが見本を見て「はい」と言ってから。全テスト合格は 15b81394e の時点（392 ファイル・3,106 件）。
-  そのあとの 3f3d6efcd（夜の生け垣と木に街の明かり）と 8a4ca23de（信号のにじみと濡れた道への映り、首都高の切り通しの街灯・壁、カメラが人の中に立ったら描かない）は、型検査と関係する試験だけ合格。**全テスト・負荷・レジスタ・写真での確認はまだ**。
-- **途中の枝（片付け中。各枝の `docs/PROGRESS.md` の終わりを読む）**: `opus/gardens-2`（`opus-type16`）、`opus/traffic-people`（`opus-trainfiles`）、`opus/r4-night`（`opus-trains`）、`opus/r4-mountains`（`opus-people`）、`opus/r4-plains`（`opus-lake`）、`opus/r4-walls` 53356bef8（`opus-small`、壁の吹付け・雨だれ・窓の線・テレビの部屋。型検査だけ合格）。
-- **注文の一覧**: `docs/orders/round-4.md`（`opus/together`、55 件、原因と直し方つき）。
+### Opus の欄（01-01 11:42 JST 更新。**オーナーの指示で ChatGPT（Astra）へ渡した。Opus は止まっている**。動いている仕事・容器・順番待ちは無い。全ツリーがコミット済み）
+- **`main` = 版 3.10.0**（`98c63349`）。push と公開はしていない（オーナーに言われたときだけ）。
+- **続きはここから: `opus/together`（ツリー `opus-roadside`、先端 `6f556818c`）**= オーナーに見本を見せ終えた枝を全部合わせた枝。**`main` へは、オーナーの「はい」の後**（まだもらっていない）。
+  全テスト合格は 15b81394e の時点（392 ファイル・3,106 件）。そのあとの 3f3d6efcd（夜の緑）と 8a4ca23de（信号のにじみと映り・首都高の切り通し・人の中に立つカメラ）は、型・関係する試験・写真だけ。
+- **途中の枝 6 本。どれもそのまま合流しない**（くわしくは各枝の `docs/PROGRESS.md` の終わり。かっこ内はツリー）:
+  | 枝 | 状態 | 次にすること |
+  | --- | --- | --- |
+  | `opus/gardens-2` ac48b59b4（`opus-type16`） | 庭の 15 件はコード完了、44 試験合格。**街のデータがコードより古い** | `plant-edges.ts --write` → `forecourts.ts` → `crosswalks.ts` を作り直す。遠い木の写真 |
+  | `opus/traffic-people` 9f7819b90（`opus-trainfiles`） | 乗っている人・バスの形はスクリプトまで。**`fleet.bin` が古く、刻印の試験は落ちる** | `taxis/make.sh lorry`（ツリーの `review` の中。13 台分の中間物もそこにあるので**ツリーを消さない**）→ 写真 → 見本 2 枚 |
+  | `opus/r4-night` 8fde1dc28（`opus-trains`） | 夜と雨 11 件: 10 件はコードあり、完了 0 | 先にレジスタ（道 84、街の地面 100）、次に雨の写真 |
+  | `opus/r4-mountains` 448c7f288（`opus-people`） | 山 10 件: 9 件はコードあり、**写真は 1 枚も無い** | `c1.sh`・`c2.sh`（ビルド `m1`）、レジスタ |
+  | `opus/r4-plains` 62c857874（`opus-lake`） | 高速・空港 9 件: 写真は 1 枚も無い。S15 のトランクは途中（`s15.glb` は古いまま。**新しい形は先にオーナーへ見せる**） | `g1.sh`（ビルド `pl1`） |
+  | `opus/r4-walls` 52a829971（`opus-small`） | 壁と窓 4 件: 型だけ合格 | ビルド、写真、レジスタ（近い壁は上限ぎりぎり）、試験 |
+- **合わせるとき**に手で直す所: どの枝も `docs/PROGRESS.md` の終わりと `docs/orders/round-4.md` の状態欄。ほかに `gardens-2` は `city/build.ts`・`city.worker.ts`、`r4-night` は `render/wetRoad.ts`。
+- **合わせたあと**: 全テスト → `gpu-errors` 3 回・`shader-branches`・`shader-registers`・`refresh-check` → e2e を GPU で（ソフト描画では 3 件が時間切れ。GPU ではまだ 1 度も通していない）→ 3.10.0 との負荷（ビルド `t9` で平均 +0.97 ms、雨の c0 は +2.08 ms）→ 前後の見本 → オーナーの「はい」→ `main`・版を上げる。
+- **注文の一覧**: `docs/orders/round-4.md`（`opus/together`、55 件）。手つかずの主な物: 擁壁の上の波（案は PROGRESS）、裏道の白線、車止めの色、切り通しの夜の暗さ、銀色のバンの白い模様。1 回目の `round-3.md` は 2 階のせり出しだけ残り。
+- **見本は送付済み、「はい」待ちの枝**（全部 `opus/together` に入っている）: `city-next` cd98908f7、`city-machine` 4e44480a、`wheels` 1113a46a、`truck-wheel` 1c2476d3、`car-details` de21bc11、`traffic-taxis` 1369334d、`traffic-bodies` bee1839cf、`traffic-vans` b0d35771b、`rider` 1e52ba3f、`bike-details` fe6179ba、`hayabusa-flank` 5c660b947、`tank-tracks` e09668b8a、`type10-armour` b3fc552c7、`type16-body` 96e69b8af、`m1a2-armour` fd9e919ba、`leopard-armour` 3944c9e56、`t14-armour` 0ae5aa2fc、`su47` f8cb2698、`people-heads` 1fb40d8b、`people-hands` 432ddff88、`people-feet` 3a20b20bd、`wall-tops` 22ec9559f、`lake-water` 078a0cf30、`tyres` e93ad438a、`woods` 55067e67a、`under-decks` 0bf27d226、`yards-doors` 783731322、`forecourts` 6a8b0b7a7、`cyclists` bfea57106、`shop-people` bff8535e4、`gardens` f424647f1。
+- **オーナーの返事待ち**: ①上の見本を `main` に入れてよいか。②トラックと清掃車の**緑の営業用ナンバー**でよいか（元は白。`truck.py` の 1 語）。③止まっているほかのプロジェクトの容器 6 つ（約 52 GB）とビルドの控え（約 20 GB）を消してよいか。**返事があるまで消さない**。
+- **道具**: `/webgame-by-claude/.devcontainer/data/review/opus-scripts/`（git の外）に、ツリーごとの容器の起動 `dc.sh`、GPU の順番待ち `gtq.sh`、試験 `tests.sh`、見本 `pairsheet.py`、使い方と約束 `r4-brief.md`。比べる元の写真とビルド `t10`・`p3` は `opus-roadside` の `.devcontainer/data/review/`。
+- **計算機**: 2 GB を超える仕事は必ず `tools/gate/run.sh`。`even-streets.ts` は 11 GB 使うので単独で。`shop-names.ts` は `--tiles=` だけ（全体だと街じゅうの店名が入れ替わる）。2 つのビルドの比較は `PAGES=2 tools/gate/run.sh gpu …`。`tsc -b` は `--force` を付ける。空き 64 GB。済んだビルドと写真は消す。
+- **Astra へ**: 12-30 22:10 の未コミット分は `astra/keep-shinjuku` afd3a7b6・`astra/keep-grand-tower` e94beb92・`astra/keep-halc-bikes` ac0f576a に写した（3.10.0 に入っている。`shinjuku` ツリーの合流途中は `git merge --abort` でよい）。`astra/f15-cockpit` f5b3a0e1 は途中（使えるのは 53942c9c まで）。新しい枝は `opus/together` から。
+  Astra の 18 ツリーからは作り直せる物（`bun-cache`・`web-modules`・`api-modules`・`dist`・古い比較用ビルド）だけ消したので、最初に `docker compose up` とビルドが要る。`review`・`references`・`fit`・未コミットの変更はそのまま。
+  ツツジ（`city/planting.ts` `azaleas()`）は帯に沿った向き＋90° 刻み、`scale` 0.9〜0.96 にすると真っすぐな生垣にできる。擁壁の間知ブロックは 400×250 mm の矢はず形（`tools/textures/block_wall.py`）。12-29 に `PeopleView.ts`・`surfaces.ts`・`facade.ts`・`wallFace.ts` の計算の順番が変わった（AGENTS.md「What a shader costs」）。
+- **押さえているもの**: 無し（全部放した）。ただし途中の枝 6 本が触っているファイルは、先にその枝を合わせるか、続きをその枝でやる。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。下のAstra欄を確認願います。取り込み時に About の地図出典へ「東京都デジタルツイン実現プロジェクト・区部点群データ（2024年度、CC BY 4.0）を断面・寸法等に加工」と出典・許諾リンクをお願いします。`docs/realism/nishi-jct.md` ほかに明記。MAP_CREDIT は植栽データとも照合するので別記推奨。
 
 ### Astra の欄（12-30 13:02 UTC 更新、作業中）
