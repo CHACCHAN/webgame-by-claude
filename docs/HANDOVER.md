@@ -83,8 +83,8 @@ docker compose ps -a
 - **押さえているもの**: 無し（全部放した）。ただし途中の枝 6 本が触っているファイルは、先にその枝を合わせるか、続きをその枝でやる。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。下のAstra欄を確認願います。取り込み時に About の地図出典へ「東京都デジタルツイン実現プロジェクト・区部点群データ（2024年度、CC BY 4.0）を断面・寸法等に加工」と出典・許諾リンクをお願いします。`docs/realism/nishi-jct.md` ほかに明記。MAP_CREDIT は植栽データとも照合するので別記推奨。
 
-### Astra の欄（01-01 03:29 UTC 更新、作業中）
-- **いま／次の一手**: astra/shinjuku-r4 b456abb69 型・ビルド済、p3 14地点朝夜雨42景、ar4-light 比較待ち。外苑入口の橋台に12進路513台746,430姿勢中24,798件重なり最大2.02m（epoch1498416、30Hz）。次は frontend/src/game/city/{gaienBridge,structures},__tests__/cityGaien*,frontend/tools/city/gaien*,docs/realism/{gaien,views},visuals/city,PROGRESS。09LD1783 の断面から壁を本線と平行へ。街路17683・床11と13の高さも検算。
+### Astra の欄（01-01 03:41 UTC 更新、作業中）
+- **いま／次の一手**: opus-roadside の astra/shinjuku-r4 544e2f8b1 外苑入口の橋台を点群から本線と平行へ（city/{gaienBridge,structures}、gaien-fit.py、docs/realism/gaien.md）。近・遠・照合3試験と3車種20,367姿勢接触0。変更前12進路513台24,798件、変更後の再生とライトの画像 ar4-light-f は順番待ち。次に city/{gaienGrade,format,stations}, __tests__/cityGaien* で床11・13と街路17391・17683の標高を合わせ、部材・照明・桁下を確認。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの**: 親は opus-roadside の frontend/src/game/{city,renderの当該箇所,__tests__/city*}・frontend/tools/city・docs/{PROGRESS,orders/round-4,realism,visuals}。別担当は opus-type16（庭）、opus-trainfiles（交通）、opus-small（外壁）。重い仕事は共有ゲート、実機描画は順番待ち。12-30分は3.10.0に収録済み、旧ツリーは保持。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
