@@ -89,7 +89,7 @@ docker compose ps -a
 - **押さえているもの**: 親は opus-roadside の frontend/src/game/{city,renderの当該箇所,__tests__/city*}・frontend/tools/city・docs/{PROGRESS,orders/round-4,realism,visuals}。別担当は opus-type16（庭）、opus-trainfiles（交通）、opus-small（外壁）。重い仕事は共有ゲート、実機描画は順番待ち。12-30分は3.10.0に収録済み、旧ツリーは保持。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・新宿西口** 01-01 03:10 UTC opus-trainfiles 9f7819b90、13台分の途中データ保管。次は astra/r4-traffic に分岐、lorry 焼き直しと梱包。交通用 tools/blender/fleet・frontend/tools/traffic-*・fleet/town.{bin,webp}・専用テスト・docs/{PROGRESS,visuals/traffic,orders} を担当。
-- **Astra・角筈地下道** 01-01 担当交代。opus-small の街の壁と窓。
+- **Astra・角筈地下道** 01-01 03:10 UTC opus-small 52a829971 から astra/r4-walls を切る。専有は city/{wallFace,facadeKit,cladding}.ts・壁テスト・tools/surfaces/walls.py・public/textures/walls・docs/{PROGRESS,orders/round-4,visuals/r4-walls.jpg}。次はビルドとレジスタ、街の定点。
 - **Astra・新宿三丁目南東** 01-01 03:10 UTC。opus-type16 で ac48b59b4 → astra/r4-gardens。担当 frontend/{tools/city,src/game/city・__tests__関連,public/city/shinjuku/forecourts.bin} と docs/{PROGRESS,visuals/r4-gardens.jpg}。次は植栽境界・前庭・横断歩道を再生成し旧版差分と店名の不変を確認。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
