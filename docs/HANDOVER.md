@@ -57,24 +57,21 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（01-01 10:49 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
+### Opus の欄（01-01 11:22 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
 - **`main` = 版 3.10.0**（`98c63349`、12-31 15:11 に合流。オーナーの「はい」による）。push と公開はしていない（言われたときだけ）。
 - **まだ `main` に入れていない物は、すべてオーナーが見本を見て「はい」と言ってから**。見本は全部送付済み（Su-47 の新しい脚・高架下・庭と扉の足もとも 01-01 朝に送付）:
   `opus/city-next` cd98908f7（橋のたもと・道のしわ・線路の砕石）、`city-machine` 4e44480a、`wheels` 1113a46a、`truck-wheel` 1c2476d3、`car-details` de21bc11、`traffic-taxis` 1369334d、`traffic-bodies` bee1839cf、`rider` 1e52ba3f、`bike-details` fe6179ba、`hayabusa-flank` 5c660b947、
   `tank-tracks` e09668b8a、`type10-armour` b3fc552c7、`type16-body` 96e69b8af、`m1a2-armour` fd9e919ba、`leopard-armour` 3944c9e56、`t14-armour` 0ae5aa2fc、`su47` f8cb2698、`people-heads` 1fb40d8b、`people-hands` 432ddff88、`wall-tops` 22ec9559f、`people-feet` 3a20b20bd、`lake-water` 078a0cf30、`tyres` e93ad438a、`woods` 55067e67a（森と斜面）、`traffic-vans` b0d35771b（バン・軽・軽バン、トラック・清掃車・大型トラック、6 台の屋根の黒ずみの直し。大型トラックの撮り直した見本は 07:33 に送付）。`under-decks` 0bf27d226（高架下の駐車）、`yards-doors` 783731322（壁ぎわの庭・浮いた扉・新しいパック）。それぞれ何が未確認かは、各枝の `docs/PROGRESS.md` の終わり。
-- **`opus/together`（ツリー `opus-roadside`）= 上の見本の枝に、`opus/round-3` 72ca4ca78・自転車・店の人・前庭・車線の直し（`opus/lanes` 18dbbb444）・庭（`opus/gardens` f424647f1）を合わせた枝。これからの直しはここで行う**（先端 15b81394e、全部コミット済み）。
-  前庭は新しい入口をよけて作り直した（5,072 台分）。街の試験 202 ファイル・1,716 件合格。**全テスト 392 ファイル・3,106 件も合格**（15b81394e、`opus-city` に切り離しで置いて実行）。ソフト描画の e2e を `t10` に対して実行中（`$S/e2e-t10.log`）。
-  ビルド `t9`（庭なし）: `gpu-errors` 0、坂の自転車・夜の店・街・峠の写真は良い。負荷は 3.10.0 から 9 か所の平均で **+0.97 ms**（10.96 → 11.93、いちばん増えたのは雨の高架下 c0 の +2.08 で 14.9 ms）。
-  夜の道の斜めの縞を直した（8c0735a08、`t10` の絵で消えたのを確認）。`t10` の `gpu-errors` は 0。
-  **見比べの 2 回目が 2 本走っている**（ワークフロー: 街 24 か所 `t10p/new` = wf_f4e4afbb-658、5 コース 27 か所 `t10l` = wf_83855d01-880。台本 `$S/wf/town2.js`・`courses2.js`）。結果が出たら `docs/orders/round-3.md` の続き（round-4.md）に注文としてまとめる。
-  **いま**: ビルド `t10`（全部入り、`.devcontainer/data/review/t10`）の写真・`shader-branches`・低/中/高/WebGL 2・スマホの戦車が gpu の順番待ち（ログ `$S/gt-t10*.log`）。負荷とレジスタは次のビルド（`gardens-2` と夜の植え込み入り）で測る。夜の生け垣と木が真っ黒なのは、窓や玄関の明かり（`render/townLight.ts`）を葉がほとんど受けないため。強さを決める試しビルド `p1`（`plantLight`、未コミット、`$S/gt-p1.log`、絵は `review/t10h/p1`）を撮影中。
-- **写真との見比べの直し（`opus/round-3`）**: 51 件の注文と状態は `docs/orders/round-3.md`、済んだ物は PROGRESS の終わり。残り: 前後の見本（前 = `t5q` は撮影済み、後 = `t9`）→ 新しく選んだ場所 24 か所でもう一度見比べる（庭と前庭と自転車が入ってから）。
+- **`opus/together`（ツリー `opus-roadside`）= 上の見本の枝に、`opus/round-3` 72ca4ca78・自転車・店の人・前庭・車線の直し（`opus/lanes` 18dbbb444）・庭（`opus/gardens` f424647f1）を合わせた枝。これからの直しはここで行う**（先端 1563b8d3b、全部コミット済み）。
+  全テスト 392 ファイル・3,106 件合格（15b81394e）。そのあと 3f3d6efcd で夜の生け垣と木に街の明かりが当たるようにした（`plantLight`。写真で確認済み、試験はまだ）。ビルド `t10`（c695be964）: `gpu-errors` 0、`shader-branches` 異常なし、低/中/高/WebGL 2 とスマホの戦車も良い。**e2e はソフト描画では時間切れ（3 件）で止めた。次の合わせたビルドで GPU で回す**。
+  **直していない不具合**: 前庭 `cars4`（[-502, -1] 付近、`review/fc2eyes.json`）の歩道の縁に黒い破片のような崩れた形。何が描いているかを `review/shard.sh` で切り分け中（ログ `$S/gt-shard.log`）。
+- **写真との見比べ 2 回目（ビルド `t10`、別の 51 か所）が終わった**: 注文 55 件は `docs/orders/round-4.md`（`opus/together`）。原因と直し方は 2 人目の目で確かめ済み。**手分け**: `opus/r4-night`（`opus-trains`、夜と雨）、`opus/r4-mountains`（`opus-people`、山と葉の色）、`opus/r4-plains`（`opus-lake`、高速・空港・アスファルト）。集合住宅の正面 4 件は `opus/gardens-2` のあと。街の信号と切り通しの灯りは Opus 本人。共通の決まりは `$S/r4-brief.md`。1 回目（51 件、`round-3.md`）は 2 階のせり出し（town-houses-3 の大きい方）だけ残り。
 - **霧降の湖（`opus/lake-water` 078a0cf30）**: 完了。負荷は 12.02 → 12.07 ms で差なし。見本は送付済み、オーナーの「はい」待ち。
 - **自転車（`opus/cyclists` bfea57106）**: 完了、合流済み。見本は 08:08 に送付済み、「はい」待ち。コードの点検の直しと試験は `opus/together` の bff7282f3・3d19dc9cd・20c0a3797（停まっている車の中を通る 78 本 → 0 本）。写真はまだ。
 - **サブエージェント 2 本**（それまで合流しない）: `opus/traffic-people`（`opus-trainfiles`、車に乗っている人 → バスの屋根の帯 → 前のウインカーのまぶしさ。`fleet.bin` を持つ）、`opus/gardens-2`（`opus-type16`、合わせた枝の点検で確かめた 15 件: 隣の区画の家の中に立つ木、道の線の上の緑、段と坂、遠さの段など。一覧は `$S/gardens-review.json`。`gardens.ts`・`homes.ts`・`houses.ts`・`shops.ts`・`relief/relieve.ts`・`trees.ts`・`plantEdges`・`forecourts.bin` を持つ）。
 - **庭・玄関・窓（`opus/gardens` f424647f1）**: 完了。見本は 09:50 に送付済み、「はい」待ち。弱い所: 集合住宅の前の土、高田馬場と中井南の緑の少ない並び、夜の木が暗い。動いている時・スマホ・雨の庭は未確認。
 - **前庭（`opus/forecourts` 6a8b0b7a7）**: 完了（試験 1,666 件合格）、合流済み。見本は 07:19 に送付済み、「はい」待ち。車輪が壁に乗る車線 4 か所は `opus/lanes`（`tracks.ts` `LAID`）で直した。
-- **次の一手**: `t10` の結果を読む → 夜の植え込みの明るさを `p1` の絵で決める → `opus/gardens-2` を合わせて作り直し → 前後の見本（前 = `t5q`）→ 24 か所の見比べ（場所は `review/eyes2.json`）→ e2e。残っている注文は 2 階のせり出し（town-houses-3 の大きい方）だけ。
+- **次の一手**: 黒い破片 → 街の信号（濡れた道への映りとにじみ）・切り通しの灯り → `opus/gardens-2` と r4 の 3 本を合わせて作り直し → 負荷・レジスタ・全テスト・e2e（GPU）→ 前後の見本。
 - **店の窓の奥の人（`opus/shop-people` bff8535e4）**: 完了、`opus/together` へ合流済み（e576c7630）。街で店の窓を見るのは `t9` で。
 - **計算機**: 2 つのビルドを並べる測定は `PAGES=2 tools/gate/run.sh gpu …`（79f4ec5d7・a1febbf53、`opus/together`。終わるまで gpu の席を 2 つとも取る。画面のメモリ 8.5 GB が埋まると測定は無意味になる）。2 GB を超える仕事は、テストも道具も必ず `tools/gate/run.sh` を通す（12-31 23:52 から 36 分、メモリ切れで止まった）。`even-streets.ts` は 11 GB 使うので、ほかと同時に回さない。`shop-names.ts` は `--tiles=` で変わった区画だけ（全体に回すと街じゅうの店名が入れ替わる）。
 - **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
