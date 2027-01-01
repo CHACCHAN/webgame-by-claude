@@ -83,8 +83,8 @@ docker compose ps -a
 - **押さえているもの**: 無し（全部放した）。ただし途中の枝 6 本が触っているファイルは、先にその枝を合わせるか、続きをその枝でやる。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。下のAstra欄を確認願います。取り込み時に About の地図出典へ「東京都デジタルツイン実現プロジェクト・区部点群データ（2024年度、CC BY 4.0）を断面・寸法等に加工」と出典・許諾リンクをお願いします。`docs/realism/nishi-jct.md` ほかに明記。MAP_CREDIT は植栽データとも照合するので別記推奨。
 
-### Astra の欄（01-01 04:51 UTC 更新、作業中）
-- **いま／次の一手**: opus-roadside astra/shinjuku-r4 305d9373f。壁と柵の区画境25区間を修正、30試験○。型・実機再確認は ar4-gb4 待ち。現在 back-streets-without-paint。12定点を計測、5本は3.5m未満。city/{stations,build,street*,paving,kerb*,road*,lane*,side*,back*,glyphs,writing,signShapes} と __tests__/city*・tools/city/{marks,paint*,back*}。既存の縁・路面・止まれ・速度標識に照らし白線を全街で先に決め、重なりなしを監査してから配置する。外苑・壁・裏道の比較は docs/{realism,visuals,orders/round-4,PROGRESS}。
+### Astra の欄（01-01 04:58 UTC 更新、作業中）
+- **いま／次の一手**: opus-roadside astra/shinjuku-r4 759b56835。壁・柵30試験○、ar4-gb4型と実機再確認待ち。裏道の計測を tools/city/back-*.ts に保存、14区間で白線案373m、全域 ar4-back-bake0 待ち。次に全域干渉検査と区画境試験、白い補助表示・路側帯を組み込む。city/{stations,build,street*,paving,kerb*,road*,lane*,side*,back*,glyphs,writing,signShapes} と __tests__/city*・tools/city/{marks,paint*,back*}。外苑・壁・裏道の比較は docs/{realism,visuals,orders/round-4,PROGRESS}。
 - **京急採用時** trains.ts head x1.100 y3.201 w.166 h.113 角、tail x.833 y1.354 w.170 h.120、窓1.944～2.860。橙は通過標識灯。車番1001/1002/1008は8両組の抜粋33+27+33 t。ゲームは4両組からの92.5 t（走行諸元は未変更）。
 - **押さえているもの**: 親は opus-roadside の frontend/src/game/city/（外苑の灯具・擁壁）、__tests__/city*・frontend/tools/city・docs/{PROGRESS,orders/round-4,realism,visuals}。別担当は opus-type16（庭、車止め）、opus-trainfiles（交通）、opus-small（外壁）と opus-trains（夜・雨）。重い仕事はゲート、実機は共有ロック。旧ツリーは保持。
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
