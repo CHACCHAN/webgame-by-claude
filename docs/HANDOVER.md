@@ -90,7 +90,7 @@ docker compose ps -a
 - **京急** astra/keikyu-face 1041a6a8、配信9a20fe7f。216,498三角形・3,570,196 B。正面共通175点5.01→1.30 cm、k04端角最大19.27 cm。46試験・ビルド・射影補正後238枚・後退と再生・gpu-errors 3+1全0。docs/visuals/trains/15-keikyu-{face,lamps}.jpg、手元 .devcontainer/data/review/review.html PCと携帯幅262組確認。
 - **Astra・新宿西口** 01-01 担当交代。opus-trainfiles の交通車両と乗員。
 - **Astra・角筈地下道** 01-01 担当交代。opus-small の街の壁と窓。
-- **Astra・新宿三丁目南東** 01-01 担当交代。opus-type16 の植栽・庭。
+- **Astra・新宿三丁目南東** 01-01 03:10 UTC。opus-type16 で ac48b59b4 → astra/r4-gardens。担当 frontend/{tools/city,src/game/city・__tests__関連,public/city/shinjuku/forecourts.bin} と docs/{PROGRESS,visuals/r4-gardens.jpg}。次は植栽境界・前庭・横断歩道を再生成し旧版差分と店名の不変を確認。
 - **持ち出さないもの**: 旧PCの.devcontainer/devcontainer.json変更と.devcontainer/data/以下の写真・ログ・一時設定は移行対象外。旧PCの各ツリーは.claude/worktrees/の下に枝名の末尾で存在。旧PCで使った軽量ゲートは今回限り。新PCは通常のtools/gate/run.shで環境と実GPUを確認する。
 - **旧PC環境**: prepare=0、db/api/web healthy、直接・プロキシ・タイトル・DB確認。Blender 5.2.3。WSL 7895 MiBで共通1枠、WebGL 2 SwiftShader。実GPU未確認。東武最高の4編成は1920×1080、影4096、ピーク2943 MiB、空き最小1750 MiB、OOM増分0。
 - **東武** astra/tobu-roofs（ccfc99f6）。tools/blender/の東武屋根一式・fitdata/{tobu,roofs}、frontend/public/models/trains/tobu*.glb。4形式7編成21両の最終形0c15d913で実機中画質新旧28組・最高16枚・走行48枚。比較は同枝docs/visuals/trains/09-tobu-roofs.jpg。両社ともオーナーの画像確認前。取り込みと版はOpus。
