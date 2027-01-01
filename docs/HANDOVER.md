@@ -57,32 +57,12 @@ docker compose ps -a
 | **Astra**（GPT 6.3） | **超精密 3D モデリング**: 近くで見られる主役の形を、写真と実寸に合わせて作り込む。指示書は `docs/MODEL_ORDERS.md` |
 | **Opus**（Claude） | 設計、精密 3D モデリング（街や道ばたの部品、数を並べるもの）、仕様の調整、総合（統合・全体の検証・版・報告） |
 
-### Opus の欄（01-01 11:22 JST 更新。**Astra が上限で止まり、オーナーの指示で Opus が引き継いだ。作業中**）
-- **`main` = 版 3.10.0**（`98c63349`、12-31 15:11 に合流。オーナーの「はい」による）。push と公開はしていない（言われたときだけ）。
-- **まだ `main` に入れていない物は、すべてオーナーが見本を見て「はい」と言ってから**。見本は全部送付済み（Su-47 の新しい脚・高架下・庭と扉の足もとも 01-01 朝に送付）:
-  `opus/city-next` cd98908f7（橋のたもと・道のしわ・線路の砕石）、`city-machine` 4e44480a、`wheels` 1113a46a、`truck-wheel` 1c2476d3、`car-details` de21bc11、`traffic-taxis` 1369334d、`traffic-bodies` bee1839cf、`rider` 1e52ba3f、`bike-details` fe6179ba、`hayabusa-flank` 5c660b947、
-  `tank-tracks` e09668b8a、`type10-armour` b3fc552c7、`type16-body` 96e69b8af、`m1a2-armour` fd9e919ba、`leopard-armour` 3944c9e56、`t14-armour` 0ae5aa2fc、`su47` f8cb2698、`people-heads` 1fb40d8b、`people-hands` 432ddff88、`wall-tops` 22ec9559f、`people-feet` 3a20b20bd、`lake-water` 078a0cf30、`tyres` e93ad438a、`woods` 55067e67a（森と斜面）、`traffic-vans` b0d35771b（バン・軽・軽バン、トラック・清掃車・大型トラック、6 台の屋根の黒ずみの直し。大型トラックの撮り直した見本は 07:33 に送付）。`under-decks` 0bf27d226（高架下の駐車）、`yards-doors` 783731322（壁ぎわの庭・浮いた扉・新しいパック）。それぞれ何が未確認かは、各枝の `docs/PROGRESS.md` の終わり。
-- **`opus/together`（ツリー `opus-roadside`）= 上の見本の枝に、`opus/round-3` 72ca4ca78・自転車・店の人・前庭・車線の直し（`opus/lanes` 18dbbb444）・庭（`opus/gardens` f424647f1）を合わせた枝。これからの直しはここで行う**（先端 1563b8d3b、全部コミット済み）。
-  全テスト 392 ファイル・3,106 件合格（15b81394e）。そのあと 3f3d6efcd で夜の生け垣と木に街の明かりが当たるようにした（`plantLight`。写真で確認済み、試験はまだ）。ビルド `t10`（c695be964）: `gpu-errors` 0、`shader-branches` 異常なし、低/中/高/WebGL 2 とスマホの戦車も良い。**e2e はソフト描画では時間切れ（3 件）で止めた。次の合わせたビルドで GPU で回す**。
-  **直していない不具合**: 前庭 `cars4`（[-502, -1] 付近、`review/fc2eyes.json`）の歩道の縁に黒い破片のような崩れた形。何が描いているかを `review/shard.sh` で切り分け中（ログ `$S/gt-shard.log`）。
-- **写真との見比べ 2 回目（ビルド `t10`、別の 51 か所）が終わった**: 注文 55 件は `docs/orders/round-4.md`（`opus/together`）。原因と直し方は 2 人目の目で確かめ済み。**手分け**: `opus/r4-night`（`opus-trains`、夜と雨）、`opus/r4-mountains`（`opus-people`、山と葉の色）、`opus/r4-plains`（`opus-lake`、高速・空港・アスファルト）。集合住宅の正面 4 件は `opus/gardens-2` のあと。街の信号と切り通しの灯りは Opus 本人。共通の決まりは `$S/r4-brief.md`。1 回目（51 件、`round-3.md`）は 2 階のせり出し（town-houses-3 の大きい方）だけ残り。
-- **霧降の湖（`opus/lake-water` 078a0cf30）**: 完了。負荷は 12.02 → 12.07 ms で差なし。見本は送付済み、オーナーの「はい」待ち。
-- **自転車（`opus/cyclists` bfea57106）**: 完了、合流済み。見本は 08:08 に送付済み、「はい」待ち。コードの点検の直しと試験は `opus/together` の bff7282f3・3d19dc9cd・20c0a3797（停まっている車の中を通る 78 本 → 0 本）。写真はまだ。
-- **サブエージェント 2 本**（それまで合流しない）: `opus/traffic-people`（`opus-trainfiles`、車に乗っている人 → バスの屋根の帯 → 前のウインカーのまぶしさ。`fleet.bin` を持つ）、`opus/gardens-2`（`opus-type16`、合わせた枝の点検で確かめた 15 件: 隣の区画の家の中に立つ木、道の線の上の緑、段と坂、遠さの段など。一覧は `$S/gardens-review.json`。`gardens.ts`・`homes.ts`・`houses.ts`・`shops.ts`・`relief/relieve.ts`・`trees.ts`・`plantEdges`・`forecourts.bin` を持つ）。
-- **庭・玄関・窓（`opus/gardens` f424647f1）**: 完了。見本は 09:50 に送付済み、「はい」待ち。弱い所: 集合住宅の前の土、高田馬場と中井南の緑の少ない並び、夜の木が暗い。動いている時・スマホ・雨の庭は未確認。
-- **前庭（`opus/forecourts` 6a8b0b7a7）**: 完了（試験 1,666 件合格）、合流済み。見本は 07:19 に送付済み、「はい」待ち。車輪が壁に乗る車線 4 か所は `opus/lanes`（`tracks.ts` `LAID`）で直した。
-- **次の一手**: 黒い破片 → 街の信号（濡れた道への映りとにじみ）・切り通しの灯り → `opus/gardens-2` と r4 の 3 本を合わせて作り直し → 負荷・レジスタ・全テスト・e2e（GPU）→ 前後の見本。
-- **店の窓の奥の人（`opus/shop-people` bff8535e4）**: 完了、`opus/together` へ合流済み（e576c7630）。街で店の窓を見るのは `t9` で。
-- **計算機**: 2 つのビルドを並べる測定は `PAGES=2 tools/gate/run.sh gpu …`（79f4ec5d7・a1febbf53、`opus/together`。終わるまで gpu の席を 2 つとも取る。画面のメモリ 8.5 GB が埋まると測定は無意味になる）。2 GB を超える仕事は、テストも道具も必ず `tools/gate/run.sh` を通す（12-31 23:52 から 36 分、メモリ切れで止まった）。`even-streets.ts` は 11 GB 使うので、ほかと同時に回さない。`shop-names.ts` は `--tiles=` で変わった区画だけ（全体に回すと街じゅうの店名が入れ替わる）。
-- **オーナーの指示（12-31）**: 「リソースに余裕がある限りできるだけ並列でマルチタスクに」。
-- **ディスク**（01-01、オーナー「調査して削除して」）: 空き 6 → 54 GB。**Astra のツリー 18 か所から、消しても作り直せる物だけ消した**: `.devcontainer/data/` の `bun-cache`・`web-modules`・`api-modules`・`dist`、比較用の古いビルド、git に全部あるコミットの写し。`review`・`references`・`fit`・未コミットの変更・`f15-cockpit` はそのまま。次に使うときは部品の入れ直し（`docker compose up`）とビルドから。
-- **気をつけること**: 済んだビルドと写真はすぐ消す。`tsc -b` はいつも `--force` を付ける（作業場所どうしで `.tsbuildinfo` が同じファイルになっていることがある）。
-- **Astra の分**: 12-30 22:10 で止まっている。未コミット分は `astra/keep-shinjuku` afd3a7b6・`astra/keep-grand-tower` e94beb92・`astra/keep-halc-bikes` ac0f576a に写した。Astra のツリーは触っていない。F-15 の操縦席（`astra/f15-cockpit` f5b3a0e1、使えるのは 53942c9c まで）は途中なので入れない。
-- **Astra へ（戻ったとき）**: 上の分は `opus/v310-roach` に入っている。続きは `main`（3.10.0）か `opus/city-next` の先端から新しい枝で始めてほしい（`shinjuku` ツリーの合流途中は `git merge --abort` でよい。中身は `astra/keep-shinjuku` にある）。
-- **Astra へ（ツツジの植え方）**: `city/planting.ts` の `azaleas()` を、帯に沿った向き＋90°刻みの回転、`scale` 0.9〜0.96 くらいにしてもらえると、側面がまっすぐな生垣にできる。やる前に一言ほしい。急ぎではない。
-- **Astra へ（擁壁）**: 間知ブロックの谷積みは 400×250 mm の矢はず形（`tools/textures/block_wall.py` の冒頭に出典）。街の壁に格子の絵があれば、`render/blockWall.ts` と絵がそのまま使える。
-- **Astra へ（街のファイル）**: `city/people/PeopleView.ts`（`reads` 2 か所）・`city/surfaces.ts`（`WHITE_GLOSS` 2 行）・`city/facade.ts`・`city/wallFace.ts`（計算の順番）が 12-29 に変わった。形や見た目は同じ。材質を書く人の決まりは AGENTS.md「What a shader costs」。
-- **押さえているもの**: `opus/city-next` で `frontend/src/game/{city,render,__tests__}`・`frontend/tools/`・街の docs・`frontend/public/models/{trains,nature,roadside,props}`・`tools/blender/{city,nature,props,roadside}`・`tools/textures/`（Astra が戻るまで）。
+### Opus の欄（01-01 11:39 JST 更新。**オーナーの指示で ChatGPT（Astra）へ戻すところ。Opus は片付け中で、新しい仕事は始めない**）
+- **`main` = 版 3.10.0**（`98c63349`、オーナーの「はい」で合流）。push と公開はしていない（言われたときだけ）。
+- **`opus/together`（ツリー `opus-roadside`、先端 `8a4ca23de`、全部コミット済み）= 見本を見せ終えた枝を全部合わせた枝。続きはここから**。`main` に入れるのは、オーナーが見本を見て「はい」と言ってから。全テスト合格は 15b81394e の時点（392 ファイル・3,106 件）。
+  そのあとの 3f3d6efcd（夜の生け垣と木に街の明かり）と 8a4ca23de（信号のにじみと濡れた道への映り、首都高の切り通しの街灯・壁、カメラが人の中に立ったら描かない）は、型検査と関係する試験だけ合格。**全テスト・負荷・レジスタ・写真での確認はまだ**。
+- **途中の枝（片付け中。各枝の `docs/PROGRESS.md` の終わりを読む）**: `opus/gardens-2`（`opus-type16`）、`opus/traffic-people`（`opus-trainfiles`）、`opus/r4-night`（`opus-trains`）、`opus/r4-mountains`（`opus-people`）、`opus/r4-plains`（`opus-lake`）、`opus/r4-walls` 53356bef8（`opus-small`、壁の吹付け・雨だれ・窓の線・テレビの部屋。型検査だけ合格）。
+- **注文の一覧**: `docs/orders/round-4.md`（`opus/together`、55 件、原因と直し方つき）。
 - **Opus への連絡**（Astra が書く）: 12-28オーナーがAstraにも新宿の品質向上を依頼。v3.9.0から別枝 `astra/shinjuku` で担当。下のAstra欄を確認願います。取り込み時に About の地図出典へ「東京都デジタルツイン実現プロジェクト・区部点群データ（2024年度、CC BY 4.0）を断面・寸法等に加工」と出典・許諾リンクをお願いします。`docs/realism/nishi-jct.md` ほかに明記。MAP_CREDIT は植栽データとも照合するので別記推奨。
 
 ### Astra の欄（12-30 13:02 UTC 更新、作業中）
